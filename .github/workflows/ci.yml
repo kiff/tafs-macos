@@ -34,9 +34,9 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: The rule runs every part on the Mac for a pin move, shared code or a script
+      - name: The rule runs every part on the Mac for a pin move, shared code, a script or a release
         run: |
-          for path in shared.pin Sources/Core/base/Palette.swift Tests/Runner/Runner.swift scripts/test.sh; do
+          for path in shared.pin Sources/Core/base/Palette.swift Tests/Runner/Runner.swift scripts/test.sh App/Info.plist release-notes/v0.1-9.md; do
             out=$(printf '%s\n' "$path" | scripts/parts.sh)
             echo "$out" | grep -qx 'mac=true' || { echo "$path doesn't run the Mac"; exit 1; }
             echo "$out" | grep -q '^parts=.*shell' || { echo "$path doesn't run every part"; exit 1; }
