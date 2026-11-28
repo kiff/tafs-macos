@@ -161,7 +161,11 @@ let accountClientTests: [Test] = [
         let declared = info["CFBundleLocalizations"] as? [String] ?? []
         let offered = try Words.shipped(folder: URL(fileURLWithPath: ".shared/app/strings"))
         try expectEqual(Set(declared), Set(offered))
-        try expectEqual(AppInfo.version(info), "0.1 (7)")
+        // "0.1 (8)": the version, then the build in brackets, from the plist itself, so raising the build for a release
+        // doesn't break it.
+        let short = info["CFBundleShortVersionString"] as? String ?? "", build = info["CFBundleVersion"] as? String ?? ""
+        try expect(!short.isEmpty && !build.isEmpty, "the plist has both")
+        try expectEqual(AppInfo.version(info), "\(short) (\(build))")
         // The Dock and Finder show the app's own icon: Info.plist names it, and its 1024-point source is there.
         try expectEqual(info["CFBundleIconFile"] as? String ?? "", "tafs")
         let icon = try Data(contentsOf: URL(fileURLWithPath: "App/AppIcon.png"))
