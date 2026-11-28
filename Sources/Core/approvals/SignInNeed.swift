@@ -22,6 +22,8 @@ struct SignInNeed: Decodable, Equatable, Identifiable {
     }
 
     struct Words: Equatable {
+        /// The line above the title ("Sign-in · needs you soon"); nil from a tafs cloud before it.
+        var eyebrow: String? = nil
         let title: String
         let line: String
         /// Sign in again's words.
@@ -29,10 +31,12 @@ struct SignInNeed: Decodable, Equatable, Identifiable {
         /// Later (soon) or Skip this run (stopped): the other button's words.
         let other: String
         let why: String?
+        /// The label of the control that shows `why` ("Why?"), sent with it; nil when there's no why, or none sent.
+        var whyTitle: String? = nil
 
     }
 
-    fileprivate enum WordKeys: String, CodingKey { case title, line, signIn = "sign_in", later, skip, why }
+    fileprivate enum WordKeys: String, CodingKey { case eyebrow, title, line, signIn = "sign_in", later, skip, why, whyTitle = "why_title" }
 
     enum CodingKeys: String, CodingKey { case kind, grant, site, taf, words }
 
@@ -61,7 +65,9 @@ struct SignInNeed: Decodable, Equatable, Identifiable {
               let other = word(kind == "sign_in_stopped" ? .skip : .later) else {
             throw DecodingError.dataCorruptedError(forKey: .words, in: c, debugDescription: "a sign-in item with no words")
         }
-        words = Words(title: title, line: line, signIn: signIn, other: other, why: word(.why))
+        let why = word(.why)
+        words = Words(eyebrow: word(.eyebrow), title: title, line: line, signIn: signIn, other: other, why: why,
+                      whyTitle: why == nil ? nil : word(.whyTitle))
     }
 
     /// Home's list, each read on its own: one that doesn't read is left out, never the rest.

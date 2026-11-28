@@ -428,13 +428,16 @@ struct HeldReplyCard: View {
 }
 
 /// A writer the taf couldn't help, on its Activity: tafs cloud's line for why, then the owner's own answer, typed here and
-/// sent on the security key as typed, or Ignore. Connect an app comes only when the app it needs isn't connected, and only
-/// for someone who manages the taf. The writer has had nothing, and gets nothing until the owner acts.
+/// sent on the security key as typed, or Ignore. Connect an app comes only when the app it needs isn't connected, and Add
+/// to the setup only when it needs something of the taf's setup, each only for someone who manages the taf. The writer has
+/// had nothing, and gets nothing until the owner acts.
 struct UnansweredCard: View {
     let item: TafDoors.Unanswered
     @ObservedObject var doors: DoorsModel
     /// Connect apps, for `no_app`; nil for someone who doesn't manage the taf.
     var openConnect: (() -> Void)? = nil
+    /// Coach on the taf with these words in its box, nothing sent, for `needs_setup`; nil for someone who may not.
+    var askCoach: ((String) -> Void)? = nil
     @State private var text = ""
 
     var body: some View {
@@ -469,6 +472,11 @@ struct UnansweredCard: View {
                         Button(connect, action: openConnect)
                             .buttonStyle(OutlineButtonStyle())
                             .accessibilityIdentifier("unanswered.connect")
+                    }
+                    if let setup = item.addToSetup, let askCoach {
+                        Button(setup.button) { askCoach(setup.text) }
+                            .buttonStyle(OutlineButtonStyle())
+                            .accessibilityIdentifier("unanswered.setup")
                     }
                     Button(item.words.ignore) { Task { await doors.ignore(item) } }
                         .buttonStyle(OutlineButtonStyle())
@@ -617,6 +625,9 @@ struct TafKnocksPanel: View {
     /// Connect apps, for a writer the taf couldn't help because an app isn't connected; nil for someone who doesn't
     /// manage the taf.
     var openConnect: (() -> Void)? = nil
+    /// Coach on the taf with words in its box, for a writer whose taf needs something of its setup; nil for someone who
+    /// doesn't manage the taf or may not use Coach.
+    var askCoach: ((String) -> Void)? = nil
 
     var body: some View {
         let open = doors.openKnocks.filter { !$0.isLine }
@@ -625,7 +636,7 @@ struct TafKnocksPanel: View {
             // Replies waiting for the owner to send them, before the knocks, as on Android.
             ForEach(doors.replies) { HeldReplyCard(reply: $0, doors: doors) }
             // Then the writers it couldn't help, each waiting for the owner's own answer.
-            ForEach(doors.unanswered) { UnansweredCard(item: $0, doors: doors, openConnect: openConnect) }
+            ForEach(doors.unanswered) { UnansweredCard(item: $0, doors: doors, openConnect: openConnect, askCoach: askCoach) }
             if !waiting.isEmpty {
                 DoorPanel(stroke: Theme.amber.opacity(0.45)) {
                     Eyebrow(text: words("door.knocks_waiting"), color: Theme.amber)

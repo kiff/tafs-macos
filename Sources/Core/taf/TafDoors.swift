@@ -200,7 +200,8 @@ enum TafDoors {
             !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
 
-        /// Every line the app draws for it, tafs cloud's in the person's language. `connect` comes only for `no_app`.
+        /// Every line the app draws for it, tafs cloud's in the person's language. `connect` comes only for `no_app`;
+        /// `setup` and `setup_text` only for `needs_setup`.
         struct Words: Decodable, Equatable {
             let line: String
             let connect: String?
@@ -208,6 +209,20 @@ enum TafDoors {
             let ignore: String
             let prompt: String
             let changed: String
+            /// Add to the setup's words.
+            var setup: String? = nil
+            /// The need written in, put in the taf's Improve box for the owner to read and send: nothing is sent on the tap.
+            var setupText: String? = nil
+
+            enum CodingKeys: String, CodingKey { case line, connect, reply, ignore, prompt, changed, setup, setupText = "setup_text" }
+        }
+
+        /// Add to the setup's words and the need written in, only when both are sent with something in them.
+        var addToSetup: (button: String, text: String)? {
+            guard let button = words.setup, let text = words.setupText,
+                  !button.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            return (button, text)
         }
 
         enum CodingKeys: String, CodingKey { case run, door, to, subject, cantDo = "cant_do", words }

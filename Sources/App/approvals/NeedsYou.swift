@@ -1027,27 +1027,24 @@ struct SignInNeedCard: View {
     let need: SignInNeed
     /// Reads Home again after Later or Skip this run.
     var reread: () async -> Void = {}
+    @State private var whyShown = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(verbatim: need.words.title.uppercased()).font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                .foregroundColor(need.stopped ? Theme.no : Theme.amberText)
-            Text(verbatim: need.words.line).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
+            // tafs cloud's eyebrow above its title, as the frames draw it; an older tafs cloud sends none.
+            if let eyebrow = need.words.eyebrow {
+                Text(verbatim: eyebrow.uppercased()).font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                    .foregroundColor(need.stopped ? Theme.no : Theme.amberText)
+            }
+            Text(verbatim: need.words.title).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
-            Text(verbatim: need.taf.name).font(.system(size: 13)).foregroundColor(Theme.soft)
-            if let why = need.words.why {
+            Text(verbatim: need.words.line).font(.system(size: 13)).foregroundColor(Theme.soft)
+                .fixedSize(horizontal: false, vertical: true)
+            // A why with no label for its control (an older tafs cloud): its words under the line.
+            if let why = need.words.why, need.words.whyTitle == nil {
                 Text(verbatim: why).font(.system(size: 12.5)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
             }
-            HStack(spacing: 10) {
-                if model.siteSignIn != nil {
-                    Button(need.words.signIn) { Task { await model.signIn(need) } }
-                        .buttonStyle(PrimaryButtonStyle()).fixedSize()
-                        .accessibilityIdentifier("needs-you.sign-in")
-                }
-                Button { Task { await model.putOff(need, reread: reread) } } label: { Text(verbatim: need.words.other).padding(.horizontal, 16) }
-                    .buttonStyle(OutlineButtonStyle()).fixedSize()
-                    .accessibilityIdentifier(need.stopped ? "needs-you.sign-in.skip" : "needs-you.sign-in.later")
-            }
+            buttons
             if let problem = model.signInProblem[need.id] {
                 Text(verbatim: problem).font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
             }
@@ -1059,5 +1056,28 @@ struct SignInNeedCard: View {
             .stroke(need.stopped ? Theme.no.opacity(0.35) : Theme.amber.opacity(0.55)))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("needs-you.sign-in-need")
+    }
+
+    /// Sign in again, then Later or Skip this run beside it, then Why? when tafs cloud labels it, as the frames draw them.
+    private var buttons: some View {
+            HStack(spacing: 10) {
+                if model.siteSignIn != nil {
+                    Button(need.words.signIn) { Task { await model.signIn(need) } }
+                        .buttonStyle(PrimaryButtonStyle()).fixedSize()
+                        .accessibilityIdentifier("needs-you.sign-in")
+                }
+                Button { Task { await model.putOff(need, reread: reread) } } label: { Text(verbatim: need.words.other).padding(.horizontal, 16) }
+                    .buttonStyle(OutlineButtonStyle()).fixedSize()
+                    .accessibilityIdentifier(need.stopped ? "needs-you.sign-in.skip" : "needs-you.sign-in.later")
+                if let why = need.words.why, let title = need.words.whyTitle {
+                    Button { whyShown.toggle() } label: { Text(verbatim: title).padding(.horizontal, 16) }
+                        .buttonStyle(OutlineButtonStyle()).fixedSize()
+                        .accessibilityIdentifier("needs-you.sign-in.why")
+                        .popover(isPresented: $whyShown) {
+                            Text(verbatim: why).font(.system(size: 13)).foregroundColor(Theme.ink)
+                                .fixedSize(horizontal: false, vertical: true).frame(width: 300, alignment: .leading).padding(12)
+                        }
+                }
+            }
     }
 }
