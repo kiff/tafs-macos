@@ -629,11 +629,10 @@ struct SavedSignIns: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: site.site).font(.system(size: 13, weight: .medium)).foregroundColor(Theme.ink)
                 // tafs cloud's health line, and who uses it beside it ("used by Month end"), as one line.
+                // Both in the health's tone, as frame 2c; Why? after them.
                 HStack(spacing: 4) {
-                    if let health = site.health { healthLine(health, site: site.site) }
-                    if let used = site.usedByWords {
-                        Text(verbatim: (site.health == nil ? "" : "· ") + used).font(.system(size: 12.5)).foregroundColor(Theme.soft)
-                    }
+                    if let health = site.health { healthLine(health, site: site.site, usedBy: site.usedByWords) }
+                    else if let used = site.usedByWords { Text(verbatim: used).font(.system(size: 12.5)).foregroundColor(Theme.soft) }
                 }
             }
             Spacer(minLength: 8)
@@ -653,8 +652,8 @@ struct SavedSignIns: View {
         }
     }
 
-    @ViewBuilder private func healthLine(_ health: BrowserWays.Health, site: String) -> some View {
-        Text(verbatim: health.words.line).font(.system(size: 12.5)).foregroundColor(color(health.tone))
+    @ViewBuilder private func healthLine(_ health: BrowserWays.Health, site: String, usedBy: String? = nil) -> some View {
+        Text(verbatim: health.words.line + (usedBy.map { " · " + $0 } ?? "")).font(.system(size: 12.5)).foregroundColor(color(health.tone))
             .accessibilityIdentifier("connect.site.health")
         if let reason = health.words.why { whyButton(reason, site: site) }
     }

@@ -457,26 +457,23 @@ struct UnansweredCard: View {
                 .accessibilityIdentifier("unanswered.text")
             // Send on its own row, so its words are never cut whatever the width; Connect an app and Ignore share the
             // row under it, each as wide as the other.
+            // With Add to the setup, it's the card's first act, on its own row, and Answer them yourself joins Ignore under
+            // it (frame #2311).
+            let setup = askCoach == nil ? nil : item.addToSetup
             VStack(spacing: 10) {
-                Button { Task { if await doors.sendOwn(item, text: text) { text = "" } } } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "key.fill").accessibilityHidden(true)
-                        Text(verbatim: item.words.reply)
-                    }
+                if let setup, let askCoach {
+                    Button(setup.button) { askCoach(setup.text) }
+                        .buttonStyle(PrimaryButtonStyle())
+                        .accessibilityIdentifier("unanswered.setup")
+                } else {
+                    sendButton.buttonStyle(PrimaryButtonStyle())
                 }
-                .buttonStyle(PrimaryButtonStyle())
-                .disabled(!TafDoors.Unanswered.sendable(text))
-                .accessibilityIdentifier("unanswered.send")
                 HStack(spacing: 10) {
+                    if setup != nil { sendButton.buttonStyle(OutlineButtonStyle()) }
                     if let connect = item.words.connect, let openConnect {
                         Button(connect, action: openConnect)
                             .buttonStyle(OutlineButtonStyle())
                             .accessibilityIdentifier("unanswered.connect")
-                    }
-                    if let setup = item.addToSetup, let askCoach {
-                        Button(setup.button) { askCoach(setup.text) }
-                            .buttonStyle(OutlineButtonStyle())
-                            .accessibilityIdentifier("unanswered.setup")
                     }
                     Button(item.words.ignore) { Task { await doors.ignore(item) } }
                         .buttonStyle(OutlineButtonStyle())
@@ -485,6 +482,18 @@ struct UnansweredCard: View {
             }
             .disabled(doors.busy)
         }
+    }
+
+    /// Answer them yourself: the owner's own words, sent on the security key as typed.
+    private var sendButton: some View {
+        Button { Task { if await doors.sendOwn(item, text: text) { text = "" } } } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "key.fill").accessibilityHidden(true)
+                Text(verbatim: item.words.reply)
+            }
+        }
+        .disabled(!TafDoors.Unanswered.sendable(text))
+        .accessibilityIdentifier("unanswered.send")
     }
 }
 
