@@ -8,7 +8,7 @@ private let page = #"""
   {"run":"run_1","door":"d1","to":"Ben","subject":"Refund for order 1042","at":"2026-11-28T08:00:00Z","cant_do":"no_app",
    "words":{"line":"Refunds can't do what Ben asked: the app it needs isn't connected.","connect":"Connect an app","reply":"Answer them yourself","ignore":"Ignore","prompt":"Send this reply to Ben","changed":"The reply changed since you read it."}},
   {"run":"run_3","door":"d1","to":"Cy","at":"2026-11-28T08:02:00Z","cant_do":"needs_setup","needs":["sheet","folder"],
-   "words":{"line":"Refunds needs something from you before it can do what Cy asked: a spreadsheet and a folder. Their message waits here, and they haven't been answered.","reply":"Answer them yourself","ignore":"Ignore","prompt":"Send this reply to Cy","changed":"The reply changed since you read it."}},
+   "words":{"line":"Refunds needs something from you before it can do what Cy asked: a spreadsheet and a folder. Their message waits here, and they haven't been answered.","reply":"Answer them yourself","ignore":"Ignore","prompt":"Send this reply to Cy","changed":"The reply changed since you read it.","setup":"Add to the setup","setup_text":"Someone asked File receipts for something it can't do yet: it needs a spreadsheet and a folder. Add it to the setup."}},
   {"run":"run_2","door":"d1","to":"Ana","at":"2026-11-28T08:01:00Z","cant_do":"unfinished",
    "words":{"line":"Refunds couldn't finish what Ana asked.","reply":"Answer them yourself","ignore":"Ignore","prompt":"Send this reply to Ana","changed":"The reply changed since you read it."}}
 ]}
@@ -80,13 +80,13 @@ let tafUnansweredMacTests: [Test] = [
         try expect(transport.sent[1].headers[Passkeys.headerName] == nil, "no assertion")
         try expectEqual(model.unanswered.map(\.run), ["run_1", "run_3"])
     }),
-    Test("the screenshot: three writers the taf couldn't help: an app not connected (Connect an app), something it needs from the owner, and one it couldn't finish, light and dark", awaiting: { @MainActor in
+    Test("the screenshot: three writers the taf couldn't help: an app not connected (Connect an app), something it needs from the owner (Add to the setup), and one it couldn't finish, light and dark", awaiting: { @MainActor in
         let (model, _) = doors([(200, page)])
         await model.load()
         let taf = try AccountClient.decoder.decode(Home.Taf.self, from: Data(refunds.utf8))
         try FileManager.default.createDirectory(at: URL(fileURLWithPath: "build/screenshots"), withIntermediateDirectories: true)
         for dark in [false, true] {
-            let view = TafKnocksPanel(taf: taf, doors: model, offered: false, openConnect: {})
+            let view = TafKnocksPanel(taf: taf, doors: model, offered: false, openConnect: {}, askCoach: { _ in })
                 .padding(20).frame(width: 520, alignment: .topLeading).background(Theme.background)
                 .environment(\.words, Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["en"]))
             guard let bitmap = Snapshot.bitmap(of: view, size: CGSize(width: 520, height: 920), dark: dark), let png = Snapshot.png(bitmap) else { throw Failure(description: "no PNG") }

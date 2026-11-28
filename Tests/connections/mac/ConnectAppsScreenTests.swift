@@ -93,9 +93,9 @@ let connectAppsMacTests: [Test] = [
            "way_words":{"title":"Cloud browser","line":"Works while your computer is off."}}
         ],
         "saved_sign_ins":[
-          {"grant":"g_web","site":"supplier-portal.example","used_by":["File invoices"],"sign_in":{"title":"Sign in again"},"health":{"state":"needs_you_soon","words":{"line":"Needs you by Tue 2 Dec","why":"At 07:00, tafs opened one page of the site with your saved sign-in, without clicking anything. The site set your saved sign-in to end on 2 Dec."}}},
-          {"grant":"g_web","site":"books.example","used_by":["Month end"],"sign_in":{"title":"Sign in again"},"health":{"state":"signed_in","words":{"line":"Signed in · checked today 07:00"}}},
-          {"grant":"g_web","site":"tax-office.example","used_by":["VAT return"],"sign_in":{"title":"Sign in again"},"health":{"state":"stopped","words":{"line":"Stopped working at 07:55","why":"At 07:55, tafs opened one page of the site with your saved sign-in, without clicking anything. The site asked to sign in again."}}}
+          {"grant":"g_web","site":"supplier-portal.example","used_by":["File invoices"],"used_by_words":"used by File invoices","sign_in":{"title":"Sign in again"},"health":{"state":"needs_you_soon","words":{"line":"Needs you by Tue 2 Dec","why":"At 07:00, tafs opened one page of the site with your saved sign-in, without clicking anything. The site set your saved sign-in to end on 2 Dec."}}},
+          {"grant":"g_web","site":"books.example","used_by":["Month end"],"used_by_words":"used by Month end and Payroll","sign_in":{"title":"Sign in again"},"health":{"state":"signed_in","words":{"line":"Signed in · checked today 07:00"}}},
+          {"grant":"g_web","site":"tax-office.example","used_by":["VAT return"],"used_by_words":"used by VAT return","sign_in":{"title":"Sign in again"},"health":{"state":"stopped","words":{"line":"Stopped working at 07:55","why":"At 07:55, tafs opened one page of the site with your saved sign-in, without clicking anything. The site asked to sign in again."}}}
         ],
         "ways":[
           {"way":"cloud","words":{"title":"Cloud browser","line":"Works while your computer is off.","facts":["A fresh browser for each run, only on the sites you allow.","You sign in once, in a live view. Your password is never kept."],"status":"3 sign-ins saved"}},
@@ -139,9 +139,9 @@ let connectAppsMacTests: [Test] = [
         let home = #"""
         {"tafs":[],"sign_ins":[
           {"kind":"sign_in_soon","grant":"g_web","site":"supplier-portal.example","taf":{"id":"t1","name":"File invoices"},
-           "words":{"title":"Sign-in · needs you soon","line":"supplier-portal.example asks you to sign in again by Tue 2 Dec","sign_in":"Sign in again","later":"Later","why":"File invoices runs there every day at 8:00. Until then it works as now."}},
+           "words":{"eyebrow":"Sign-in · needs you soon","title":"Your sign-in at supplier-portal.example","line":"Needs you by Tue 2 Dec","sign_in":"Sign in again","later":"Later","why":"At 07:00, tafs opened one page of the site with your saved sign-in, without clicking anything. The site set your saved sign-in to end on 2 Dec.","why_title":"Why?"}},
           {"kind":"sign_in_stopped","grant":"g_web","site":"tax-office.example","taf":{"id":"t2","name":"VAT return"},
-           "words":{"title":"Sign-in · stopped working","line":"VAT return's 8:00 run waits for you. It won't run with a broken sign-in, and it's skipped only if you skip it.","sign_in":"Sign in again","skip":"Skip this run"}}
+           "words":{"eyebrow":"Sign-in · stopped working","title":"Your sign-in at tax-office.example","line":"VAT return's 8:00 run waits for you. It won't run with a broken sign-in, and it's skipped only if you skip it.","sign_in":"Sign in again","skip":"Skip this run","why":"At 07:55, tafs opened one page of the site with your saved sign-in, without clicking anything. The site asked to sign in again.","why_title":"Why?"}}
         ]}
         """#
         let page = try AccountClient.decoder.decode(Home.Page.self, from: Data(home.utf8))

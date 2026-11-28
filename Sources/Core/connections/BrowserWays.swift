@@ -55,12 +55,14 @@ enum BrowserWays {
         let grant: String
         let site: String
         let usedBy: [String]
+        /// Its tafs joined in the person's language ("used by Month end and Payroll"), tafs cloud's words; nil when none uses it.
+        let usedByWords: String?
         let health: Health?
         /// Sign in again's title, in tafs cloud's words; nil when tafs cloud offers none.
         let signIn: String?
         var id: String { grant + "|" + site }
 
-        enum CodingKeys: String, CodingKey { case grant, site, usedBy = "used_by", health, signIn = "sign_in" }
+        enum CodingKeys: String, CodingKey { case grant, site, usedBy = "used_by", usedByWords = "used_by_words", health, signIn = "sign_in" }
         private struct Action: Decodable { let title: String? }
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -70,6 +72,7 @@ enum BrowserWays {
             self.grant = grant
             self.site = site
             usedBy = (((try? c.decodeIfPresent([String].self, forKey: .usedBy)) ?? nil) ?? []).compactMap(BrowserWays.shown)
+            usedByWords = BrowserWays.text(c, .usedByWords)
             // Health that doesn't read is none: the site is still listed, with nothing said about its sign-in.
             health = (try? c.decodeIfPresent(Health.self, forKey: .health)) ?? nil
             signIn = ((try? c.decodeIfPresent(Action.self, forKey: .signIn)) ?? nil)?.title.flatMap(BrowserWays.shown)

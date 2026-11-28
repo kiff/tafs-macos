@@ -12,7 +12,7 @@ private let page = #"""
   {"entry":"stripe","name":"Stripe","state":"connected","way":"cloud"}
 ],
 "saved_sign_ins":[
-  {"grant":"g_web","site":"supplier-portal.example","used_by":["File invoices"],"sign_in":{"title":"Sign in again","words":"Opens the site."},
+  {"grant":"g_web","site":"supplier-portal.example","used_by":["File invoices"],"used_by_words":"used by File invoices","sign_in":{"title":"Sign in again","words":"Opens the site."},
    "health":{"state":"needs_you_soon","needs_you_by":"2026-12-02T00:00:00Z","checked_at":"2026-11-28T07:00:00Z",
     "words":{"line":"Needs you by Tue 2 Dec","why":"At 07:00, tafs opened one page of the site with your saved sign-in, without clicking anything. The site set your saved sign-in to end on 2 Dec."}}},
   {"grant":"g_web","site":"books.example","used_by":["Month end"],"health":{"state":"signed_in","checked_at":"2026-11-28T07:00:00Z","words":{"line":"Signed in · checked today 07:00"}}},
@@ -52,6 +52,8 @@ let connectionsBrowserWaysTests: [Test] = [
         try expectEqual(web.map { $0.health?.tone }, [.soon, .plain, .stopped, .plain, .plain, nil])
         try expectEqual(web.map { $0.health?.asksToSignIn ?? false }, [true, false, true, false, false, false])
         try expectEqual(web[0].usedBy, ["File invoices"])
+        try expectEqual(web[0].usedByWords, "used by File invoices")
+        try expect(web[1].usedByWords == nil, "none sent: no line beside the health")
         try expectEqual(web[0].signIn, "Sign in again")
         try expect(web[1].signIn == nil, "none offered: none drawn")
         try expectEqual(web[0].health?.words.line, "Needs you by Tue 2 Dec")

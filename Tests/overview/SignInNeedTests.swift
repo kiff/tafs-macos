@@ -5,9 +5,9 @@ import Foundation
 private let home = #"""
 {"tafs":[],"sign_ins":[
   {"kind":"sign_in_soon","grant":"g_web","site":"supplier-portal.example","needs_you_by":"2026-12-02T00:00:00Z","taf":{"id":"t1","name":"File invoices"},
-   "words":{"title":"Sign-in · needs you soon","line":"supplier-portal.example asks you to sign in again by Tue 2 Dec","sign_in":"Sign in again","later":"Later","why":"At 07:00, tafs opened one page of the site with your saved sign-in."}},
+   "words":{"eyebrow":"Sign-in · needs you soon","title":"Your sign-in at supplier-portal.example","line":"Needs you by Tue 2 Dec","sign_in":"Sign in again","later":"Later","why":"At 07:00, tafs opened one page of the site with your saved sign-in.","why_title":"Why?"}},
   {"kind":"sign_in_stopped","grant":"g_web","site":"tax-office.example","checked_at":"2026-11-28T06:55:00Z","run_at":"2026-11-28T07:00:00Z","taf":{"id":"t2","name":"VAT return"},
-   "words":{"title":"Sign-in · stopped working","line":"VAT return's 8:00 run waits for you. It won't run with a broken sign-in, and it's skipped only if you skip it.","sign_in":"Sign in again","skip":"Skip this run"}},
+   "words":{"title":"Sign-in · stopped working","line":"VAT return's 8:00 run waits for you. It won't run with a broken sign-in, and it's skipped only if you skip it.","sign_in":"Sign in again","skip":"Skip this run","why_title":"Why?"}},
   {"kind":"sign_in_maybe","grant":"g","site":"s","taf":{"id":"t","name":"n"},"words":{"title":"x","line":"y","sign_in":"z","later":"Later"}},
   {"kind":"sign_in_soon","grant":"g","site":"s","taf":{"id":"t","name":"n"},"words":{"title":"x","line":"y"}},
   {"kind":"sign_in_soon","grant":"","site":"s","taf":{"id":"t","name":"n"},"words":{"title":"x","line":"y","sign_in":"z","later":"Later"}},
@@ -28,6 +28,10 @@ let signInNeedTests: [Test] = [
         try expectEqual(page.signIns.filter { $0.site == "tax-office.example" }.map(\.taf.id), ["t2", "t3"])
         try expectEqual(Set(page.signIns.map(\.id)).count, page.signIns.count)
         try expectEqual(page.signIns[0].taf.name, "File invoices")
+        try expectEqual(page.signIns[0].words.eyebrow, "Sign-in · needs you soon")
+        try expectEqual(page.signIns[0].words.whyTitle, "Why?")
+        try expect(page.signIns[1].words.eyebrow == nil, "a tafs cloud before eyebrows: none drawn")
+        try expect(page.signIns[1].words.whyTitle == nil, "Why?'s label with no why: no control")
         try expect(page.signIns[0].words.why != nil && page.signIns[1].words.why == nil, "Why?, only when sent")
         let older = try AccountClient.decoder.decode(Home.Page.self, from: Data(#"{"tafs":[]}"#.utf8))
         try expect(older.signIns.isEmpty, "a tafs cloud before them: none")

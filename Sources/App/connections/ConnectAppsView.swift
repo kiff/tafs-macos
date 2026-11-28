@@ -611,11 +611,31 @@ struct SavedSignIns: View {
         .padding(.leading, 34).padding(.bottom, 10)
     }
 
+    /// A site's first two letters, upper-cased ("supplier-portal.example" is "SP"): its first word's, then its second's.
+    static func initials(_ site: String) -> String {
+        let name = site.split(separator: ".").first.map(String.init) ?? site
+        let words = name.split(whereSeparator: { $0 == "-" || $0 == "_" }).filter { !$0.isEmpty }
+        let letters = words.count > 1 ? words.prefix(2).compactMap(\.first) : Array(name.prefix(2))
+        return String(letters).uppercased()
+    }
+
     @ViewBuilder private func siteRow(_ site: BrowserWays.SavedSignIn) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(verbatim: site.site).font(.system(size: 13, weight: .medium)).foregroundColor(Theme.ink)
+        HStack(alignment: .center, spacing: 10) {
+            // The site's tile, as the frames draw it: its first letters, never words.
+            Text(verbatim: Self.initials(site.site)).font(.system(size: 11, weight: .bold)).foregroundColor(Theme.soft)
+                .frame(width: 26, height: 26)
+                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Theme.soft.opacity(0.1)))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: site.site).font(.system(size: 13, weight: .medium)).foregroundColor(Theme.ink)
+                // tafs cloud's health line, and who uses it beside it ("used by Month end"), as one line.
+                // Both in the health's tone, as frame 2c; Why? after them.
+                HStack(spacing: 4) {
+                    if let health = site.health { healthLine(health, site: site.site, usedBy: site.usedByWords) }
+                    else if let used = site.usedByWords { Text(verbatim: used).font(.system(size: 12.5)).foregroundColor(Theme.soft) }
+                }
+            }
             Spacer(minLength: 8)
-            if let health = site.health { healthLine(health, site: site.site) }
             // Sign in again, tafs cloud's words: on every saved sign-in it offers, so a sign-in can be refreshed before it
             // breaks; in the accent when it needs the owner.
             if let title = site.signIn, model.siteSignIn != nil {
@@ -632,8 +652,8 @@ struct SavedSignIns: View {
         }
     }
 
-    @ViewBuilder private func healthLine(_ health: BrowserWays.Health, site: String) -> some View {
-        Text(verbatim: health.words.line).font(.system(size: 12.5)).foregroundColor(color(health.tone))
+    @ViewBuilder private func healthLine(_ health: BrowserWays.Health, site: String, usedBy: String? = nil) -> some View {
+        Text(verbatim: health.words.line + (usedBy.map { " · " + $0 } ?? "")).font(.system(size: 12.5)).foregroundColor(color(health.tone))
             .accessibilityIdentifier("connect.site.health")
         if let reason = health.words.why { whyButton(reason, site: site) }
     }

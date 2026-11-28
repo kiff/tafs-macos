@@ -26,7 +26,7 @@ let tafUnansweredTests: [Test] = [
         let body = """
         {"doors":[],"apps":[],"knocks":[],"replies":[],"unanswered":[
           {"run":"run_7","door":"d1","to":"Ben","at":"2026-11-28T10:40:00Z","cant_do":"needs_setup","needs":["sheet","folder"],
-           "words":{"line":"File receipts needs something from you before it can do what Ben asked: a spreadsheet and a folder. Their message waits here, and they haven't been answered.","reply":"Answer them yourself","ignore":"Ignore","prompt":"Send this reply to Ben","changed":"The reply changed since you read it."}},
+           "words":{"line":"File receipts needs something from you before it can do what Ben asked: a spreadsheet and a folder. Their message waits here, and they haven't been answered.","reply":"Answer them yourself","ignore":"Ignore","prompt":"Send this reply to Ben","changed":"The reply changed since you read it.","setup":"Add to the setup","setup_text":"Someone asked File receipts for something it can't do yet: it needs a spreadsheet and a folder. Add it to the setup."}},
           {"run":"run_8","door":"d1","to":"Ana","at":"2026-11-28T10:41:00Z","cant_do":"needs_setup",
            "words":{"line":"File receipts needs something from you before it can do what Ana asked. Their message waits here, and they haven't been answered.","reply":"Answer them yourself","ignore":"Ignore","prompt":"Send this reply to Ana","changed":"The reply changed since you read it."}}
         ]}
@@ -36,6 +36,21 @@ let tafUnansweredTests: [Test] = [
         try expectEqual(page.unanswered.map(\.cantDo), ["needs_setup", "needs_setup"])
         try expect(page.unanswered[0].words.line.contains("a spreadsheet and a folder"), "what it needs, in tafs cloud's words")
         try expect(page.unanswered.allSatisfy { $0.words.connect == nil }, "no Connect an app: nothing to connect")
+        try expectEqual(page.unanswered[0].addToSetup?.button, "Add to the setup")
+        try expect(page.unanswered[0].addToSetup?.text.hasSuffix("Add it to the setup.") == true, "the need written in, as sent")
+        try expect(page.unanswered[0].addToSetup?.text.contains("Ben") == false, "it names no writer")
+        try expect(page.unanswered[1].addToSetup == nil, "none sent: no Add to the setup")
+    },
+    Test("Add to the setup is drawn only with both its words and the need written in, each with something in it") {
+        func item(_ extra: String) throws -> TafDoors.Unanswered {
+            let body = #"{"run":"r","door":"d","to":"Ben","cant_do":"needs_setup","words":{"line":"x","reply":"r","ignore":"i","prompt":"p","changed":"c"\#(extra)}}"#
+            return try AccountClient.decoder.decode(TafDoors.Unanswered.self, from: Data(body.utf8))
+        }
+        try expect(try item(#","setup":"Add to the setup""#).addToSetup == nil, "no need written in")
+        try expect(try item(#","setup_text":"Add a folder.""#).addToSetup == nil, "no button words")
+        try expect(try item(#","setup":" ","setup_text":"Add a folder.""#).addToSetup == nil, "empty button words")
+        try expect(try item(#","setup":"Add to the setup","setup_text":"\n""#).addToSetup == nil, "an empty need")
+        try expectEqual(try item(#","setup":"Add to the setup","setup_text":"Add a folder.""#).addToSetup?.text, "Add a folder.")
     },
     Test("an own answer is sendable only with words in it; its length is tafs cloud's to judge") {
         try expect(!TafDoors.Unanswered.sendable(""), "empty")
