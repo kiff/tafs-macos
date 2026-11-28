@@ -455,26 +455,20 @@ struct UnansweredCard: View {
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.soft.opacity(0.08)))
                 .accessibilityLabel(Text(verbatim: item.words.reply))
                 .accessibilityIdentifier("unanswered.text")
-            // Send on its own row, so its words are never cut whatever the width; Connect an app and Ignore share the
-            // row under it, each as wide as the other.
-            // With Add to the setup, it's the card's first act, on its own row, and Answer them yourself joins Ignore under
-            // it (frame #2311).
-            let setup = askCoach == nil ? nil : item.addToSetup
+            // What fixes the cause comes first, on its own row so its words are never cut: Add to the setup, else Connect
+            // an app. Answer them yourself then joins Ignore under it, each as wide as the other; with neither, it's the
+            // card's first act (frame #2311).
+            let fix = firstAct
             VStack(spacing: 10) {
-                if let setup, let askCoach {
-                    Button(setup.button) { askCoach(setup.text) }
+                if let fix {
+                    Button(fix.title, action: fix.act)
                         .buttonStyle(PrimaryButtonStyle())
-                        .accessibilityIdentifier("unanswered.setup")
+                        .accessibilityIdentifier(fix.id)
                 } else {
                     sendButton.buttonStyle(PrimaryButtonStyle())
                 }
                 HStack(spacing: 10) {
-                    if setup != nil { sendButton.buttonStyle(OutlineButtonStyle()) }
-                    if let connect = item.words.connect, let openConnect {
-                        Button(connect, action: openConnect)
-                            .buttonStyle(OutlineButtonStyle())
-                            .accessibilityIdentifier("unanswered.connect")
-                    }
+                    if fix != nil { sendButton.buttonStyle(OutlineButtonStyle()) }
                     Button(item.words.ignore) { Task { await doors.ignore(item) } }
                         .buttonStyle(OutlineButtonStyle())
                         .accessibilityIdentifier("unanswered.ignore")
@@ -482,6 +476,14 @@ struct UnansweredCard: View {
             }
             .disabled(doors.busy)
         }
+    }
+
+    /// The act that fixes why the taf couldn't help: Add to the setup for `needs_setup`, Connect an app for `no_app`; nil
+    /// when there's neither, or it isn't this person's to take.
+    private var firstAct: (title: String, id: String, act: () -> Void)? {
+        if let setup = item.addToSetup, let askCoach { return (setup.button, "unanswered.setup", { askCoach(setup.text) }) }
+        if let connect = item.words.connect, let openConnect { return (connect, "unanswered.connect", openConnect) }
+        return nil
     }
 
     /// Answer them yourself: the owner's own words, sent on the security key as typed.
