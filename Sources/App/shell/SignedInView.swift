@@ -554,6 +554,14 @@ struct SignedInView: View {
                 return said
             }
         }
+        // Disconnect on a connection tafs cloud offered as unused: after tafs cloud's check, the usual disconnect at planque
+        // (Touch ID, or the phone), as in Connect apps; what it says, nil for nothing.
+        let connect = self.connect
+        pages.endUnused = { grant, prompt in
+            let id = "unused:" + grant
+            await connect.disconnect(grant, prompt: prompt, id: id)
+            return connect.notes[id]
+        }
         tafPages = pages
         openTaf = taf.id
     }
