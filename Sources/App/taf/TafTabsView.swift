@@ -37,6 +37,9 @@ final class TafPagesModel: ObservableObject {
     var removeForGood: (() async -> String?)?
     /// What the removal takes with it, in tafs cloud's words, read before the key is asked.
     var removalPreview: (() async -> String?)?
+    /// Disconnect on a connection tafs cloud offered as unused, by grant, with the confirmation's title for the owner's
+    /// prompt: tafs cloud's check, then the usual disconnect (`UnusedDisconnect`). Set by the window; nil offers none.
+    var endUnused: ((_ grant: String, _ prompt: String) async -> String?)?
     enum State<Page: Equatable>: Equatable {
         case loading
         case loaded(Page)
@@ -334,6 +337,15 @@ final class TafPagesModel: ObservableObject {
             let proof = await proof()
             setup = .loaded(try await cloud.setup(of: taf, proof: proof))
         } catch { setup = .unread(why: NeedsYouModel.why(error)) }
+    }
+
+    /// Disconnect on an unused connection (`endUnused`), then the Setup read again; what to say, nil for nothing.
+    func disconnect(unused grant: String, prompt: String) async -> String? {
+        guard let endUnused else { return nil }
+        let cloud = self.cloud, taf = self.taf, proof = self.proof
+        return await UnusedDisconnect.run(check: { try await cloud.disconnectCheck(taf: taf, grant: grant, proof: await proof()) },
+                                          disconnect: { await endUnused(grant, prompt) },
+                                          reread: { await self.loadSetup() }, why: NeedsYouModel.why)
     }
 }
 
@@ -682,6 +694,12 @@ struct ConnectedAppSheet: View {
     let node: TafSetup.Node
     let close: () -> Void
     let openActivity: (String) -> Void
+    /// Disconnect on a connection tafs cloud offered as unused (grant, prompt): what to say, nil for nothing. Nil for
+    /// someone who doesn't manage the taf.
+    var disconnectUnused: ((String, String) async -> String?)? = nil
+    @State private var confirming = false
+    @State private var ending = false
+    @State private var said: String?
 
     var body: some View {
         let app = node.app
@@ -694,6 +712,7 @@ struct ConnectedAppSheet: View {
             if let status = app.statusWords {
                 Text(verbatim: status).font(.system(size: 14)).foregroundColor(app.reconnect ? Theme.amberText : Theme.soft)
             }
+            if let unused = app.unused, let disconnectUnused { unusedRow(unused, disconnect: disconnectUnused) }
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     if !app.actions.isEmpty {
@@ -731,6 +750,39 @@ struct ConnectedAppSheet: View {
         .padding(20)
         .frame(width: 480, height: 440)
         .background(Theme.background)
+    }
+
+    /// No version uses it (docs/api.md, "A connection no version uses"): tafs cloud's line, then its Disconnect, which asks
+    /// tafs cloud's confirmation, then tafs cloud's check and the usual disconnect. Done, the sheet closes on the Setup read
+    /// again; anything to say stays here.
+    private func unusedRow(_ unused: TafSetup.Connection.Unused, disconnect: @escaping (String, String) async -> String?) -> some View {
+        let app = node.app
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(verbatim: unused.words).font(.system(size: 14)).foregroundColor(Theme.amberText)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("connection.unused")
+            Button(unused.remove) { confirming = true }
+                .buttonStyle(OutlineButtonStyle(color: Theme.no))
+                .disabled(ending)
+                .accessibilityIdentifier("connection.unused.disconnect")
+                .alert(Text(verbatim: unused.confirmTitle), isPresented: $confirming) {
+                    Button(unused.remove, role: .destructive) {
+                        Task {
+                            ending = true
+                            said = nil
+                            let note = await disconnect(app.id, unused.confirmTitle)
+                            ending = false
+                            if let note { said = note } else { close() }
+                        }
+                    }
+                    Button(words("common.cancel"), role: .cancel) {}
+                } message: {
+                    Text(verbatim: unused.confirmBody ?? "")
+                }
+            if let said {
+                Text(verbatim: said).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 }
 

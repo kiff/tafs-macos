@@ -257,10 +257,39 @@ struct TafSetup: Decodable, Equatable {
         let wayWords: BrowserWays.WayWords?
         /// A `cloud` connection's sites, each with its sign-in's health.
         let sites: [BrowserWays.SetupSite]
+        /// No version of the taf uses it and nothing waits on it (docs/api.md, "A connection no version uses"): tafs cloud's
+        /// line, its Disconnect and the confirmation's words. Only to someone who manages the taf; nil otherwise.
+        let unused: Unused?
+
+        /// tafs cloud's words for a connection no version uses, read only whole: the line, the button and the confirmation's
+        /// title. The app has no words of its own for it, so one missing any of them isn't offered.
+        struct Unused: Decodable, Equatable {
+            let words: String
+            let remove: String
+            let confirmTitle: String
+            /// The confirmation's body; nil when none is sent.
+            let confirmBody: String?
+
+            enum Keys: String, CodingKey { case words, remove, confirm }
+            enum ConfirmKeys: String, CodingKey { case title, body }
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: Keys.self)
+                let confirm = try c.nestedContainer(keyedBy: ConfirmKeys.self, forKey: .confirm)
+                guard let words = Lines.line(try c.decodeIfPresent(String.self, forKey: .words)),
+                      let remove = Lines.line(try c.decodeIfPresent(String.self, forKey: .remove)),
+                      let title = Lines.line(try confirm.decodeIfPresent(String.self, forKey: .title)) else {
+                    throw DecodingError.dataCorruptedError(forKey: .words, in: c, debugDescription: "an unused connection without its words")
+                }
+                self.words = words
+                self.remove = remove
+                confirmTitle = title
+                confirmBody = Lines.line((try? confirm.decodeIfPresent(String.self, forKey: .body)) ?? nil)
+            }
+        }
 
         enum Keys: String, CodingKey {
             case id, name, statusWords = "status_words", reconnect, actionWords = "action_words", actions, stats
-            case actionCount = "action_count", running, way, wayWords = "way_words", sites
+            case actionCount = "action_count", running, way, wayWords = "way_words", sites, unused
         }
         enum StatsKeys: String, CodingKey { case words, activityQuery = "activity_query" }
         init(from decoder: Decoder) throws {
@@ -280,6 +309,7 @@ struct TafSetup: Decodable, Equatable {
             way = sentWay == "cloud" || sentWay == "chrome" ? sentWay : nil
             wayWords = way == nil ? nil : (try? c.decodeIfPresent(BrowserWays.WayWords.self, forKey: .wayWords)) ?? nil
             sites = way == "cloud" ? (((try? c.decodeIfPresent([Lenient<BrowserWays.SetupSite>].self, forKey: .sites)) ?? nil)?.compactMap(\.value) ?? []) : []
+            unused = (try? c.decodeIfPresent(Unused.self, forKey: .unused)) ?? nil
         }
     }
 
@@ -417,5 +447,34 @@ extension CloudClient {
     /// (`Planque-Device-Signature`) when there is one, so it can list the taf's connected apps.
     func setup(of taf: String, proof: String? = nil) async throws -> TafSetup {
         try await get("/v1/tafs/\(Self.escaped(taf))/setup", headers: proof.map { ["Planque-Device-Signature": $0] } ?? [:])
+    }
+
+    /// Asked at Disconnect on a connection tafs cloud offered as unused (`POST /v1/tafs/{id}/connections/{grant}/disconnect-check`,
+    /// with this device's planque proof): it disconnects nothing. Still unused, it answers; in use now, a 409 `in_use`
+    /// throws `CloudRefusal` with tafs cloud's words.
+    func disconnectCheck(taf: String, grant: String, proof: String?) async throws {
+        _ = try await post("/v1/tafs/\(Self.escaped(taf))/connections/\(Self.escaped(grant))/disconnect-check", body: [String: String](),
+                           headers: proof.map { ["Planque-Device-Signature": $0] } ?? [:])
+    }
+}
+
+/// Disconnect on a connection tafs cloud offered as unused (docs/api.md, "A connection no version uses"), as Android's
+/// `disconnectUnused`: tafs cloud checks again first, with this device's planque proof. Still unused, it's the usual
+/// disconnect at planque, the owner's own confirmation. In use now, nothing is disconnected and tafs cloud's words say why.
+/// The Setup is read again either way. Answers what to say; nil when there's nothing to say.
+enum UnusedDisconnect {
+    static func run(check: () async throws -> Void, disconnect: () async -> String?, reread: () async -> Void,
+                    why: (Error) -> String) async -> String? {
+        do {
+            try await check()
+        } catch is CancellationError {
+            return nil
+        } catch {
+            await reread()
+            return why(error)
+        }
+        let said = await disconnect()
+        await reread()
+        return said
     }
 }

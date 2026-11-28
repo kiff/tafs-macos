@@ -33,7 +33,7 @@ struct ConnectedToolsRing: View {
             ConnectedAppSheet(node: node, close: { chosen = nil }, openActivity: { query in
                 chosen = nil
                 openActivity(query)
-            })
+            }, disconnectUnused: manages && model.endUnused != nil ? { grant, prompt in await model.disconnect(unused: grant, prompt: prompt) } : nil)
             .environment(\.words, words)
         }
         .alert(Text(verbatim: taf.name), isPresented: $job, actions: {
