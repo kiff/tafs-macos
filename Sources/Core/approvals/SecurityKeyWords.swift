@@ -65,7 +65,11 @@ enum SecurityKeySheetPurpose: Equatable {
     var titleKey: String { self == .approve ? "approval.security_key.title" : "approval.security_key.add_title" }
     var leadKey: String { self == .approve ? "approval.security_key.enter_pin" : "approval.security_key.add_enter_pin" }
     var actionKey: String { self == .approve ? "approval.approve" : "approval.security_key.add" }
-    /// Closing the sheet: Cancel for an approval (nothing approved); while pairing, it pairs this
-    /// computer without the key, as closing the sheet always has.
-    var closeKey: String { self == .approve ? "common.cancel" : "approval.security_key.pair_without" }
+    /// Closing the sheet: Cancel for an approval (nothing approved); while pairing, "Use my phone", which pairs this
+    /// computer without the key, as closing the sheet always has, and is the sheet's default.
+    var closeKey: String { self == .approve ? "common.cancel" : "approval.security_key.use_phone" }
+    /// Adding the key is optional, so the sheet says what a key is and what happens without one before it asks
+    /// anything, and that one can be added later (kiff/tafs `docs/computer-passkeys.md`). Nothing for an approval.
+    var explainKeys: [String] { self == .approve ? [] : ["approval.security_key.add_what", "approval.security_key.add_skip"] }
+    var laterKey: String? { self == .approve ? nil : "approval.security_key.add_later" }
 }

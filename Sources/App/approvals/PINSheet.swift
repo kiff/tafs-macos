@@ -26,6 +26,9 @@ final class PINSheetModel: ObservableObject, Identifiable {
     @Published var triesLine: String?
     /// The key is locked: nothing more is asked of it here.
     @Published var locked = false
+    /// A key is plugged in. Adding the key asks its PIN only once one is: until then the sheet says to plug it in, and
+    /// "Use my phone" is its only way on. An approval's sheet asks the PIN as it always has.
+    @Published var keyPlugged: Bool
     let reader = PINReader()
     /// Approving a request, or adding the key while this Mac pairs: only the sheet's words differ.
     let purpose: SecurityKeySheetPurpose
@@ -53,20 +56,35 @@ final class PINSheetModel: ObservableObject, Identifiable {
         self.attempt = attempt
         self.readTries = readTries
         self.done = done
+        self.keyPlugged = purpose == .approve
     }
 
-    /// Reads the tries left, as the key says them; a key that can't be read now says nothing yet.
-    func appeared() async {
-        do {
-            triesLine = SecurityKeyWords.triesLeft(try await readTries(), words: words)
-        } catch SecurityKeyFailure.pinBlocked {
-            show(SecurityKeyFailure.pinBlocked)
-        } catch {}
+    /// Reads the tries left, as the key says them; a key that can't be read now says nothing yet. Adding the key
+    /// reads again every second until a key is plugged in, or the sheet closes.
+    func appeared(every nanoseconds: UInt64 = 1_000_000_000) async {
+        while done != nil, !Task.isCancelled {
+            do {
+                triesLine = SecurityKeyWords.triesLeft(try await readTries(), words: words)
+                keyPlugged = true
+                return
+            } catch SecurityKeyFailure.pinBlocked {
+                keyPlugged = true
+                show(SecurityKeyFailure.pinBlocked)
+                return
+            } catch SecurityKeyFailure.noKey where purpose == .addKey {
+                keyPlugged = false
+                try? await Task.sleep(nanoseconds: nanoseconds)
+            } catch {
+                // A key is there but its tries couldn't be read: the PIN step says what's wrong, if anything.
+                keyPlugged = true
+                return
+            }
+        }
     }
 
     /// Takes the typed PIN and asks the key with it.
     func approve() async {
-        guard phase == .entering, !locked, done != nil else { return }
+        guard phase == .entering, !locked, keyPlugged, done != nil else { return }
         var bytes = reader.takeBytes()
         let pin: SecurityKeyPIN
         do { pin = try SecurityKeyPIN(utf8: &bytes) } catch { return show(error) }
@@ -184,20 +202,36 @@ struct PINSheet: View {
                 Text(verbatim: why).font(.system(size: 14)).foregroundColor(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text(words(model.purpose.leadKey)).font(.system(size: 14)).foregroundColor(Theme.soft)
-                .fixedSize(horizontal: false, vertical: true)
-            if let tries = model.triesLine {
-                Text(verbatim: tries).font(.system(size: 13)).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true)
+            // Adding the key: what a key is, and what happens without one, before anything is asked.
+            ForEach(model.purpose.explainKeys, id: \.self) { key in
+                Text(words(key)).font(.system(size: 14)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
             }
-            Eyebrow(text: words("approval.security_key.pin"))
-            SecurePINField(reader: model.reader, placeholder: words("approval.security_key.pin"))
-                .frame(height: 24)
-                .disabled(model.phase == .touching || model.locked)
+            if model.keyPlugged {
+                Text(words(model.purpose.leadKey)).font(.system(size: 14)).foregroundColor(Theme.soft)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let tries = model.triesLine {
+                    Text(verbatim: tries).font(.system(size: 13)).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                }
+                Eyebrow(text: words("approval.security_key.pin"))
+                SecurePINField(reader: model.reader, placeholder: words("approval.security_key.pin"))
+                    .frame(height: 24)
+                    .disabled(model.phase == .touching || model.locked)
+                if model.purpose == .addKey {
+                    Text(words("approval.security_key.add_not_password")).font(.system(size: 13)).foregroundColor(Theme.dim)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            } else {
+                Text(words("approval.security_key.add_plug_in")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.soft)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if model.phase == .touching {
                 Text(words("approval.security_key.touch")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.amberText)
             }
             if let message = model.message {
                 Text(verbatim: message).font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
+            }
+            if let later = model.purpose.laterKey {
+                Text(words(later)).font(.system(size: 12)).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true)
             }
             buttons
         }
@@ -215,10 +249,19 @@ struct PINSheet: View {
                 Button(words("approval.security_key.on_phone")) { model.onPhone() }
             }
             Spacer()
-            Button(words(model.purpose.closeKey)) { model.cancel() }.keyboardShortcut(.cancelAction)
-            Button(words(model.purpose.actionKey)) { Task { await model.approve() } }
-                .keyboardShortcut(.defaultAction)
-                .disabled(model.phase == .touching || model.locked)
+            if model.purpose == .addKey {
+                // Adding a key is optional: "Use my phone" is the default, and Add is there once a key is plugged in.
+                if model.keyPlugged {
+                    Button(words(model.purpose.actionKey)) { Task { await model.approve() } }
+                        .disabled(model.phase == .touching || model.locked)
+                }
+                Button(words(model.purpose.closeKey)) { model.cancel() }.keyboardShortcut(.defaultAction)
+            } else {
+                Button(words(model.purpose.closeKey)) { model.cancel() }.keyboardShortcut(.cancelAction)
+                Button(words(model.purpose.actionKey)) { Task { await model.approve() } }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(model.phase == .touching || model.locked)
+            }
         }
     }
 }
