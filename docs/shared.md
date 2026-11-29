@@ -102,3 +102,9 @@ tests run on it.
 `scripts/shared.sh drift` fails when kiff/tafs main is **more than 20 commits** past the pin,
 or when the first commit past it is **more than 7 days** old. CI runs it on every pull request
 and each night.
+
+**The commerce contract may not trail at all.** `scripts/commerce-contract.sh` fails when
+`contracts/commerce-v1.json` or `contracts/commerce-v1-fixtures/` at the pin differs from kiff/tafs
+main (their git object ids, read through the API), so every commerce screen draws the version
+kiff/tafs serves. It passes while main has no commerce contract. The fix is to move the pin to
+main's commit. It runs beside the drift check, on every pull request and each night.
