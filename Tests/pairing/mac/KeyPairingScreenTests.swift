@@ -82,11 +82,15 @@ private func model(_ answers: [(Int, String)], store: MemoryStore, key: PairingK
     return (model, transport, device)
 }
 
-/// The PIN sheet once the pairing has put it up.
+/// The PIN sheet once the pairing has put it up, having read the key as the sheet does when it shows: adding the key
+/// asks its PIN only once a key is plugged in.
 @MainActor
 private func sheet(_ model: SignInModel) async throws -> PINSheetModel {
     for _ in 0..<300 {
-        if let sheet = model.pinSheet { return sheet }
+        if let sheet = model.pinSheet {
+            await sheet.appeared()
+            return sheet
+        }
         try await Task.sleep(nanoseconds: 10_000_000)
     }
     throw Failure(description: "no PIN sheet")

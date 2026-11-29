@@ -56,11 +56,11 @@ let approvalsSecurityKeyWordsTests: [Test] = [
         try expectEqual(w(SecurityKeySheetPurpose.addKey.leadKey),
                         "Enter your security key's PIN to add it. tafs asks for it each time and never stores it.")
         try expectEqual(w(SecurityKeySheetPurpose.addKey.actionKey), "Add key")
-        try expectEqual(w(SecurityKeySheetPurpose.addKey.closeKey), "Pair without a key")
+        try expectEqual(w(SecurityKeySheetPurpose.addKey.closeKey), "Use my phone")
         try expectEqual(SecurityKeySheetPurpose.approve.leadKey, "approval.security_key.enter_pin")
         try expectEqual(SecurityKeySheetPurpose.approve.actionKey, "approval.approve")
         try expectEqual(SecurityKeySheetPurpose.approve.closeKey, "common.cancel")
         let fr = try words("fr")
-        try expectEqual(fr(SecurityKeySheetPurpose.addKey.closeKey), "Associer sans clé")
+        try expectEqual(fr(SecurityKeySheetPurpose.addKey.closeKey), "Utiliser mon téléphone")
     },
 ]

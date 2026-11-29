@@ -112,7 +112,65 @@ let approvalsPINSheetMacTests: [Test] = [
         let (adding, _) = sheet(purpose: .addKey)
         try expectEqual(adding.purpose, .addKey)
     }),
-    Test("adding the key: Pair without a key closes the sheet once, as closing it does, and the key is never asked", awaiting: { @MainActor in
+    Test("adding the key: until a key is plugged in, the sheet says so and asks no PIN; once one is, it does", awaiting: { @MainActor in
+        var plugged = false, reads = 0, asked = 0
+        let words = Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["en"])
+        let model = PINSheetModel(words: words, purpose: .addKey, attempt: { _ in asked += 1 }, readTries: {
+            reads += 1
+            if reads == 3 { plugged = true }
+            guard plugged else { throw SecurityKeyFailure.noKey }
+            return 8
+        }, done: { _ in })
+        let field = NSSecureTextField()
+        model.reader.field = field
+        try expectEqual(model.keyPlugged, false)
+        try expectEqual(model.returnTakesAction, false)
+        // Nothing reaches a key that isn't there, whatever was typed.
+        field.stringValue = "4821"
+        await model.approve()
+        try expectEqual(asked, 0)
+        // The sheet reads again until the key is plugged in, then the tries and the PIN.
+        await model.appeared(every: 1_000_000)
+        try expectEqual(reads, 3)
+        try expectEqual(model.keyPlugged, true)
+        try expectEqual(model.triesLine, SecurityKeyWords.triesLeft(8, words: words))
+        // With a key plugged in, Return is Add key: a typed PIN and Return reach the key, never pair without it.
+        try expectEqual(model.returnTakesAction, true)
+        await model.approve()
+        try expectEqual(asked, 1)
+    }),
+    Test("adding the key: a closed sheet stops waiting for a key; an approval's sheet never waits for one", awaiting: { @MainActor in
+        var reads = 0
+        let words = Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["en"])
+        let adding = PINSheetModel(words: words, purpose: .addKey, attempt: { _ in }, readTries: { reads += 1; throw SecurityKeyFailure.noKey }, done: { _ in })
+        let waiting = Task { await adding.appeared(every: 1_000_000) }
+        try await Task.sleep(nanoseconds: 20_000_000)
+        adding.cancel()
+        await waiting.value
+        let seen = reads
+        try expect(seen >= 1, "it read the key")
+        try await Task.sleep(nanoseconds: 20_000_000)
+        try expectEqual(reads, seen)
+        var approvalReads = 0
+        let approving = PINSheetModel(words: words, attempt: { _ in }, readTries: { approvalReads += 1; throw SecurityKeyFailure.noKey }, done: { _ in })
+        try expectEqual(approving.keyPlugged, true)
+        try expectEqual(approving.returnTakesAction, true)
+        await approving.appeared(every: 1_000_000)
+        try expectEqual(approvalReads, 1)
+    }),
+    Test("adding the key: what a key is, what happens without one, Use my phone and adding it later are the shared lines", awaiting: { @MainActor in
+        try expectEqual(SecurityKeySheetPurpose.addKey.explainKeys, ["approval.security_key.add_what", "approval.security_key.add_skip"])
+        try expectEqual(SecurityKeySheetPurpose.addKey.closeKey, "approval.security_key.use_phone")
+        try expectEqual(SecurityKeySheetPurpose.addKey.laterKey, "approval.security_key.add_later")
+        try expectEqual(SecurityKeySheetPurpose.approve.explainKeys, [])
+        try expectEqual(SecurityKeySheetPurpose.approve.laterKey, nil)
+        let words = Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["en"])
+        for key in ["add_what", "add_skip", "use_phone", "add_plug_in", "add_not_password", "add_later"] {
+            try expect(words("approval.security_key." + key) != "approval.security_key." + key, key + " is at the pin")
+        }
+        try expectEqual(words("approval.security_key.use_phone"), "Use my phone")
+    }),
+    Test("adding the key: Use my phone closes the sheet once, as closing it does, and the key is never asked", awaiting: { @MainActor in
         var asked = 0
         var heard: [Bool] = []
         let (model, field) = sheet(purpose: .addKey, attempt: { _ in asked += 1 }, done: { heard.append($0 is CancellationError) })
@@ -125,13 +183,19 @@ let approvalsPINSheetMacTests: [Test] = [
     Test("the screenshots: the sheet adding the key, in English and French", awaiting: { @MainActor in
         let folder = URL(fileURLWithPath: "build/screenshots")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        for language in ["en", "fr"] {
+        for language in ["en", "fr", "ar"] {
             let words = Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: [language])
+            // Before a key is plugged in, then with one.
+            let (waiting, _) = sheet(language, purpose: .addKey, tries: nil)
             let (adding, _) = sheet(language, purpose: .addKey)
-            adding.triesLine = SecurityKeyWords.triesLeft(8, words: words)
-            guard let bitmap = Snapshot.bitmap(of: PINSheet(model: adding).environment(\.words, words), size: CGSize(width: 440, height: 320)),
-                  let png = Snapshot.png(bitmap) else { throw Failure(description: "no PNG for pin-sheet-add-\(language)") }
-            try png.write(to: folder.appendingPathComponent("pin-sheet-add-\(language).png"))
+            await adding.appeared()
+            for (model, name) in [(waiting, "pin-sheet-add-no-key-\(language)"), (adding, "pin-sheet-add-\(language)")] {
+                guard let bitmap = Snapshot.bitmap(of: PINSheet(model: model).environment(\.words, words), size: CGSize(width: 440, height: 440)),
+                      let png = Snapshot.png(bitmap) else { throw Failure(description: "no PNG for \(name)") }
+                try png.write(to: folder.appendingPathComponent(name + ".png"))
+            }
+            // Closed, so the drawn sheet's wait for a key ends with the test.
+            waiting.cancel()
         }
     }),
 ]
