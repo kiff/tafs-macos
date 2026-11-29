@@ -29,6 +29,10 @@ final class PINSheetModel: ObservableObject, Identifiable {
     /// A key is plugged in. Adding the key asks its PIN only once one is: until then the sheet says to plug it in, and
     /// "Use my phone" is its only way on. An approval's sheet asks the PIN as it always has.
     @Published var keyPlugged: Bool
+
+    /// What Return does: the sheet's action (Approve, Add key) once there's a key to ask, so a typed PIN and Return reach
+    /// the key and never pair this Mac without it unseen; "Use my phone" while adding the key and none is plugged in.
+    var returnTakesAction: Bool { purpose == .approve || keyPlugged }
     let reader = PINReader()
     /// Approving a request, or adding the key while this Mac pairs: only the sheet's words differ.
     let purpose: SecurityKeySheetPurpose
@@ -250,12 +254,16 @@ struct PINSheet: View {
             }
             Spacer()
             if model.purpose == .addKey {
-                // Adding a key is optional: "Use my phone" is the default, and Add is there once a key is plugged in.
-                if model.keyPlugged {
+                // Adding a key is optional: "Use my phone" is the default until a key is plugged in. Then Add key is, so
+                // Return after the PIN adds the key; Escape still uses the phone.
+                if model.returnTakesAction {
+                    Button(words(model.purpose.closeKey)) { model.cancel() }.keyboardShortcut(.cancelAction)
                     Button(words(model.purpose.actionKey)) { Task { await model.approve() } }
+                        .keyboardShortcut(.defaultAction)
                         .disabled(model.phase == .touching || model.locked)
+                } else {
+                    Button(words(model.purpose.closeKey)) { model.cancel() }.keyboardShortcut(.defaultAction)
                 }
-                Button(words(model.purpose.closeKey)) { model.cancel() }.keyboardShortcut(.defaultAction)
             } else {
                 Button(words(model.purpose.closeKey)) { model.cancel() }.keyboardShortcut(.cancelAction)
                 Button(words(model.purpose.actionKey)) { Task { await model.approve() } }

@@ -124,6 +124,7 @@ let approvalsPINSheetMacTests: [Test] = [
         let field = NSSecureTextField()
         model.reader.field = field
         try expectEqual(model.keyPlugged, false)
+        try expectEqual(model.returnTakesAction, false)
         // Nothing reaches a key that isn't there, whatever was typed.
         field.stringValue = "4821"
         await model.approve()
@@ -133,6 +134,8 @@ let approvalsPINSheetMacTests: [Test] = [
         try expectEqual(reads, 3)
         try expectEqual(model.keyPlugged, true)
         try expectEqual(model.triesLine, SecurityKeyWords.triesLeft(8, words: words))
+        // With a key plugged in, Return is Add key: a typed PIN and Return reach the key, never pair without it.
+        try expectEqual(model.returnTakesAction, true)
         await model.approve()
         try expectEqual(asked, 1)
     }),
@@ -151,6 +154,7 @@ let approvalsPINSheetMacTests: [Test] = [
         var approvalReads = 0
         let approving = PINSheetModel(words: words, attempt: { _ in }, readTries: { approvalReads += 1; throw SecurityKeyFailure.noKey }, done: { _ in })
         try expectEqual(approving.keyPlugged, true)
+        try expectEqual(approving.returnTakesAction, true)
         await approving.appeared(every: 1_000_000)
         try expectEqual(approvalReads, 1)
     }),
