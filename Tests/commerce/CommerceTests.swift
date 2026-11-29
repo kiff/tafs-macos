@@ -44,7 +44,9 @@ let commerceTests: [Test] = [
         try expectEqual(stopped.nextSteps.map(\.kind), ["open_in_your_chrome"])
         // One line per shop, in its latest state, in the order shops first appeared; a final state never goes back.
         let latest = Commerce.ShopLine.latest(lines)
-        try expectEqual(latest.map(\.shopDomain), Array(NSOrderedSet(array: lines.map(\.shopDomain))) as? [String] ?? [])
+        // Each domain once, in first-seen order (no NSOrderedSet: on Linux it boxes Swift strings and doesn't dedupe them).
+        var seen = Set<String>()
+        try expectEqual(latest.map(\.shopDomain), lines.map(\.shopDomain).filter { seen.insert($0).inserted })
         try expectEqual(latest.first { $0.shopDomain == "tv-shop-a.example" }?.state, "found")
         try expectEqual(latest.first { $0.shopDomain == "tienda-c.example" }?.state, "timed_out")
         let backwards = Commerce.ShopLine.latest([stopped, Commerce.ShopLine(searchID: stopped.searchID, shopDomain: stopped.shopDomain, source: stopped.source,

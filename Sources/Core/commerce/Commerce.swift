@@ -331,6 +331,8 @@ enum Commerce {
         }
         /// The keys that are the screen's buttons and toggles, never lines.
         static let labels: Set<String> = ["show_more", "show_less", "prompt"]
+        /// The fields a row of `lines` or `charges` may have: any other is in the signed words but never drawn.
+        static let itemFields: Set<String> = ["name", "quantity", "amount"]
 
         let lines: [Line]
         let approvable: Bool
@@ -352,14 +354,23 @@ enum Commerce {
             var drawn: [Line] = [], undrawable: [String] = []
             // The answer's own key order where it's known; any key it doesn't list goes after, so none is left out.
             let keys = order.filter { object[$0] != nil } + object.keys.filter { !order.contains($0) }.sorted()
-            for key in keys where !Self.labels.contains(key) {
+            for key in keys {
+                // A label is drawn as a button's text, so it must be text too.
+                if Self.labels.contains(key) {
+                    if object[key]?.string == nil { undrawable.append(key) }
+                    continue
+                }
                 switch object[key] {
                 case .string(let text)?:
                     drawn.append(.text(key: key, text))
                 case .array(let values)?:
                     var items: [Item] = []
                     for value in values {
-                        guard let name = value["name"]?.string, let amount = value["amount"]?.string else { undrawable.append(key); break }
+                        // Every field of a row is drawn, or none is signed: a field the screen doesn't draw, or a quantity
+                        // that isn't text, makes the whole key undrawable.
+                        guard case .object(let row) = value, Set(row.keys).isSubset(of: Self.itemFields),
+                              let name = value["name"]?.string, let amount = value["amount"]?.string,
+                              row["quantity"] == nil || value["quantity"]?.string != nil else { undrawable.append(key); break }
                         items.append(Item(name: name, quantity: value["quantity"]?.string, amount: amount))
                     }
                     if items.count == values.count { drawn.append(.items(key: key, items)) }

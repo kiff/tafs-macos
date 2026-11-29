@@ -101,6 +101,19 @@ private let approvalMacTests: [Test] = [
         let drawnNew = Commerce.ApprovalLines(newKey, order: Commerce.approvalOrder)
         try expectEqual(drawnNew.drawnKeys, ["title", "delivery", "zz_new"])
         try expectEqual(drawnNew.approvable, true)
+        // Inside a row of lines or charges, every field is drawn or nothing is signed: a field the screen doesn't draw, or a
+        // quantity that isn't text, makes the key undrawable. A row with only what's drawn is fine.
+        func row(_ fields: [String: JCS.Value]) -> String? {
+            Commerce.ApprovalLines(.object(["title": .string("Pay"), "delivery": .string("Lyon"), "lines": .array([.object(fields)])]),
+                                   order: Commerce.approvalOrder).why
+        }
+        try expectEqual(row(["name": .string("TV"), "quantity": .string("1"), "amount": .string("€379.00")]), nil)
+        try expectEqual(row(["name": .string("TV"), "amount": .string("€379.00")]), nil)
+        try expectEqual(row(["name": .string("TV"), "amount": .string("€379.00"), "note": .string("non-refundable")]), "undrawn:lines")
+        try expectEqual(row(["name": .string("TV"), "quantity": .number("2"), "amount": .string("€379.00")]), "undrawn:lines")
+        // A label is a button's text: one that isn't text is undrawable too.
+        let oddLabel = JCS.Value.object(["title": .string("Pay"), "delivery": .string("Lyon"), "prompt": .number("1")])
+        try expectEqual(Commerce.ApprovalLines(oddLabel, order: Commerce.approvalOrder).why, "undrawn:prompt")
     },
 ]
 
