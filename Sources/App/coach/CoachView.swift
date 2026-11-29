@@ -1842,7 +1842,8 @@ struct CoachView: View {
         // Every tap on a link in an answer comes here: it asks, naming the host the address goes to,
         // and only Open hands that address to the system browser. Nothing is fetched before.
         .environment(\.openURL, OpenURLAction { url in
-            linkAsked = LinkAsk(ask: ChatLink.ask(url.absoluteString), live: live)
+            // Only a sealed link of an answer's is unsealed here; anything else opens nothing.
+            if let address = ChatLink.unsealed(url) { linkAsked = LinkAsk(ask: ChatLink.ask(address), live: live) }
             return .handled
         })
     }
@@ -1870,8 +1871,9 @@ struct CoachView: View {
             piece.font = font
             // Only a clean https address to a host that isn't tafs or KIFF becomes a link; the address kept is the one
             // written, which is what opens.
-            if let address = span.link, case .open(let url, _) = ChatLink.ask(address) {
-                piece.link = url
+            // The link carried is sealed: a right-click's Open or Copy Link, or a drag, carries nothing that opens.
+            if let address = span.link, case .open = ChatLink.ask(address) {
+                piece.link = ChatLink.sealed(address)
                 piece.foregroundColor = Theme.blue
                 piece.underlineStyle = .single
             }

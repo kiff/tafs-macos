@@ -32,9 +32,9 @@ enum ChatLink {
     /// such as a direction mark, an override or an isolate; no space but an escaped ASCII one in the path or query),
     /// and not at tafs or KIFF.
     static func ask(_ address: String) -> Ask {
-        // The host as written, escapes and all: Foundation's `host` decodes them, which would hide one.
-        guard let url = URL(string: address), url.scheme?.lowercased() == "https",
-              let written = URLComponents(string: address)?.percentEncodedHost, !written.isEmpty,
+        // The host exactly as written, read from the address itself: Foundation decodes escapes, and newer systems turn
+        // another script into punycode or fold fullwidth letters before anyone sees them, which would hide one.
+        guard let url = URL(string: address), url.scheme?.lowercased() == "https", let written = writtenHost(address),
               url.user == nil, url.password == nil, clean(address) else {
             return .blocked(address: address)
         }
@@ -49,6 +49,19 @@ enum ChatLink {
             return .blocked(address: address)
         }
         return .open(url, host: host)
+    }
+
+    /// The host of an `https` address as its characters are written: after "https://", before the path, query or
+    /// fragment, with no user or password and no port. Nil when there's none, or a user or password is written.
+    static func writtenHost(_ address: String) -> String? {
+        guard let start = address.range(of: "://") else { return nil }
+        var authority = String(address[start.upperBound...])
+        if let cut = authority.firstIndex(where: { "/?#\\".contains($0) }) { authority = String(authority[..<cut]) }
+        guard !authority.contains("@") else { return nil }
+        if let colon = authority.lastIndex(of: ":"), authority[authority.index(after: colon)...].allSatisfy(\.isNumber) {
+            authority = String(authority[..<colon])
+        }
+        return authority.isEmpty ? nil : authority
     }
 
     /// A host as a browser resolves it: escapes decoded until nothing changes, compatibility forms folded (NFKC),
@@ -123,10 +136,58 @@ enum ChatLink {
         return to == from ? nil : " (" + host + ")"
     }
 
+    // MARK: Sealed
+
+    /// The only link a drawn answer carries: this scheme, then the address as unpadded base64url. The system has nothing
+    /// that opens it, so a right-click's Open Link or Copy Link, or a drag to a browser, carries nothing that opens; the
+    /// chat's own tap handler alone unseals it, and asks (`ask`), as the iPhone's `ChatLinks`.
+    static let sealedScheme = "x-tafs-answer-link"
+
+    /// The sealed link for `address`.
+    static func sealed(_ address: String) -> URL {
+        let code = Data(address.utf8).base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+        return URL(string: "\(sealedScheme):\(code)") ?? URL(string: "\(sealedScheme):")!
+    }
+
+    /// The address a sealed link carries, as written; nil for any other link.
+    static func unsealed(_ link: URL) -> String? {
+        guard link.scheme?.lowercased() == sealedScheme else { return nil }
+        let text = link.absoluteString
+        guard let colon = text.firstIndex(of: ":") else { return nil }
+        var code = String(text[text.index(after: colon)...]).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        while code.count % 4 != 0 { code += "=" }
+        guard let data = Data(base64Encoded: code), let address = String(data: data, encoding: .utf8), !address.isEmpty else { return nil }
+        return address
+    }
+
+    // MARK: The host shown
+
+    /// The part of a host someone registered, which is what the owner should read: its last two labels, or three under a
+    /// country's second level (`shop.co.uk`) or a host anyone can publish under (`someone.github.io`). An IP address is
+    /// itself. As the iPhone's `ChatLinks.registrable`.
+    static func registrable(_ host: String) -> String {
+        let labels = host.split(separator: ".").map(String.init)
+        guard labels.count > 2, !labels.allSatisfy({ Int($0) != nil }) else { return host }
+        let secondLevels: Set<String> = ["co", "com", "net", "org", "gov", "edu", "ac", "or", "ne", "go", "gob", "nic", "ltd", "plc", "mil"]
+        let n = labels.count
+        let shared = sharedSuffixes.contains(labels.suffix(2).joined(separator: "."))
+        let take = shared || (labels[n - 1].count == 2 && secondLevels.contains(labels[n - 2])) ? 3 : 2
+        return labels.suffix(take).joined(separator: ".")
+    }
+
+    /// Hosts under which anyone can publish their own site, so the site is the label before them. As the iPhone's.
+    static let sharedSuffixes: Set<String> = [
+        "github.io", "gitlab.io", "netlify.app", "vercel.app", "pages.dev", "workers.dev", "web.app", "firebaseapp.com",
+        "herokuapp.com", "appspot.com", "blogspot.com", "azurewebsites.net", "cloudfront.net", "amazonaws.com", "glitch.me",
+        "onrender.com", "fly.dev", "ngrok.io", "ngrok-free.app", "wordpress.com", "wixsite.com", "myshopify.com",
+    ]
+
     /// An address set apart left to right, so an Arabic, Hebrew or Urdu sentence around it never reorders its parts.
     static func isolated(_ text: String) -> String { "\u{2066}" + text + "\u{2069}" }
 
-    /// The confirm's words: its title, its line with the host on a line of its own above the whole address, and
+    /// The confirm's words: its title, its line with the registrable domain on a line of its own above the whole
+    /// address (`evil.example` for `otto.de.evil.example`), and
     /// whether Open is offered. `taf` is the taf whose answer it is; nil in Coach's chat. `pageTurn`: the taf's answer
     /// from a page it read. `live`: Coach's answer still being written.
     static func confirm(_ ask: Ask, taf: String?, pageTurn: Bool = false, live: Bool, words: Words) -> (title: String, message: String, opens: Bool) {
@@ -142,11 +203,11 @@ enum ChatLink {
         case .open(let url, let host):
             let text: String
             if let taf { text = pageTurn ? line("chat.link_confirm_body_taf", ["taf": taf]) : line("chat.link_confirm_body_plain") } else if live { text = line("chat.link_confirm_body_live") } else { text = line("chat.link_confirm_body") }
-            return (words("chat.link_confirm_title"), isolated(host) + "\n\n" + placed(text, url.absoluteString), true)
+            return (words("chat.link_confirm_title"), isolated(registrable(host)) + "\n\n" + placed(text, url.absoluteString), true)
         case .blocked(let address):
             return (words("chat.link_blocked_title"), placed(line("chat.link_blocked_body"), address), false)
         case .blockedSelf(let address, let host):
-            return (words("chat.link_blocked_title"), isolated(host) + "\n\n" + placed(line("chat.link_blocked_self_body"), address), false)
+            return (words("chat.link_blocked_title"), isolated(registrable(host)) + "\n\n" + placed(line("chat.link_blocked_self_body"), address), false)
         }
     }
 }

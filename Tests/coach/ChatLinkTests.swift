@@ -66,6 +66,12 @@ let coachChatLinkTests: [Test] = [
         try expectEqual(ChatLink.comparable("ｋｉｆｆ\u{3002}dev"), "kiff.dev")
         try expectEqual(ChatLink.comparable("ki\u{3164}ff.dev"), "kiff.dev")
     },
+    Test("the host is read as written, whatever the system's URL makes of it") {
+        try expectEqual(ChatLink.writtenHost("https://оtto.de/p"), "оtto.de")
+        try expectEqual(ChatLink.writtenHost("https://ｏｔｔｏ.de:443/p?q"), "ｏｔｔｏ.de")
+        try expectEqual(ChatLink.writtenHost("https://otto%2Ede#x"), "otto%2Ede")
+        try expect(ChatLink.writtenHost("https://a@b.example/") == nil, "a user was taken")
+    },
     Test("a host that needs folding to be read opens nothing, whoever it is") {
         for address in ["https://otto%2Ede/", "https://OTTO.de./", "https://ｏｔｔｏ.de/"] {
             switch ChatLink.ask(address) {
@@ -97,7 +103,7 @@ let coachChatLinkTests: [Test] = [
         let coach = ChatLink.confirm(otto, taf: nil, live: false, words: linkWords)
         try expectEqual(coach.title, "Open this link?")
         try expect(coach.opens, "a clean link offered no Open")
-        try expect(coach.message.hasPrefix("\u{2066}www.otto.de\u{2069}\n\n"), "the host isn't first: \(coach.message)")
+        try expect(coach.message.hasPrefix("\u{2066}otto.de\u{2069}\n\n"), "the registrable domain isn't first: \(coach.message)")
         try expect(coach.message.contains("Coach read") && coach.message.contains("\u{2066}https://www.otto.de/p/1\u{2069}"), coach.message)
         // In a taf's chat every link asks, with the taf's own line.
         try expect(ChatLink.confirm(otto, taf: "Shopping scout", live: false, words: linkWords).message.contains("opens in your browser"), "a taf's link")
@@ -106,7 +112,9 @@ let coachChatLinkTests: [Test] = [
         let blocked = ChatLink.confirm(ChatLink.ask("https://otto.de@evil.example/"), taf: nil, live: false, words: linkWords)
         try expect(!blocked.opens && blocked.title == "This link won't open", "a refused link")
         let own = ChatLink.confirm(ChatLink.ask("https://planque.kiff.dev/signin"), taf: nil, live: false, words: linkWords)
-        try expect(!own.opens && own.message.hasPrefix("\u{2066}planque.kiff.dev\u{2069}") && own.message.contains("never opens tafs itself"), own.message)
+        try expect(!own.opens && own.message.hasPrefix("\u{2066}kiff.dev\u{2069}") && own.message.contains("never opens tafs itself"), own.message)
+        // A look-alike's confirm names the domain it really goes to.
+        try expect(ChatLink.confirm(ChatLink.ask("https://otto.de.evil.example/p"), taf: nil, live: false, words: linkWords).message.hasPrefix("\u{2066}evil.example\u{2069}"), "the look-alike's registrable domain")
     },
     Test("an answer's links keep their address with their words; an image doesn't link; marks inside a label still read") {
         let found = links("See [**Otto**: 55 zoll](https://www.otto.de/p/1) or ![a picture](https://img.example/x.png).")
@@ -123,6 +131,24 @@ let coachChatLinkTests: [Test] = [
         try expectEqual(links("[otto.de](https://www.otto.de/p)").map(\.0), ["otto.de"])
         try expectEqual(links("[Otto: 55 zoll](https://evil.example/p)").map(\.0), ["Otto: 55 zoll"])
         try expect(ChatLink.labelHost("Otto: 55 zoll") == nil && ChatLink.labelHost("otto.de") == "otto.de", "label hosts")
+    },
+    Test("the domain the owner reads is the registered one: two labels, three under a country's second level or a shared host") {
+        try expectEqual(ChatLink.registrable("www.otto.de"), "otto.de")
+        try expectEqual(ChatLink.registrable("otto.de.evil.example"), "evil.example")
+        try expectEqual(ChatLink.registrable("shop.co.uk"), "shop.co.uk")
+        try expectEqual(ChatLink.registrable("a.shop.co.uk"), "shop.co.uk")
+        try expectEqual(ChatLink.registrable("otto.github.io"), "otto.github.io")
+        try expectEqual(ChatLink.registrable("a.evil.github.io"), "evil.github.io")
+        try expectEqual(ChatLink.registrable("192.168.1.10"), "192.168.1.10")
+    },
+    Test("a drawn link carries only its sealed form: nothing the system opens, and only the chat unseals it") {
+        let address = "https://www.otto.de/suche/55%20zoll?x=a+b/c"
+        let sealed = ChatLink.sealed(address)
+        try expectEqual(sealed.scheme, ChatLink.sealedScheme)
+        try expect(!sealed.absoluteString.contains("otto") && !sealed.absoluteString.contains("https"), "the sealed link shows its address: \(sealed)")
+        try expectEqual(ChatLink.unsealed(sealed), address)
+        try expect(ChatLink.unsealed(URL(string: "https://www.otto.de/")!) == nil, "an unsealed https link was taken")
+        try expect(ChatLink.unsealed(URL(string: "x-tafs-answer-link:")!) == nil, "an empty seal was taken")
     },
     Test("a bare https address links, drawn decoded with its host first and capped; the address opens as written") {
         let found = links("Found it: https://www.otto.de/suche/55%20zoll%20fernseher. Want more?")

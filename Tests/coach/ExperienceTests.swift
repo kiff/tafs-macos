@@ -129,7 +129,10 @@ let coachExperienceTests: [Test] = [
                 try expect(!source.contains(opener), "\(file) has \(opener)")
             }
             if file == "CoachView.swift" {
-                try expect(source.contains("ChatLink.ask(url.absoluteString)"), "CoachView's link taps don't go through ChatLink.ask")
+                // A drawn link carries only the sealed form, and the tap handler unseals it, then asks.
+                try expect(source.contains("ChatLink.unsealed(url)") && source.contains("ChatLink.ask(address)"), "CoachView's link taps don't unseal, then ask")
+                try expect(source.contains("piece.link = ChatLink.sealed(address)"), "CoachView's links aren't sealed")
+                try expect(source.components(separatedBy: "piece.link =").count == 2, "CoachView sets a link another way")
             } else {
                 try expect(!source.contains("openURL"), "\(file) has openURL")
             }
