@@ -71,6 +71,8 @@ enum ChatLink {
     static func comparable(_ host: String) -> String {
         var text = host
         for _ in 0..<8 {
+            // Stops when nothing changes or nothing decodes; `ask` refuses an address that doesn't decode (`clean`)
+            // before a host is ever compared.
             guard let decoded = text.removingPercentEncoding, decoded != text else { break }
             text = decoded
         }
@@ -93,7 +95,8 @@ enum ChatLink {
             }
         }
         if address.unicodeScalars.contains(where: { refused($0, decoded: false) }) { return false }
-        let decoded = address.removingPercentEncoding ?? address
+        // An address that doesn't decode isn't clean: checking its raw escapes instead would hide what they carry.
+        guard let decoded = address.removingPercentEncoding else { return false }
         return !decoded.unicodeScalars.contains(where: { refused($0, decoded: true) })
     }
 
@@ -101,6 +104,8 @@ enum ChatLink {
     /// reading (the address that opens stays as written), its scheme left off so the host comes first, capped at
     /// `longestShown`.
     static func shown(_ address: String) -> String {
+        // Display only, never a check: an address that doesn't decode is drawn with its escapes as written (and `ask`
+        // has already refused it), never partly decoded.
         var text = address.removingPercentEncoding ?? address
         for scheme in ["https://", "http://"] where text.lowercased().hasPrefix(scheme) {
             text = String(text.dropFirst(scheme.count))

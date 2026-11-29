@@ -88,6 +88,13 @@ let coachChatLinkTests: [Test] = [
             guard case .blocked = ChatLink.ask(address) else { throw Failure(description: "\(address) didn't refuse") }
         }
     },
+    Test("an address that doesn't percent-decode never opens: its raw escapes can't stand in for what they carry") {
+        for address in ["https://shop.example/%FF%E2%80%AE.exe", "https://shop.example/a%ZZ", "https://shop%FF.example/", "https://shop.example/?q=%C3"] {
+            guard case .blocked = ChatLink.ask(address) else { throw Failure(description: "\(address) didn't refuse") }
+        }
+        // What's drawn of one is its escapes as written, never a partial decode.
+        try expectEqual(ChatLink.shown("https://shop.example/%FF%E2%80%AE.exe"), "shop.example/%FF%E2%80%AE.exe")
+    },
     Test("an escaped ASCII space in a path or query opens after the confirm, as a shop's search link has it") {
         for address in ["https://www.otto.de/suche/55%20zoll%20fernseher/", "https://shop.example/a%20b", "https://www.otto.de/?q=55%20zoll"] {
             guard case .open = ChatLink.ask(address) else { throw Failure(description: "\(address) didn't ask to open") }
