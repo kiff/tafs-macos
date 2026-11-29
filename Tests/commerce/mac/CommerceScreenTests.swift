@@ -38,6 +38,7 @@ let commerceScreenMacTests: [Test] = [
         let products = try decoded([Commerce.Event].self, results["events"]).compactMap(\.product)
         let late = try decoded([Commerce.Event].self, try page("late-lower-price.json")["events"]).compactMap(\.late)
         let detail = try decoded(Commerce.Product.self, try page("product-detail.json")["product"])
+        let unstated = try decoded(Commerce.Product.self, try page("product-detail.json")["seller_unstated"])
         let estimate = try decoded(Commerce.Cart.self, try page("cart-estimate.json")["cart"])
         let priced = try decoded(Commerce.Cart.self, try page("cart-priced.json")["cart"])
         let approval = try page("approval.json")
@@ -58,6 +59,7 @@ let commerceScreenMacTests: [Test] = [
             try shot(CommerceResultsView(reply: "", products: Array(products.prefix(1)), readLine: "", stillChecking: [], late: late),
                      "3-late", language)
             try shot(CommerceProductDetail(product: detail), "4-detail", language, height: 620)
+            try shot(CommerceProductDetail(product: unstated), "4-detail-seller-unstated", language, height: 560)
             try shot(VStack(alignment: .leading, spacing: 16) { CommerceCartView(cart: estimate); CommerceCartView(cart: priced) },
                      "6-cart", language, height: 620)
             // This Mac with its security key, and without one (approve on the phone).

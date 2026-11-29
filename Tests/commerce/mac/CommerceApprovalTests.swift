@@ -4,6 +4,21 @@ import Foundation
 private func sha256(_ data: Data) -> Data { Data(SHA256.hash(data: data)) }
 
 private let approvalMacTests: [Test] = [
+    Test("a shop that didn't state its seller: the product's seller row says so, never blank; the checkout's Approve keeps its other rules") {
+        let words = Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["en"])
+        try expectEqual(words("commerce.seller_unstated"), "The shop didn't state who sells this")
+        let detail = try JSONSerialization.jsonObject(with: try Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/commerce-v1-fixtures/product-detail.json"))) as? [String: Any] ?? [:]
+        let product = try Commerce.decoder.decode(Commerce.Product.self, from: try JSONSerialization.data(withJSONObject: detail["seller_unstated"] ?? [:]))
+        try expectEqual(product.seller, nil)
+        try expectEqual(product.returnsPolicy, nil)
+        let approval = try JSONSerialization.jsonObject(with: try Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/commerce-v1-fixtures/approval.json"))) as? [String: Any] ?? [:]
+        let data = try JSONSerialization.data(withJSONObject: approval["seller_unstated"] ?? [:])
+        let checkout = try Commerce.decoder.decode(Commerce.Checkout.self, from: data)
+        try expectEqual(checkout.seller, nil)
+        let lines = Commerce.ApprovalLines(try Commerce.approvalWords(checkout: data), order: Commerce.approvalOrder)
+        try expect(!lines.drawnKeys.contains("seller") && !lines.drawnKeys.contains("returns"), "no seller or returns line in KIFF's words")
+        try expectEqual(checkout.approve(lines, securityKey: true).offered, true)
+    },
     Test("screen 7: Approve needs the Card's currency, stated and the checkout's own; missing or another one, no Approve") {
         let file = URL(fileURLWithPath: ".shared/contracts/commerce-v1-fixtures/approval.json")
         let page = try JSONSerialization.jsonObject(with: try Data(contentsOf: file)) as? [String: Any] ?? [:]

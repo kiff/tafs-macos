@@ -70,6 +70,12 @@ let commerceTests: [Test] = [
     Test("screen 4: a product's detail names its seller, its returns and its delivery") {
         let product = try decode(Commerce.Product.self, try fixture("product-detail.json")["product"])
         try expect(product.seller?.legalName.isEmpty == false && product.returnsPolicy?.isEmpty == false, "seller and returns")
+        // Every key the app writes itself is a shared line at the pin, in every language it ships.
+        let english = Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["en"])
+        for key in ["approve_on_your_phone", "photo_choose", "photo_paste", "price_from", "price_was", "seller_unstated", "show_more",
+                    "still_checking", "unit.item", "unit_price"] {
+            try expect(english("commerce." + key) != "commerce." + key, "commerce.\(key) at the pin")
+        }
         try expect(product.imageRefs.allSatisfy { !$0.contains("/") }, "refs only")
     },
     Test("screen 6: a cart is an estimate with no hold until the shop prices it; priced, its hold and expiry are there") {
