@@ -16,6 +16,7 @@ private let read = ["ai-consent.json", "home.json", "home-paused.json", "recipes
                          // PurchaseTests; its receipt comes with the Record's receipt screen.
                          "purchase.json"]
 private let notYet = [
+    "coach-result-fields.json": "the taf fields tafs cloud reads from a Coach result: tafs cloud's contract with its runtime, which no Mac screen reads",
     "tafs.json": "its schedule and time-zone words, with the screens that show them; the tafs list is home.json",
     "tafs-paused.json": "its schedule and time-zone words, with the screens that show them; the tafs list is home.json",
     "setup-start.json": "Coach's first start, with the Coach screens",
