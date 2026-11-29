@@ -240,7 +240,9 @@ struct CommerceApproveView: View {
     let lines: Commerce.ApprovalLines
     /// The words' own button labels and prompt, as sent.
     let labels: [String: String]
-    let signsHere: Bool
+    /// Whether Approve is offered here (`Checkout.approve`): every line drawn, the Card's currency the checkout's, and this
+    /// Mac able to sign.
+    let offered: Bool
     var approve: () -> Void = {}
 
     var body: some View {
@@ -262,7 +264,7 @@ struct CommerceApproveView: View {
                     }
                 }
             }
-            if lines.approvable, signsHere {
+            if offered {
                 Button(labels["prompt"] ?? words("approval.approve"), action: approve).keyboardShortcut(.defaultAction)
             } else {
                 Text(words("commerce.approve_on_your_phone")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.amberText)

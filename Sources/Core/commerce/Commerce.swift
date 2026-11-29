@@ -227,11 +227,24 @@ enum Commerce {
         let seller: Seller?
         let returnsPolicy: String?
         let expiresAt: String
+        /// The currency of the Card that pays. Required: a checkout that doesn't say it, or names another currency than
+        /// its own, is never approved here (the contract's `rules.other_currency`, fail closed).
+        let cardCurrency: String?
         let approval: Approval
 
         /// Whether this Mac signs it: only with its security key, and only where the approval lists security keys. A Mac
         /// without one, or a checkout for phones only, draws every line and says to approve on the phone, with no Approve.
         func signsHere(securityKey: Bool) -> Bool { securityKey && approval.approveOn.contains("security_key") }
+
+        /// Whether the screen offers Approve: every line drawn (`lines.approvable`), the Card's currency stated and the
+        /// checkout's own, and this Mac able to sign. `why` names the first thing that holds it back.
+        func approve(_ lines: ApprovalLines, securityKey: Bool) -> (offered: Bool, why: String?) {
+            if !lines.approvable { return (false, lines.why) }
+            guard let card = cardCurrency, !card.isEmpty else { return (false, "no_card_currency") }
+            if card != currency { return (false, "other_currency") }
+            if !signsHere(securityKey: securityKey) { return (false, "on_phone") }
+            return (true, nil)
+        }
     }
 
     /// A refusal is an answer, not an error: the app acts on `code`, says from `money` whether money moved, and offers

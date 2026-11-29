@@ -4,6 +4,30 @@ import Foundation
 private func sha256(_ data: Data) -> Data { Data(SHA256.hash(data: data)) }
 
 private let approvalMacTests: [Test] = [
+    Test("screen 7: Approve needs the Card's currency, stated and the checkout's own; missing or another one, no Approve") {
+        let file = URL(fileURLWithPath: ".shared/contracts/commerce-v1-fixtures/approval.json")
+        let page = try JSONSerialization.jsonObject(with: try Data(contentsOf: file)) as? [String: Any] ?? [:]
+        func checkout(_ value: Any?) throws -> (Commerce.Checkout, Commerce.ApprovalLines) {
+            guard let value else { throw Failure(description: "no checkout") }
+            let data = try JSONSerialization.data(withJSONObject: value)
+            let lines = Commerce.ApprovalLines(try Commerce.approvalWords(checkout: data), order: Commerce.approvalOrder)
+            return (try Commerce.decoder.decode(Commerce.Checkout.self, from: data), lines)
+        }
+        let (same, lines) = try checkout(page["checkout"])
+        try expectEqual(same.cardCurrency, same.currency)
+        try expectEqual(same.approve(lines, securityKey: true).offered, true)
+        try expectEqual(same.approve(lines, securityKey: false).why, "on_phone")
+        // A shop in another currency than the Card (not served in v1, but never approved if it comes).
+        let other = (page["other_currency"] as? [String: Any])?["checkout"]
+        let (foreign, foreignLines) = try checkout(other)
+        try expect(foreign.cardCurrency != nil && foreign.cardCurrency != foreign.currency, "the fixture's Card is in another currency")
+        try expectEqual(foreign.approve(foreignLines, securityKey: true).why, "other_currency")
+        // A checkout that doesn't say the Card's currency: fail closed.
+        var missing = page["checkout"] as? [String: Any] ?? [:]
+        missing.removeValue(forKey: "card_currency")
+        let (unsaid, unsaidLines) = try checkout(missing)
+        try expectEqual(unsaid.approve(unsaidLines, securityKey: true).why, "no_card_currency")
+    },
     Test("screen 7: the approval's words hash, as drawn, to the checkout's words_sha256; a renamed copy never does") {
         let file = URL(fileURLWithPath: ".shared/contracts/commerce-v1-fixtures/approval.json")
         let page = try JSONSerialization.jsonObject(with: try Data(contentsOf: file)) as? [String: Any] ?? [:]

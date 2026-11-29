@@ -61,9 +61,9 @@ let commerceScreenMacTests: [Test] = [
             try shot(VStack(alignment: .leading, spacing: 16) { CommerceCartView(cart: estimate); CommerceCartView(cart: priced) },
                      "6-cart", language, height: 620)
             // This Mac with its security key, and without one (approve on the phone).
-            try shot(CommerceApproveView(lines: lines7, labels: labels, signsHere: checkout.signsHere(securityKey: true)),
+            try shot(CommerceApproveView(lines: lines7, labels: labels, offered: checkout.approve(lines7, securityKey: true).offered),
                      "7-approve-key", language, height: 760)
-            try shot(CommerceApproveView(lines: lines7, labels: labels, signsHere: checkout.signsHere(securityKey: false)),
+            try shot(CommerceApproveView(lines: lines7, labels: labels, offered: checkout.approve(lines7, securityKey: false).offered),
                      "7-approve-phone", language, height: 760)
             try shot(VStack(alignment: .leading, spacing: 16) { ForEach(Array(orders.prefix(4).enumerated()), id: \.offset) { CommerceOrderView(order: $0.element) } },
                      "8-orders", language, height: 760)
