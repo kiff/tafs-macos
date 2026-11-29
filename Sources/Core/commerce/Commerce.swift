@@ -236,10 +236,12 @@ enum Commerce {
         /// without one, or a checkout for phones only, draws every line and says to approve on the phone, with no Approve.
         func signsHere(securityKey: Bool) -> Bool { securityKey && approval.approveOn.contains("security_key") }
 
-        /// Whether the screen offers Approve: every line drawn (`lines.approvable`), the Card's currency stated and the
-        /// checkout's own, and this Mac able to sign. `why` names the first thing that holds it back.
-        func approve(_ lines: ApprovalLines, securityKey: Bool) -> (offered: Bool, why: String?) {
+        /// Whether the screen offers Approve: every line drawn (`lines.approvable`), the drawn words' digest
+        /// (`Commerce.wordsDigest`) equal to the checkout's `words_sha256`, the Card's currency stated and the checkout's
+        /// own, and this Mac able to sign. `why` names the first thing that holds it back: it fails closed here, in one place.
+        func approve(_ lines: ApprovalLines, wordsDigest: String, securityKey: Bool) -> (offered: Bool, why: String?) {
             if !lines.approvable { return (false, lines.why) }
+            if wordsDigest != approval.wordsSha256 { return (false, "words_sha256") }
             guard let card = cardCurrency, !card.isEmpty else { return (false, "no_card_currency") }
             if card != currency { return (false, "other_currency") }
             if !signsHere(securityKey: securityKey) { return (false, "on_phone") }
@@ -312,8 +314,8 @@ enum Commerce {
         sha256(try JCS.canonical(words)).map { String(format: "%02x", $0) }.joined()
     }
 
-    /// The approval screen's lines, from its words as sent: every key is drawn, in the order the answer gives it, but for
-    /// the labels the screen uses as buttons. The device signs only what it showed, so a key it can't draw (a shape it
+    /// The approval screen's lines, from its words as sent: every key is drawn in the contract's order
+    /// (`approvalOrder`), then any other key sorted, but for the labels the screen uses as buttons. The device signs only what it showed, so a key it can't draw (a shape it
     /// doesn't know), or words without `delivery`, mean no Approve: `approvable` is false and `why` says which.
     struct ApprovalLines: Equatable {
         enum Line: Equatable {

@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import Foundation
 import SwiftUI
 
@@ -46,6 +47,7 @@ let commerceScreenMacTests: [Test] = [
         let checkout = try decoded(Commerce.Checkout.self, approval["checkout"])
         let words = try Commerce.approvalWords(checkout: checkoutJSON)
         let lines7 = Commerce.ApprovalLines(words, order: Commerce.approvalOrder)
+        let digest7 = try Commerce.wordsDigest(words) { Data(SHA256.hash(data: $0)) }
         var labels: [String: String] = [:]
         for key in Commerce.ApprovalLines.labels { if let text = words[key]?.string { labels[key] = text } }
         let orders = try decoded([Commerce.Order].self, try page("orders.json")["orders"])
@@ -63,9 +65,9 @@ let commerceScreenMacTests: [Test] = [
             try shot(VStack(alignment: .leading, spacing: 16) { CommerceCartView(cart: estimate); CommerceCartView(cart: priced) },
                      "6-cart", language, height: 620)
             // This Mac with its security key, and without one (approve on the phone).
-            try shot(CommerceApproveView(lines: lines7, labels: labels, offered: checkout.approve(lines7, securityKey: true).offered),
+            try shot(CommerceApproveView(lines: lines7, labels: labels, offered: checkout.approve(lines7, wordsDigest: digest7, securityKey: true).offered),
                      "7-approve-key", language, height: 760)
-            try shot(CommerceApproveView(lines: lines7, labels: labels, offered: checkout.approve(lines7, securityKey: false).offered),
+            try shot(CommerceApproveView(lines: lines7, labels: labels, offered: checkout.approve(lines7, wordsDigest: digest7, securityKey: false).offered),
                      "7-approve-phone", language, height: 760)
             try shot(VStack(alignment: .leading, spacing: 16) { ForEach(Array(orders.prefix(4).enumerated()), id: \.offset) { CommerceOrderView(order: $0.element) } },
                      "8-orders", language, height: 760)

@@ -3,6 +3,11 @@ import Foundation
 
 private func sha256(_ data: Data) -> Data { Data(SHA256.hash(data: data)) }
 
+/// The digest of a checkout's approval words as drawn, from its own bytes: what `approve` compares with `words_sha256`.
+private func digest(_ checkout: Data) throws -> String {
+    try Commerce.wordsDigest(try Commerce.approvalWords(checkout: checkout), sha256: sha256)
+}
+
 private let approvalMacTests: [Test] = [
     Test("a shop that didn't state its seller: the product's seller row says so, never blank; the checkout's Approve keeps its other rules") {
         let words = Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["en"])
@@ -17,31 +22,42 @@ private let approvalMacTests: [Test] = [
         try expectEqual(checkout.seller, nil)
         let lines = Commerce.ApprovalLines(try Commerce.approvalWords(checkout: data), order: Commerce.approvalOrder)
         try expect(!lines.drawnKeys.contains("seller") && !lines.drawnKeys.contains("returns"), "no seller or returns line in KIFF's words")
-        try expectEqual(checkout.approve(lines, securityKey: true).offered, true)
+        try expectEqual(checkout.approve(lines, wordsDigest: try digest(data), securityKey: true).offered, true)
     },
     Test("screen 7: Approve needs the Card's currency, stated and the checkout's own; missing or another one, no Approve") {
         let file = URL(fileURLWithPath: ".shared/contracts/commerce-v1-fixtures/approval.json")
         let page = try JSONSerialization.jsonObject(with: try Data(contentsOf: file)) as? [String: Any] ?? [:]
-        func checkout(_ value: Any?) throws -> (Commerce.Checkout, Commerce.ApprovalLines) {
+        func checkout(_ value: Any?) throws -> (Commerce.Checkout, Commerce.ApprovalLines, String) {
             guard let value else { throw Failure(description: "no checkout") }
             let data = try JSONSerialization.data(withJSONObject: value)
             let lines = Commerce.ApprovalLines(try Commerce.approvalWords(checkout: data), order: Commerce.approvalOrder)
-            return (try Commerce.decoder.decode(Commerce.Checkout.self, from: data), lines)
+            return (try Commerce.decoder.decode(Commerce.Checkout.self, from: data), lines, try digest(data))
         }
-        let (same, lines) = try checkout(page["checkout"])
+        let (same, lines, sameDigest) = try checkout(page["checkout"])
         try expectEqual(same.cardCurrency, same.currency)
-        try expectEqual(same.approve(lines, securityKey: true).offered, true)
-        try expectEqual(same.approve(lines, securityKey: false).why, "on_phone")
+        try expectEqual(same.approve(lines, wordsDigest: sameDigest, securityKey: true).offered, true)
+        try expectEqual(same.approve(lines, wordsDigest: sameDigest, securityKey: false).why, "on_phone")
+        // Words that don't hash to the checkout's words_sha256 (changed on the way, or drawn from other bytes): no Approve,
+        // before anything else is weighed.
+        try expectEqual(same.approve(lines, wordsDigest: String(repeating: "0", count: 64), securityKey: true).why, "words_sha256")
+        var changed = page["checkout"] as? [String: Any] ?? [:]
+        var approval = changed["approval"] as? [String: Any] ?? [:]
+        var said = approval["words"] as? [String: Any] ?? [:]
+        said["delivery"] = "Delivered tomorrow"
+        approval["words"] = said
+        changed["approval"] = approval
+        let (tampered, tamperedLines, tamperedDigest) = try checkout(changed)
+        try expectEqual(tampered.approve(tamperedLines, wordsDigest: tamperedDigest, securityKey: true).why, "words_sha256")
         // A shop in another currency than the Card (not served in v1, but never approved if it comes).
         let other = (page["other_currency"] as? [String: Any])?["checkout"]
-        let (foreign, foreignLines) = try checkout(other)
+        let (foreign, foreignLines, foreignDigest) = try checkout(other)
         try expect(foreign.cardCurrency != nil && foreign.cardCurrency != foreign.currency, "the fixture's Card is in another currency")
-        try expectEqual(foreign.approve(foreignLines, securityKey: true).why, "other_currency")
+        try expectEqual(foreign.approve(foreignLines, wordsDigest: foreignDigest, securityKey: true).why, "other_currency")
         // A checkout that doesn't say the Card's currency: fail closed.
         var missing = page["checkout"] as? [String: Any] ?? [:]
         missing.removeValue(forKey: "card_currency")
-        let (unsaid, unsaidLines) = try checkout(missing)
-        try expectEqual(unsaid.approve(unsaidLines, securityKey: true).why, "no_card_currency")
+        let (unsaid, unsaidLines, unsaidDigest) = try checkout(missing)
+        try expectEqual(unsaid.approve(unsaidLines, wordsDigest: unsaidDigest, securityKey: true).why, "no_card_currency")
     },
     Test("screen 7: the approval's words hash, as drawn, to the checkout's words_sha256; a renamed copy never does") {
         let file = URL(fileURLWithPath: ".shared/contracts/commerce-v1-fixtures/approval.json")

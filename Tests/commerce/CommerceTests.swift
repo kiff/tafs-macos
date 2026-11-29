@@ -16,7 +16,11 @@ private func decode<T: Decodable>(_ type: T.Type, _ value: Any?) throws -> T {
     return try Commerce.decoder.decode(T.self, from: try JSONSerialization.data(withJSONObject: value))
 }
 
-private let english = Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["en"])
+/// The words in a language from the pin's strings, as core reads them (no saved language choice: the App's `Words.load`
+/// isn't in core).
+private func words(_ language: String) throws -> Words {
+    try Words(language: language, folder: URL(fileURLWithPath: ".shared/app/strings"))
+}
 
 let commerceTests: [Test] = [
     Test("every commerce fixture is example data, and each is read by a test here") {
@@ -57,7 +61,7 @@ let commerceTests: [Test] = [
             try expect(product.url.hasPrefix("https://"), product.url)
             try expectEqual(URL(string: product.url)?.host?.hasSuffix(product.shop.domain), true)
             try expect(!product.thumbRef.isEmpty && !product.thumbRef.contains("/"), "a ref, never an address: \(product.thumbRef)")
-            try expect(product.price.written(english) != nil, product.currency)
+            try expect(product.price.written(try words("en")) != nil, product.currency)
         }
     },
     Test("screen 3: a late, lower price comes as its own card with what it beats, in the same currency") {
@@ -71,7 +75,7 @@ let commerceTests: [Test] = [
         let product = try decode(Commerce.Product.self, try fixture("product-detail.json")["product"])
         try expect(product.seller?.legalName.isEmpty == false && product.returnsPolicy?.isEmpty == false, "seller and returns")
         // Every key the app writes itself is a shared line at the pin, in every language it ships.
-        let english = Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["en"])
+        let english = try words("en")
         for key in ["approve_on_your_phone", "photo_choose", "photo_paste", "price_from", "price_was", "seller_unstated", "show_more",
                     "still_checking", "unit.item", "unit_price"] {
             try expect(english("commerce." + key) != "commerce." + key, "commerce.\(key) at the pin")
@@ -111,7 +115,7 @@ let commerceTests: [Test] = [
         try expect(refusals.contains { $0.money == "unknown" && !$0.mayBuyAgain }, "nothing bought again while unknown")
         for refusal in refusals {
             guard let window = refusal.cardWindow else { continue }
-            try expect(CardWindow.each(window, english) != nil, "card.window.* for \(window)")
+            try expect(CardWindow.each(window, try words("en")) != nil, "card.window.* for \(window)")
         }
     },
     Test("screen 10: a search from a photo says the photo is used once, never kept") {
@@ -128,8 +132,9 @@ let commerceTests: [Test] = [
             try expect(!products.isEmpty, search.locale)
             for product in products { try expectEqual(product.currency, search.currency) }
         }
+        let english = try words("en")
         try expectEqual(Commerce.Money(minor: 58000, currency: "JPY").written(english), "¥58,000")
-        let arabic = Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["ar"])
+        let arabic = try words("ar")
         let aed = try Commerce.Money(minor: 129900, currency: "AED").written(arabic).unwrap("AED")
         try expect(aed.contains("1,299.00") || aed.contains("1299.00") || aed.contains("1٬299.00") || aed.unicodeScalars.allSatisfy { !(0x660...0x669).contains($0.value) },
                    "Latin digits: \(aed)")
