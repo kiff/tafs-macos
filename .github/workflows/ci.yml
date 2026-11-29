@@ -89,6 +89,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/shared.sh drift
+      - name: The commerce contract at the pin is kiff/tafs main's, exactly
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/commerce-contract.sh
 
   # What a Mac on macOS 12 builds with: Swift 5.7 and its SDK. Every file parses with Swift 5.7,
   # and no SwiftUI builder holds more than 10 views, which only that SDK refuses
