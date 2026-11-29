@@ -118,15 +118,20 @@ let coachExperienceTests: [Test] = [
             .bullet([.init(text: "Report")]),
             .bullet([.init(text: "On request")]),
         ])
-        // A link or an image is drawn as its words, and leads nowhere.
+        // A link keeps its address with its words, for the view to draw and ask about (ChatLink); an image is its words.
         try expectEqual(Rich.blocks("See [the Card](https://evil.example) and ![a chart](x.png)"),
-                        [.paragraph([.init(text: "See the Card and a chart")])])
-        // So a link from a page Coach read (`page_turn`) needs no confirm here: nothing in the chat's views can
-        // open one. Coach's chat and a taf's are drawn by `CoachView`, the answer still arriving by `SteadyText`, its cards by the rest.
+                        [.paragraph([.init(text: "See "), .init(text: "the Card", link: "https://evil.example"), .init(text: " and a chart")])])
+        // Nothing in the chat's views opens a link but through ChatLink's confirm: `CoachView` alone handles a tap, by
+        // asking, and nothing there or in the cards draws Markdown links of its own or hands an address to NSWorkspace.
         for file in ["CoachView.swift", "DriveViews.swift", "QuestionsCard.swift", "SetupApprovalCard.swift", "ImprovementCard.swift", "SteadyText.swift"] {
             let source = try String(contentsOf: URL(fileURLWithPath: "Sources/App/coach/" + file), encoding: .utf8)
-            for opener in ["openURL", "Link(", "NSWorkspace", "AttributedString(markdown"] {
+            for opener in ["Link(", "NSWorkspace", "AttributedString(markdown"] {
                 try expect(!source.contains(opener), "\(file) has \(opener)")
+            }
+            if file == "CoachView.swift" {
+                try expect(source.contains("ChatLink.ask(url.absoluteString)"), "CoachView's link taps don't go through ChatLink.ask")
+            } else {
+                try expect(!source.contains("openURL"), "\(file) has openURL")
             }
         }
         // HTML, a mark with no partner, snake_case, and lines that only look like items stay as written.
