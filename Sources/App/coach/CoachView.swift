@@ -286,6 +286,9 @@ final class CoachModel: ObservableObject {
     /// Coach's own chat, not a taf's: only it has conversations, and only its cards are answered.
     var isCoach: Bool { fixed == nil }
 
+    /// The taf whose chat this is, by its name; nil in Coach's chat.
+    var tafName: String? { fixed?.name }
+
     /// Where the next message goes, as the iPad's `setupTarget`: a new chat, the one shown, else
     /// the live one. Coach's all say they follow a new chat after a hand-over. A taf's chat
     /// goes to its live one.
@@ -1380,6 +1383,10 @@ struct CoachView: View {
     @State private var unfolded: Set<Int> = []
     /// The answer being reported, in its sheet.
     @State private var reporting: ReportedAnswer?
+    /// A link tapped in an answer, asking before it opens.
+    @State private var linkAsked: LinkAsk?
+    /// The system's opener, read outside the answers' own (which only asks): what Open uses, to the browser.
+    @Environment(\.openURL) private var systemOpen
     /// Previous conversations is open.
     @State private var showingChats = false
     /// Speaking a message instead of typing it, into this chat's box (`MicButton`).
@@ -1463,6 +1470,16 @@ struct CoachView: View {
             consentSheet(consent)
         }
         .sheet(item: $reporting) { ReportAnswerSheet(model: model, answer: $0).environment(\.words, words) }
+        .alert(linkAsked.map { ChatLink.confirm($0.ask, taf: model.tafName, live: $0.live, words: words).title } ?? "",
+               isPresented: Binding(get: { linkAsked != nil }, set: { if !$0 { linkAsked = nil } }), presenting: linkAsked) { asked in
+            // Open only for a clean https address, and it opens exactly that address in the system browser.
+            if case .open(let url, _) = asked.ask {
+                Button(words("chat.link_confirm_open")) { systemOpen(url) }
+            }
+            Button(words("common.cancel"), role: .cancel) {}
+        } message: { asked in
+            Text(verbatim: ChatLink.confirm(asked.ask, taf: model.tafName, live: asked.live, words: words).message)
+        }
         // An app connected while Coach is shown: its receipt, as the iPad's (docs/connections.md › The receipt).
         .sheet(item: Binding(get: { model.receipt }, set: { if $0 == nil { model.closeReceipt() } })) { receipt in
             ConnectReceiptSheet(receipt: receipt, managesCards: managesCards, done: { model.closeReceipt() }).environment(\.words, words)
@@ -1768,7 +1785,7 @@ struct CoachView: View {
                 Text(verbatim: live.line ?? words("chat.thinking")).font(.system(size: 13)).foregroundColor(Theme.dim)
             }
             if !live.rows.isEmpty { steps(live.rows) }
-            if !live.text.isEmpty { SteadyText(text: live.text) { rich($0) } }
+            if !live.text.isEmpty { SteadyText(text: live.text) { rich($0, live: true) } }
         }
     }
 
@@ -1796,9 +1813,10 @@ struct CoachView: View {
         .padding(.leading, 4)
     }
 
-    /// Coach's or a taf's words, as the iPad's `MarkdownText` draws them: no mark shows, and a
-    /// link is its label only.
-    private func rich(_ text: String) -> some View {
+    /// Coach's or a taf's words, as the iPad's `MarkdownText` draws them: no mark shows. A clean
+    /// `https` link is drawn as a link and asks before anything opens (`ChatLink`); any other link
+    /// is its words only, with nothing to tap.
+    private func rich(_ text: String, live: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(Array(Rich.blocks(text).enumerated()), id: \.offset) { _, block in
                 switch block {
@@ -1821,6 +1839,20 @@ struct CoachView: View {
             }
         }
         .textSelection(.enabled)
+        // Every tap on a link in an answer comes here: it asks, naming the host the address goes to,
+        // and only Open hands that address to the system browser. Nothing is fetched before.
+        .environment(\.openURL, OpenURLAction { url in
+            // Only a sealed link of an answer's is unsealed here; anything else opens nothing.
+            if let address = ChatLink.unsealed(url) { linkAsked = LinkAsk(ask: ChatLink.ask(address), live: live) }
+            return .handled
+        })
+    }
+
+    /// A link tapped in an answer, waiting for its confirm.
+    struct LinkAsk: Identifiable {
+        let id = UUID()
+        let ask: ChatLink.Ask
+        let live: Bool
     }
 
     private func item(_ mark: String, _ spans: [Rich.Span]) -> some View {
@@ -1831,14 +1863,23 @@ struct CoachView: View {
     }
 
     private func line(_ spans: [Rich.Span], size: CGFloat = 16, weight: Font.Weight = .regular) -> some View {
-        spans.reduce(Text(verbatim: "")) { all, span in
-            var piece = Text(verbatim: span.text)
-            if span.code { piece = piece.font(.system(size: size - 1, design: .monospaced)) }
-            if span.bold { piece = piece.fontWeight(.semibold) }
-            if span.italic { piece = piece.italic() }
-            return all + piece
+        var all = AttributedString()
+        for span in spans {
+            var piece = AttributedString(span.text)
+            var font: Font = span.code ? .system(size: size - 1, design: .monospaced) : .system(size: size, weight: span.bold ? .semibold : weight)
+            if span.italic { font = font.italic() }
+            piece.font = font
+            // Only a clean https address to a host that isn't tafs or KIFF becomes a link; the address kept is the one
+            // written, which is what opens.
+            // The link carried is sealed: a right-click's Open or Copy Link, or a drag, carries nothing that opens.
+            if let address = span.link, case .open = ChatLink.ask(address) {
+                piece.link = ChatLink.sealed(address)
+                piece.foregroundColor = Theme.blue
+                piece.underlineStyle = .single
+            }
+            all += piece
         }
-        .font(.system(size: size, weight: weight)).foregroundColor(Theme.ink).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+        return Text(all).foregroundColor(Theme.ink).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
     }
 
     /// The person's message, faded until the thread has it; with why and Retry if it didn't go.

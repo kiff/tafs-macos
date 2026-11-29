@@ -2,10 +2,10 @@ import Foundation
 
 /// The Markdown that Coach's and a taf's words are drawn with, read as the iPad's `MarkdownText`
 /// reads it, so no mark shows as written: **bold**, *italic*, `code`, headings, and bulleted
-/// and numbered items. Unlike the iPad's, a link is drawn as its label only, and an image as
-/// its words: nothing here can lead anywhere, so a link from a page Coach read (`page_turn`,
-/// tafs docs/chat.md) needs no confirm here. HTML, and a mark with no partner, stay as written,
-/// so nothing the model writes can look like one of the app's own controls.
+/// and numbered items. A link ("[label](address)", or a bare `https://…`) keeps its address with
+/// its words, for the view to draw as a link that asks before anything opens (`ChatLink`); an
+/// image is its words only. HTML, and a mark with no partner, stay as written, so nothing the
+/// model writes can look like one of the app's own controls.
 enum Rich {
     struct Span: Equatable {
         let text: String
@@ -13,6 +13,8 @@ enum Rich {
         var italic = false
         /// Inline code: drawn in the monospaced face, with no marks read inside it.
         var code = false
+        /// The address these words link to, as written: never opened without `ChatLink.ask`.
+        var link: String? = nil
     }
 
     enum Block: Equatable {
@@ -124,12 +126,12 @@ enum Rich {
     /// A line's words, with its inline marks read. A mark with no partner stays as written.
     static func spans(_ line: String) -> [Span] {
         var out: [Span] = []
-        inline(Array(line), bold: false, italic: false, into: &out)
+        inline(Array(line), bold: false, italic: false, link: nil, into: &out)
         // Neighbours drawn the same way are one span.
         var joined: [Span] = []
         for span in out {
-            if let last = joined.last, last.bold == span.bold, last.italic == span.italic, last.code == span.code {
-                joined[joined.count - 1] = Span(text: last.text + span.text, bold: span.bold, italic: span.italic, code: span.code)
+            if let last = joined.last, last.bold == span.bold, last.italic == span.italic, last.code == span.code, last.link == span.link {
+                joined[joined.count - 1] = Span(text: last.text + span.text, bold: span.bold, italic: span.italic, code: span.code, link: span.link)
             } else {
                 joined.append(span)
             }
@@ -137,10 +139,10 @@ enum Rich {
         return joined.isEmpty ? [Span(text: line)] : joined
     }
 
-    private static func inline(_ c: [Character], bold: Bool, italic: Bool, into out: inout [Span]) {
+    private static func inline(_ c: [Character], bold: Bool, italic: Bool, link: String?, into out: inout [Span]) {
         var plain = ""
         func flush() {
-            if !plain.isEmpty { out.append(Span(text: plain, bold: bold, italic: italic)) }
+            if !plain.isEmpty { out.append(Span(text: plain, bold: bold, italic: italic, link: link)) }
             plain = ""
         }
         var i = 0
@@ -148,27 +150,46 @@ enum Rich {
             let ch = c[i]
             if ch == "`", let end = find(c, "`", from: i + 1), end > i + 1 {
                 flush()
-                out.append(Span(text: String(c[(i + 1)..<end]), bold: bold, italic: italic, code: true))
+                out.append(Span(text: String(c[(i + 1)..<end]), bold: bold, italic: italic, code: true, link: link))
                 i = end + 1
                 continue
             }
             if ch == "*", i + 1 < c.count, c[i + 1] == "*", let end = find(c, "**", from: i + 2), end > i + 2 {
                 flush()
-                inline(Array(c[(i + 2)..<end]), bold: true, italic: italic, into: &out)
+                inline(Array(c[(i + 2)..<end]), bold: true, italic: italic, link: link, into: &out)
                 i = end + 2
                 continue
             }
             if ch == "*" || ch == "_", !italic, opens(c, at: i), let end = closes(c, ch, from: i + 1) {
                 flush()
-                inline(Array(c[(i + 1)..<end]), bold: bold, italic: true, into: &out)
+                inline(Array(c[(i + 1)..<end]), bold: bold, italic: true, link: link, into: &out)
                 i = end + 1
                 continue
             }
-            let at = ch == "!" && i + 1 < c.count && c[i + 1] == "[" ? i + 1 : i
-            if c[at] == "[", case let (label, next)? = link(c, at: at) {
+            let image = ch == "!" && i + 1 < c.count && c[i + 1] == "["
+            let at = image ? i + 1 : i
+            if c[at] == "[", case let (label, address, next)? = Self.link(c, at: at) {
                 flush()
-                inline(label, bold: bold, italic: italic, into: &out)
+                // An image is its words only; a link inside a link keeps the outer address.
+                let to = image || link != nil ? link : address
+                if label.isEmpty || label.allSatisfy(\.isWhitespace) {
+                    if let to { out.append(Span(text: ChatLink.shown(to), bold: bold, italic: italic, link: to)) }
+                } else {
+                    inline(label, bold: bold, italic: italic, link: to, into: &out)
+                    // A label that names another host than the address's says where it really goes.
+                    if let to, to == address, let note = ChatLink.realHostNote(label: String(label), address: to) {
+                        out.append(Span(text: note, bold: bold, italic: italic, link: to))
+                    }
+                }
                 i = next
+                continue
+            }
+            // A bare https address, at a word's start: drawn decoded, its host first, and kept as written.
+            if link == nil, ch == "h", i == 0 || c[i - 1].isWhitespace || c[i - 1] == "(", let end = bare(c, at: i) {
+                flush()
+                let address = String(c[i..<end])
+                out.append(Span(text: ChatLink.shown(address), bold: bold, italic: italic, link: address))
+                i = end
                 continue
             }
             plain.append(ch)
@@ -205,10 +226,22 @@ enum Rich {
         return nil
     }
 
-    /// A link "[label](address)": its label, and where the text goes on after it.
-    private static func link(_ c: [Character], at i: Int) -> ([Character], Int)? {
-        guard let close = find(c, "]", from: i + 1), close > i + 1, close + 1 < c.count, c[close + 1] == "(",
+    /// A link "[label](address)": its label, its address as written, and where the text goes on after it.
+    private static func link(_ c: [Character], at i: Int) -> ([Character], String, Int)? {
+        guard let close = find(c, "]", from: i + 1), close > i, close + 1 < c.count, c[close + 1] == "(",
               let end = find(c, ")", from: close + 2) else { return nil }
-        return (Array(c[(i + 1)..<close]), end + 1)
+        let address = String(c[(close + 2)..<end]).trimmingCharacters(in: .whitespaces)
+        guard close > i + 1 || !address.isEmpty else { return nil }
+        return (Array(c[(i + 1)..<close]), address, end + 1)
+    }
+
+    /// Where a bare "https://…" at i ends: at a space, or before closing punctuation that ends a sentence.
+    private static func bare(_ c: [Character], at i: Int) -> Int? {
+        let scheme = Array("https://")
+        guard i + scheme.count < c.count, String(c[i..<(i + scheme.count)]).lowercased() == "https://" else { return nil }
+        var end = i + scheme.count
+        while end < c.count, !c[end].isWhitespace, c[end] != "<", c[end] != ">", c[end] != "\"" { end += 1 }
+        while end > i + scheme.count, ".,;:!?)'".contains(c[end - 1]) { end -= 1 }
+        return end > i + scheme.count ? end : nil
     }
 }
