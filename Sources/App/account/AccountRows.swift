@@ -151,7 +151,7 @@ struct AccountGroup<Content: View>: View {
 /// Account's rows, as the iPad's `LabeledContent`, `NavigationLink` and buttons draw them.
 enum AccountRow {
     static var divider: some View { Rectangle().fill(Theme.line).frame(height: 1) }
-    static var chevron: some View { Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.soft) }
+    static var chevron: some View { Image(systemName: "chevron.forward").font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.soft) }
 
     /// A title and its value, the value soft at the end.
     static func value(_ title: String, _ value: String) -> some View {

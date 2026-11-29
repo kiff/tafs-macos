@@ -40,7 +40,7 @@ extension View {
     func inLanguage(_ words: Words) -> some View {
         environment(\.words, words)
             .environment(\.layoutDirection, words.isRightToLeft ? .rightToLeft : .leftToRight)
-            .environment(\.locale, Locale(identifier: words.language))
+            .environment(\.locale, words.formatLocale)
     }
 }
 

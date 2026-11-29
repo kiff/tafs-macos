@@ -15,7 +15,7 @@ struct CardFace: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(verbatim: card.title).font(Theme.mono(12)).lineLimit(1)
             Spacer(minLength: 8)
-            if let figure = card.figure {
+            if let figure = card.figure(words) {
                 switch figure {
                 case .calls(let left, let limit, let window):
                     Text(verbatim: words.number(left)).font(.system(size: 34, weight: .bold, design: .rounded))
@@ -475,7 +475,7 @@ struct VersionLine: View {
             HStack(spacing: 6) {
                 Image(systemName: "clock.arrow.circlepath").font(.system(size: 13, weight: .semibold)).accessibilityHidden(true)
                 Text(TafVersions.headerLine(model.versionList, words)).font(.system(size: 13, weight: .semibold)).lineLimit(1)
-                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.dim).accessibilityHidden(true)
+                Image(systemName: "chevron.forward").font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.dim).accessibilityHidden(true)
             }
             .foregroundColor(Theme.soft)
             .contentShape(Rectangle())

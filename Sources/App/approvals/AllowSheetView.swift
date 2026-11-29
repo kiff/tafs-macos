@@ -57,7 +57,7 @@ struct AllowSheetView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: CallNames.visible(change.wordsBefore ?? "")).font(.system(size: 14)).foregroundColor(Theme.soft)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(verbatim: "→ " + CallNames.visible(change.wordsAfter ?? "")).font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.ink)
+                Text(verbatim: (words.isRightToLeft ? "← " : "→ ") + CallNames.visible(change.wordsAfter ?? "")).font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .combine)

@@ -106,11 +106,23 @@ struct Words {
         return fill(text, all)
     }
 
+    /// The locale figures and dates are formatted with in `language`, with `region` when given: the language's own, but
+    /// where its own writes figures or dates the lines don't, the lines' (Arabic: Western digits and the Gregorian
+    /// calendar, so a date's digits are never another system's than the numbers beside it), as the iPhone's
+    /// `Words.localeIdentifiers`.
+    static func formatLocale(_ language: String, region: String? = nil) -> Locale {
+        let base = region.map { $0.isEmpty ? language : language + "_" + $0 } ?? language
+        return Locale(identifier: language == "ar" ? base + "@calendar=gregorian;numbers=latn" : base)
+    }
+
+    /// This language's formatting locale (`formatLocale`).
+    var formatLocale: Locale { Words.formatLocale(language) }
+
     /// A number as this language writes it: 1,000, 1.000, 1 000.
     func number(_ n: Int) -> String {
         let formatter = NumberFormatter()
         formatter.numberStyle = .decimal
-        formatter.locale = Locale(identifier: language)
+        formatter.locale = formatLocale
         return formatter.string(from: NSNumber(value: n)) ?? String(n)
     }
 

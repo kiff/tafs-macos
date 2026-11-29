@@ -693,7 +693,7 @@ struct NeedsYouView: View {
                     }
                 }
                 Spacer()
-                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.dim)
+                Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.dim)
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -545,7 +545,7 @@ struct ConnectAppsView: View {
     @ViewBuilder private func chevron(_ app: Apps.App) -> some View {
         if AppConnections.opens(app, in: model.grants) {
             Button { model.opened = app } label: {
-                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.soft)
+                Image(systemName: "chevron.forward").font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.soft)
                     .frame(width: Self.chevron, height: 24).contentShape(Rectangle())
             }
             .buttonStyle(.plain)

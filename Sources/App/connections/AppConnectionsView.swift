@@ -88,7 +88,7 @@ struct AppConnectionsView: View {
     private var backButton: some View {
         Button(action: back) {
             HStack(spacing: 4) {
-                Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold))
+                Image(systemName: "chevron.backward").font(.system(size: 13, weight: .semibold))
                 Text(words("connect.apps.title")).font(.system(size: 14))
             }
             .foregroundColor(Theme.amberText).contentShape(Rectangle())
@@ -265,7 +265,7 @@ private struct ConnectionRow: View {
             Spacer(minLength: 8)
             if grant.rowFromPlanque {
                 // planque's row opens its page, as the iPad's link.
-                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.soft)
+                Image(systemName: "chevron.forward").font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.soft)
                     .frame(height: 24)
             } else if managesCards {
                 let id = grant.id + "|end"
@@ -480,7 +480,7 @@ struct ConnectionDetailView: View {
     private var backButton: some View {
         Button(action: back) {
             HStack(spacing: 4) {
-                Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold))
+                Image(systemName: "chevron.backward").font(.system(size: 13, weight: .semibold))
                 Text(words("connect.apps.your_connections", ["app": appTitle])).font(.system(size: 14))
             }
             .foregroundColor(Theme.amberText).contentShape(Rectangle())

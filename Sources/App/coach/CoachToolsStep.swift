@@ -14,7 +14,7 @@ struct CoachToolsRow: View {
                 Text(verbatim: tools.rowWords(words)).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.amberText)
                     .lineLimit(1)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.system(size: 13)).foregroundColor(Theme.dim).accessibilityHidden(true)
+                Image(systemName: "chevron.forward").font(.system(size: 13)).foregroundColor(Theme.dim).accessibilityHidden(true)
             }
             .padding(.horizontal, Look.inset)
             .frame(minHeight: 44)

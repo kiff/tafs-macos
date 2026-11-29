@@ -153,7 +153,7 @@ struct BriefScreen<NeedsYouList: View>: View {
                         if let count { Text(verbatim: count).font(.system(size: 13, weight: .semibold)).foregroundColor(brief.rest == nil ? Theme.ink : Theme.dim) }
                     }
                     Spacer()
-                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.soft)
+                    Image(systemName: "chevron.forward").font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.soft)
                 }
                 .padding(14)
                 .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.panel))

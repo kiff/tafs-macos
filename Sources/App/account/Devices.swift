@@ -323,7 +323,7 @@ struct DevicesView: View {
         guard let date else { return words("settings.devices.not_used") }
         guard now.timeIntervalSince(date) >= 60 else { return words("settings.devices.used_just_now") }
         let formatter = RelativeDateTimeFormatter()
-        formatter.locale = Locale(identifier: words.language)
+        formatter.locale = words.formatLocale
         return words("settings.devices.last_used", ["ago": formatter.localizedString(for: date, relativeTo: now)])
     }
 }

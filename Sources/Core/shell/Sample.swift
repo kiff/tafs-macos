@@ -243,7 +243,7 @@ enum Sample {
     /// and each one held, waiting for the owner.
     static func record(words: Words, now: Date, rounds: Int = firstRounds) -> Data {
         let clock = DateFormatter()
-        clock.locale = Locale(identifier: words.language)
+        clock.locale = words.formatLocale
         clock.timeStyle = .short
         clock.dateStyle = .none
         // Newest first: the last round's calls at the top.

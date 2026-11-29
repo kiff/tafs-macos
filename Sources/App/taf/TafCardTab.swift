@@ -161,7 +161,7 @@ struct PanelLink<Content: View>: View {
             HStack {
                 label()
                 Spacer()
-                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.soft)
+                Image(systemName: "chevron.forward").font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.soft)
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)

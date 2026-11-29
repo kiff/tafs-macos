@@ -384,7 +384,7 @@ struct AccountView: View {
         let before: AccountPage? = pages.count > 1 ? pages[pages.count - 2] : nil
         return Button { _ = pages.popLast() } label: {
             HStack(spacing: 4) {
-                Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold))
+                Image(systemName: "chevron.backward").font(.system(size: 13, weight: .semibold))
                 Text(words(before == .kiffAccount ? "settings.kiff_account" : "settings.title")).font(.system(size: 14))
             }
             .foregroundColor(Theme.amberText).contentShape(Rectangle())

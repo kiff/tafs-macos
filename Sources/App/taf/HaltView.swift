@@ -124,7 +124,7 @@ struct HaltRow: View {
                         .font(.system(size: 13)).foregroundColor(model.halt.state == .running ? Theme.dim : Theme.no)
                 }
                 Spacer()
-                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.dim)
+                Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.dim)
             }
             .padding(16)
             .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.panel))

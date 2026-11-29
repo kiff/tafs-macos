@@ -84,7 +84,7 @@ struct CoachChatsSheet: View {
 
     /// The sheet's name: the day's from the watch, Archived, or Previous conversations.
     private var heading: String {
-        if let watchDay { return WatchDays.title(watchDay, today: watch.today, locale: Locale(identifier: words.language), words: words) }
+        if let watchDay { return WatchDays.title(watchDay, today: watch.today, locale: words.formatLocale, words: words) }
         return words(archived ? "coach.chats.archived" : "coach.chats.previous")
     }
 
@@ -123,7 +123,7 @@ struct CoachChatsSheet: View {
             ForEach(watch.days) { day in
                 Button { watchDay = day.date } label: {
                     HStack {
-                        Label(WatchDays.title(day.date, today: watch.today, locale: Locale(identifier: words.language), words: words), systemImage: "applewatch")
+                        Label(WatchDays.title(day.date, today: watch.today, locale: words.formatLocale, words: words), systemImage: "applewatch")
                             .font(.system(size: 15)).foregroundColor(Theme.ink)
                         Spacer()
                         Text(verbatim: words.number(day.count)).font(.system(size: 13)).foregroundColor(Theme.dim)
@@ -270,7 +270,7 @@ struct WatchTurnRow: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Text(words("coach.chats.sent_from_your_watch"))
-                if let at = WatchDays.time(turn.saidAt, locale: Locale(identifier: words.language)) { Text(verbatim: "· " + at) }
+                if let at = WatchDays.time(turn.saidAt, locale: words.formatLocale) { Text(verbatim: "· " + at) }
             }
             .font(.system(size: 12)).foregroundColor(Theme.dim)
             Text(verbatim: turn.said).font(.system(size: 15)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
