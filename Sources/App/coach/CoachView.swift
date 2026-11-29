@@ -1505,7 +1505,7 @@ struct CoachView: View {
             if let close {
                 Button(action: close) {
                     HStack(spacing: 4) {
-                        Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold))
+                        Image(systemName: "chevron.backward").font(.system(size: 13, weight: .semibold))
                         Text(words("common.back")).font(.system(size: 14))
                     }
                     .foregroundColor(Theme.coach).contentShape(Rectangle())

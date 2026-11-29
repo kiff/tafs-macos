@@ -8,8 +8,7 @@ enum AppDates {
     /// language (Components.swift:269-278): an English app on a British Mac reads "15 Nov" and
     /// 14:05. `region` is this Mac's unless given (tests pin it).
     static func locale(_ words: Words, region: String? = Locale.current.regionCode) -> Locale {
-        guard let region, !region.isEmpty else { return Locale(identifier: words.language) }
-        return Locale(identifier: words.language + "_" + region)
+        Words.formatLocale(words.language, region: region)
     }
 
     /// A formatter in the app's language and this Mac's region, in a style and, when given, a zone. Its time of day is on

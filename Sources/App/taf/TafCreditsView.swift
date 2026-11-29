@@ -123,7 +123,7 @@ struct TafCreditsView: View {
             Button { opened = OpenRun(model: TafRunModel(cloud: model.cloud, taf: model.taf, run: run.run)) } label: {
                 HStack(alignment: .firstTextBaseline) {
                     runLines(run)
-                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.dim)
+                    Image(systemName: "chevron.forward").font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.dim)
                 }
                 .contentShape(Rectangle())
             }

@@ -427,7 +427,7 @@ struct OverviewView: View {
             }
             if count > held.count, let line {
                 needsRow(line) {
-                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.soft)
+                    Image(systemName: "chevron.forward").font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.soft)
                 }
             }
         }

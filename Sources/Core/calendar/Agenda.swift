@@ -168,7 +168,7 @@ enum Days {
     static func medium(_ day: String, language: String) -> String {
         guard let date = date(day) else { return day }
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: language)
+        formatter.locale = Words.formatLocale(language)
         formatter.timeZone = calendar.timeZone
         formatter.dateStyle = .medium
         formatter.timeStyle = .none

@@ -540,7 +540,7 @@ struct UsageView: View {
                             HStack(alignment: .firstTextBaseline) {
                                 VStack(alignment: .leading, spacing: 4) { creditsLine(row) }
                                 Spacer(minLength: 8)
-                                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.dim)
+                                Image(systemName: "chevron.forward").font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.dim)
                             }
                         }
                         .contentShape(Rectangle())

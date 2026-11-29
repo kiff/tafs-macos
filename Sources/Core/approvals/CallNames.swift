@@ -38,6 +38,12 @@ enum CallNames {
         if let r = name.range(of: #"^(?=[a-z]*[0-9])[a-z0-9]{6,}_"#, options: .regularExpression), r.upperBound < name.endIndex {
             name = String(name[r.upperBound...])
         }
+        // planque's browser tools carry their grant's four-character mark ("browse_open_wyyq"): never shown, as the
+        // iPhone's. Only planque's own browser tools lose it: any other tool's last word of four ("get_data") stays.
+        if let r = name.range(of: #"^browse_(hand_result|checkout|download|open|read|hand|act|pay)(?=_[a-z0-9]{4}$)"#,
+                              options: .regularExpression) {
+            name = String(name[r])
+        }
         let words = name.split(whereSeparator: { $0 == "_" || $0 == "-" }).joined(separator: " ")
         return words.isEmpty ? tool : words
     }

@@ -132,6 +132,16 @@ let approvalsHeldTests: [Test] = [
         try expectEqual(CallNames.toolWords("create_refund"), "create refund")
         try expectEqual(CallNames.toolWords("stripe.create_refund"), "create refund")
         try expectEqual(CallNames.toolWords("kiff__issue-credit"), "issue credit")
+        // planque's browser tools never show their grant's mark ("browse open wyyq" was shown).
+        try expectEqual(CallNames.toolWords("browse_open_wyyq"), "browse open")
+        try expectEqual(CallNames.toolWords("browse_checkout_a1b2"), "browse checkout")
+        try expectEqual(CallNames.toolWords("browse_read"), "browse read")
+        try expectEqual(CallNames.toolWords("browse_hand_result_k3m9"), "browse hand result")
+        try expectEqual(CallNames.toolWords("browse_hand_result"), "browse hand result")
+        try expectEqual(CallNames.toolWords("browse_other_data"), "browse other data")
+        // Any other tool's last word of four stays.
+        try expectEqual(CallNames.toolWords("get_data"), "get data")
+        try expectEqual(CallNames.toolWords("send_mail_data"), "send mail data")
     },
     Test("a vendor as people say it carries no direction character, and a control character is a space, as the iPad's vendorWords") {
         try expectEqual(CallNames.vendorWords("mcp.stripe.com"), "Stripe")

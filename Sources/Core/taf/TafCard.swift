@@ -1,5 +1,34 @@
 import Foundation
 
+/// KIFF's spending windows in the app's own words: KIFF sends a window as its name ("calendar_day"), and tafs cloud's
+/// words beside it ("a day", "today"), which may be English where tafs cloud doesn't write the app's language. A window
+/// the app knows reads in the app's words (`card.window.*`), in every language it ships; tafs cloud's words name only a
+/// window it doesn't know.
+enum CardWindow {
+    /// "a day", "a week": the window as a limit's span. Nil for a window the app doesn't know.
+    static func each(_ raw: String?, _ words: Words) -> String? {
+        key(raw).map { words($0.each) }
+    }
+
+    /// "today", "this week": the window now, as what's left of it. Nil for a window the app doesn't know.
+    static func now(_ raw: String?, _ words: Words) -> String? {
+        key(raw).map { words($0.now) }
+    }
+
+    private static func key(_ raw: String?) -> (each: String, now: String)? {
+        switch raw == "day" ? "calendar_day" : raw {
+        case "calendar_day": return ("card.window.a_day", "card.window.today")
+        case "week": return ("card.window.a_week", "card.window.this_week")
+        case "month": return ("card.window.a_month", "card.window.this_month")
+        case "rolling_24h": return ("card.window.any_day", "card.window.last_day")
+        case "rolling_7d": return ("card.window.any_week", "card.window.last_week")
+        case "rolling_1h": return ("card.window.any_hour", "card.window.last_hour")
+        case "lifetime": return ("card.window.in_total", "card.window.so_far")
+        default: return nil
+        }
+    }
+}
+
 /// One KIFF Card of a taf, as tafs cloud sends it with the list (`card.cards`): what the taf
 /// may do on its own, and how much of it is left. The limits and what was used are KIFF's
 /// numbers; the app only takes one from the other and writes the result.
@@ -15,7 +44,9 @@ struct TafCard: Decodable, Identifiable, Equatable {
     struct Total<Value: Decodable & Equatable>: Decodable, Equatable {
         let limit: Value
         let used: Value?
-        /// The window in the person's words, as tafs cloud sends them: "a day", "today".
+        /// KIFF's window ("calendar_day"), and tafs cloud's words for it ("a day", "today"): `nowWords` reads the
+        /// app's own words first.
+        var window: String?
         let each: String?
         let now: String?
         /// What of its use is from calls the tool refused, which count until KIFF can confirm nothing moved, in KIFF's
@@ -25,11 +56,12 @@ struct TafCard: Decodable, Identifiable, Equatable {
         /// more. Nil otherwise.
         var unitWords: String?
 
-        enum CodingKeys: String, CodingKey { case limit, used, words = "window_words", pendingText = "pending_text", unitWords = "unit_words" }
+        enum CodingKeys: String, CodingKey { case limit, used, window, words = "window_words", pendingText = "pending_text", unitWords = "unit_words" }
         enum WordsKeys: String, CodingKey { case each, now }
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             limit = try c.decode(Value.self, forKey: .limit)
+            window = (try? c.decodeIfPresent(String.self, forKey: .window)) ?? nil
             used = (try? c.decodeIfPresent(Value.self, forKey: .used)) ?? nil
             let words = try? c.nestedContainer(keyedBy: WordsKeys.self, forKey: .words)
             each = words.flatMap { (try? $0.decodeIfPresent(String.self, forKey: .each)) ?? nil }
@@ -41,6 +73,9 @@ struct TafCard: Decodable, Identifiable, Equatable {
             pendingText = text(.pendingText)
             unitWords = text(.unitWords)
         }
+
+        /// The window now ("today"), in the app's words for a window it knows, else tafs cloud's.
+        func nowWords(_ words: Words) -> String { CardWindow.now(window, words) ?? now ?? "" }
     }
 
     /// One thing the Card lets the taf do, in KIFF's words, and what happens outside it.
@@ -61,7 +96,9 @@ struct TafCard: Decodable, Identifiable, Equatable {
         let outside: Outside
         /// The most calls in its window, when the rule has such a limit.
         let countPerWindow: Int?
-        /// tafs cloud's words for the window: "a day", and "today".
+        /// KIFF's window ("calendar_day"), and tafs cloud's words for it: "a day", and "today". The app's own words
+        /// come first for a window it knows (`CardWindow`).
+        var window: String?
         let each: String?
         var now: String?
         /// KIFF's limits: each call, and the total for the window with the room it has now.
@@ -72,7 +109,7 @@ struct TafCard: Decodable, Identifiable, Equatable {
         var baseLimit: Amount?
 
         enum CodingKeys: String, CodingKey {
-            case label, action, outside, countPerWindow = "count_per_window", words = "window_words"
+            case label, action, outside, window, countPerWindow = "count_per_window", words = "window_words"
             case perAction = "per_action", perWindow = "per_window", extraRoom = "extra_room", baseLimit = "base_limit"
         }
         enum WordsKeys: String, CodingKey { case each, now }
@@ -86,6 +123,7 @@ struct TafCard: Decodable, Identifiable, Equatable {
             default: outside = .unknown
             }
             countPerWindow = (try? c.decodeIfPresent(Int.self, forKey: .countPerWindow)) ?? nil
+            window = (try? c.decodeIfPresent(String.self, forKey: .window)) ?? nil
             let windowWords = try? c.nestedContainer(keyedBy: WordsKeys.self, forKey: .words)
             each = windowWords.flatMap { (try? $0.decodeIfPresent(String.self, forKey: .each)) ?? nil }
             now = windowWords.flatMap { (try? $0.decodeIfPresent(String.self, forKey: .now)) ?? nil }
@@ -100,7 +138,8 @@ struct TafCard: Decodable, Identifiable, Equatable {
         /// it asks you"), or refused above them ("≤ €150 each · €2,000 a day · 20 calls a day").
         /// The Card's own total, with its extra room apart, never one sum.
         func summary(_ words: Words) -> String {
-            let window = each ?? ""
+            let window = CardWindow.each(self.window, words) ?? each ?? ""
+            let now = CardWindow.now(self.window, words) ?? self.now
             // The room apart only with the Card's own total beside it: `per_window` already holds
             // the room, so with no `base_limit` it is the one sum, said once.
             let own = baseLimit != nil && extraRoom != nil ? baseLimit : perWindow
@@ -202,16 +241,16 @@ struct TafCard: Decodable, Identifiable, Equatable {
         case money(left: Amount, limit: Amount, window: String)
     }
 
-    var figure: Figure? {
+    func figure(_ words: Words) -> Figure? {
         // A Card with a money total says what is left of its money, or nothing: never its
         // calls in place of money it couldn't read.
         if let total {
             guard let used = total.used, total.limit.unit == used.unit, total.limit.scale == used.scale else { return nil }
             let left = Amount(minor: max(0, total.limit.minor - used.minor), unit: total.limit.unit, scale: total.limit.scale)
-            return .money(left: left, limit: total.limit, window: total.now ?? "")
+            return .money(left: left, limit: total.limit, window: total.nowWords(words))
         }
         if let calls, let used = calls.used {
-            return .calls(left: max(0, calls.limit - used), limit: calls.limit, window: calls.now ?? "")
+            return .calls(left: max(0, calls.limit - used), limit: calls.limit, window: calls.nowWords(words))
         }
         return nil
     }
@@ -226,7 +265,7 @@ extension TafCard.Amount {
         for _ in 0..<places { divisor *= 10 }
         let value = Decimal(minor) / divisor
         let formatter = NumberFormatter()
-        formatter.locale = Locale(identifier: language)
+        formatter.locale = Words.formatLocale(language)
         // Whole amounts are written without their zeros, as the apps write money everywhere.
         let whole = places == 0 || minor % Int64(truncating: NSDecimalNumber(decimal: divisor)) == 0
         formatter.minimumFractionDigits = whole ? 0 : places
@@ -246,7 +285,7 @@ extension TafCard {
     /// The Card in one line, as the Overview's Card column and the Activity tab say it: what is
     /// left of its money ("€1,960 left today of €2,000"), else of its calls. Nil with no figure.
     func line(_ words: Words) -> String? {
-        switch figure {
+        switch figure(words) {
         case .money(let left, let limit, let window)?:
             return left.written(language: words.language) + " " + words("card.hero.left_of", ["window": window, "limit": limit.written(language: words.language)])
         case .calls(let left, let limit, let window)?:

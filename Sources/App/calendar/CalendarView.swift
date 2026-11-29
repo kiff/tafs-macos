@@ -179,7 +179,7 @@ struct CalendarView: View {
             DatePicker(words("calendar.date_picker"), selection: chosenDay, displayedComponents: .date)
                 .datePickerStyle(.graphical)
                 .labelsHidden()
-                .environment(\.locale, Locale(identifier: words.language))
+                .environment(\.locale, words.formatLocale)
                 .environment(\.timeZone, TimeZone(identifier: "UTC") ?? .current)
                 .padding(12)
         }

@@ -13,6 +13,9 @@ let tafWithCards = #"""
   ]}}]}
 """#
 
+private let cardEnglish = (try? Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))) ?? Words(language: "en", lines: [:])
+private let cardArabic = (try? Words(language: "ar", folder: URL(fileURLWithPath: ".shared/app/strings"))) ?? Words(language: "ar", lines: [:])
+
 private func cards() throws -> [TafCard] {
     try AccountClient.decoder.decode(Home.Page.self, from: Data(tafWithCards.utf8)).tafs[0].cards
 }
@@ -34,24 +37,40 @@ let tafCardTests: [Test] = [
     },
     Test("the Card's figure is the limit less what was used, in KIFF's own numbers") {
         let all = try cards()
-        try expectEqual(all[0].figure, .calls(left: 199, limit: 200, window: "today"))
-        guard case .money(let left, let limit, let window)? = all[1].figure else { throw Failure(description: "no money figure") }
+        try expectEqual(all[0].figure(cardEnglish), .calls(left: 199, limit: 200, window: "today"))
+        guard case .money(let left, let limit, let window)? = all[1].figure(cardEnglish) else { throw Failure(description: "no money figure") }
         try expectEqual(left.minor, 196_000)
         try expectEqual(limit.minor, 200_000)
         try expectEqual(window, "today")
     },
     Test("no figure is shown when KIFF couldn't say what was used, or when the units don't agree") {
         let unknown = #"{"id":"c","title":"t","calls":{"limit":200,"window":"calendar_day"}}"#
-        try expectEqual(try JSONDecoder().decode(TafCard.self, from: Data(unknown.utf8)).figure, nil)
+        try expectEqual(try JSONDecoder().decode(TafCard.self, from: Data(unknown.utf8)).figure(cardEnglish), nil)
         let mixed = #"{"id":"c","title":"t","total":{"limit":{"minor":1000,"unit":"EUR","scale":2},"used":{"minor":100,"unit":"USD","scale":2},"window":"calendar_day"}}"#
-        try expectEqual(try JSONDecoder().decode(TafCard.self, from: Data(mixed.utf8)).figure, nil)
+        try expectEqual(try JSONDecoder().decode(TafCard.self, from: Data(mixed.utf8)).figure(cardEnglish), nil)
         // A money Card whose money use is unknown says nothing, even with its calls known.
         let moneyUnknown = #"{"id":"c","title":"t","total":{"limit":{"minor":200000,"unit":"EUR","scale":2},"used":null,"window":"calendar_day"},"calls":{"limit":40,"used":1,"window":"calendar_day"}}"#
-        try expectEqual(try JSONDecoder().decode(TafCard.self, from: Data(moneyUnknown.utf8)).figure, nil)
+        try expectEqual(try JSONDecoder().decode(TafCard.self, from: Data(moneyUnknown.utf8)).figure(cardEnglish), nil)
         let moneyMixed = #"{"id":"c","title":"t","total":{"limit":{"minor":1000,"unit":"EUR","scale":2},"used":{"minor":100,"unit":"USD","scale":2},"window":"calendar_day"},"calls":{"limit":40,"used":1,"window":"calendar_day"}}"#
-        try expectEqual(try JSONDecoder().decode(TafCard.self, from: Data(moneyMixed.utf8)).figure, nil)
+        try expectEqual(try JSONDecoder().decode(TafCard.self, from: Data(moneyMixed.utf8)).figure(cardEnglish), nil)
         let over = #"{"id":"c","title":"t","calls":{"limit":10,"used":14,"window":"calendar_day"}}"#
-        try expectEqual(try JSONDecoder().decode(TafCard.self, from: Data(over.utf8)).figure, .calls(left: 0, limit: 10, window: ""))
+        // KIFF's window with no words from tafs cloud still reads, in the app's own words.
+        try expectEqual(try JSONDecoder().decode(TafCard.self, from: Data(over.utf8)).figure(cardEnglish), .calls(left: 0, limit: 10, window: "today"))
+    },
+    Test("a window KIFF names reads in the app's own words, whatever language tafs cloud wrote; one it doesn't know keeps tafs cloud's") {
+        let all = try cards()
+        // tafs cloud sent English ("today", "a day"); the Arabic app reads its own.
+        try expectEqual(all[0].figure(cardArabic), .calls(left: 199, limit: 200, window: "اليوم"))
+        try expect(all[0].rules[0].summary(cardArabic).contains("في اليوم") && !all[0].rules[0].summary(cardArabic).contains("a day"), all[0].rules[0].summary(cardArabic))
+        for (raw, each, now) in [("calendar_day", "في اليوم", "اليوم"), ("week", "في الأسبوع", "هذا الأسبوع"), ("month", "في الشهر", "هذا الشهر"),
+                                 ("rolling_24h", "في أي 24 ساعة", "في آخر 24 ساعة"), ("rolling_7d", "في أي 7 أيام", "في آخر 7 أيام"),
+                                 ("rolling_1h", "في أي ساعة", "في آخر ساعة"), ("lifetime", "إجمالًا", "حتى الآن"), ("day", "في اليوم", "اليوم")] {
+            try expectEqual(CardWindow.each(raw, cardArabic), each)
+            try expectEqual(CardWindow.now(raw, cardArabic), now)
+        }
+        // A window the app doesn't know keeps tafs cloud's words.
+        let other = #"{"id":"c","title":"t","calls":{"limit":10,"used":1,"window":"fortnight","window_words":{"each":"a fortnight","now":"this fortnight"}}}"#
+        try expectEqual(try JSONDecoder().decode(TafCard.self, from: Data(other.utf8)).figure(cardArabic), .calls(left: 9, limit: 10, window: "this fortnight"))
     },
     Test("money is written as its language writes it, whole amounts without zeros") {
         try expectEqual(TafCard.Amount(minor: 196_000, unit: "EUR", scale: 2).written(language: "en"), "€1,960")
