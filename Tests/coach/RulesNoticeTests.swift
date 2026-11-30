@@ -49,6 +49,15 @@ let rulesNoticeTests: [Test] = [
         // A reused id: the newest notice is the one judged, both ways.
         try expectEqual(try drawn(notice + "," + emptyAgain + "," + confirm), ["change"])
         try expectEqual(try drawn(emptyAgain + "," + notice + "," + confirm), ["agree", "change"])
+        // Run 1's retry: the first agree-1 answered "Change something", then rules-1 and agree-1 shown again with the same
+        // keys. The new agree-1 is judged from its own place: under the new rules-1 with words, Agree; under a new empty
+        // rules-1, none, even though the first rules-1 had words.
+        let answered = confirm.replacingOccurrences(of: #""card":{"key":"s1:agree-1","#, with: #""card":{"key":"s1:agree-1","answer":{"state":"answered","words":"Change something"},"#)
+        let again = try page(notice + "," + answered + "," + notice + "," + confirm)
+        try expectEqual(again.drawnOptions(try must(cards(again).last, "the new confirm")).map(\.value), ["agree", "change"])
+        let emptyRules = #"{"type":"card","card":{"key":"s1:rules-1","session":"s1","component":{"id":"rules-1","type":"notice","title":"Its rules"}}}"#
+        let emptied = try page(notice + "," + answered + "," + emptyRules + "," + confirm)
+        try expectEqual(emptied.drawnOptions(try must(cards(emptied).last, "the new confirm")).map(\.value), ["change"])
         // A card with no Agree is drawn as it is.
         try expectEqual(try drawn(confirm.replacingOccurrences(of: #"{"label":"Agree","value":"agree"},"#, with: "")), ["change"])
     },

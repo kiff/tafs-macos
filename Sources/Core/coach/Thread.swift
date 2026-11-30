@@ -695,13 +695,17 @@ enum Thread {
         /// its `rules` tafs cloud's, never drawn). An older one with words never stands in for a newer empty one.
         func mayAgree(_ card: Card) -> Bool {
             guard let notice = card.agrees else { return false }
-            var newest: Card?
-            for item in items {
-                guard case .card(let shown, _) = item else { continue }
-                if shown.key == card.key { return newest?.text != nil }
-                if shown.id == notice && shown.type == "notice" { newest = shown }
+            // This showing of the card: a card shown again keeps its key, so it's found as itself (its time and answer
+            // included), the last such in the chat, never an earlier showing with the same key.
+            guard let mine = items.lastIndex(where: { if case .card(let shown, _) = $0 { return shown == card } else { return false } }) else {
+                return false // the card isn't in this chat
             }
-            return false // the card isn't in this chat
+            var newest: Card?
+            for item in items[..<mine] {
+                guard case .card(let shown, _) = item, shown.id == notice, shown.type == "notice" else { continue }
+                newest = shown
+            }
+            return newest?.text != nil
         }
 
         /// The options to draw on a card: an Agree (value `agree`) only where `mayAgree` holds, whether or not the card
