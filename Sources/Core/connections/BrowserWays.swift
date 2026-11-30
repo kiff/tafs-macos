@@ -105,6 +105,24 @@ enum BrowserWays {
         let why: String?
         /// The other way's button: its words, and what it writes in Coach's box (`ask`); nil when tafs cloud offers none.
         let switchTo: Switch?
+        /// A site on this route refused automated browsing (a captcha, a bot check, access denied, an empty page): tafs
+        /// cloud's words for it, drawn as sent in the switch's place, and the sites it names. Moving to the owner's Chrome
+        /// doesn't change a refusal, so no button is offered beside it, whatever else is sent.
+        let refused: Refused?
+
+        struct Refused: Decodable, Equatable {
+            let words: String
+            let sites: [String]
+            enum CodingKeys: String, CodingKey { case words, sites }
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                guard let words = BrowserWays.text(c, .words) else {
+                    throw DecodingError.dataCorruptedError(forKey: .words, in: c, debugDescription: "a refusal with no words")
+                }
+                self.words = words
+                sites = (((try? c.decodeIfPresent([String].self, forKey: .sites)) ?? nil) ?? []).compactMap(BrowserWays.shown)
+            }
+        }
 
         struct Switch: Decodable, Equatable {
             let button: String
@@ -122,7 +140,7 @@ enum BrowserWays {
             }
         }
 
-        enum CodingKeys: String, CodingKey { case sites, way, wayWords = "way_words", why, switchTo = "switch" }
+        enum CodingKeys: String, CodingKey { case sites, way, wayWords = "way_words", why, switchTo = "switch", refused }
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             let sent = BrowserWays.text(c, .way)
@@ -133,7 +151,11 @@ enum BrowserWays {
             wayWords = try c.decode(WayWords.self, forKey: .wayWords)
             sites = (((try? c.decodeIfPresent([String].self, forKey: .sites)) ?? nil) ?? []).compactMap(BrowserWays.shown)
             why = BrowserWays.text(c, .why)
-            switchTo = (try? c.decodeIfPresent(Switch.self, forKey: .switchTo)) ?? nil
+            refused = (try? c.decodeIfPresent(Refused.self, forKey: .refused)) ?? nil
+            // A refused route offers no switch, even if one came with it. Any `refused` sent, in whatever shape (even one
+            // with no words this app can draw), takes the switch away: a refusal is never read as none.
+            let anyRefusal = c.contains(.refused) && !((try? c.decodeNil(forKey: .refused)) ?? true)
+            switchTo = anyRefusal ? nil : ((try? c.decodeIfPresent(Switch.self, forKey: .switchTo)) ?? nil)
         }
     }
 
