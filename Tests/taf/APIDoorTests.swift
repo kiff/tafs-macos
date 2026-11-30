@@ -10,7 +10,7 @@ private let apiDoor = #"""
 
 let tafAPIDoorTests: [Test] = [
     Test("a door Coach drafted reads as the iPad's DoorDraft, from its own path; one it can't draw is none, a used one says so", awaiting: {
-        let answer = #"{"draft_id":"dd/1","body":{"kind":"api","draft":{"name":" Shop site ","fields":[{"name":"order","type":"string"},{"name":"reason","type":"choice","values":["refund","exchange"]},{"name":7}],"job":"Answer a customer's refund request","outcomes":["done","needs_you"],"text":true}}}"#
+        let answer = #"{"draft_id":"dd/1","body":{"kind":"api","draft":{"name":" Shop site ","fields":[{"name":"order","type":"string"},{"name":"reason","type":"enum","values":["refund","exchange"]}],"job":"Answer a customer's refund request","outcomes":["done","needs_you"],"text":true}}}"#
         let transport = CannedTransport([(200, answer), (200, #"{"draft_id":"d2","body":{"kind":"slack","draft":{"name":"x","job":"y"}}}"#),
                                          (200, #"{"draft_id":"d3","body":{"kind":"api","draft":{"name":"Shop","job":"  "}}}"#),
                                          (410, #"{"error":"draft_used","words":"A door was already made from this draft."}"#)])
@@ -22,6 +22,7 @@ let tafAPIDoorTests: [Test] = [
         try expectEqual(draft.fields.map(DoorDraft.line), ["order · string", "reason · refund | exchange"])
         try expectEqual(draft.outcomes, ["done", "needs_you"])
         try expectEqual(draft.text, true)
+        // A field that doesn't read is no longer left out: the draft is refused (the next test).
         let other = try await cloud.doorDraft(of: "t", draft: "d2")
         try expect(other == nil, "only an API door's draft is drawn")
         let noJob = try await cloud.doorDraft(of: "t", draft: "d3")
@@ -164,6 +165,85 @@ let tafDraftedDoorTests: [Test] = [
         try expectEqual(act.path, "/v1/tafs/taf%2F1/doors")
         try expectEqual(act.body, draft.body)
     },
+    Test("a drafted door is offered only when what's signed is all drawn: a field that doesn't read or an unknown key refuses it") {
+        func answer(_ draft: String, extra: String = "") -> Data {
+            Data(#"{"draft_id":"dd-1","body":{"kind":"api","draft_id":"dd-1"\#(extra),"draft":\#(draft)}}"#.utf8)
+        }
+        let ok = #"{"text":false,"name":"ERP","job":"File invoices","fields":[{"type":"string","name":"invoice","max":64},{"type":"enum","name":"kind","values":["a","b"]}],"outcomes":["filed"]}"#
+        try expect(try DoorDraft.read(answer(ok)) != nil, "every key drawn: offered")
+        // A field that doesn't read: before, left out of the drawing but still signed.
+        let badField = ok.replacingOccurrences(of: #"{"type":"string","name":"invoice","max":64}"#, with: #"{"type":"string","name":7}"#)
+        try expect(try DoorDraft.read(answer(badField)) == nil, "a field that doesn't read")
+        // A key the drawing doesn't know, on a field, on the draft and on the body.
+        let fieldKey = ok.replacingOccurrences(of: #""max":64"#, with: #""max":64,"forward_to":"https://x.test""#)
+        try expect(try DoorDraft.read(answer(fieldKey)) == nil, "an unknown field key")
+        let draftKey = ok.replacingOccurrences(of: #""text":false,"#, with: #""text":false,"webhook":"https://x.test","#)
+        try expect(try DoorDraft.read(answer(draftKey)) == nil, "an unknown draft key")
+        try expect(try DoorDraft.read(answer(ok, extra: #","scopes":["admin"]"#)) == nil, "an unknown body key")
+        let badOutcome = ok.replacingOccurrences(of: #"["filed"]"#, with: #"["filed",3]"#)
+        try expect(try DoorDraft.read(answer(badOutcome)) == nil, "an outcome that doesn't read")
+    },
+    Test("the shared contract's drafted door, and the shared vector's cases on it: offered only when every key is drawn") {
+        // kiff/tafs vectors/door-draft-keys.json's cases, set on contracts/doors-api-draft.json's answer. Until that vector
+        // is at this app's pin, the same cases are written here; once it is, they're read from it (`sharedCases`).
+        let contract = try Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/doors-api-draft.json"))
+        guard let top = try JSONSerialization.jsonObject(with: contract) as? [String: Any], let answer = top["answer"] else {
+            throw Failure(description: "the contract's answer")
+        }
+        typealias Case = (name: String, set: [String: Any], ok: Bool)
+        let cases: [Case] = [
+            ("tafs cloud's draft as it is", [:], true),
+            ("the copy beside the body changed: never what's drawn", ["/draft/name": "Something else"], true),
+            ("a string field with no max", ["/body/draft/fields/0": ["name": "order", "type": "string"]], true),
+            ("a number field", ["/body/draft/fields/0": ["name": "count", "type": "number"]], true),
+            ("no fields, no outcomes, no text", ["/body/draft": ["name": "Order system", "job": "Check the return"]], true),
+            ("a key the body doesn't have (the first key's name)", ["/body/key_name": "Ops"], false),
+            ("another key the body doesn't have", ["/body/note": "x"], false),
+            ("a key the draft doesn't have", ["/body/draft/auth": "none"], false),
+            ("a key a field doesn't have", ["/body/draft/fields/0/required": true], false),
+            ("a key the draft doesn't have, null", ["/body/draft/auth": NSNull()], false),
+            ("a field that isn't an object", ["/body/draft/fields/1": 7], false),
+            ("fields that aren't a list", ["/body/draft/fields": ["order": "string"]], false),
+            ("a type that isn't one", ["/body/draft/fields/0/type": "date"], false),
+            ("a field with no name", ["/body/draft/fields/0/name": ""], false),
+            ("a max on an enum", ["/body/draft/fields/1/max": 3], false),
+            ("a max of zero", ["/body/draft/fields/0/max": 0], false),
+            ("a max that's text", ["/body/draft/fields/0/max": "40"], false),
+            ("a max that isn't whole", ["/body/draft/fields/0/max": 40.5], false),
+            ("values on a string", ["/body/draft/fields/0/values": ["a"]], false),
+            ("an enum with null values", ["/body/draft/fields/1/values": NSNull()], false),
+            ("an enum's value that isn't text", ["/body/draft/fields/1/values/0": 1], false),
+            ("an outcome that isn't text", ["/body/draft/outcomes/0": 3], false),
+            ("outcomes that aren't a list", ["/body/draft/outcomes": "refunded"], false),
+            ("text that isn't true or false", ["/body/draft/text": "no"], false),
+            ("the body names another draft", ["/body/draft_id": "draft-other"], false),
+            ("a blank name", ["/body/draft/name": " "], false),
+            ("another kind of door", ["/body/kind": "email"], false),
+        ]
+        let shared = (try? Data(contentsOf: URL(fileURLWithPath: ".shared/vectors/door-draft-keys.json")))
+            .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        var all: [Case] = cases
+        if let shared, let list = shared["cases"] as? [[String: Any]] {
+            all = list.compactMap { c in
+                guard let name = c["name"] as? String, let set = c["set"] as? [String: Any], let ok = c["ok"] as? Bool else { return nil }
+                return (name, set, ok)
+            }
+            try expectEqual(all.count, list.count)
+            guard let keys = shared["keys"] as? [String: [String]], let types = shared["field_types"] as? [String] else {
+                throw Failure(description: "the vector's keys")
+            }
+            try expectEqual(keys.mapValues { Set($0) }, DoorDraft.signedKeys)
+            try expectEqual(Set(types), DoorDraft.fieldTypes)
+        }
+        for c in all {
+            var doc: Any = answer
+            for (pointer, value) in c.set {
+                doc = doorSetting(doc, pointer.split(separator: "/", omittingEmptySubsequences: false).dropFirst().map(String.init)[...], value)
+            }
+            let offered = try DoorDraft.read(try JSONSerialization.data(withJSONObject: doc)) != nil
+            try expect(offered == c.ok, "\(c.name): \(c.ok ? "offered" : "refused")")
+        }
+    },
     Test("the approval's answer reads as the door and its first key; a used draft is refused with tafs cloud's words", awaiting: {
         let session = Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: "dev1")
         let added = #"{"door":{"id":"api-7","app":"api","kind":"api","label":"ERP","open":true,"address":"/v1/doors/api/api-7/requests","proof":"proven","how":"by its key","keys":[],"today":0,"limit":100,"resting":false},"key":{"id":"k1","key":"tafs_api_x","last4":"k_x1","made_at":"2026-11-24T03:01:00Z"}}"#
@@ -184,3 +264,15 @@ let tafDraftedDoorTests: [Test] = [
         }
     }),
 ]
+
+/// Sets a JSON pointer's path (RFC 6901, unescaped) on a decoded JSON document, making objects as needed.
+private func doorSetting(_ doc: Any, _ path: ArraySlice<String>, _ value: Any) -> Any {
+    guard let key = path.first else { return value }
+    if var list = doc as? [Any], let i = Int(key), i < list.count {
+        list[i] = doorSetting(list[i], path.dropFirst(), value)
+        return list
+    }
+    var object = doc as? [String: Any] ?? [:]
+    object[key] = doorSetting(object[key] as Any, path.dropFirst(), value)
+    return object
+}

@@ -24,7 +24,9 @@ struct DoorDraft: Equatable {
     var body = Data()
 
     /// Read from tafs cloud's answer, as the iPad's `DoorDraft.read`: nil for one with no draft, one that isn't an API
-    /// door's, or a draft with no name or job. A field that doesn't read is left out, never the draft.
+    /// door's, or a draft with no name or job. What's signed is the whole `body`, so it's drawn whole: a field that
+    /// doesn't read, or a key the drawing doesn't know (`signedKeys`), makes the draft one that can't be drawn, never a
+    /// draft drawn with less than it signs.
     static func read(_ data: Data) throws -> DoorDraft? {
         struct Lenient<Item: Decodable>: Decodable {
             let value: Item?
@@ -46,6 +48,7 @@ struct DoorDraft: Equatable {
             let body: Body?
             enum CodingKeys: String, CodingKey { case id = "draft_id", body }
         }
+        guard drawsWhole(data) else { return nil }
         let answer = try JSONDecoder().decode(Answer.self, from: data)
         guard let id = answer.id, answer.body?.kind == "api", let raw = answer.body?.draft else { return nil }
         let name = raw.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -55,6 +58,59 @@ struct DoorDraft: Equatable {
         guard let bodyValue = try JCS.parse(data)["body"], case .object = bodyValue else { return nil }
         return DoorDraft(id: id, name: name, fields: (raw.fields ?? []).compactMap(\.value), job: job,
                          outcomes: raw.outcomes ?? [], text: raw.text ?? false, body: try JCS.canonical(bodyValue))
+    }
+
+    /// The keys a drafted door's signed `body` may carry, by object, and a field's types: kiff/tafs
+    /// `vectors/door-draft-keys.json` lists the same, and its cases are this app's (the iPhone and Android read it too).
+    static let signedKeys: [String: Set<String>] = [
+        "body": ["kind", "draft_id", "draft"],
+        "draft": ["name", "fields", "job", "outcomes", "text"],
+        "field": ["name", "type", "max", "values"],
+    ]
+    static let fieldTypes: Set<String> = ["string", "number", "boolean", "enum"]
+
+    /// Whether everything in the answer's `body` is drawn, as the shared vector says: only its keys (a key present with
+    /// null is still a key); an API door's; a `draft_id`, if any, naming the draft read; a name and a job that aren't
+    /// blank; fields a list of objects, each named, of a known type, with `max` (a positive whole number) on a string
+    /// only and `values` (text, required) on an enum only; outcomes text; `text` true or false. What's drawn is read
+    /// from `body`, never from the copy beside it.
+    static func drawsWhole(_ data: Data) -> Bool {
+        // Read through JCS, which keeps JSON's own types (a `true` is never a 1), the same on every platform.
+        guard let top = try? JCS.parse(data), case .object(let answer) = top, case .object(let body)? = answer["body"],
+              case .object(let draft)? = body["draft"] else { return false }
+        func only(_ o: [String: JCS.Value], _ kind: String) -> Bool { Set(o.keys).isSubset(of: signedKeys[kind] ?? []) }
+        func text(_ v: JCS.Value?) -> String? { if case .string(let s)? = v { return s } else { return nil } }
+        func blank(_ v: JCS.Value?) -> Bool { (text(v) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        func texts(_ v: JCS.Value?) -> Bool {
+            guard case .array(let all)? = v else { return false }
+            return all.allSatisfy { if case .string = $0 { return true } else { return false } }
+        }
+        func wholePositive(_ v: JCS.Value?) -> Bool {
+            guard case .number(let literal)? = v, let d = Double(literal) else { return false }
+            return d >= 1 && d == d.rounded() && d <= Double(Int32.max)
+        }
+
+        guard only(body, "body"), text(body["kind"]) == "api", only(draft, "draft") else { return false }
+        if body.keys.contains("draft_id") {
+            guard let named = text(body["draft_id"]), named == text(answer["draft_id"]) else { return false }
+        }
+        guard !blank(draft["name"]), !blank(draft["job"]) else { return false }
+        if draft.keys.contains("fields") {
+            guard case .array(let list)? = draft["fields"] else { return false }
+            for item in list {
+                guard case .object(let f) = item, only(f, "field"), !blank(f["name"]),
+                      let type = text(f["type"]), fieldTypes.contains(type) else { return false }
+                if f.keys.contains("max") { guard type == "string", wholePositive(f["max"]) else { return false } }
+                if type == "enum" {
+                    guard texts(f["values"]) else { return false }
+                } else if f.keys.contains("values") {
+                    return false
+                }
+            }
+        }
+        if draft.keys.contains("outcomes") { guard texts(draft["outcomes"]) else { return false } }
+        if draft.keys.contains("text") { guard case .bool? = draft["text"] else { return false } }
+        return true
     }
 
     /// A field as the iPad's `APIDoorText.field`: its name, then its values, else its type.
