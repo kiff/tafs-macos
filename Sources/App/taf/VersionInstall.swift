@@ -106,7 +106,7 @@ struct VersionCardSheet: View {
                     Text(verbatim: version.note.map { words("version.number_note", ["version": String(version.n), "note": $0]) }
                          ?? words("version.number", ["version": String(version.n)]))
                         .font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                    if let draft, draft.cards != nil {
+                    if let draft, draft.drawable {
                         DraftCardsView(draft: draft)
                         Text(words(draft.retires?.isEmpty == false ? "version.card_note.removes" : "version.card_note.issues"))
                             .font(.system(size: 12)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
@@ -143,14 +143,18 @@ struct VersionCardSheet: View {
                 }
                 .buttonStyle(PrimaryButtonStyle())
                 .fixedSize()
-                .disabled(draft?.cards == nil || model.installing != nil)
+                .disabled(draft?.drawable != true || model.installing != nil)
             }
         }
         .padding(20)
         .frame(width: 520, height: 560)
         .background(Theme.background)
         .task {
-            do { draft = try await model.versionCard(version) } catch {
+            do {
+                let read = try await model.versionCard(version)
+                draft = read
+                if read.wordsMissing { unread = words("version.card_not_read", ["why": words("approval.card_words_missing")]) }
+            } catch {
                 unread = words("version.card_not_read", ["why": NeedsYouModel.why(error)])
             }
         }

@@ -131,6 +131,11 @@ struct ApprovalDraft: View {
         return Group {
             if let draft, ApprovalLines.drawsDraft(card, draft) {
                 drawn(draft)
+            } else if let draft, draft.wordsMissing {
+                // A Card that opens a category without KIFF's lines would read as less than it allows: not drawn, and
+                // its Approve isn't offered (`cardStepOffered`).
+                Text(words("coach.card_draft_not_read", ["why": words("approval.card_words_missing")]))
+                    .font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
             } else if let id = card.draft, draft == nil, !replaced, card.answerState == nil {
                 // The Card isn't read yet: said, never a blank. KIFF's why, with Try again.
                 if case .failed(let why)? = read {

@@ -24,7 +24,7 @@ struct TrialStartSheet: View {
                          ?? words("version.try_number", ["version": String(version.n)]))
                         .font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
                     whileTrying
-                    if let draft, draft.cards != nil {
+                    if let draft, draft.drawable {
                         Eyebrow(text: words("card.its_card"))
                         ForEach(Array(draft.lines(words).enumerated()), id: \.offset) { _, line in
                             Text(verbatim: line).font(.system(size: 14)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
@@ -49,7 +49,7 @@ struct TrialStartSheet: View {
                 }
             }
             .buttonStyle(PrimaryButtonStyle())
-            .disabled(draft == nil || model.trialBusy)
+            .disabled(draft?.drawable != true || model.trialBusy)
         }
         .padding(20)
         .frame(width: 520, height: 560)
@@ -73,7 +73,12 @@ struct TrialStartSheet: View {
     private func read() async {
         unread = nil
         do {
-            draft = try await model.trialDraft(version: version.n)
+            let read = try await model.trialDraft(version: version.n)
+            draft = read
+            // A Card that opens a category without KIFF's lines is never drawn or signed here.
+            if read.wordsMissing {
+                unread = words("version.trial.card_not_read", ["n": String(version.n), "why": words("approval.card_words_missing")])
+            }
         } catch {
             draft = nil
             unread = words("version.trial.card_not_read", ["n": String(version.n), "why": NeedsYouModel.why(error)])

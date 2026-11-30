@@ -63,7 +63,8 @@ struct AllowSheetView: View {
             .accessibilityElement(children: .combine)
         }
         // KIFF's own lines for each Card that changes, as it keeps them: what's signed.
-        if let draft = open.read?.draft {
+        // A Card only KIFF can word, sent without its lines, is never drawn from this app's own (it would read as less).
+        if let draft = open.read?.draft, !draft.wordsMissing {
             ForEach(Array(Self.changedLines(draft, words).enumerated()), id: \.offset) { _, line in
                 Text(verbatim: line).font(.system(size: 13)).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true)
             }
@@ -73,7 +74,7 @@ struct AllowSheetView: View {
         }
         if !open.matches {
             // A draft that couldn't be read says so in the error line alone: it isn't one that differs from the offer.
-            if open.read?.draft != nil || (!open.busy && open.error == nil) {
+            if (open.read?.draft != nil && open.read?.draft?.wordsMissing != true) || (!open.busy && open.error == nil) {
                 Text(words("needs_you.allow_not_offered")).font(.system(size: 14)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("allow.not-offered")
             }

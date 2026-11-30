@@ -23,8 +23,17 @@ extension AccountClient {
                 var resources: Resources?
                 var entityStates: [String]?
                 var nextSteps: [String]?
+                /// The categories the grant opens (`irreversible`, `money`, …), as KIFF keeps them. Only KIFF's lines word
+                /// an opening, so a Card with one is drawn and signed only from them (`Draft.wordsMissing`).
+                var opens: [Opening]?
+                struct Opening: Decodable, Equatable {
+                    var `class`: String?
+                    var argument: String?
+                    var value: String?
+                }
                 enum CodingKeys: String, CodingKey {
                     case action, title, perActionMax = "per_action_max", resources, entityStates = "entity_states", nextSteps = "next_steps"
+                    case opens
                 }
             }
             struct Aggregate: Decodable, Equatable {
@@ -116,6 +125,25 @@ extension AccountClient {
             let id: String
             var current: Card.Terms?
         }
+
+        /// A Card (or the Card in force it revises, or one it retires) whose terms only KIFF's lines can word, sent with
+        /// none: one that opens a category (`irreversible`, `money`, …) or is limited to listed values (`resources`: who it
+        /// may write to, which sheets). This app's own lines have no words for either, so drawn from them the Card would
+        /// read as less than it allows. Such a draft is never drawn or signed, on any path, before the key
+        /// (`approval.card_words_missing`).
+        var wordsMissing: Bool {
+            func needsKIFF(_ grants: [Card.Grant]?) -> Bool {
+                (grants ?? []).contains { !($0.opens ?? []).isEmpty || $0.resources != nil }
+            }
+            func unworded(_ lines: [String]?) -> Bool { (lines ?? []).isEmpty }
+            let all = cards ?? []
+            return all.contains { card in
+                (needsKIFF(card.grants) && unworded(card.kiffLines))
+                    || card.current.map { needsKIFF($0.grants) && unworded($0.kiffLines) } == true
+            } || (retires ?? []).contains { r in r.current.map { needsKIFF($0.grants) && unworded($0.kiffLines) } == true }
+        }
+        /// Its Cards can be drawn and signed: sent, and none opening a category without KIFF's lines.
+        var drawable: Bool { cards != nil && !wordsMissing }
 
         var confirmed: Bool { status == "confirmed" }
         /// KIFF took the owner's signature for it: confirmed, or confirmed and its key claimed since.
