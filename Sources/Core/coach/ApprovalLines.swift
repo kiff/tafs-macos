@@ -191,7 +191,7 @@ enum ApprovalLines {
 
     /// Whether the Card KIFF drafted is drawn: read, with Cards, and not marked next with no words.
     static func drawsDraft(_ card: Thread.Card, _ draft: AccountClient.Draft?) -> Bool {
-        guard let draft, draft.cards != nil else { return false }
+        guard let draft, draft.cards != nil, !draft.wordsMissing else { return false }
         return !(card.signs?.cardNext == true && card.signs?.words == nil)
     }
 

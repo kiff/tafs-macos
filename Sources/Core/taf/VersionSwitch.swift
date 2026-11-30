@@ -73,6 +73,11 @@ enum VersionSwitch {
                 await cancel()
                 return .changed(draft)
             }
+            // A Card that opens a category without KIFF's lines reads as less than it allows: never signed.
+            guard !draft.wordsMissing else {
+                await cancel()
+                return .failed(words("version.card_not_read", ["why": words("approval.card_words_missing")]))
+            }
             do {
                 _ = try await confirm(.confirmDraft(id: draft.id, version: draft.version))
             } catch is CancellationError {

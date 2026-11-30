@@ -170,6 +170,11 @@ final class TafPagesModel: ObservableObject {
         trialError = nil
         do {
             let draft = try await account.draft(id: open.draft)
+            // A Card that opens a category without KIFF's lines is never signed (`Draft.wordsMissing`).
+            if !draft.confirmed, draft.wordsMissing {
+                trialError = Words.app("version.trial.card_not_read", ["n": String(open.n), "why": Words.app("approval.card_words_missing")])
+                return false
+            }
             if !draft.confirmed {
                 _ = try await confirm(.confirmDraft(id: draft.id, version: draft.version),
                                       Words.app("version.prompt.install", ["n": String(open.n), "taf": tafName]))
