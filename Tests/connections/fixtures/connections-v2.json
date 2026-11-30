@@ -1,0 +1,48 @@
+{
+  "about": "Example data only, in the shape of kiff/work design/connections-v2.md section 7, until tafs cloud's connect-apps contract carries groups. Words are as tafs cloud would send them, in English.",
+  "groups": [
+    {
+      "kind": "browser", "way": "chrome", "chrome": "pair_example1", "chrome_name": "test25",
+      "title_words": "Your Chrome test25",
+      "blocks": [
+        {
+          "taf": "taf_scout", "taf_name": "Shopping scout", "grant_ids": ["grt_ab12cd"],
+          "sites": ["mediamarkt.de", "otto.de"],
+          "identity_words": "Your Chrome test25 · connected 28 Nov · last used today 23:52",
+          "status": "connected", "status_words": "Connected"
+        }
+      ]
+    },
+    {
+      "kind": "browser", "way": "cloud",
+      "title_words": "Cloud browser",
+      "blocks": [
+        {
+          "taf": "taf_scout", "taf_name": "Shopping scout", "grant_ids": ["grt_ef34gh"],
+          "sites": ["sncf-connect.com", "amazon.fr", "thetrainline.com", "ouigo.com", "fnac.com", "darty.com", "boulanger.com", "cdiscount.com", "leclerc.fr", "carrefour.fr"],
+          "identity_words": "Cloud browser · connected 28 Nov · last used 29 Nov 21:10",
+          "health_words": "sncf-connect.com needs you by 3 Dec",
+          "used_by_words": "Also used by Rail planner",
+          "status": "needs_reconnect", "status_words": "Sign in again"
+        },
+        {
+          "taf": "taf_rail", "taf_name": "Rail planner", "grant_ids": ["grt_ij56kl"],
+          "sites": ["sncf-connect.com"],
+          "identity_words": "Cloud browser · connected 29 Nov · not used yet",
+          "status": "connected", "status_words": "Connected"
+        }
+      ]
+    },
+    {
+      "kind": "apps",
+      "rows": [
+        {
+          "grant_id": "grt_mn78op", "title_words": "Gmail",
+          "identity_words": "Gmail · connected 12 Nov · last used today 08:00",
+          "used_by_words": "Used by Rae",
+          "status": "connected", "status_words": "Connected"
+        }
+      ]
+    }
+  ]
+}
