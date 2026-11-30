@@ -35,6 +35,24 @@ private let page = #"""
 """#
 
 let connectionsBrowserWaysTests: [Test] = [
+    Test("a route a site refused shows tafs cloud's words, never a switch to the owner's Chrome; one without a refusal is as before") {
+        func browsing(_ extra: String) throws -> BrowserWays.Browsing {
+            try JSONDecoder().decode(BrowserWays.Browsing.self, from: Data(#"{"sites":["shop.example"],"way":"cloud","way_words":{"title":"Cloud browser","line":"Runs on its own"}\#(extra)}"#.utf8))
+        }
+        let sw = #","switch":{"words":{"button":"Use your Chrome instead"},"ask":"Move it to my Chrome"}"#
+        let plain = try browsing(sw)
+        try expectEqual(plain.switchTo?.button, "Use your Chrome instead")
+        try expect(plain.refused == nil, "no refusal")
+        // tafs cloud omits the switch on a refused route; if one came anyway, it isn't offered.
+        let refused = #","refused":{"words":"This site refused automated browsing.","sites":["shop.example"]}"#
+        let r = try browsing(sw + refused)
+        try expectEqual(r.refused?.words, "This site refused automated browsing.")
+        try expectEqual(r.refused?.sites, ["shop.example"])
+        try expect(r.switchTo == nil, "no switch beside a refusal")
+        // A refusal with no words isn't drawn (and doesn't stop the page reading).
+        let blank = try browsing(sw + #","refused":{"sites":["shop.example"]}"#)
+        try expect(blank.refused == nil, "no words, no refusal line")
+    },
     Test("Connect apps lists both ways for the account, each with its words, facts and status; an unknown way or one without words is left out") {
         let p = try AccountClient.decoder.decode(Apps.Page.self, from: Data(page.utf8))
         try expectEqual(p.ways.map(\.way), ["cloud", "chrome"])
