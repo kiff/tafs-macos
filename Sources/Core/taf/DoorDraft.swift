@@ -75,28 +75,30 @@ struct DoorDraft: Equatable {
     /// only and `values` (text, required) on an enum only; outcomes text; `text` true or false. What's drawn is read
     /// from `body`, never from the copy beside it.
     static func drawsWhole(_ data: Data) -> Bool {
-        guard let top = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let body = top["body"] as? [String: Any], let draft = body["draft"] as? [String: Any] else { return false }
-        func only(_ o: [String: Any], _ kind: String) -> Bool { Set(o.keys).isSubset(of: signedKeys[kind] ?? []) }
-        func text(_ v: Any?) -> String? { v as? String }
-        func isBool(_ v: Any?) -> Bool { (v as? NSNumber).map { CFGetTypeID($0) == CFBooleanGetTypeID() } ?? false }
-        func wholePositive(_ v: Any?) -> Bool {
-            guard let n = v as? NSNumber, !isBool(n), !(v is String) else { return false }
-            let d = n.doubleValue
+        // Read through JCS, which keeps JSON's own types (a `true` is never a 1), the same on every platform.
+        guard let top = try? JCS.parse(data), case .object(let answer) = top, case .object(let body)? = answer["body"],
+              case .object(let draft)? = body["draft"] else { return false }
+        func only(_ o: [String: JCS.Value], _ kind: String) -> Bool { Set(o.keys).isSubset(of: signedKeys[kind] ?? []) }
+        func text(_ v: JCS.Value?) -> String? { if case .string(let s)? = v { return s } else { return nil } }
+        func blank(_ v: JCS.Value?) -> Bool { (text(v) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        func texts(_ v: JCS.Value?) -> Bool {
+            guard case .array(let all)? = v else { return false }
+            return all.allSatisfy { if case .string = $0 { return true } else { return false } }
+        }
+        func wholePositive(_ v: JCS.Value?) -> Bool {
+            guard case .number(let literal)? = v, let d = Double(literal) else { return false }
             return d >= 1 && d == d.rounded() && d <= Double(Int32.max)
         }
-        func texts(_ v: Any?) -> Bool { (v as? [Any]).map { $0.allSatisfy { $0 is String } } ?? false }
-        func blank(_ v: Any?) -> Bool { (text(v) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
         guard only(body, "body"), text(body["kind"]) == "api", only(draft, "draft") else { return false }
         if body.keys.contains("draft_id") {
-            guard let named = text(body["draft_id"]), named == text(top["draft_id"]) else { return false }
+            guard let named = text(body["draft_id"]), named == text(answer["draft_id"]) else { return false }
         }
         guard !blank(draft["name"]), !blank(draft["job"]) else { return false }
         if draft.keys.contains("fields") {
-            guard let list = draft["fields"] as? [Any] else { return false }
+            guard case .array(let list)? = draft["fields"] else { return false }
             for item in list {
-                guard let f = item as? [String: Any], only(f, "field"), !blank(f["name"]),
+                guard case .object(let f) = item, only(f, "field"), !blank(f["name"]),
                       let type = text(f["type"]), fieldTypes.contains(type) else { return false }
                 if f.keys.contains("max") { guard type == "string", wholePositive(f["max"]) else { return false } }
                 if type == "enum" {
@@ -107,7 +109,7 @@ struct DoorDraft: Equatable {
             }
         }
         if draft.keys.contains("outcomes") { guard texts(draft["outcomes"]) else { return false } }
-        if draft.keys.contains("text") { guard isBool(draft["text"]) else { return false } }
+        if draft.keys.contains("text") { guard case .bool? = draft["text"] else { return false } }
         return true
     }
 
