@@ -67,7 +67,13 @@ struct AppConnectionsView: View {
                 ForEach(parts.tafs) { group in
                     ConnectionsSection(title: group.taf) { rows(group.grants, taf: group.taf) }
                 }
-                if !parts.removed.isEmpty { removedSection(parts.removed) }
+                if !parts.removed.isEmpty {
+                    removedSection(parts.removed)
+                } else if let note = model.removedTafsNote {
+                    // The removed tafs couldn't be read: where they'd be, tafs cloud's line says so, never an empty list read
+                    // as none (as the iPhone draws it).
+                    Text(verbatim: note).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                }
                 if !parts.others.isEmpty {
                     ConnectionsSection(title: words("connect.other_connections")) { rows(parts.others, taf: nil) }
                 }

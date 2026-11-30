@@ -22,6 +22,8 @@ final class ConnectAppsModel: ObservableObject {
     @Published private(set) var readsConnections = false
     /// The tafs removed since, as tafs cloud names them (`removed_tafs`).
     @Published private(set) var removedTafs: [Apps.RemovedTaf] = []
+    /// tafs cloud's line when the removed tafs couldn't be read (`removed_tafs_note`).
+    @Published private(set) var removedTafsNote: String?
     /// The two ways a taf uses websites, for this account, in tafs cloud's words (browser batch 2).
     @Published private(set) var ways: [BrowserWays.Way] = []
     /// The account's saved sign-ins, each under its connection's row.
@@ -222,6 +224,7 @@ final class ConnectAppsModel: ObservableObject {
             apps = page.apps
             byKey = false
             removedTafs = page.removedTafs
+            removedTafsNote = page.removedTafsNote
             ways = page.ways
             savedSignIns = page.savedSignIns
             show(page)

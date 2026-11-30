@@ -178,6 +178,9 @@ enum Apps {
         /// The tafs removed since (`removed_tafs`); none from a tafs cloud without it, or one that
         /// sent a list this app can't read.
         let removedTafs: [RemovedTaf]
+        /// tafs cloud's line when the removed tafs couldn't be read (`removed_tafs_note`, beside `removed_tafs_unread`):
+        /// nothing is offered to clear, and the page says why, in tafs cloud's words, never an empty list read as none.
+        let removedTafsNote: String?
         /// The two ways a taf uses websites, for the account, with or without a browser connection; none from a tafs cloud
         /// before them.
         let ways: [BrowserWays.Way]
@@ -185,7 +188,7 @@ enum Apps {
         let savedSignIns: [BrowserWays.SavedSignIn]
 
         enum CodingKeys: String, CodingKey {
-            case apps, nextCursor = "next_cursor", partial, byKey = "by_key", removedTafs = "removed_tafs", ways, savedSignIns = "saved_sign_ins"
+            case apps, nextCursor = "next_cursor", partial, byKey = "by_key", removedTafs = "removed_tafs", removedTafsNote = "removed_tafs_note", ways, savedSignIns = "saved_sign_ins"
         }
         private struct Lenient: Decodable {
             let app: App?
@@ -199,6 +202,8 @@ enum Apps {
             partial = ((try? c.decodeIfPresent(Bool.self, forKey: .partial)) ?? nil) ?? false
             byKey = ((try? c.decodeIfPresent(Bool.self, forKey: .byKey)) ?? nil) ?? false
             removedTafs = ((try? c.decodeIfPresent([RemovedTaf].self, forKey: .removedTafs)) ?? nil) ?? []
+            let note = (((try? c.decodeIfPresent(String.self, forKey: .removedTafsNote)) ?? nil) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            removedTafsNote = note.isEmpty ? nil : note
             ways = BrowserWays.ways(c)
             savedSignIns = BrowserWays.savedSignIns(c)
         }
