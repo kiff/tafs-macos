@@ -2421,6 +2421,15 @@ struct CoachView: View {
                     // The choices wrap onto more rows, as the iPad's WrapRow, never squeezed.
                     // An Agree only under rules the person read above it (`Page.drawnOptions`): never agreed blind.
                     let options = drawnOptions(card)
+                    // When the Agree is held back, say why, above what stays, with a fresh read of the chat (the notice
+                    // may still arrive, and Agree then shows under it). The same rule on the iPhone and Android.
+                    if card.options.contains(where: { $0.value == "agree" }) && !options.contains(where: { $0.value == "agree" }) {
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text(words("coach.rules_not_shown")).font(.system(size: 13)).foregroundColor(Theme.amberText)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Button(words("common.try_again")) { Task { await model.load() } }.buttonStyle(.link).font(.system(size: 13))
+                        }
+                    }
                     WrapRow(count: options.count) { index in
                         let option = options[index]
                         Button { Task { await model.answer(card, with: option) } } label: {
