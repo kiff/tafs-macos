@@ -49,9 +49,15 @@ let connectionsBrowserWaysTests: [Test] = [
         try expectEqual(r.refused?.words, "This site refused automated browsing.")
         try expectEqual(r.refused?.sites, ["shop.example"])
         try expect(r.switchTo == nil, "no switch beside a refusal")
-        // A refusal with no words isn't drawn (and doesn't stop the page reading).
-        let blank = try browsing(sw + #","refused":{"sites":["shop.example"]}"#)
-        try expect(blank.refused == nil, "no words, no refusal line")
+        // A refusal in any other shape has no line to draw, but still takes the switch away: never read as no refusal.
+        for odd in [#","refused":{"sites":["shop.example"]}"#, #","refused":"yes""#, #","refused":[{"site":"www.shop.example"}]"#,
+                    #","refused":{"words":7}"#, #","refused":{}"#] {
+            let b = try browsing(sw + odd)
+            try expect(b.refused == nil, "no words to draw: \(odd)")
+            try expect(b.switchTo == nil, "no switch beside any refusal: \(odd)")
+        }
+        // null is no refusal.
+        try expectEqual(try browsing(sw + #","refused":null"#).switchTo?.button, "Use your Chrome instead")
     },
     Test("Connect apps lists both ways for the account, each with its words, facts and status; an unknown way or one without words is left out") {
         let p = try AccountClient.decoder.decode(Apps.Page.self, from: Data(page.utf8))

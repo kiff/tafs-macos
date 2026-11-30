@@ -152,8 +152,10 @@ enum BrowserWays {
             sites = (((try? c.decodeIfPresent([String].self, forKey: .sites)) ?? nil) ?? []).compactMap(BrowserWays.shown)
             why = BrowserWays.text(c, .why)
             refused = (try? c.decodeIfPresent(Refused.self, forKey: .refused)) ?? nil
-            // A refused route offers no switch, even if one came with it.
-            switchTo = refused == nil ? ((try? c.decodeIfPresent(Switch.self, forKey: .switchTo)) ?? nil) : nil
+            // A refused route offers no switch, even if one came with it. Any `refused` sent, in whatever shape (even one
+            // with no words this app can draw), takes the switch away: a refusal is never read as none.
+            let anyRefusal = c.contains(.refused) && !((try? c.decodeNil(forKey: .refused)) ?? true)
+            switchTo = anyRefusal ? nil : ((try? c.decodeIfPresent(Switch.self, forKey: .switchTo)) ?? nil)
         }
     }
 
