@@ -80,7 +80,7 @@ struct ConnectionGroupsView: View {
                 Text(verbatim: "\u{2066}" + site + "\u{2069}").font(.system(size: 12, design: .monospaced)).foregroundColor(Theme.ink)
             }
             if cut.more > 0 {
-                Button(words("connect.v2.more_sites", ["count": String(cut.more)])) { opened.insert(b.id) }
+                Button(words.count("connect.v2.more_sites", cut.more)) { opened.insert(b.id) }
                     .buttonStyle(.link).font(.system(size: 12))
             }
         }
