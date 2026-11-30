@@ -124,6 +124,9 @@ enum Thread {
         /// The tafs cloud id of the taf a result is the next version of (`taf.improves`), as the
         /// iPad's `SetupComponent.Taf.improves`: an improvement, never a new taf.
         var improves: String?
+        /// The rules notice a `confirm` agrees to (`agrees`: the notice's id, docs/coach.md): its Agree only counts after
+        /// the person read those rules, so it's drawn only under that notice (`Page.agreesBlind`).
+        var agrees: String?
         /// What changed, in the owner's language (`taf.note`), on an improvement.
         var tafNote: String?
         /// What came of a hand-over, once tafs cloud answered it.
@@ -371,7 +374,7 @@ enum Thread {
         /// A card item is `{key, session, answer?, component: {…}}`: what the agent showed is
         /// under `component`, what tafs cloud keeps about it beside it.
         enum CardKeys: String, CodingKey { case key, session, answer, component, at }
-        enum ComponentKeys: String, CodingKey { case id, type, title, text, options, waits, steps, line, tone, taf, tools, connection, service, note, yes, no, questions, wider, grant, draft, signs, tafID = "taf_id", draftID = "draft_id" }
+        enum ComponentKeys: String, CodingKey { case id, type, title, text, options, waits, steps, line, tone, taf, tools, connection, service, note, yes, no, questions, wider, grant, draft, signs, agrees, tafID = "taf_id", draftID = "draft_id" }
         enum PlanKeys: String, CodingKey { case label, status }
         enum TafKeys: String, CodingKey { case name, agent, improves, note }
         enum OutcomeKeys: String, CodingKey { case tafID = "taf_id", version, failed, planNeeded = "plan_needed" }
@@ -498,6 +501,7 @@ enum Thread {
                     made.service = text(.service)
                     made.note = text(.note)
                     made.yes = text(.yes)
+                    made.agrees = text(.agrees)
                     made.no = text(.no)
                     if let taf = try? shown.nestedContainer(keyedBy: TafKeys.self, forKey: .taf) {
                         func named(_ key: TafKeys) -> String? { ((try? taf.decodeIfPresent(String.self, forKey: key)) ?? nil).flatMap { $0.isEmpty ? nil : $0 } }
@@ -683,6 +687,22 @@ enum Thread {
         func answersCard(_ message: Message) -> Bool {
             guard message.fromPerson, let a = Self.answerMessage(message.text), !a.text.hasPrefix("failed") else { return false }
             return items.contains { if case .card(let shown, _) = $0 { return shown.id == a.id && shown.type == a.type } else { return false } }
+        }
+
+        /// A confirm that agrees to a rules notice the person can't have read here: never drawn, so its Agree can't be
+        /// tapped blind. Judged as tafs cloud judges it: the **newest** `notice` with that id above the confirm (Coach
+        /// reuses ids, and tafs cloud counts the newest), which must have its `text` (every rule, the words to draw; its
+        /// `lines` are the same words as data and its `rules` tafs cloud's, never drawn). An older one with words never
+        /// stands in for a newer empty one.
+        func agreesBlind(_ card: Card) -> Bool {
+            guard let notice = card.agrees else { return false }
+            var newest: Card?
+            for item in items {
+                guard case .card(let shown, _) = item else { continue }
+                if shown.key == card.key { return newest?.text == nil }
+                if shown.id == notice && shown.type == "notice" { newest = shown }
+            }
+            return true // the confirm isn't in this chat
         }
 
         /// Whether something in this chat waits for the person.

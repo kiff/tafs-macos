@@ -2049,6 +2049,8 @@ struct CoachView: View {
     /// A message of the person's that answers a card this chat shows (`Thread.Page.answersCard`).
     static func hidden(_ item: Thread.Item, in page: Thread.Page) -> Bool {
         if case .message(let m, _) = item { return page.answersCard(m) }
+        // A confirm agreeing to rules this chat doesn't show above it is never drawn: nothing is agreed blind.
+        if case .card(let c, _) = item { return page.agreesBlind(c) }
         return false
     }
 
