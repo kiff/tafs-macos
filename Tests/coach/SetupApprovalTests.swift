@@ -23,6 +23,22 @@ let coachSetupApprovalTests: [Test] = [
         try expect(!SetupApproval.offered(connected: true, cardNext: false, draft: "d1", shownDraft: "v7"), "a Card signed with the connection")
         try expect(!SetupApproval.offered(connected: true, cardNext: true, draft: nil, shownDraft: nil), "no Card drawn")
     },
+    Test("a taf with no app: Approve is offered on its draft alone, and the ask carries no grant key at all", awaiting: {
+        // No connection to make, so neither "connected" nor "the Card comes next" applies; the draft must still be drawn.
+        try expect(SetupApproval.offered(connected: false, cardNext: false, draft: "d1", shownDraft: "v7", noApp: true), "the draft alone")
+        try expect(!SetupApproval.offered(connected: false, cardNext: false, draft: "d1", shownDraft: nil, noApp: true), "not drawn yet")
+        try expect(!SetupApproval.offered(connected: false, cardNext: false, draft: nil, shownDraft: nil, noApp: true), "no draft")
+        let transport = CannedTransport([(200, #"{"outcome":"answered","note":"Approved."}"#)])
+        let cloud = CloudClient(transport: transport, session: session)
+        _ = try await cloud.approval(taf: "setup/1", component: "c1", body: .init(grant: nil, draft: "d1", shownDraft: "v7", session: "s1"), proof: nil)
+        let sent = try JSONSerialization.jsonObject(with: transport.sent[0].body) as? [String: Any]
+        try expect(sent?.keys.contains("grant") == false, "no grant key, not even null")
+        try expectEqual(sent?["draft"] as? String, "d1")
+        try expectEqual(sent?["shown_draft"] as? String, "v7")
+        // The signing check is the same: only the Card step, for this draft at this version, with this Mac's message.
+        let ask = SetupApproval.Decision.Ask(id: "a1", step: "cards", message: "tafs.cards.v1|t1|d1|v7", reason: "", kiff: .init(draft: "d1", version: "v7"))
+        try expect(SetupApproval.signsHere(ask, draft: "d1", shownDraft: "v7", tenant: "t1"), "signed as a cards step")
+    }),
     Test("the ask and the report go to tafs cloud's approval routes, the report signed over the exact bytes sent", awaiting: {
         let decision = #"{"outcome":"sign","ask":{"id":"a1","step":"cards","message":"tafs.cards.v1|t1|d1|v7","reason":"Approve","kiff":{"draft":"d1","version":"v7"}},"session":"s1"}"#
         let done = #"{"outcome":"answered","note":"Approved."}"#

@@ -878,7 +878,7 @@ final class CoachModel: ObservableObject {
     func cardStepOffered(_ card: Thread.Card) -> Bool {
         guard approveWithKey != nil, signRequest != nil, card.type == "approval" else { return false }
         return SetupApproval.offered(connected: card.connected, cardNext: card.signs?.cardNext == true, draft: card.draft,
-                                     shownDraft: card.draft.flatMap { drafts[$0]?.draft?.version })
+                                     shownDraft: card.draft.flatMap { drafts[$0]?.draft?.version }, noApp: card.grant == nil)
     }
 
     /// Approve on an approval card's Card step (`SetupApproval`), as the iPad's `approve(_:shown:shownDraft:)` for
@@ -886,7 +886,7 @@ final class CoachModel: ObservableObject {
     /// the draft and version drawn, with exactly the message this Mac builds; then KIFF's draft confirm on the security
     /// key, and what came of it reported, signed by the device key. The connection's step is never signed here.
     func approveCard(_ card: Thread.Card) async {
-        guard case .loaded(let coach, _) = state, answering == nil, cardStepOffered(card), let grant = card.grant,
+        guard case .loaded(let coach, _) = state, answering == nil, cardStepOffered(card),
               let draft = card.draft, let shown = drafts[draft]?.draft?.version, let approve = approveWithKey,
               let sign = signRequest else { return }
         answering = card.key
@@ -895,7 +895,7 @@ final class CoachModel: ObservableObject {
         let tenant = cloud.session.tenant
         do {
             let decision = try await cloud.approval(taf: coach.id, component: card.id,
-                                                    body: .init(grant: grant, draft: draft, shownDraft: shown, session: card.session),
+                                                    body: .init(grant: card.grant, draft: draft, shownDraft: shown, session: card.session),
                                                     proof: await proof?())
             switch decision.outcome {
             case "answered":
