@@ -24,6 +24,27 @@ private func cloud(_ answers: [(Int, String)]) -> (CloudClient, CannedTransport)
 }
 
 let coachThreadTests: [Test] = [
+    Test("a chat that follows a quiet one starts with tafs cloud's continued line: a divider as sent, never the taf's answer") {
+        let json = #"""
+        {"items":[
+          {"type":"message","message":{"at":"2026-11-30T20:40:00Z","from":"taf","kind":"continued","text":" Earlier messages carried over: the taf has your last messages above. ","session":"s2","counted":"x","delivered":"y","refused":{"words":"z","next":"w"}}},
+          {"type":"message","message":{"from":"owner","kind":"message","text":"Buy again","session":"s2"}}
+        ]}
+        """#
+        let messages: [Thread.Message] = try JSONDecoder().decode(Thread.Page.self, from: Data(json.utf8)).items.compactMap {
+            if case .message(let m, _) = $0 { return m } else { return nil }
+        }
+        try expectEqual(messages.count, 2)
+        try expect(messages[0].isContinued, "the continued line")
+        try expect(!messages[0].isNote, "not a kickoff")
+        try expectEqual(messages[0].session, "s2")
+        // Not the taf's words: no run lines, no refused lines, and it can't be reported as an answer.
+        try expectEqual(messages[0].runLines.above, nil)
+        try expectEqual(messages[0].runLines.under, nil)
+        try expectEqual(messages[0].refusedLines, nil)
+        try expectEqual(AnswerReport.can(Thread.Message(id: "m1", at: nil, from: "taf", kind: "continued", text: "Earlier messages carried over")), false)
+        try expect(!messages[1].isContinued, "a message is a message")
+    },
     Test("a door card (Coach's taf_door_api) is read with its taf and its draft, as the iPad's SetupComponent; without either it's no door") {
         let page = { (component: String) in
             try JSONDecoder().decode(Thread.Page.self, from: Data(#"{"working":false,"items":[{"type":"card","card":{"key":"s1#door-1","session":"s1","component":\#(component)}}]}"#.utf8))

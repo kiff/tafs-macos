@@ -10,7 +10,8 @@ enum Thread {
         let at: Date?
         /// `owner` (the person) or `taf`.
         let from: String
-        /// `kickoff` (a job's instruction, shown as a small note) or `message`.
+        /// `kickoff` (a job's instruction, shown as a small note), `continued` (where a chat that follows a quiet one starts:
+        /// its earlier messages carried over, in tafs cloud's words, drawn as a quiet divider), or `message`.
         let kind: String
         let text: String
         /// What the run did before these words: how long it worked, and its steps.
@@ -31,17 +32,19 @@ enum Thread {
 
         var fromPerson: Bool { from == "owner" }
         var isNote: Bool { kind == "kickoff" }
+        /// The first item of a chat that follows a quiet one (tafs cloud's `continued`): its words as sent, as a divider.
+        var isContinued: Bool { kind == "continued" }
 
         /// tafs cloud's lines around a taf's words, as the iPad's `runLines`: where the run's result went above, what
         /// the run did under. The person's message and a run's kickoff have none.
         var runLines: (above: String?, under: String?) {
-            guard from == "taf", !isNote else { return (nil, nil) }
+            guard from == "taf", !isNote, !isContinued else { return (nil, nil) }
             return (delivered, counted)
         }
 
         /// The refused connection drawn under a taf's words, as the iPad's `refusedLines`: none on the person's message
         /// or a run's kickoff.
-        var refusedLines: Refused? { from == "taf" && !isNote ? refused : nil }
+        var refusedLines: Refused? { from == "taf" && !isNote && !isContinued ? refused : nil }
 
         /// A refused connection's lines, each tafs cloud's words, as the iPad's `ChatMessage.Refused`: the step's
         /// ("Coach couldn't connect Shippo yet"), the server's reason, and what to do next.
