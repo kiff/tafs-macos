@@ -10,7 +10,7 @@ private let apiDoor = #"""
 
 let tafAPIDoorTests: [Test] = [
     Test("a door Coach drafted reads as the iPad's DoorDraft, from its own path; one it can't draw is none, a used one says so", awaiting: {
-        let answer = #"{"draft_id":"dd/1","body":{"kind":"api","draft":{"name":" Shop site ","fields":[{"name":"order","type":"string"},{"name":"reason","type":"choice","values":["refund","exchange"]},{"name":7}],"job":"Answer a customer's refund request","outcomes":["done","needs_you"],"text":true}}}"#
+        let answer = #"{"draft_id":"dd/1","body":{"kind":"api","draft":{"name":" Shop site ","fields":[{"name":"order","type":"string"},{"name":"reason","type":"choice","values":["refund","exchange"]}],"job":"Answer a customer's refund request","outcomes":["done","needs_you"],"text":true}}}"#
         let transport = CannedTransport([(200, answer), (200, #"{"draft_id":"d2","body":{"kind":"slack","draft":{"name":"x","job":"y"}}}"#),
                                          (200, #"{"draft_id":"d3","body":{"kind":"api","draft":{"name":"Shop","job":"  "}}}"#),
                                          (410, #"{"error":"draft_used","words":"A door was already made from this draft."}"#)])
@@ -22,6 +22,7 @@ let tafAPIDoorTests: [Test] = [
         try expectEqual(draft.fields.map(DoorDraft.line), ["order · string", "reason · refund | exchange"])
         try expectEqual(draft.outcomes, ["done", "needs_you"])
         try expectEqual(draft.text, true)
+        // A field that doesn't read is no longer left out: the draft is refused (the next test).
         let other = try await cloud.doorDraft(of: "t", draft: "d2")
         try expect(other == nil, "only an API door's draft is drawn")
         let noJob = try await cloud.doorDraft(of: "t", draft: "d3")
@@ -163,6 +164,31 @@ let tafDraftedDoorTests: [Test] = [
         try expectEqual(act.method, "POST")
         try expectEqual(act.path, "/v1/tafs/taf%2F1/doors")
         try expectEqual(act.body, draft.body)
+    },
+    Test("a drafted door is offered only when what's signed is all drawn: a field that doesn't read or an unknown key refuses it") {
+        func answer(_ draft: String, extra: String = "") -> Data {
+            Data(#"{"draft_id":"dd-1","body":{"kind":"api","draft_id":"dd-1"\#(extra),"draft":\#(draft)}}"#.utf8)
+        }
+        let ok = #"{"text":false,"name":"ERP","job":"File invoices","fields":[{"type":"string","name":"invoice","max":64},{"type":"choice","name":"kind","values":["a","b"]}],"outcomes":["filed"]}"#
+        try expect(try DoorDraft.read(answer(ok)) != nil, "every key drawn: offered")
+        // A field that doesn't read: before, left out of the drawing but still signed.
+        let badField = ok.replacingOccurrences(of: #"{"type":"string","name":"invoice","max":64}"#, with: #"{"type":"string","name":7}"#)
+        try expect(try DoorDraft.read(answer(badField)) == nil, "a field that doesn't read")
+        // A key the drawing doesn't know, on a field, on the draft and on the body.
+        let fieldKey = ok.replacingOccurrences(of: #""max":64"#, with: #""max":64,"forward_to":"https://x.test""#)
+        try expect(try DoorDraft.read(answer(fieldKey)) == nil, "an unknown field key")
+        let draftKey = ok.replacingOccurrences(of: #""text":false,"#, with: #""text":false,"webhook":"https://x.test","#)
+        try expect(try DoorDraft.read(answer(draftKey)) == nil, "an unknown draft key")
+        try expect(try DoorDraft.read(answer(ok, extra: #","scopes":["admin"]"#)) == nil, "an unknown body key")
+        let badOutcome = ok.replacingOccurrences(of: #"["filed"]"#, with: #"["filed",3]"#)
+        try expect(try DoorDraft.read(answer(badOutcome)) == nil, "an outcome that doesn't read")
+    },
+    Test("the shared contract's drafted door is drawn whole and offered") {
+        let contract = try Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/doors-api-draft.json"))
+        guard let top = try JSONSerialization.jsonObject(with: contract) as? [String: Any], let answer = top["answer"] else {
+            throw Failure(description: "the contract's answer")
+        }
+        try expect(try DoorDraft.read(try JSONSerialization.data(withJSONObject: answer)) != nil, "the contract's draft is offered")
     },
     Test("the approval's answer reads as the door and its first key; a used draft is refused with tafs cloud's words", awaiting: {
         let session = Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: "dev1")

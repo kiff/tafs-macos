@@ -24,7 +24,9 @@ struct DoorDraft: Equatable {
     var body = Data()
 
     /// Read from tafs cloud's answer, as the iPad's `DoorDraft.read`: nil for one with no draft, one that isn't an API
-    /// door's, or a draft with no name or job. A field that doesn't read is left out, never the draft.
+    /// door's, or a draft with no name or job. What's signed is the whole `body`, so it's drawn whole: a field that
+    /// doesn't read, or a key the drawing doesn't know (`signedKeys`), makes the draft one that can't be drawn, never a
+    /// draft drawn with less than it signs.
     static func read(_ data: Data) throws -> DoorDraft? {
         struct Lenient<Item: Decodable>: Decodable {
             let value: Item?
@@ -46,6 +48,7 @@ struct DoorDraft: Equatable {
             let body: Body?
             enum CodingKeys: String, CodingKey { case id = "draft_id", body }
         }
+        guard drawsWhole(data) else { return nil }
         let answer = try JSONDecoder().decode(Answer.self, from: data)
         guard let id = answer.id, answer.body?.kind == "api", let raw = answer.body?.draft else { return nil }
         let name = raw.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -55,6 +58,36 @@ struct DoorDraft: Equatable {
         guard let bodyValue = try JCS.parse(data)["body"], case .object = bodyValue else { return nil }
         return DoorDraft(id: id, name: name, fields: (raw.fields ?? []).compactMap(\.value), job: job,
                          outcomes: raw.outcomes ?? [], text: raw.text ?? false, body: try JCS.canonical(bodyValue))
+    }
+
+    /// The keys a drafted door's signed `body` may carry, by object: each one is drawn, or (`max`, `draft_id`, `kind`)
+    /// only narrows or names what's drawn. Anything else is signed unseen, so the draft isn't offered.
+    static let signedKeys: [String: Set<String>] = [
+        "body": ["kind", "draft_id", "draft"],
+        "draft": ["name", "fields", "job", "outcomes", "text"],
+        "field": ["name", "type", "values", "max"],
+    ]
+
+    /// Whether the answer's `body` holds only keys the drawing reads, and every field and outcome reads: what's signed
+    /// is what's drawn.
+    static func drawsWhole(_ data: Data) -> Bool {
+        guard let top = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let body = top["body"] as? [String: Any], let draft = body["draft"] as? [String: Any] else { return false }
+        func only(_ o: [String: Any], _ kind: String) -> Bool { Set(o.keys).isSubset(of: signedKeys[kind] ?? []) }
+        guard only(body, "body"), only(draft, "draft") else { return false }
+        if let fields = draft["fields"] {
+            guard let list = fields as? [Any] else { return false }
+            for item in list {
+                guard let f = item as? [String: Any], only(f, "field"), f["name"] is String, f["type"] is String else { return false }
+                if let values = f["values"], !(values is NSNull) {
+                    guard let all = values as? [Any], all.allSatisfy({ $0 is String }) else { return false }
+                }
+            }
+        }
+        if let outcomes = draft["outcomes"], !(outcomes is NSNull) {
+            guard let all = outcomes as? [Any], all.allSatisfy({ $0 is String }) else { return false }
+        }
+        return true
     }
 
     /// A field as the iPad's `APIDoorText.field`: its name, then its values, else its type.
