@@ -67,12 +67,19 @@ struct Purchase: Decodable, Equatable {
         let buysNow: String?
         let nothingUntil: String?
         let reason: String?
+        /// Who sells it and who buys it ("Sold by Test Pens, bought for you by tafs."), the Card it's bought under, and
+        /// what the owner's statement will show ("not known yet" on a first purchase at the shop, never guessed): KIFF's
+        /// words, read before approving, so drawn in the body, never behind Show more.
+        let boughtFor: String?
+        let card: String?
+        let statement: String?
         /// What the approval prompt names: the shop and the total.
         let prompt: String?
 
         enum CodingKeys: String, CodingKey {
             case title, subtitle, total, totalNote = "total_note", delivery, showMore = "show_more", lines, charges
             case priceRule = "price_rule", grant, buysNow = "buys_now", nothingUntil = "nothing_until", reason, prompt
+            case boughtFor = "bought_for", card, statement
         }
 
         init(from decoder: Decoder) throws {
@@ -100,6 +107,9 @@ struct Purchase: Decodable, Equatable {
             nothingUntil = text(.nothingUntil)
             reason = text(.reason)
             prompt = text(.prompt)
+            boughtFor = text(.boughtFor)
+            card = text(.card)
+            statement = text(.statement)
             // A list that doesn't read is refused whole: the open list must be every line the case signs, never part of it.
             lines = try c.decodeIfPresent([Line].self, forKey: .lines) ?? []
             charges = try c.decodeIfPresent([Charge].self, forKey: .charges) ?? []

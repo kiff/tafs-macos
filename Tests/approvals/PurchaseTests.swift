@@ -112,6 +112,25 @@ let approvalsPurchaseTests: [Test] = [
         let long = try with { $0["case_id"] = String(repeating: "a", count: 128) }
         try expect(long.purchase != nil, "an id of 128 reads, as the other apps take it")
     },
+    Test("who sells and buys, the Card it's under and the statement line are read as KIFF sends them; absent or blank, none") {
+        var approval = try section("approval")
+        var w = approval["words"] as? [String: Any] ?? [:]
+        w["bought_for"] = "Sold by Test Pens, bought for you by tafs."
+        w["card"] = "Under your Card \u{201C}Office supplies\u{201D}."
+        w["statement"] = "The name on your statement isn't known yet."
+        approval["words"] = w
+        let p = try AccountClient.decoder.decode(Purchase.self, from: JSONSerialization.data(withJSONObject: approval))
+        try expectEqual(p.words.boughtFor, "Sold by Test Pens, bought for you by tafs.")
+        try expectEqual(p.words.card, "Under your Card \u{201C}Office supplies\u{201D}.")
+        try expectEqual(p.words.statement, "The name on your statement isn't known yet.")
+        // KIFF leaves `card` out when the Card has no name; a blank line is none, never an empty row.
+        w.removeValue(forKey: "card"); w["statement"] = "  "
+        approval["words"] = w
+        let q = try AccountClient.decoder.decode(Purchase.self, from: JSONSerialization.data(withJSONObject: approval))
+        try expectEqual(q.words.card, nil)
+        try expectEqual(q.words.statement, nil)
+        try expectEqual(q.words.boughtFor, "Sold by Test Pens, bought for you by tafs.")
+    },
     Test("direction characters are taken out of a purchase's words") {
         var approval = try section("approval")
         var w = approval["words"] as? [String: Any] ?? [:]
