@@ -2410,6 +2410,12 @@ struct CoachView: View {
         return card.options.filter { $0.value != "agree" }
     }
 
+    /// As `drawnOptions`: with no page read, an offered Agree is held back.
+    private func holdsBackAgree(_ card: Thread.Card) -> Bool {
+        if case .loaded(_, let page) = model.state { return page.holdsBackAgree(card) }
+        return card.options.contains { $0.value == "agree" }
+    }
+
     private func asking(_ card: Thread.Card) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             if let title = card.title { Text(verbatim: title).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink) }
@@ -2423,7 +2429,7 @@ struct CoachView: View {
                     let options = drawnOptions(card)
                     // When the Agree is held back, say why, above what stays, with a fresh read of the chat (the notice
                     // may still arrive, and Agree then shows under it). The same rule on the iPhone and Android.
-                    if card.options.contains(where: { $0.value == "agree" }) && !options.contains(where: { $0.value == "agree" }) {
+                    if holdsBackAgree(card) {
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
                             Text(words("coach.rules_not_shown")).font(.system(size: 13)).foregroundColor(Theme.amberText)
                                 .fixedSize(horizontal: false, vertical: true)

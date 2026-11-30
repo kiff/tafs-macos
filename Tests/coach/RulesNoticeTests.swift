@@ -61,4 +61,18 @@ let rulesNoticeTests: [Test] = [
         // A card with no Agree is drawn as it is.
         try expectEqual(try drawn(confirm.replacingOccurrences(of: #"{"label":"Agree","value":"agree"},"#, with: "")), ["change"])
     },
+    Test("the rules-didn't-come-through line is said only where an offered Agree is held back") {
+        func holds(_ items: String) throws -> Bool {
+            let p = try page(items)
+            return p.holdsBackAgree(try must(cards(p).last, "the confirm"))
+        }
+        // Held back: no notice, a notice without its words, or an Agree with no agrees.
+        try expect(try holds(confirm))
+        try expect(try holds(emptyAgain + "," + confirm))
+        try expect(try holds(notice + "," + confirm.replacingOccurrences(of: #""agrees":"rules-1","#, with: "")))
+        // Under its notice with words: the Agree works, so nothing is said.
+        try expect(!(try holds(notice + "," + confirm)))
+        // A confirm that offers no Agree: nothing is held back, so nothing is said.
+        try expect(!(try holds(confirm.replacingOccurrences(of: #"{"label":"Agree","value":"agree"},"#, with: ""))))
+    },
 ]
