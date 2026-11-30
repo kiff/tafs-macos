@@ -1,7 +1,8 @@
 import Foundation
 
 /// A rules notice and the confirm that agrees to it (docs/coach.md, runtime `rules.ts`): the notice's `text` holds every
-/// rule and is what's drawn; a confirm whose notice isn't above it with that text is never drawn, so nothing is agreed blind.
+/// rule and is what's drawn; an Agree (value `agree`) is drawn only under the newest notice the card names, above it with
+/// that text, so nothing is agreed blind. The card's other options are drawn as before.
 private func page(_ items: String) throws -> Thread.Page {
     try JSONDecoder().decode(Thread.Page.self, from: Data(#"{"items":[\#(items)]}"#.utf8))
 }
@@ -12,35 +13,43 @@ private func must(_ card: Thread.Card?, _ what: String) throws -> Thread.Card {
     guard let card else { throw Failure(description: "no \(what)") }
     return card
 }
+/// The values drawn on the last card of the chat.
+private func drawn(_ items: String) throws -> [String] {
+    let p = try page(items)
+    return p.drawnOptions(try must(cards(p).last, "the confirm")).map(\.value)
+}
 private let notice = #"{"type":"card","card":{"key":"s1:rules-1","session":"s1","component":{"id":"rules-1","type":"notice","title":"Its rules","text":"Buys: asks you each time\nAt most 3 purchases a day (in its instructions)","lines":[{"text":"Buys: asks you each time","kept":"card"}],"rules":[{"tool":"browse_pay","over":"ask"}]}}}"#
 private let confirm = #"{"type":"card","card":{"key":"s1:agree-1","session":"s1","component":{"id":"agree-1","type":"confirm","title":"Do you agree to these rules?","agrees":"rules-1","options":[{"label":"Agree","value":"agree"},{"label":"Change something","value":"change"}],"waits":"owner"}}}"#
+private let emptyAgain = #"{"type":"card","card":{"key":"s1:rules-1b","session":"s1","component":{"id":"rules-1","type":"notice","title":"Its rules"}}}"#
 
 let rulesNoticeTests: [Test] = [
     Test("a rules notice is drawn by its text, which holds every rule with its ending") {
         let rules = try must(cards(try page(notice)).first, "the notice")
         try expectEqual(rules.text, "Buys: asks you each time\nAt most 3 purchases a day (in its instructions)")
+        // Keys the app doesn't know, in rules[] and limits[] (run 1's notice carried title and currency): the notice is
+        // still read, with its text, and its Agree stands.
+        let extra = notice.replacingOccurrences(of: #""rules":[{"tool":"browse_pay","over":"ask"}]"#,
+                                                with: #""rules":[{"tool":"browse_pay","over":"ask","title":"Pay","currency":"EUR","limits":[{"quantity":"count","window":"calendar_day","limit":3,"per":null,"note":"x"}]}],"lang":"en","tone":"info""#)
+        let read = try must(cards(try page(extra)).first, "the notice with extra keys")
+        try expectEqual(read.text, rules.text)
+        try expectEqual(try drawn(extra + "," + confirm), ["agree", "change"])
     },
-    Test("a confirm that agrees to rules drawn above it is drawn; one whose notice is missing, below it or without text never is") {
-        let shown = try page(notice + "," + confirm)
-        let agree = try must(cards(shown).last, "the confirm")
-        try expectEqual(agree.agrees, "rules-1")
-        try expect(!shown.agreesBlind(agree), "its rules are above it")
-        let missing = try page(confirm)
-        try expect(missing.agreesBlind(try must(cards(missing).first, "the confirm")), "no notice")
+    Test("Agree is drawn only under the rules the card names, newest and above it with their words; its other options always") {
+        // (iv) the proper pair.
+        try expectEqual(try drawn(notice + "," + confirm), ["agree", "change"])
+        // (i) an Agree with no agrees, even under a notice with words.
+        try expectEqual(try drawn(notice + "," + confirm.replacingOccurrences(of: #""agrees":"rules-1","#, with: "")), ["change"])
+        // (ii) agrees naming a notice that isn't there, or is below the card, or isn't a notice.
+        try expectEqual(try drawn(confirm), ["change"])
         let below = try page(confirm + "," + notice)
-        try expect(below.agreesBlind(try must(cards(below).first, "the confirm")), "a notice after the confirm wasn't read before it")
-        let titleOnly = try page(#"{"type":"card","card":{"key":"s1:rules-1","component":{"id":"rules-1","type":"notice","title":"Its rules","lines":[{"text":"Buys: asks you each time"}]}}}"# + "," + confirm)
-        try expect(titleOnly.agreesBlind(try must(cards(titleOnly).last, "the confirm")), "a notice without its text isn't its rules")
-        let other = try page(notice.replacingOccurrences(of: #""type":"notice""#, with: #""type":"result""#) + "," + confirm)
-        try expect(other.agreesBlind(try must(cards(other).last, "the confirm")), "only a notice is a rules notice")
-        // Coach reused the id: the newest rules-1 has no text, so an older rules-1 with words doesn't unlock the Agree.
-        let emptyAgain = #"{"type":"card","card":{"key":"s1:rules-1b","session":"s1","component":{"id":"rules-1","type":"notice","title":"Its rules"}}}"#
-        let reused = try page(notice + "," + emptyAgain + "," + confirm)
-        try expect(reused.agreesBlind(try must(cards(reused).last, "the confirm")), "the newest notice with that id is the one judged")
-        // And the other way round: a newer notice with words, after an older empty one, does.
-        let fixed = try page(emptyAgain + "," + notice + "," + confirm)
-        try expect(!fixed.agreesBlind(try must(cards(fixed).last, "the confirm")), "the newest has its words")
-        let plain = try page(confirm.replacingOccurrences(of: #""agrees":"rules-1","#, with: ""))
-        try expect(!plain.agreesBlind(try must(cards(plain).first, "the confirm")), "no agrees, no check")
+        try expectEqual(below.drawnOptions(try must(cards(below).first, "the confirm")).map(\.value), ["change"])
+        try expectEqual(try drawn(notice.replacingOccurrences(of: #""type":"notice""#, with: #""type":"result""#) + "," + confirm), ["change"])
+        // (iii) a notice without its text.
+        try expectEqual(try drawn(emptyAgain + "," + confirm), ["change"])
+        // A reused id: the newest notice is the one judged, both ways.
+        try expectEqual(try drawn(notice + "," + emptyAgain + "," + confirm), ["change"])
+        try expectEqual(try drawn(emptyAgain + "," + notice + "," + confirm), ["agree", "change"])
+        // A card with no Agree is drawn as it is.
+        try expectEqual(try drawn(confirm.replacingOccurrences(of: #"{"label":"Agree","value":"agree"},"#, with: "")), ["change"])
     },
 ]

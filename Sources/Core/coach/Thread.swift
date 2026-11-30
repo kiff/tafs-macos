@@ -125,7 +125,7 @@ enum Thread {
         /// iPad's `SetupComponent.Taf.improves`: an improvement, never a new taf.
         var improves: String?
         /// The rules notice a `confirm` agrees to (`agrees`: the notice's id, docs/coach.md): its Agree only counts after
-        /// the person read those rules, so it's drawn only under that notice (`Page.agreesBlind`).
+        /// the person read those rules, so its Agree is drawn only under that notice (`Page.mayAgree`).
         var agrees: String?
         /// What changed, in the owner's language (`taf.note`), on an improvement.
         var tafNote: String?
@@ -689,20 +689,26 @@ enum Thread {
             return items.contains { if case .card(let shown, _) = $0 { return shown.id == a.id && shown.type == a.type } else { return false } }
         }
 
-        /// A confirm that agrees to a rules notice the person can't have read here: never drawn, so its Agree can't be
-        /// tapped blind. Judged as tafs cloud judges it: the **newest** `notice` with that id above the confirm (Coach
-        /// reuses ids, and tafs cloud counts the newest), which must have its `text` (every rule, the words to draw; its
-        /// `lines` are the same words as data and its `rules` tafs cloud's, never drawn). An older one with words never
-        /// stands in for a newer empty one.
-        func agreesBlind(_ card: Card) -> Bool {
+        /// Whether an Agree on this card stands under rules the person read here, as tafs cloud judges it: the card names
+        /// a notice (`agrees`), and the **newest** `notice` with that id above the card (Coach reuses ids, and tafs cloud
+        /// counts the newest) has its `text` (every rule, the words to draw; its `lines` are the same words as data and
+        /// its `rules` tafs cloud's, never drawn). An older one with words never stands in for a newer empty one.
+        func mayAgree(_ card: Card) -> Bool {
             guard let notice = card.agrees else { return false }
             var newest: Card?
             for item in items {
                 guard case .card(let shown, _) = item else { continue }
-                if shown.key == card.key { return newest?.text == nil }
+                if shown.key == card.key { return newest?.text != nil }
                 if shown.id == notice && shown.type == "notice" { newest = shown }
             }
-            return true // the confirm isn't in this chat
+            return false // the card isn't in this chat
+        }
+
+        /// The options to draw on a card: an Agree (value `agree`) only where `mayAgree` holds, whether or not the card
+        /// names a notice. So nothing is agreed blind: a card offering Agree with no rules above it keeps its other
+        /// options ("Change something") and loses the Agree.
+        func drawnOptions(_ card: Card) -> [Card.Option] {
+            mayAgree(card) ? card.options : card.options.filter { $0.value != "agree" }
         }
 
         /// Whether something in this chat waits for the person.

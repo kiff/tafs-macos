@@ -2049,8 +2049,6 @@ struct CoachView: View {
     /// A message of the person's that answers a card this chat shows (`Thread.Page.answersCard`).
     static func hidden(_ item: Thread.Item, in page: Thread.Page) -> Bool {
         if case .message(let m, _) = item { return page.answersCard(m) }
-        // A confirm agreeing to rules this chat doesn't show above it is never drawn: nothing is agreed blind.
-        if case .card(let c, _) = item { return page.agreesBlind(c) }
         return false
     }
 
@@ -2406,6 +2404,12 @@ struct CoachView: View {
         }
     }
 
+    /// The card's options as drawn: without the chat's page, never an Agree (fails closed).
+    private func drawnOptions(_ card: Thread.Card) -> [Thread.Card.Option] {
+        if case .loaded(_, let page) = state { return page.drawnOptions(card) }
+        return card.options.filter { $0.value != "agree" }
+    }
+
     private func asking(_ card: Thread.Card) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             if let title = card.title { Text(verbatim: title).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink) }
@@ -2415,8 +2419,10 @@ struct CoachView: View {
                     Text(words("coach.answering")).font(.system(size: 13)).foregroundColor(Theme.soft)
                 } else {
                     // The choices wrap onto more rows, as the iPad's WrapRow, never squeezed.
-                    WrapRow(count: card.options.count) { index in
-                        let option = card.options[index]
+                    // An Agree only under rules the person read above it (`Page.drawnOptions`): never agreed blind.
+                    let options = drawnOptions(card)
+                    WrapRow(count: options.count) { index in
+                        let option = options[index]
                         Button { Task { await model.answer(card, with: option) } } label: {
                             Text(verbatim: option.label).font(.system(size: 14)).foregroundColor(Theme.ink)
                                 .padding(.horizontal, 14).padding(.vertical, 9)
