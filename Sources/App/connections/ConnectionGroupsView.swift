@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Connections v2 on the Mac (kiff/work design/connections-v2.md §3–§8): Account › Connect apps as tafs cloud groups and
+/// Connections v2 on the Mac (the connections v2 design §3–§8): Account › Connect apps as tafs cloud groups and
 /// words it, with the detail beside the list and Remove access as a dialog. Every line is tafs cloud's words, drawn as
 /// sent; only the headings, the site count, and Remove access's progress and result are the app's words. Behind
 /// `ConnectionGroups.enabled`.

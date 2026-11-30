@@ -1,6 +1,6 @@
 import Foundation
 
-/// Connections v2 (kiff/work design/connections-v2.md), on the design's fixture until tafs cloud's contract file lands.
+/// Connections v2 (the connections v2 design), on the design's fixture until tafs cloud's contract file lands.
 private func fixture() throws -> Data { try Data(contentsOf: URL(fileURLWithPath: "Tests/connections/fixtures/connections-v2.json")) }
 
 /// Whether decoding `data` is refused.

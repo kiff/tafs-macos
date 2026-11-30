@@ -1,5 +1,5 @@
 {
-  "about": "Example data only, in the shape of kiff/work design/connections-v2.md section 7, until tafs cloud's connect-apps contract carries groups. Words are as tafs cloud would send them, in English.",
+  "about": "Example data only, in the shape of the connections v2 design section 7, until tafs cloud's connect-apps contract carries groups. Words are as tafs cloud would send them, in English.",
   "groups": [
     {
       "kind": "browser", "way": "chrome", "chrome": "pair_example1", "chrome_name": "test25",

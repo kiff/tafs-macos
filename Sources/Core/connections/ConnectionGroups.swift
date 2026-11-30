@@ -1,6 +1,6 @@
 import Foundation
 
-/// Connections v2 (kiff/work `design/connections-v2.md`): Account › Connect apps as tafs cloud sends it, already grouped,
+/// Connections v2 (the connections v2 design): Account › Connect apps as tafs cloud sends it, already grouped,
 /// ordered and worded. This Mac draws the list as it comes: it never groups, sorts or words a line itself. Behind a flag
 /// (`ConnectionGroups.enabled`) until tafs cloud's contract file replaces the design's fixtures.
 enum ConnectionGroups {
