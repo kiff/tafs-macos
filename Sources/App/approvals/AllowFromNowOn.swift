@@ -61,6 +61,10 @@ extension NeedsYouModel {
             now.read = read
             now.busy = false
             now.error = nil
+            // A Card only KIFF can word, sent without its lines: said, and nothing offered (`read.matches` is false).
+            if read.draft?.wordsMissing == true {
+                now.error = Words.app("version.card_not_read", ["why": Words.app("approval.card_words_missing")])
+            }
             if !round { now.sendHeld = read.answer.offer?.sendHeld ?? true }
             now.rounded = round
             allow = now
@@ -79,7 +83,7 @@ extension NeedsYouModel {
     @discardableResult
     func confirmAllow() async -> Bool {
         guard let open = allow, let draft = open.read?.draft, open.matches, !open.busy, !draft.confirmed,
-              let approveWithKey else { return false }
+              !draft.wordsMissing, let approveWithKey else { return false }
         allow?.busy = true
         allow?.error = nil
         do {

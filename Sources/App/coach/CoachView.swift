@@ -878,7 +878,8 @@ final class CoachModel: ObservableObject {
     func cardStepOffered(_ card: Thread.Card) -> Bool {
         guard approveWithKey != nil, signRequest != nil, card.type == "approval" else { return false }
         return SetupApproval.offered(connected: card.connected, cardNext: card.signs?.cardNext == true, draft: card.draft,
-                                     shownDraft: card.draft.flatMap { drafts[$0]?.draft?.version }, noApp: card.grant == nil,
+                                     shownDraft: card.draft.flatMap { drafts[$0]?.draft }.flatMap { $0.wordsMissing ? nil : $0.version },
+                                     noApp: card.grant == nil,
                                      signsCard: card.signs?.card == true,
                                      draftHasNoCards: card.draft.flatMap { drafts[$0]?.draft }.map { ($0.cards ?? []).isEmpty } ?? false)
     }
@@ -889,7 +890,8 @@ final class CoachModel: ObservableObject {
     /// key, and what came of it reported, signed by the device key. The connection's step is never signed here.
     func approveCard(_ card: Thread.Card) async {
         guard case .loaded(let coach, _) = state, answering == nil, cardStepOffered(card),
-              let draft = card.draft, let shown = drafts[draft]?.draft?.version, let approve = approveWithKey,
+              let draft = card.draft, let read = drafts[draft]?.draft, !read.wordsMissing, let shown = Optional(read.version),
+              let approve = approveWithKey,
               let sign = signRequest else { return }
         answering = card.key
         defer { answering = nil }

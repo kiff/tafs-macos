@@ -66,6 +66,10 @@ enum Trials {
             return .failed(words("version.trial.cant_try", ["n": words.number(n), "why": CoachStart.why(error, words: words)]))
         }
         guard draft.version == shownDraft else { return .changed }
+        // A Card that opens a category without KIFF's lines reads as less than it allows: never signed.
+        guard !draft.wordsMissing else {
+            return .failed(words("version.trial.card_not_read", ["n": words.number(n), "why": words("approval.card_words_missing")]))
+        }
         do {
             let answer = try await confirm(.confirmTrial(id: draft.id, version: draft.version))
             struct Status: Decodable { let status: String }
