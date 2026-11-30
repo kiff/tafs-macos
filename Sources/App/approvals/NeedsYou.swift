@@ -819,7 +819,7 @@ struct NeedsYouView: View {
         Text(verbatim: p.words.delivery).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
         // Who sells and who buys, the Card it's under, and what the statement will show: KIFF's words, always in view.
         ForEach([p.words.boughtFor, p.words.card, p.words.statement].compactMap { $0 }, id: \.self) { line in
-            Text(verbatim: line).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: line).font(.system(size: 14)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
         }
         purchaseLines(call, p)
         VStack(alignment: .leading, spacing: 4) {
