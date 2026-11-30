@@ -300,6 +300,28 @@ let approvalsHoldAllowTests: [Test] = [
         try expect(HoldAllow.keysKnown(raw), "every key read")
         try expect(HoldAllow.matches(draft, try offer(offered), agent: "rae", hold: "exc_fixed", action: "refund"), "the offered change")
     },
+    Test("an allow draft whose Card is scoped or opens a category, with no KIFF lines, reads as not offered: nothing is signed", awaiting: {
+        let call = try held(#"{"outcome":"per_action_exceeded"}"#)
+        // The offered change, exactly, with the Card limited to one recipient: only KIFF's lines can say "Only to: …".
+        let scope = #","resources":{"parameter":"to","values":["ops@example.com"]}"#
+        let scoped = draft().replacingOccurrences(of: #""max":32000,"unit":"EUR","scale":2}]}"#, with: #""max":32000,"unit":"EUR","scale":2}]\#(scope)}"#)
+            .replacingOccurrences(of: #""max":15000,"unit":"EUR","scale":2}]}"#, with: #""max":15000,"unit":"EUR","scale":2}]\#(scope)}"#)
+        try expect(scoped.contains("ops@example.com"), "the scope is in the draft")
+        func read(_ json: String) async throws -> HoldAllow.Read {
+            try await HoldAllow.read(offer: { _ in try JSONDecoder().decode(CloudClient.AllowAnswer.self, from: Data(offerJSON().utf8)) },
+                                     draft: { _ in (try JSONDecoder().decode(AccountClient.Draft.self, from: Data(json.utf8)), Data(json.utf8)) },
+                                     call: call, round: false)
+        }
+        let bare = try await read(scoped)
+        try expect(bare.draft?.wordsMissing == true, "scoped, no lines")
+        try expect(!bare.matches, "not offered, so no confirm")
+        // With KIFF's lines on the Card (and on the Card in force), it's the offered change and can be signed.
+        let worded = scoped.replacingOccurrences(of: #""revises":"c1","#, with: #""revises":"c1","lines":["Refunds up to €320 each · Only to: ops@example.com"],"#)
+            .replacingOccurrences(of: #""current":{"#, with: #""current":{"lines":["Refunds up to €150 each · Only to: ops@example.com"],"#)
+        let ok = try await read(worded)
+        try expect(ok.draft?.wordsMissing == false, "worded")
+        try expect(ok.matches, "the offered change, worded by KIFF")
+    }),
     Test("a draft whose Card carries a key KIFF adds later reads as not offered, so nothing is signed", awaiting: {
         let call = try held(#"{"outcome":"per_action_exceeded"}"#)
         let later = draft(extra: "").replacingOccurrences(of: #""revises":"c1","#, with: #""revises":"c1","room_grants":["rae"],"#)
