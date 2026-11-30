@@ -21,6 +21,28 @@ private func cards() throws -> [TafCard] {
 }
 
 let tafCardTests: [Test] = [
+    Test("a Card in force carries KIFF's own lines when sent, one group per Card when several show as one; none means the rules") {
+        func card(_ extra: String) throws -> TafCard {
+            try AccountClient.decoder.decode(TafCard.self, from: Data(#"{"id":"c1","title":"Buys at the shop","active":true,"rules":[{"label":"Pay a checkout","outside":"refuse"}]\#(extra)}"#.utf8))
+        }
+        // As signed: the purchase rule the app's own rule words can't say.
+        let one = try card(#","lines":["May move money","Buys: asks you each time · up to €5 a purchase · €15 a day · 3 a day",""]"#)
+        try expectEqual(one.kiffLines, [["May move money", "Buys: asks you each time · up to €5 a purchase · €15 a day · 3 a day"]])
+        // A draft's several Cards shown as one: each Card's own lines, never merged, in the order of `ids`.
+        let grouped = try card(#","ids":["a","b"],"cards":[{"id":"b","lines":["1 purchase a day"]},{"id":"a","lines":["1 purchase a day"]}]"#)
+        try expectEqual(grouped.kiffLines, [["1 purchase a day"], ["1 purchase a day"]])
+        // One Card of the group unworded: none is drawn in KIFF's words, so no Card's limits hide behind another's block.
+        let partial = try card(#","ids":["a","b"],"cards":[{"id":"a","lines":["1 purchase a day"]},{"id":"b","lines":[]}]"#)
+        try expectEqual(partial.kiffLines, [])
+        let missing = try card(#","ids":["a","b"],"cards":[{"id":"a","lines":["1 purchase a day"]}]"#)
+        try expectEqual(missing.kiffLines, [])
+        // `cards` with no `ids`: not a group, and a single Card reads only its own lines.
+        try expectEqual(try card(#","cards":[{"id":"a","lines":["1 purchase a day"]}]"#).kiffLines, [])
+        // KIFF sent none: the rules are drawn as before.
+        try expectEqual(try card("").kiffLines, [])
+        try expectEqual(try card(#","lines":[]"#).kiffLines, [])
+        try expectEqual(try card("").rules.map(\.label), ["Pay a checkout"])
+    },
     Test("a taf's Cards are read with their rules and what is left, and a Card that doesn't read is left out") {
         let page = try AccountClient.decoder.decode(Home.Page.self, from: Data(tafWithCards.utf8))
         try expectEqual(page.tafs[0].tafID, "taf-1")

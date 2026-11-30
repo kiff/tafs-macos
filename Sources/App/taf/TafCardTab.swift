@@ -203,7 +203,19 @@ struct CardRulesPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            ForEach(Array(card.rules.enumerated()), id: \.offset) { _, rule in row(rule) }
+            if card.kiffLines.isEmpty {
+                ForEach(Array(card.rules.enumerated()), id: \.offset) { _, rule in row(rule) }
+            } else {
+                // KIFF's own lines for the Card as signed, as the approval screens draw them: whole, wrapped, never cut.
+                ForEach(Array(card.kiffLines.enumerated()), id: \.offset) { _, group in
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(Array(group.enumerated()), id: \.offset) { _, line in
+                            Text(verbatim: CallNames.visible(line)).font(.system(size: 13)).foregroundColor(Theme.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
