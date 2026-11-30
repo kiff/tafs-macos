@@ -60,33 +60,54 @@ struct DoorDraft: Equatable {
                          outcomes: raw.outcomes ?? [], text: raw.text ?? false, body: try JCS.canonical(bodyValue))
     }
 
-    /// The keys a drafted door's signed `body` may carry, by object: each one is drawn, or (`max`, `draft_id`, `kind`)
-    /// only narrows or names what's drawn. Anything else is signed unseen, so the draft isn't offered.
+    /// The keys a drafted door's signed `body` may carry, by object, and a field's types: kiff/tafs
+    /// `vectors/door-draft-keys.json` lists the same, and its cases are this app's (the iPhone and Android read it too).
     static let signedKeys: [String: Set<String>] = [
         "body": ["kind", "draft_id", "draft"],
         "draft": ["name", "fields", "job", "outcomes", "text"],
-        "field": ["name", "type", "values", "max"],
+        "field": ["name", "type", "max", "values"],
     ]
+    static let fieldTypes: Set<String> = ["string", "number", "boolean", "enum"]
 
-    /// Whether the answer's `body` holds only keys the drawing reads, and every field and outcome reads: what's signed
-    /// is what's drawn.
+    /// Whether everything in the answer's `body` is drawn, as the shared vector says: only its keys (a key present with
+    /// null is still a key); an API door's; a `draft_id`, if any, naming the draft read; a name and a job that aren't
+    /// blank; fields a list of objects, each named, of a known type, with `max` (a positive whole number) on a string
+    /// only and `values` (text, required) on an enum only; outcomes text; `text` true or false. What's drawn is read
+    /// from `body`, never from the copy beside it.
     static func drawsWhole(_ data: Data) -> Bool {
         guard let top = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let body = top["body"] as? [String: Any], let draft = body["draft"] as? [String: Any] else { return false }
         func only(_ o: [String: Any], _ kind: String) -> Bool { Set(o.keys).isSubset(of: signedKeys[kind] ?? []) }
-        guard only(body, "body"), only(draft, "draft") else { return false }
-        if let fields = draft["fields"] {
-            guard let list = fields as? [Any] else { return false }
+        func text(_ v: Any?) -> String? { v as? String }
+        func isBool(_ v: Any?) -> Bool { (v as? NSNumber).map { CFGetTypeID($0) == CFBooleanGetTypeID() } ?? false }
+        func wholePositive(_ v: Any?) -> Bool {
+            guard let n = v as? NSNumber, !isBool(n), !(v is String) else { return false }
+            let d = n.doubleValue
+            return d >= 1 && d == d.rounded() && d <= Double(Int32.max)
+        }
+        func texts(_ v: Any?) -> Bool { (v as? [Any]).map { $0.allSatisfy { $0 is String } } ?? false }
+        func blank(_ v: Any?) -> Bool { (text(v) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+        guard only(body, "body"), text(body["kind"]) == "api", only(draft, "draft") else { return false }
+        if body.keys.contains("draft_id") {
+            guard let named = text(body["draft_id"]), named == text(top["draft_id"]) else { return false }
+        }
+        guard !blank(draft["name"]), !blank(draft["job"]) else { return false }
+        if draft.keys.contains("fields") {
+            guard let list = draft["fields"] as? [Any] else { return false }
             for item in list {
-                guard let f = item as? [String: Any], only(f, "field"), f["name"] is String, f["type"] is String else { return false }
-                if let values = f["values"], !(values is NSNull) {
-                    guard let all = values as? [Any], all.allSatisfy({ $0 is String }) else { return false }
+                guard let f = item as? [String: Any], only(f, "field"), !blank(f["name"]),
+                      let type = text(f["type"]), fieldTypes.contains(type) else { return false }
+                if f.keys.contains("max") { guard type == "string", wholePositive(f["max"]) else { return false } }
+                if type == "enum" {
+                    guard texts(f["values"]) else { return false }
+                } else if f.keys.contains("values") {
+                    return false
                 }
             }
         }
-        if let outcomes = draft["outcomes"], !(outcomes is NSNull) {
-            guard let all = outcomes as? [Any], all.allSatisfy({ $0 is String }) else { return false }
-        }
+        if draft.keys.contains("outcomes") { guard texts(draft["outcomes"]) else { return false } }
+        if draft.keys.contains("text") { guard isBool(draft["text"]) else { return false } }
         return true
     }
 
