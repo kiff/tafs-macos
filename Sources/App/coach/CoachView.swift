@@ -2406,7 +2406,7 @@ struct CoachView: View {
 
     /// The card's options as drawn: without the chat's page, never an Agree (fails closed).
     private func drawnOptions(_ card: Thread.Card) -> [Thread.Card.Option] {
-        if case .loaded(_, let page) = state { return page.drawnOptions(card) }
+        if case .loaded(_, let page) = model.state { return page.drawnOptions(card) }
         return card.options.filter { $0.value != "agree" }
     }
 
