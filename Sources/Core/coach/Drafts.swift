@@ -31,9 +31,14 @@ extension AccountClient {
                     var argument: String?
                     var value: String?
                 }
+                /// A purchase rule on the grant (KIFF's `purchase`: how it buys, how much, how often, where). Only KIFF's lines word
+                /// it, so, like an opening, a Card with one is drawn and signed only from them, whatever its shape.
+                var purchase: Present?
+                /// A key that's there, whatever it holds: what matters is that this app can't word it.
+                struct Present: Decodable, Equatable { init(from decoder: Decoder) throws {} }
                 enum CodingKeys: String, CodingKey {
                     case action, title, perActionMax = "per_action_max", resources, entityStates = "entity_states", nextSteps = "next_steps"
-                    case opens
+                    case opens, purchase
                 }
             }
             struct Aggregate: Decodable, Equatable {
@@ -127,13 +132,14 @@ extension AccountClient {
         }
 
         /// A Card (or the Card in force it revises, or one it retires) whose terms only KIFF's lines can word, sent with
-        /// none: one that opens a category (`irreversible`, `money`, …) or is limited to listed values (`resources`: who it
-        /// may write to, which sheets). This app's own lines have no words for either, so drawn from them the Card would
+        /// none: one that opens a category (`irreversible`, `money`, …), is limited to listed values (`resources`: who it
+        /// may write to, which sheets), or carries a purchase rule (`purchase`). This app's own lines have no words for
+        /// these, so drawn from them the Card would
         /// read as less than it allows. Such a draft is never drawn or signed, on any path, before the key
         /// (`approval.card_words_missing`).
         var wordsMissing: Bool {
             func needsKIFF(_ grants: [Card.Grant]?) -> Bool {
-                (grants ?? []).contains { !($0.opens ?? []).isEmpty || $0.resources != nil }
+                (grants ?? []).contains { !($0.opens ?? []).isEmpty || $0.resources != nil || $0.purchase != nil }
             }
             func unworded(_ lines: [String]?) -> Bool { (lines ?? []).isEmpty }
             let all = cards ?? []

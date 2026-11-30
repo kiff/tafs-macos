@@ -24,6 +24,12 @@ let cardWordsMissingTests: [Test] = [
         // A scope (who it may write to) is worded only by KIFF too: with no lines, refused, even opening nothing.
         try expect(try doorDraft(lines: false, opens: false).wordsMissing, "scoped, without KIFF's lines")
         try expect(try doorDraft(lines: true, opens: false).drawable, "scoped, with KIFF's lines")
+        // A purchase rule (how it buys, how much, how often, where) is worded only by KIFF too, opening or not.
+        func buying(_ extra: String) throws -> AccountClient.Draft {
+            try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(#"{"id":"dr_2","agent_id":"a","status":"draft","version":"v1","cards":[{"grants":[{"action":"browse_pay_h1","purchase":{"mode":"ask_each_time","currency":"EUR","per_purchase":500,"purchases_per_day":3}}]\#(extra)}]}"#.utf8))
+        }
+        try expect(try buying("").wordsMissing, "a purchase rule without KIFF's lines, even without an opening")
+        try expect(try buying(#","lines":["Buys: asks you each time · up to €5 a purchase · 3 a day"]"#).drawable, "with KIFF's lines")
         // The Card in force a draft revises counts too: an opening there is drawn only from its own KIFF lines.
         let current = #","current":{"grants":[{"action":"door_send","opens":[{"class":"irreversible"}]}]}"#
         try expect(try doorDraft(lines: true, opens: false, scoped: false, current: current).wordsMissing, "the Card in force opens, unworded")
