@@ -25,7 +25,8 @@ let connectionGroupsMacTests: [Test] = [
             try shot(ConnectionGroupsView(groups: groups, selected: .constant(nil)), "list", language, size: CGSize(width: 900, height: 560))
             try shot(ConnectionGroupsView(groups: groups, selected: .constant(ids[1])), "detail", language, size: CGSize(width: 900, height: 560))
             for (name, state) in [("removing", ConnectionGroups.Removal.removing), ("removed", .removed(leftovers: nil)),
-                                  ("refused", .refused(words: "Access wasn't removed. Try again.")), ("checking", .checking)] {
+                                  ("refused", .refused(words: "Access wasn't removed. Try again.")), ("checking", .checking),
+                                  ("not-confirmed", .notConfirmed)] {
                 try shot(ConnectionRemovalView(removeWords: "Shopping scout loses mediamarkt.de and otto.de in your Chrome test25.",
                                                state: state, retry: {}), "remove-" + name, language, size: CGSize(width: 420, height: 160))
             }

@@ -145,6 +145,9 @@ enum ConnectionGroups {
         case refused(words: String)
         /// No answer in 20 seconds: "Checking whether access was removed…", and one plain read of the grant.
         case checking
+        /// That read still shows the grant connected: the removal may still be in flight, so "Not confirmed yet" with
+        /// Try again, never "wasn't removed" (design §6). Try again is safe: removing is idempotent.
+        case notConfirmed
     }
 
     /// The deadline on the remove call (design §6): it starts once the approval is given and the call is sent.
@@ -166,9 +169,9 @@ enum ConnectionGroups {
         }
     }
 
-    /// After "checking", the one plain read of the grant: disconnected means removed. Still connected means not removed,
-    /// with the server's words and Try again. Removing never runs a second time unless the person taps Try again.
-    static func afterCheck(stillConnected: Bool, words: String) -> Removal {
-        stillConnected ? .refused(words: words) : .removed(leftovers: nil)
+    /// After "checking", the one plain read of the grant: disconnected means removed; still connected means not confirmed
+    /// yet, with Try again. Removing never runs a second time unless the person taps Try again.
+    static func afterCheck(stillConnected: Bool) -> Removal {
+        stillConnected ? .notConfirmed : .removed(leftovers: nil)
     }
 }

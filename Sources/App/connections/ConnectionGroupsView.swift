@@ -147,6 +147,9 @@ struct ConnectionRemovalView: View {
             case .checking:
                 HStack(spacing: 8) { ProgressView().scaleEffect(0.6); Text(verbatim: words("connect.v2.checking")) }
                     .accessibilityElement(children: .combine)
+            case .notConfirmed:
+                Text(verbatim: words("connect.v2.not_confirmed")).font(.system(size: 13)).foregroundColor(Theme.amberText)
+                Button(words("common.try_again"), action: retry)
             }
         }
         .padding(20)

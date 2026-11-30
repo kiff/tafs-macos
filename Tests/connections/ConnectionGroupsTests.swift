@@ -60,8 +60,9 @@ let connectionGroupsTests: [Test] = [
         try expectEqual(ConnectionGroups.next(.refused(words: "Not removed: try again")), .refused(words: "Not removed: try again"))
         try expectEqual(ConnectionGroups.next(.unknown), .checking)
         try expectEqual(ConnectionGroups.next(nil), .checking)
-        try expectEqual(ConnectionGroups.afterCheck(stillConnected: false, words: ""), .removed(leftovers: nil))
-        try expectEqual(ConnectionGroups.afterCheck(stillConnected: true, words: "It wasn't removed"), .refused(words: "It wasn't removed"))
+        try expectEqual(ConnectionGroups.afterCheck(stillConnected: false), .removed(leftovers: nil))
+        // Still connected after the one read: not confirmed yet (it may still be in flight), never "wasn't removed".
+        try expectEqual(ConnectionGroups.afterCheck(stillConnected: true), .notConfirmed)
     },
     Test("connections v2 stays off until tafs cloud's contract carries the groups") {
         try expect(!ConnectionGroups.enabled, "behind its flag")
