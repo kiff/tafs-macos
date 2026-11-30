@@ -65,10 +65,14 @@ enum SetupApproval {
 
     /// Whether a card offers Approve here: an approval whose connection is already made, whose Card comes next and is
     /// drawn from KIFF's draft at a version. Its connection's own approval stays the phone's.
-    static func offered(connected: Bool, cardNext: Bool, draft: String?, shownDraft: String?, noApp: Bool = false) -> Bool {
-        // tafs cloud decides that the Card's step is next (`signs.card_next`, after its own precheck); this Mac never
-        // infers it. A taf with no app (a door-only taf) has no connection to make, so only "connected" doesn't apply.
-        cardNext && (connected || noApp) && draft != nil && shownDraft != nil
+    static func offered(connected: Bool, cardNext: Bool, draft: String?, shownDraft: String?, noApp: Bool = false,
+                        signsCard: Bool = false, draftHasNoCards: Bool = false) -> Bool {
+        // tafs cloud decides which step a fingerprint signs (`signs`, docs/chat.md); this Mac never infers it.
+        // A taf with no app (a door-only taf) has no connection, so its fingerprint signs the Card itself:
+        // `signs.card == true`. A card with a grant signs its connection first and the Card next: `signs.card == false`.
+        // And its draft, as drawn, has no Card: a door-only taf's agent holds no tool.
+        if noApp { return signsCard && draftHasNoCards && draft != nil && shownDraft != nil }
+        return cardNext && connected && draft != nil && shownDraft != nil
     }
 }
 

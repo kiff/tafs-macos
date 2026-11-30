@@ -878,7 +878,9 @@ final class CoachModel: ObservableObject {
     func cardStepOffered(_ card: Thread.Card) -> Bool {
         guard approveWithKey != nil, signRequest != nil, card.type == "approval" else { return false }
         return SetupApproval.offered(connected: card.connected, cardNext: card.signs?.cardNext == true, draft: card.draft,
-                                     shownDraft: card.draft.flatMap { drafts[$0]?.draft?.version }, noApp: card.grant == nil)
+                                     shownDraft: card.draft.flatMap { drafts[$0]?.draft?.version }, noApp: card.grant == nil,
+                                     signsCard: card.signs?.card == true,
+                                     draftHasNoCards: card.draft.flatMap { drafts[$0]?.draft }.map { ($0.cards ?? []).isEmpty } ?? false)
     }
 
     /// Approve on an approval card's Card step (`SetupApproval`), as the iPad's `approve(_:shown:shownDraft:)` for

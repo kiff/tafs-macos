@@ -24,12 +24,14 @@ let coachSetupApprovalTests: [Test] = [
         try expect(!SetupApproval.offered(connected: true, cardNext: true, draft: nil, shownDraft: nil), "no Card drawn")
     },
     Test("a taf with no app: Approve is offered on its draft alone, and the ask carries no grant key at all", awaiting: {
-        // No connection to make, so "connected" doesn't apply. tafs cloud's mark that the Card's step is next still does:
-        // a card that only lacks a grant (an older shape, a read that dropped it) is never offered on that alone.
-        try expect(SetupApproval.offered(connected: false, cardNext: true, draft: "d1", shownDraft: "v7", noApp: true), "marked next, drawn")
-        try expect(!SetupApproval.offered(connected: false, cardNext: false, draft: "d1", shownDraft: "v7", noApp: true), "no mark from tafs cloud")
-        try expect(!SetupApproval.offered(connected: false, cardNext: true, draft: "d1", shownDraft: nil, noApp: true), "not drawn yet")
-        try expect(!SetupApproval.offered(connected: false, cardNext: true, draft: nil, shownDraft: nil, noApp: true), "no draft")
+        // tafs cloud's mark (docs/chat.md): a door-only card's fingerprint signs the Card itself, `signs.card == true`.
+        // A card that only lacks a grant (an older shape, a read that dropped it) is never offered on that alone.
+        try expect(SetupApproval.offered(connected: false, cardNext: false, draft: "d1", shownDraft: "v7", noApp: true, signsCard: true, draftHasNoCards: true), "marked: signs the Card, drawn")
+        try expect(!SetupApproval.offered(connected: false, cardNext: false, draft: "d1", shownDraft: "v7", noApp: true, draftHasNoCards: true), "no mark from tafs cloud")
+        try expect(!SetupApproval.offered(connected: false, cardNext: false, draft: "d1", shownDraft: "v7", noApp: true, signsCard: true), "the drawn draft has a Card")
+        try expect(!SetupApproval.offered(connected: false, cardNext: true, draft: "d1", shownDraft: "v7", noApp: true), "card: false (connection first) isn't a no-app card's mark")
+        try expect(!SetupApproval.offered(connected: false, cardNext: false, draft: "d1", shownDraft: nil, noApp: true, signsCard: true, draftHasNoCards: true), "not drawn yet")
+        try expect(!SetupApproval.offered(connected: false, cardNext: false, draft: nil, shownDraft: nil, noApp: true, signsCard: true, draftHasNoCards: true), "no draft")
         let transport = CannedTransport([(200, #"{"outcome":"answered","note":"Approved."}"#)])
         let cloud = CloudClient(transport: transport, session: session)
         _ = try await cloud.approval(taf: "setup/1", component: "c1", body: .init(grant: nil, draft: "d1", shownDraft: "v7", session: "s1"), proof: nil)
