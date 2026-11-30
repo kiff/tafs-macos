@@ -19,6 +19,16 @@ private func cloud(_ answers: [(Int, String)]) -> (CloudClient, CannedTransport)
 }
 
 let connectionsAppsTests: [Test] = [
+    Test("the removed tafs unread: tafs cloud's note is kept as sent, and an empty or missing one is none") {
+        func page(_ more: String) throws -> Apps.Page {
+            try JSONDecoder().decode(Apps.Page.self, from: Data(#"{"apps":[],"removed_tafs":[]\#(more)}"#.utf8))
+        }
+        let note = "Removed tafs couldn't be read just now, so none are offered to clear. Try again later."
+        try expectEqual(try page(#","removed_tafs_unread":true,"removed_tafs_note":"\#(note)""#).removedTafsNote, note)
+        try expectEqual(try page("").removedTafsNote, nil)
+        try expectEqual(try page(#","removed_tafs_note":"   ""#).removedTafsNote, nil)
+        try expectEqual(try page(#","removed_tafs_note":7"#).removedTafsNote, nil)
+    },
     Test("the catalog is read as tafs cloud sends it, and a row that doesn't read is left out", awaiting: {
         let (client, transport) = cloud([(200, appsPage)])
         let page = try await client.apps()
