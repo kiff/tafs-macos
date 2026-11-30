@@ -715,6 +715,13 @@ enum Thread {
             mayAgree(card) ? card.options : card.options.filter { $0.value != "agree" }
         }
 
+        /// Whether a card's Agree is held back: it offers one (value `agree`) and `mayAgree` doesn't hold. Only then does the
+        /// app say the rules didn't come through (`coach.rules_not_shown`), never beside a working Agree or on a confirm
+        /// that offers none.
+        func holdsBackAgree(_ card: Card) -> Bool {
+            card.options.contains { $0.value == "agree" } && !mayAgree(card)
+        }
+
         /// Whether something in this chat waits for the person.
         var waitsForPerson: Bool {
             items.contains { item in
