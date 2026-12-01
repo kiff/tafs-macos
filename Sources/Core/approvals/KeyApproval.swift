@@ -80,8 +80,8 @@ enum KeyAct: Equatable {
     /// taf is: on the security key, once (group changes step B; KIFF verifies the assertion on this route). Taking someone
     /// out (`DELETE`) stays the device key's, as stopping a share does.
     case setMember(group: String, subject: String, role: String)
-    /// Signing the account's brand kit (Account › Brand): `PUT /v1/brand` with the form exactly as tafs cloud's check
-    /// gave it and the hash this Mac rebuilt (`BrandCheck.signBody`). It's an approval route, so it's the security key's
+    /// Signing the account's brand kit (Account › Brand): `PUT /v1/brand` with the form's members exactly as tafs
+    /// cloud's check gave them, and beside them the hash this Mac rebuilt, with no wrapper (`BrandCheck.signBody`). It's an approval route, so it's the security key's
     /// or this Mac's passkey's, once, for this one kit; tafs cloud refuses one that changed since (`brand_changed`).
     case signBrand(BrandCheck)
 

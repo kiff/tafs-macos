@@ -142,12 +142,15 @@ struct BrandCheck: Equatable {
         return BrandCheck(fields: fields, jcs: bytes, kitSHA256: sha, hostsASCII: signed, prompt: prompt)
     }
 
-    /// The signing request's body (`PUT /v1/brand`): the form exactly as checked, and its hash. tafs cloud hashes the
-    /// fields again and refuses a kit that changed since (`brand_changed`); its normalising is the same twice, so the
+    /// The signing request's body (`PUT /v1/brand`): the form's members exactly as checked, at the top level with no
+    /// wrapper, and `kit_sha256` beside them, as tafs cloud reads it (`kitFieldsOf` on the body itself). tafs cloud hashes
+    /// the fields again and refuses a kit that changed since (`brand_changed`); its normalising is the same twice, so the
     /// checked form is the one stored.
     var signBody: Data {
         // `fields.value` rebuilt the check's form (`BrandKit.Fields.init?`), whose JCS form was made in `read`.
-        (try? JCS.canonical(.object(["fields": fields.value, "kit_sha256": .string(kitSHA256)]))) ?? Data()
+        guard case .object(var members) = fields.value else { return Data() }
+        members["kit_sha256"] = .string(kitSHA256)
+        return (try? JCS.canonical(.object(members))) ?? Data()
     }
 }
 

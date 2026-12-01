@@ -109,14 +109,19 @@ let accountBrandCheckMacTests: [Test] = [
         let hidden = try rehashed { form in form["signature"] = .string("Acme\u{202E} team") }
         try expectEqual(BrandCheck.read(hidden, sha256: sha256), nil)
     },
-    Test("signing sends PUT /v1/brand with the form exactly as checked and its hash, on the key, under tafs cloud's prompt") {
+    Test("signing sends PUT /v1/brand with the form's members exactly as checked and its hash beside them, no wrapper, on the key, under tafs cloud's prompt") {
         let answer = try JCS.canonical(try contract("brand-kit-check.json")["answer"] ?? .null)
         guard let check = BrandCheck.read(answer, sha256: sha256) else { throw Failure(description: "no check read") }
         let act = KeyAct.signBrand(check)
         try expectEqual(act.method + " " + act.path, "PUT /v1/brand")
+        // The form's members at the top level, as tafs cloud's `kitFieldsOf` reads the body, with `kit_sha256` beside them.
         let body = try JCS.parse(act.body)
-        try expectEqual(body["fields"], try contract("brand-kit-check.json")["answer"]?["signed_form"])
-        try expectEqual(body["kit_sha256"]?.string, check.kitSHA256)
+        guard case .object(var members) = body, case .object(let form)? = try contract("brand-kit-check.json")["answer"]?["signed_form"] else {
+            throw Failure(description: "no body or form")
+        }
+        try expectEqual(members["fields"], nil)
+        try expectEqual(members.removeValue(forKey: "kit_sha256")?.string, check.kitSHA256)
+        try expectEqual(JCS.Value.object(members), JCS.Value.object(form))
         try expect(act.body == (try JCS.canonical(body)), "the body is its JCS bytes")
         try expectEqual(act.title(Words(language: "en", lines: [:])), check.prompt)
     },
