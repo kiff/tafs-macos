@@ -1,0 +1,208 @@
+import Foundation
+
+/// The account's brand kit as tafs cloud reads it (`GET /v1/brand`, kiff/tafs `contracts/brand-kit.json`): the signed kit
+/// every mail of the account's tafs draws from, the account's own hosts, the limits as data, and every label and help line
+/// in the person's language (Account › Brand). The app keeps no rule of its own:
+/// what a field may hold, and the words for it, are tafs cloud's. Every line tafs cloud sends is read through `visible`, as
+/// the phones read them; what was signed (`kit_sha256`) is kept as sent.
+struct BrandKit: Decodable, Equatable {
+    /// The last signed kit, or nil: mail from the account's tafs is plain text until one is signed.
+    private(set) var kit: Kit?
+    /// tafs cloud sent a kit whose `kit_sha256` doesn't rebuild from its `signed_form`: it isn't drawn as the kit mail
+    /// uses, and the screen says it couldn't be read (`read(_:sha256:)`), as the iPhone's read.
+    private(set) var kitUnread = false
+    /// The hosts that are the account's own, which a link may point at besides a store page.
+    let ownHosts: [String]
+    let limits: Limits
+    let words: Words
+
+    struct Kit: Decodable, Equatable {
+        let version: Int
+        let name: String
+        let signature: String
+        let company: Company
+        /// The footer line, by language.
+        let footer: [String: String]
+        let colours: Colours
+        let links: [Link]
+        /// The logo tafs cloud re-encoded, by its SHA-256, or nil for none.
+        let logo: Logo?
+        /// The SHA-256 of the signed form (JCS, RFC 8785), as the owner signed it.
+        let kitSHA256: String
+        /// When it was signed.
+        let signedAt: String?
+
+        struct Company: Decodable, Equatable {
+            let legalName: String
+            let registry: String
+            let address: String
+            let vat: String
+            enum CodingKeys: String, CodingKey { case legalName = "legal_name", registry, address, vat }
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                legalName = CallNames.visible(try c.decode(String.self, forKey: .legalName))
+                registry = CallNames.visible(try c.decode(String.self, forKey: .registry))
+                address = CallNames.visible(try c.decode(String.self, forKey: .address))
+                vat = CallNames.visible(try c.decode(String.self, forKey: .vat))
+            }
+        }
+        struct Colours: Decodable, Equatable {
+            let accent: String
+            let ink: String
+        }
+        /// A link as signed. Its host is drawn from the signed URL itself, never from what tafs cloud sends beside it, so a
+        /// link signed to one site can't be shown as another; tafs cloud's `host_ascii` must say the same, or the kit is unread.
+        struct Link: Decodable, Equatable {
+            let label: String
+            let url: String
+            /// The host tafs cloud sent for the URL, in ASCII: checked against the URL, never drawn.
+            let sentHostASCII: String
+            /// The host the signed URL names, in ASCII and lower case (an IDN reads as its `xn--` form): the one drawn.
+            var host: String { URL(string: url)?.host?.lowercased() ?? "" }
+            /// Whether tafs cloud's host is the one the signed URL names.
+            var hostMatches: Bool { !host.isEmpty && sentHostASCII.lowercased() == host }
+            enum CodingKeys: String, CodingKey { case label, url, hostASCII = "host_ascii" }
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                label = CallNames.visible(try c.decode(String.self, forKey: .label))
+                url = try c.decode(String.self, forKey: .url)
+                sentHostASCII = try c.decode(String.self, forKey: .hostASCII)
+            }
+        }
+        struct Logo: Decodable, Equatable {
+            let sha256: String
+            /// The path tafs cloud serves it at, the account's own only.
+            let url: String
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case version, name, signature, company, footer, colours, links, logo, kitSHA256 = "kit_sha256", signed
+        }
+        enum SignedKeys: String, CodingKey { case at }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            version = try c.decode(Int.self, forKey: .version)
+            name = CallNames.visible(try c.decode(String.self, forKey: .name))
+            signature = CallNames.visible(try c.decode(String.self, forKey: .signature))
+            company = try c.decode(Company.self, forKey: .company)
+            footer = try c.decode([String: String].self, forKey: .footer).mapValues(CallNames.visible)
+            colours = try c.decode(Colours.self, forKey: .colours)
+            links = try c.decode([Link].self, forKey: .links)
+            logo = try c.decodeIfPresent(Logo.self, forKey: .logo)
+            kitSHA256 = try c.decode(String.self, forKey: .kitSHA256)
+            let signed = try? c.nestedContainer(keyedBy: SignedKeys.self, forKey: .signed)
+            signedAt = (try? signed?.decodeIfPresent(String.self, forKey: .at)) ?? nil
+        }
+    }
+
+    /// What a kit may hold, checked by tafs cloud and sent as data, so the app checks a file before it uploads it.
+    struct Limits: Decodable, Equatable {
+        let nameChars: Int
+        let signatureChars: Int
+        let lineChars: Int
+        let linksMax: Int
+        let labelChars: Int
+        let logo: LogoLimits
+        /// The languages a footer line may be written in.
+        let languages: [String]
+
+        struct LogoLimits: Decodable, Equatable {
+            let types: [String]
+            let maxBytes: Int
+            let maxPx: Int
+            let sourceMaxPx: Int
+            enum CodingKeys: String, CodingKey { case types, maxBytes = "max_bytes", maxPx = "max_px", sourceMaxPx = "source_max_px" }
+
+            /// Whether a picked file may be uploaded: one of the types tafs cloud takes, within its bytes. Its pixels are
+            /// checked once it's read; tafs cloud checks everything again and says why it refuses.
+            func accepts(type: String, bytes: Int) -> Bool { types.contains(type.lowercased()) && bytes > 0 && bytes <= maxBytes }
+        }
+        enum CodingKeys: String, CodingKey {
+            case nameChars = "name_chars", signatureChars = "signature_chars", lineChars = "line_chars", linksMax = "links_max"
+            case labelChars = "label_chars", logo, languages
+        }
+    }
+
+    /// tafs cloud's words for the screen, in the person's language: the app writes none of its own.
+    struct Words: Decodable, Equatable {
+        let title: String
+        /// What the screen says when no kit is signed yet.
+        let none: String
+        /// Each field's label, by its key (`name`, `signature`, `legal_name`, …).
+        let fields: [String: String]
+        /// Help lines, by field, and `sign` for what signing does.
+        let help: [String: String]
+        enum CodingKeys: String, CodingKey { case title, none, fields, help }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            title = CallNames.visible(try c.decode(String.self, forKey: .title))
+            none = CallNames.visible(try c.decode(String.self, forKey: .none))
+            fields = try c.decode([String: String].self, forKey: .fields).mapValues(CallNames.visible)
+            help = ((try? c.decodeIfPresent([String: String].self, forKey: .help)) ?? nil)?.mapValues(CallNames.visible) ?? [:]
+        }
+    }
+
+    enum CodingKeys: String, CodingKey { case kit, ownHosts = "own_hosts", limits, words }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kit = try c.decodeIfPresent(Kit.self, forKey: .kit)
+        ownHosts = try c.decode([String].self, forKey: .ownHosts).map(CallNames.visible)
+        limits = try c.decode(Limits.self, forKey: .limits)
+        words = try c.decode(Words.self, forKey: .words)
+    }
+
+    /// Reads tafs cloud's answer, and keeps its kit only when what the screen draws is what was signed:
+    /// - `kit_sha256` is the SHA-256 of `signed_form`'s JCS form (RFC 8785), the bytes the owner signed;
+    /// - the kit's own name, signature, company, footer, colours, links (label and URL) and logo hash, as sent, are
+    ///   exactly `signed_form`'s, so no member drawn can differ from a signed one;
+    /// - each link's host, as tafs cloud sent it, is the one its signed URL names (the host drawn is the URL's own);
+    /// - and no signed line holds a direction character, which `visible` would take out of what's drawn.
+    /// Anything else is unread, never the kit. SHA-256 is given, as Commerce's, so Core builds without CryptoKit.
+    static func read(_ answer: Data, sha256: (Data) -> Data) throws -> BrandKit {
+        var read = try AccountClient.decoder.decode(BrandKit.self, from: answer)
+        guard let kit = read.kit else { return read }
+        let sent: JCS.Value? = (try? JCS.parse(answer))?["kit"]
+        let form = sent?["signed_form"]
+        let rebuilt = form
+            .flatMap { try? JCS.canonical($0) }
+            .map { sha256($0).map { String(format: "%02x", $0) }.joined() }
+        let drawnForm = drawn(sent)
+        if rebuilt != kit.kitSHA256.lowercased() || form == nil || drawnForm != form
+            || !kit.links.allSatisfy(\.hostMatches) || !lines(drawnForm).allSatisfy({ CallNames.visible($0) == $0 }) {
+            read.kit = nil
+            read.kitUnread = true
+        }
+        return read
+    }
+
+    /// Every line in a value, so a signed line that `visible` would change (a direction character in it) makes the kit
+    /// unread, as the iPhone's read: the screen never shows a line other than the one signed.
+    private static func lines(_ value: JCS.Value?) -> [String] {
+        switch value {
+        case .string(let s)?: return [s]
+        case .array(let a)?: return a.flatMap { lines($0) }
+        case .object(let o)?: return o.values.flatMap { lines($0) }
+        default: return []
+        }
+    }
+
+    /// The members the screen draws, as tafs cloud sent them, in `signed_form`'s shape: a link's label and URL only (its
+    /// hosts are tafs cloud's reading of the URL), and the logo by its hash, "" for none. Nil when one is missing.
+    private static func drawn(_ kit: JCS.Value?) -> JCS.Value? {
+        guard let kit, let name = kit["name"], let signature = kit["signature"], let company = kit["company"],
+              let footer = kit["footer"], let colours = kit["colours"], let links = kit["links"]?.array else { return nil }
+        let logo: JCS.Value = kit["logo"]?["sha256"] ?? .string("")
+        return .object(["name": name, "signature": signature, "company": company, "footer": footer, "colours": colours,
+                        "links": .array(links.map { .object(["label": $0["label"] ?? .null, "url": $0["url"] ?? .null]) }),
+                        "logo_sha256": logo])
+    }
+}
+
+extension CloudClient {
+    /// The account's brand kit, its limits and its words (`GET /v1/brand`), for Account › Brand. Its kit is kept only when
+    /// its hash rebuilds from what was signed (`BrandKit.read`).
+    func brand(sha256: (Data) -> Data) async throws -> BrandKit {
+        let body = try await read("/v1/brand")
+        do { return try BrandKit.read(body, sha256: sha256) } catch { throw KIFFError.unreadable }
+    }
+}

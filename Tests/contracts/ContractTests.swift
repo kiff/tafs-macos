@@ -14,7 +14,10 @@ private let read = ["ai-consent.json", "home.json", "home-paused.json", "recipes
                          "connect-apps.json",
                          // A held purchase (Thune): its approval and the answer's signed line, read by the approvals part's
                          // PurchaseTests; its receipt comes with the Record's receipt screen.
-                         "purchase.json"]
+                         "purchase.json",
+                         // Account › Brand's read (the signed kit, its limits and words), read by the account part's
+                         // BrandKitTests, its hash rebuilt from signed_form in BrandKitMacTests.
+                         "brand-kit.json"]
 private let notYet = [
     "commerce-v1.json": "the commerce contract (shopping with a taf), with the Mac's commerce screens; its fixtures are in commerce-v1-fixtures",
     "coach-result-fields.json": "the taf fields tafs cloud reads from a Coach result: tafs cloud's contract with its runtime, which no Mac screen reads",
@@ -39,6 +42,8 @@ private let notYet = [
     "coach-wording.json": "Coach's wording rules, for tafs cloud's Setup and kiff/agents: no app draws a screen from it",
     "chrome-welcome.json": "planque's welcome to a Chrome, for the Chrome extension: no desktop app reads it",
     "chrome-connections.json": "planque's list of a Chrome's connections, for the Chrome extension: no desktop app reads it",
+    "brand-kit-check.json": "a kit's check before it's signed (the signed form, its JCS bytes and hash, the prompt), with Account › Brand's sign screen",
+    "brand-kit-refused.json": "a kit's field and logo refusals, in tafs cloud's words, with Account › Brand's edit screen",
 ]
 
 /// A fixture's cases (`{about, cases: [{name, status, body}]}`), each body as the bytes the app would read.
