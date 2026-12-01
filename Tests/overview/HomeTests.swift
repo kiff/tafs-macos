@@ -63,6 +63,9 @@ let overviewHomeTests: [Test] = [
         // tafs cloud's line wins when it sends one (tafs#2515: a taf with an open door); a blank one is none.
         try expectEqual(try taf("{\(base),\"state\":\"working\",\"unscheduled\":true,\"work\":{\"line\":\"Works from its doors and its chat\"}}").now(words, time: at), "Works from its doors and its chat")
         try expectEqual(try taf("{\(base),\"state\":\"working\",\"unscheduled\":true,\"work\":{\"line\":\"  \"}}").now(words, time: at), "Works from its chat")
+        // As the phones draw it: a direction character in the line never reaches the screen.
+        try expectEqual(try taf("{\(base),\"state\":\"working\",\"unscheduled\":true,\"work\":{\"line\":\"Works from its \u{202E}doors\"}}").now(words, time: at), CallNames.visible("Works from its \u{202E}doors"))
+        try expect(!(try taf("{\(base),\"state\":\"working\",\"unscheduled\":true,\"work\":{\"line\":\"Works from its \u{202E}doors\"}}").now(words, time: at)).unicodeScalars.contains { $0.value == 0x202E }, "no U+202E drawn")
         try expectEqual(try taf("{\(base),\"state\":\"working\",\"next_run\":\"2026-11-16T12:30:00Z\"}").now(words, time: at), "Next run 12:30")
         try expectEqual(try taf("{\(base),\"state\":\"working\"}").now(words, time: at), "Running")
         // A setup stopped partway says tafs cloud's words, with its chat; without the chat it's none.
