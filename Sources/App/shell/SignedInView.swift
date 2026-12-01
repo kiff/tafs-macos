@@ -200,6 +200,8 @@ struct SignedInView: View {
             people.approveWithKey = approveWithKey
             accountModel.approveWithKey = approveWithKey
             accountHalt.approveWithKey = approveWithKey
+            // A brand kit is signed on the security key or this Mac's passkey (Account › Brand).
+            brand.approveWithKey = approveWithKey
             // A reported payment halts its taf: the list is read again.
             record.halted = { await readTafs() }
             // Sign in again on a cloud connection's saved sign-in, in Connect apps and Needs you: planque's live view,

@@ -1,0 +1,317 @@
+import AppKit
+import SwiftUI
+
+/// Account › Brand's form: the kit's fields under tafs cloud's labels and help, its buttons in tafs cloud's words. The app
+/// checks none of the fields' rules: Check and sign sends them to tafs cloud, which says why it refuses one.
+struct BrandEditForm: View {
+    @ObservedObject var model: BrandModel
+    let words: BrandKit.Words
+    let limits: BrandKit.Limits
+    /// The footer language picked to add next.
+    @State private var language = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Group {
+                text("name", \.name)
+                text("signature", \.signature)
+                text("legal_name", \.legalName)
+                text("registry", \.registry)
+                text("address", \.address)
+                text("vat", \.vat)
+            }
+            footers
+            HStack(spacing: 16) {
+                text("accent", \.accent)
+                text("ink", \.ink)
+            }
+            links
+            logo
+            if let problem = model.problem {
+                Text(verbatim: problem).font(.system(size: 13)).foregroundColor(Theme.no)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("brand.problem")
+            }
+            HStack(spacing: 12) {
+                if let check = words.actions["check"] {
+                    Button(check) { Task { await model.checkDraft() } }
+                        .buttonStyle(PrimaryButtonStyle())
+                        .disabled(model.busy)
+                        .accessibilityIdentifier("brand.check")
+                }
+                Button(Words.app("common.cancel")) { model.cancel() }
+                    .buttonStyle(OutlineButtonStyle())
+                    .disabled(model.busy)
+            }
+            if let line = words.help["sign"] { help(line) }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Look.panelRadius, style: .continuous).fill(Theme.panel))
+        .accessibilityIdentifier("brand.edit")
+    }
+
+    /// One field under tafs cloud's label, with its help line when it sends one. A field without a label isn't drawn.
+    @ViewBuilder private func text(_ key: String, _ path: WritableKeyPath<BrandKit.Fields, String>) -> some View {
+        if let label = words.fields[key] {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: label).font(.system(size: 12, weight: .medium)).foregroundColor(Theme.soft)
+                TextField("", text: binding(path))
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel(Text(verbatim: label))
+                if let line = words.help[key] { help(line) }
+            }
+        }
+    }
+
+    private func help(_ line: String) -> some View {
+        Text(verbatim: line).font(.system(size: 12)).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func binding(_ path: WritableKeyPath<BrandKit.Fields, String>) -> Binding<String> {
+        Binding(get: { model.draft?[keyPath: path] ?? "" }, set: { model.draft?[keyPath: path] = $0 })
+    }
+
+    /// A footer line per language: those the draft has, and a language from tafs cloud's list to add another.
+    @ViewBuilder private var footers: some View {
+        if let label = words.fields["footer"] {
+            let lines = model.draft?.footer ?? [:]
+            VStack(alignment: .leading, spacing: 6) {
+                Text(verbatim: label).font(.system(size: 12, weight: .medium)).foregroundColor(Theme.soft)
+                ForEach(lines.keys.sorted(), id: \.self) { code in
+                    HStack(spacing: 8) {
+                        Text(verbatim: code).font(.system(size: 12, design: .monospaced)).foregroundColor(Theme.dim).frame(width: 52, alignment: .leading)
+                        TextField("", text: Binding(get: { model.draft?.footer[code] ?? "" }, set: { model.draft?.footer[code] = $0 }))
+                            .textFieldStyle(.roundedBorder)
+                            .accessibilityLabel(Text(verbatim: "\(label) \(code)"))
+                    }
+                }
+                let left = limits.languages.filter { lines[$0] == nil }
+                if let add = words.actions["footer_add"], !left.isEmpty {
+                    HStack(spacing: 8) {
+                        Picker(selection: $language, label: EmptyView()) {
+                            ForEach(left, id: \.self) { Text(verbatim: $0).tag($0) }
+                        }
+                        .labelsHidden()
+                        .frame(width: 110)
+                        Button(add) {
+                            let code = left.contains(language) ? language : left[0]
+                            model.draft?.footer[code] = ""
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                }
+            }
+        }
+    }
+
+    /// The links, each its label and URL, up to tafs cloud's limit.
+    @ViewBuilder private var links: some View {
+        if let label = words.fields["links"] {
+            let count = model.draft?.links.count ?? 0
+            VStack(alignment: .leading, spacing: 6) {
+                Text(verbatim: label).font(.system(size: 12, weight: .medium)).foregroundColor(Theme.soft)
+                ForEach(0..<count, id: \.self) { index in
+                    HStack(spacing: 8) {
+                        TextField("", text: linkBinding(index, \.label)).textFieldStyle(.roundedBorder).frame(width: 140)
+                        TextField("https://", text: linkBinding(index, \.url)).textFieldStyle(.roundedBorder)
+                        if let remove = words.actions["link_remove"] {
+                            Button(remove) { if index < count { model.draft?.links.remove(at: index) } }.buttonStyle(.borderless)
+                        }
+                    }
+                }
+                if let add = words.actions["link_add"], count < limits.linksMax {
+                    Button(add) { model.draft?.links.append(.init(label: "", url: "")) }.buttonStyle(.borderless)
+                }
+                if let line = words.help["links"] { help(line) }
+            }
+        }
+    }
+
+    private func linkBinding(_ index: Int, _ path: WritableKeyPath<BrandKit.Fields.Link, String>) -> Binding<String> {
+        Binding(get: { (model.draft?.links.indices.contains(index) ?? false) ? model.draft?.links[index][keyPath: path] ?? "" : "" },
+                set: { if model.draft?.links.indices.contains(index) ?? false { model.draft?.links[index][keyPath: path] = $0 } })
+    }
+
+    /// The logo: added, changed or removed. A picked file goes to tafs cloud, which draws it again and names it.
+    @ViewBuilder private var logo: some View {
+        if let label = words.fields["logo"] {
+            let has = !(model.draft?.logoSHA256.isEmpty ?? true)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(verbatim: label).font(.system(size: 12, weight: .medium)).foregroundColor(Theme.soft)
+                HStack(spacing: 12) {
+                    if let sha = model.draft?.logoSHA256, has { BrandLogoImage(model: model, sha256: sha, verified: .constant(false)) }
+                    if let pick = words.actions[has ? "logo_change" : "logo_add"] {
+                        Button(pick) { choose() }.buttonStyle(.borderless).disabled(model.busy)
+                    }
+                    if has, let remove = words.actions["logo_remove"] {
+                        Button(remove) { model.draft?.logoSHA256 = "" }.buttonStyle(.borderless)
+                    }
+                }
+                if let line = words.help["logo"] { help(line) }
+            }
+        }
+    }
+
+    /// The open panel, for one PNG or JPEG; tafs cloud checks it again and says why it refuses one.
+    private func choose() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.allowedContentTypes = [.png, .jpeg]
+        panel.begin { response in
+            guard response == .OK, let url = panel.url, let data = try? Data(contentsOf: url) else { return }
+            Task { @MainActor in await model.uploadLogo(data) }
+        }
+    }
+}
+
+/// A logo by its signed hash: read from `/v1/brand/logo/<sha256>` only, drawn only once its bytes hash to that value.
+struct BrandLogoImage: View {
+    @ObservedObject var model: BrandModel
+    let sha256: String
+    /// Set once the logo drawn is verified: the sign sheet offers Approve only then.
+    @Binding var verified: Bool
+    @State private var image: NSImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(nsImage: image).resizable().scaledToFit().frame(maxWidth: 96, maxHeight: 64)
+            } else {
+                RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Theme.soft.opacity(0.15)).frame(width: 64, height: 64)
+            }
+        }
+        .accessibilityIdentifier("brand.logo")
+        .task(id: sha256) {
+            image = nil
+            verified = false
+            guard let data = await model.logoBytes(sha256), let read = NSImage(data: data) else { return }
+            image = read
+            verified = true
+        }
+    }
+}
+
+/// What the key signs: tafs cloud's form of the kit as this Mac rebuilt it (`BrandCheck`), never what was typed. Every
+/// signed part is drawn: the sender, the signature, the company, every footer, the colours, every link by its label and
+/// URL with its host, and the logo itself once verified. Approve is offered only then, under tafs cloud's prompt.
+struct BrandSignSheet: View {
+    @ObservedObject var model: BrandModel
+    let check: BrandCheck
+    let words: BrandKit.Words
+    /// Whether the logo drawn is verified: true for a kit with no logo, set by `BrandLogoImage` once one's bytes hash to
+    /// the signed value. Set once, here, so the sheet appearing again never resets a verified logo.
+    @State private var logoVerified: Bool
+
+    init(model: BrandModel, check: BrandCheck, words: BrandKit.Words) {
+        self.model = model
+        self.check = check
+        self.words = words
+        _logoVerified = State(initialValue: check.fields.logoSHA256.isEmpty)
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                if let heading = words.signHeading {
+                    Text(verbatim: heading).font(Theme.display(22)).foregroundColor(Theme.ink).accessibilityAddTraits(.isHeader)
+                }
+                Group {
+                    line("name", check.fields.name)
+                    line("signature", check.fields.signature)
+                    line("legal_name", check.fields.legalName)
+                    line("registry", check.fields.registry)
+                    line("address", check.fields.address)
+                    line("vat", check.fields.vat)
+                }
+                footers
+                HStack(spacing: 24) {
+                    line("accent", check.fields.accent)
+                    line("ink", check.fields.ink)
+                }
+                links
+                logo
+                Text(verbatim: check.prompt).font(.system(size: 14, weight: .medium)).foregroundColor(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("brand.sign-prompt")
+                buttons
+            }
+            .padding(24)
+        }
+        .frame(minWidth: 460, idealWidth: 520, minHeight: 420)
+        .background(Theme.background)
+    }
+
+    /// Every footer, by language.
+    @ViewBuilder private var footers: some View {
+        if !check.fields.footer.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: words.signFooters ?? words.fields["footer"] ?? "").font(.system(size: 12, weight: .medium)).foregroundColor(Theme.soft)
+                ForEach(check.fields.footer.keys.sorted(), id: \.self) { code in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(verbatim: code).font(.system(size: 12, design: .monospaced)).foregroundColor(Theme.dim)
+                        Text(verbatim: check.fields.footer[code] ?? "").font(.system(size: 14)).foregroundColor(Theme.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Every link by its label and URL, as it goes into each mail, then the hosts they name.
+    @ViewBuilder private var links: some View {
+        if !check.fields.links.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: words.signHosts ?? words.fields["links"] ?? "").font(.system(size: 12, weight: .medium)).foregroundColor(Theme.soft)
+                ForEach(Array(check.fields.links.enumerated()), id: \.offset) { _, link in
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(verbatim: link.label).font(.system(size: 14)).foregroundColor(Theme.ink)
+                        Text(verbatim: link.url).font(.system(size: 12)).foregroundColor(Theme.soft).textSelection(.enabled)
+                    }
+                    .accessibilityIdentifier("brand.sign-link")
+                }
+                Text(verbatim: check.hostsASCII.joined(separator: ", ")).font(.system(size: 12, design: .monospaced)).foregroundColor(Theme.dim)
+            }
+        }
+    }
+
+    /// The logo itself, drawn from verified bytes only.
+    @ViewBuilder private var logo: some View {
+        if !check.fields.logoSHA256.isEmpty, let label = words.fields["logo"] {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: label).font(.system(size: 12, weight: .medium)).foregroundColor(Theme.soft)
+                BrandLogoImage(model: model, sha256: check.fields.logoSHA256, verified: $logoVerified)
+            }
+        }
+    }
+
+    @ViewBuilder private var buttons: some View {
+        if let problem = model.problem {
+            Text(verbatim: problem).font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
+        }
+        HStack(spacing: 12) {
+            Button(Words.app("approval.approve")) { Task { _ = await model.sign() } }
+                .buttonStyle(PrimaryButtonStyle())
+                .disabled(!Self.approvable(check, logoVerified: logoVerified, busy: model.busy))
+                .accessibilityIdentifier("brand.sign")
+            Button(Words.app("common.cancel")) { model.check = nil }
+                .buttonStyle(OutlineButtonStyle())
+                .disabled(model.busy)
+        }
+    }
+
+    /// Approve only when nothing is under way and the logo, if the kit has one, is drawn from verified bytes.
+    static func approvable(_ check: BrandCheck, logoVerified: Bool, busy: Bool) -> Bool {
+        !busy && (check.fields.logoSHA256.isEmpty || logoVerified)
+    }
+
+    @ViewBuilder private func line(_ key: String, _ value: String) -> some View {
+        if let label = words.fields[key], !value.isEmpty {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: label).font(.system(size: 12, weight: .medium)).foregroundColor(Theme.soft)
+                Text(verbatim: value).font(.system(size: 14)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
