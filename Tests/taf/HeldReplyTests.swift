@@ -26,7 +26,10 @@ let tafHeldReplyTests: [Test] = [
         let two = try reply(#","concerns":["it links a site this door doesn't allow (kiff-\#u{202E}login.example)","  ","it names your setup"]"#)
         try expectEqual(two.concerns.count, 2)
         try expect(!two.concerns[0].unicodeScalars.contains { $0.value == 0x202E }, "no direction character")
-        try expectEqual(two.concernsUnread, false)
+        // The blank entry is dropped and said as unread, as the iPhone (#2531) and Android (#2532) do.
+        try expectEqual(two.concernsUnread, true)
+        let clean = try reply(#","concerns":["it names your setup"]"#)
+        try expectEqual(clean.concernsUnread, false)
         // Held only because the door holds every reply: no reasons, nothing extra.
         let none = try reply("")
         try expectEqual(none.concerns, [])

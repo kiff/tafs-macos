@@ -256,7 +256,7 @@ enum TafDoors {
         /// before the text and Send so one click never sends what a reason names (tafs#2531). Each line through `visible`,
         /// blank ones left out. Empty when it's held only because its door holds every reply.
         var concerns: [String] = []
-        /// tafs cloud sent reasons this app couldn't read (not a list of lines, or an entry that isn't one): the card says
+        /// tafs cloud sent reasons this app couldn't read (not a list of lines, or an entry that isn't one or is blank): the card says
         /// so (`door.held_reason_unread`), so they never look like no reason. A reply is never hidden for it.
         var concernsUnread = false
 
@@ -290,9 +290,10 @@ enum TafDoors {
             words = try c.decode(Words.self, forKey: .words)
             if c.contains(.concerns), (try? c.decodeNil(forKey: .concerns)) != true {
                 if let entries = try? c.decode([Concern].self, forKey: .concerns) {
-                    concerns = entries.compactMap { $0.line.map(CallNames.visible) }
-                        .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-                    concernsUnread = entries.contains { $0.line == nil }
+                    let cleaned = entries.map { $0.line.map(CallNames.visible) }
+                    concerns = cleaned.compactMap { $0 }.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+                    // An entry that isn't a line, or is blank once cleaned, is a reason this app can't show, as the phones read it.
+                    concernsUnread = cleaned.contains { ($0?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "").isEmpty }
                 } else {
                     concernsUnread = true
                 }
