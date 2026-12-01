@@ -57,10 +57,10 @@ struct BrandView: View {
                     Text(verbatim: error).font(.system(size: 13)).foregroundColor(Theme.no)
                 }
             }
-            .padding(24)
-            .frame(maxWidth: 640, alignment: .leading)
-            .frame(maxWidth: .infinity)
+            .padding(Look.inset)
+            .pageColumn(.reading)
         }
+        .background(Theme.background)
         .task { await model.load() }
     }
 
