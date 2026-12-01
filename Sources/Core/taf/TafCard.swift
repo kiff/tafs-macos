@@ -186,6 +186,12 @@ struct TafCard: Decodable, Identifiable, Equatable {
     var countsForReal: Bool { live && active }
     let expires: Date?
     let rules: [Rule]
+    /// KIFF's own lines for the Card in force, as the owner signed it ("May move money", "Buys: asks you each time · up to
+    /// €5 a purchase · …"): one group for a Card (`lines`), one per Card when a draft's several are shown as one (`ids`,
+    /// each with its own `cards[].lines`). Drawn as sent in place of the rules (`rules` are the app's words, which can't
+    /// say a purchase rule). A group is drawn in KIFF's words only when **every** Card of it is worded; otherwise none is,
+    /// so no Card's limits go missing behind another's block. Empty when KIFF sends none: the rules are drawn as before.
+    let kiffLines: [[String]]
     let total: Total<Amount>?
     let calls: Total<Int>?
     /// How KIFF counts each tool the Card covers, as the owner approved it (`counted`): the
@@ -218,7 +224,7 @@ struct TafCard: Decodable, Identifiable, Equatable {
         manages ? words("common.you") : (account ?? words("card.issued_by_account"))
     }
 
-    enum CodingKeys: String, CodingKey { case id, title, active, live, expires, rules, total, calls, counted, eachItem = "each_item" }
+    enum CodingKeys: String, CodingKey { case id, title, active, live, expires, rules, total, calls, counted, eachItem = "each_item", lines, cards, ids }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
@@ -232,6 +238,19 @@ struct TafCard: Decodable, Identifiable, Equatable {
         calls = (try? c.decodeIfPresent(Total<Int>.self, forKey: .calls)) ?? nil
         struct Lenient: Decodable { let tool: Counted?; init(from decoder: Decoder) throws { tool = try? Counted(from: decoder) } }
         counted = (((try? c.decodeIfPresent([Lenient].self, forKey: .counted)) ?? nil) ?? []).compactMap(\.tool)
+        func kept(_ lines: [String]?) -> [String] { (lines ?? []).filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } }
+        struct Grouped: Decodable { let id: String?; let lines: [String]? }
+        let ids = ((try? c.decodeIfPresent([String].self, forKey: .ids)) ?? nil) ?? []
+        if ids.isEmpty {
+            // One Card: only its own lines; a `cards` list without the ids it covers is never read.
+            let own = kept((try? c.decodeIfPresent([String].self, forKey: .lines)) ?? nil)
+            kiffLines = own.isEmpty ? [] : [own]
+        } else {
+            let worded = (((try? c.decodeIfPresent([Grouped].self, forKey: .cards)) ?? nil) ?? [])
+            let byID = Dictionary(worded.compactMap { g in g.id.map { ($0, kept(g.lines)) } }, uniquingKeysWith: { first, _ in first })
+            let groups = ids.map { byID[$0] ?? [] }
+            kiffLines = groups.allSatisfy { !$0.isEmpty } ? groups : []
+        }
     }
 
     /// The Card's large figure: what is left, of its money when it has a total, else of its
