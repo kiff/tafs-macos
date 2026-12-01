@@ -1,1 +1,1 @@
-let accountTests: [Test] = accountClientTests + legalPagesTests + accountControlsTests + accountFilesTests + accountChromeTests + accountBrandKitTests
+let accountTests: [Test] = accountClientTests + legalPagesTests + accountControlsTests + accountFilesTests + accountChromeTests + accountBrandKitTests + accountBrandLogoTests

@@ -140,8 +140,11 @@ struct BrandKit: Decodable, Equatable {
         let signHosts: String?
         /// What the screen says when a kit came that can't be shown as signed (`BrandKit.kitUnread`).
         let unread: String?
+        /// What the screen says when a check came back that this Mac can't rebuild (`BrandCheck.read`): nothing was signed.
+        let checkUnread: String?
         enum CodingKeys: String, CodingKey {
             case title, none, fields, help, actions, signHeading = "sign_heading", signFooters = "sign_footers", signHosts = "sign_hosts", unread
+            case checkUnread = "check_unread"
         }
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -156,6 +159,7 @@ struct BrandKit: Decodable, Equatable {
             signFooters = line(.signFooters)
             signHosts = line(.signHosts)
             unread = line(.unread)
+            checkUnread = line(.checkUnread)
         }
     }
 
