@@ -60,6 +60,9 @@ let overviewHomeTests: [Test] = [
         try expectEqual(try taf("{\(base),\"state\":\"waiting\"}").now(words, time: at), "Waiting for you")
         try expectEqual(try taf("{\(base),\"state\":\"halted\"}").now(words, time: at), "Halted · resume it from Halt")
         try expectEqual(try taf("{\(base),\"state\":\"working\",\"unscheduled\":true}").now(words, time: at), "Works from its chat")
+        // tafs cloud's line wins when it sends one (tafs#2515: a taf with an open door); a blank one is none.
+        try expectEqual(try taf("{\(base),\"state\":\"working\",\"unscheduled\":true,\"work\":{\"line\":\"Works from its doors and its chat\"}}").now(words, time: at), "Works from its doors and its chat")
+        try expectEqual(try taf("{\(base),\"state\":\"working\",\"unscheduled\":true,\"work\":{\"line\":\"  \"}}").now(words, time: at), "Works from its chat")
         try expectEqual(try taf("{\(base),\"state\":\"working\",\"next_run\":\"2026-11-16T12:30:00Z\"}").now(words, time: at), "Next run 12:30")
         try expectEqual(try taf("{\(base),\"state\":\"working\"}").now(words, time: at), "Running")
         // A setup stopped partway says tafs cloud's words, with its chat; without the chat it's none.
