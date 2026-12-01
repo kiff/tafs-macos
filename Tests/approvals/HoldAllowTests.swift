@@ -115,6 +115,24 @@ let approvalsHoldAllowTests: [Test] = [
         try expectNot(draft(extra: #",{"revises":"c1","grants":[\#(refund(raised))],"current":{"grants":[\#(refund(cap))]}}"#), "the named Card twice")
         try expectNot(draft(), offerJSON(kind: "something_new"), "a kind of change the contract doesn't name")
     },
+    Test("an opening is a term: a draft that opens what the Card in force doesn't, or otherwise, isn't what was offered (tafs#2509)") {
+        func grant(_ c: String, opens: String?) -> String {
+            let plain = refund(c)
+            guard let opens else { return plain }
+            return String(plain.dropLast()) + #","opens":\#(opens)}"#
+        }
+        func with(_ after: String?, _ before: String?) -> String { card("\(g)[\(grant(raised, opens: after))]", "\(g)[\(grant(cap, opens: before))]") }
+        let money = #"[{"class":"money"}]"#
+        let two = #"[{"class":"category","argument":"mcc","value":"5411"},{"class":"money"}]"#
+        let swapped = #"[{"class":"money"},{"class":"category","argument":"mcc","value":"5411"}]"#
+        let other = #"[{"class":"category","argument":"mcc","value":"5999"},{"class":"money"}]"#
+        try expect(try signs(with(nil, nil)), "as offered")
+        try expectNot(with(money, nil), "an opening filled")
+        try expect(try signs(with(money, money)), "kept")
+        try expect(try signs(with(swapped, two)), "the same, in another order")
+        try expectNot(with(other, two), "another value")
+        try expectNot(with(nil, money), "an opening dropped is a change too")
+    },
     Test("the changed Card reads as the Card in force with only the offered figure moved") {
         let count = cap.replacingOccurrences(of: "amount", with: "count")
         try expect(try signs(card("\(g)[\(refund(raised))]", "\(g)[\(refund(cap))]")), "the offered cap, nothing else")
