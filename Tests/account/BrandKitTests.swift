@@ -1,6 +1,6 @@
 import Foundation
 
-/// Account › Brand's read (kiff/work `design/brand-kit-and-skills.md`): tafs cloud's `GET /v1/brand`, as its own contract
+/// Account › Brand's read: tafs cloud's `GET /v1/brand`, as its own contract
 /// pins it (kiff/tafs `contracts/brand-kit.json`, written by tafs cloud's tests), read with no rule of the app's own.
 private func contractAnswer() throws -> Data {
     let file = try JSONSerialization.jsonObject(with: try Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/brand-kit.json"))) as? [String: Any]

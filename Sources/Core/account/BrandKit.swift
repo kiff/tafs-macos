@@ -2,7 +2,7 @@ import Foundation
 
 /// The account's brand kit as tafs cloud reads it (`GET /v1/brand`, kiff/tafs `contracts/brand-kit.json`): the signed kit
 /// every mail of the account's tafs draws from, the account's own hosts, the limits as data, and every label and help line
-/// in the person's language (Account › Brand, kiff/work `design/brand-kit-and-skills.md`). The app keeps no rule of its own:
+/// in the person's language (Account › Brand). The app keeps no rule of its own:
 /// what a field may hold, and the words for it, are tafs cloud's. Every line tafs cloud sends is read through `visible`, as
 /// the phones read them; what was signed (`kit_sha256`) is kept as sent.
 struct BrandKit: Decodable, Equatable {
