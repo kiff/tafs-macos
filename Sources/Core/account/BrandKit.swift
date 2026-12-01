@@ -7,7 +7,10 @@ import Foundation
 /// the phones read them; what was signed (`kit_sha256`) is kept as sent.
 struct BrandKit: Decodable, Equatable {
     /// The last signed kit, or nil: mail from the account's tafs is plain text until one is signed.
-    let kit: Kit?
+    private(set) var kit: Kit?
+    /// tafs cloud sent a kit whose `kit_sha256` doesn't rebuild from its `signed_form`: it isn't drawn as the kit mail
+    /// uses, and the screen says it couldn't be read (`read(_:sha256:)`), as the iPhone's read.
+    private(set) var kitUnread = false
     /// The hosts that are the account's own, which a link may point at besides a store page.
     let ownHosts: [String]
     let limits: Limits
@@ -35,6 +38,13 @@ struct BrandKit: Decodable, Equatable {
             let address: String
             let vat: String
             enum CodingKeys: String, CodingKey { case legalName = "legal_name", registry, address, vat }
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                legalName = CallNames.visible(try c.decode(String.self, forKey: .legalName))
+                registry = CallNames.visible(try c.decode(String.self, forKey: .registry))
+                address = CallNames.visible(try c.decode(String.self, forKey: .address))
+                vat = CallNames.visible(try c.decode(String.self, forKey: .vat))
+            }
         }
         struct Colours: Decodable, Equatable {
             let accent: String
@@ -129,9 +139,51 @@ struct BrandKit: Decodable, Equatable {
     }
 
     enum CodingKeys: String, CodingKey { case kit, ownHosts = "own_hosts", limits, words }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kit = try c.decodeIfPresent(Kit.self, forKey: .kit)
+        ownHosts = try c.decode([String].self, forKey: .ownHosts).map(CallNames.visible)
+        limits = try c.decode(Limits.self, forKey: .limits)
+        words = try c.decode(Words.self, forKey: .words)
+    }
+
+    /// Reads tafs cloud's answer, and keeps its kit only when what the screen draws is what was signed:
+    /// - `kit_sha256` is the SHA-256 of `signed_form`'s JCS form (RFC 8785), the bytes the owner signed;
+    /// - and the kit's own name, signature, company, footer, colours, links (label and URL) and logo hash, as sent, are
+    ///   exactly `signed_form`'s, so no member drawn can differ from a signed one.
+    /// Anything else is unread, never the kit. SHA-256 is given, as Commerce's, so Core builds without CryptoKit.
+    static func read(_ answer: Data, sha256: (Data) -> Data) throws -> BrandKit {
+        var read = try AccountClient.decoder.decode(BrandKit.self, from: answer)
+        guard let kit = read.kit else { return read }
+        let sent: JCS.Value? = (try? JCS.parse(answer))?["kit"]
+        let form = sent?["signed_form"]
+        let rebuilt = form
+            .flatMap { try? JCS.canonical($0) }
+            .map { sha256($0).map { String(format: "%02x", $0) }.joined() }
+        if rebuilt != kit.kitSHA256.lowercased() || form == nil || drawn(sent) != form {
+            read.kit = nil
+            read.kitUnread = true
+        }
+        return read
+    }
+
+    /// The members the screen draws, as tafs cloud sent them, in `signed_form`'s shape: a link's label and URL only (its
+    /// hosts are tafs cloud's reading of the URL), and the logo by its hash, "" for none. Nil when one is missing.
+    private static func drawn(_ kit: JCS.Value?) -> JCS.Value? {
+        guard let kit, let name = kit["name"], let signature = kit["signature"], let company = kit["company"],
+              let footer = kit["footer"], let colours = kit["colours"], let links = kit["links"]?.array else { return nil }
+        let logo: JCS.Value = kit["logo"]?["sha256"] ?? .string("")
+        return .object(["name": name, "signature": signature, "company": company, "footer": footer, "colours": colours,
+                        "links": .array(links.map { .object(["label": $0["label"] ?? .null, "url": $0["url"] ?? .null]) }),
+                        "logo_sha256": logo])
+    }
 }
 
 extension CloudClient {
-    /// The account's brand kit, its limits and its words (`GET /v1/brand`), for Account › Brand.
-    func brand() async throws -> BrandKit { try await get("/v1/brand") }
+    /// The account's brand kit, its limits and its words (`GET /v1/brand`), for Account › Brand. Its kit is kept only when
+    /// its hash rebuilds from what was signed (`BrandKit.read`).
+    func brand(sha256: (Data) -> Data) async throws -> BrandKit {
+        let body = try await read("/v1/brand")
+        do { return try BrandKit.read(body, sha256: sha256) } catch { throw KIFFError.unreadable }
+    }
 }

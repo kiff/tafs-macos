@@ -74,8 +74,10 @@ let accountBrandKitTests: [Test] = [
     },
     Test("the brand kit is read from tafs cloud with GET /v1/brand, and nothing else is sent", awaiting: {
         let transport = CannedTransport([(200, String(decoding: try contractAnswer(), as: UTF8.self))])
-        let read = try await CloudClient(transport: transport, session: brandSession).brand()
-        try expectEqual(read.kit?.name, "Acme support")
+        // A digest that matches nothing: the read is exactly one GET, and a kit that doesn't rebuild is unread, never drawn.
+        let read = try await CloudClient(transport: transport, session: brandSession).brand(sha256: { _ in Data(count: 32) })
+        try expectEqual(read.kitUnread, true)
+        try expectEqual(read.kit, nil)
         try expectEqual(transport.sent.map { $0.method + " " + $0.path }, ["GET /v1/brand"])
     }),
 ]
