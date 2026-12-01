@@ -12,6 +12,28 @@ private func contract() throws -> [String: Any] {
 }
 
 let accountBrandKitMacTests: [Test] = [
+    Test("Account › Brand's model reads the kit once and keeps it; a read that fails keeps what was shown and says why", awaiting: { @MainActor in
+        let answer = try JSONSerialization.data(withJSONObject: try contract())
+        var fail = false
+        let model = BrandModel(read: {
+            if fail { throw KIFFError.unreadable }
+            return try BrandKit.read(answer, sha256: sha256)
+        })
+        await model.load()
+        let first = model.brand
+        try expectEqual(first?.kit?.name, "Acme support")
+        try expectEqual(model.error, nil)
+        fail = true
+        await model.load()
+        try expectEqual(model.brand, first)
+        try expect(model.error != nil, "a failed read says so")
+    }),
+    Test("a brand colour reads only as #rrggbb") {
+        try expect(BrandView.colour("#ff9a1a") != nil, "tafs cloud's form")
+        try expect(BrandView.colour("ff9a1a") != nil, "without its #")
+        try expectEqual(BrandView.colour("#ff9a1"), nil)
+        try expectEqual(BrandView.colour("red"), nil)
+    },
     Test("the pinned kit rebuilds its kit_sha256 from signed_form, so it's kept as the kit mail uses") {
         let read = try BrandKit.read(try JSONSerialization.data(withJSONObject: try contract()), sha256: sha256)
         try expectEqual(read.kitUnread, false)

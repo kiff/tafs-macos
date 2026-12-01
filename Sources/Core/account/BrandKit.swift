@@ -132,13 +132,30 @@ struct BrandKit: Decodable, Equatable {
         let fields: [String: String]
         /// Help lines, by field, and `sign` for what signing does.
         let help: [String: String]
-        enum CodingKeys: String, CodingKey { case title, none, fields, help }
+        /// The screen's buttons, by what they do (`edit`, `check`, `logo_add`, `link_add`, …). One that isn't sent isn't drawn.
+        let actions: [String: String]
+        /// The sign sheet's heading, and its lines over the footers and the links signed.
+        let signHeading: String?
+        let signFooters: String?
+        let signHosts: String?
+        /// What the screen says when a kit came that can't be shown as signed (`BrandKit.kitUnread`).
+        let unread: String?
+        enum CodingKeys: String, CodingKey {
+            case title, none, fields, help, actions, signHeading = "sign_heading", signFooters = "sign_footers", signHosts = "sign_hosts", unread
+        }
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             title = CallNames.visible(try c.decode(String.self, forKey: .title))
             none = CallNames.visible(try c.decode(String.self, forKey: .none))
             fields = try c.decode([String: String].self, forKey: .fields).mapValues(CallNames.visible)
             help = ((try? c.decodeIfPresent([String: String].self, forKey: .help)) ?? nil)?.mapValues(CallNames.visible) ?? [:]
+            // Read leniently: a word that isn't a line is none, and that button or line isn't drawn.
+            actions = (((try? c.decodeIfPresent([String: String].self, forKey: .actions)) ?? nil) ?? [:]).compactMapValues(brandLine)
+            func line(_ key: CodingKeys) -> String? { brandLine((try? c.decodeIfPresent(String.self, forKey: key)) ?? nil) }
+            signHeading = line(.signHeading)
+            signFooters = line(.signFooters)
+            signHosts = line(.signHosts)
+            unread = line(.unread)
         }
     }
 
@@ -205,4 +222,12 @@ extension CloudClient {
         let body = try await read("/v1/brand")
         do { return try BrandKit.read(body, sha256: sha256) } catch { throw KIFFError.unreadable }
     }
+}
+
+/// A word from tafs cloud as the screen draws it: no direction character, and blank only after that, so a value of nothing
+/// but marks is no word, and its button or line isn't drawn.
+private func brandLine(_ value: String?) -> String? {
+    guard let value else { return nil }
+    let clean = CallNames.visible(value)
+    return clean.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : clean
 }
