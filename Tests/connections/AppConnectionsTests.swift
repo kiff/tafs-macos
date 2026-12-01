@@ -47,6 +47,11 @@ let appConnectionsTests: [Test] = [
         try expect(clean(grant.health?.words), "health words")
         try expect(clean(grant.knownActions.first?.words), "action words")
         try expect(clean(grant.knownActions.first?.stops), "what stops")
+        // The status line, the taf's name and the users' names: decoded once, so every row and tab that draws them is clean.
+        let named = try JSONDecoder().decode(AppConnections.Grant.self, from: Data(#"{"id":"g2","status":"connected","status_words":"Paused \#u{202E}now","agent_name":"Re\#u{2066}funds","used_by":["Month \#u{200F}end"]}"#.utf8))
+        try expect(clean(named.statusWords), "status words")
+        try expect(clean(named.agentName), "agent name")
+        try expect(clean(named.usedBy?.first), "used by")
     },
     Test("a grant's tools read with their titles, leniently, and a hand-over's tool takes its approval's title, as the iPad's toolTitle", awaiting: {
         let answer = #"""

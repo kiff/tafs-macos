@@ -37,7 +37,7 @@ final class ChromesModel: ObservableObject {
             try await unpair(chrome.id)
             error = nil
         } catch {
-            self.error = Words.app("common.didnt_go_through", ["what": Words.app("chrome.remove_named", ["name": chrome.name]), "why": NeedsYouModel.why(error)])
+            self.error = Words.app("common.didnt_go_through", ["what": Words.app("chrome.remove_named", ["name": CallNames.visible(chrome.name)]), "why": NeedsYouModel.why(error)])
         }
         await load()
     }
@@ -79,7 +79,7 @@ struct ChromesView: View {
         }
         .background(Theme.background)
         .task { await model.load() }
-        .confirmationDialog(removing.map { words("chrome.remove_named", ["name": $0.name]) } ?? "",
+        .confirmationDialog(removing.map { words("chrome.remove_named", ["name": CallNames.visible($0.name)]) } ?? "",
                             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible,
                             presenting: removing) { chrome in
             Button(words("chrome.remove"), role: .destructive) { Task { await model.remove(chrome) } }
@@ -93,7 +93,8 @@ struct ChromesView: View {
     private func row(_ chrome: PlanqueClient.Chrome) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: chrome.name).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
+                // Drawn with no direction character; the name itself stays as sent, since a re-pairing's signature names the Chrome.
+                Text(verbatim: CallNames.visible(chrome.name)).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                 if let browser = chrome.browser, let os = chrome.os {
                     Text(words("chrome.browser_on", ["browser": browser, "system": os])).font(.system(size: 13)).foregroundColor(Theme.dim)
                 }

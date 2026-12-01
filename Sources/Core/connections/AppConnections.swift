@@ -149,12 +149,14 @@ enum AppConnections {
             }
             id = try c.decode(String.self, forKey: .id)
             status = try c.decode(String.self, forKey: .status)
-            statusWords = text(.statusWords)
+            // planque's words for its status, the taf's name and its users' names, through `visible` as the phones draw them
+            // (tafs#2525's shownStatusWords / shownAgentName): read once here, so every place that draws them is covered.
+            statusWords = text(.statusWords).map(CallNames.visible)
             title = text(.title)
             account = text(.account)
             entry = text(.entry)
-            agentName = text(.agentName)
-            usedBy = (try? c.decodeIfPresent([String].self, forKey: .usedBy)) ?? nil
+            agentName = text(.agentName).map(CallNames.visible)
+            usedBy = ((try? c.decodeIfPresent([String].self, forKey: .usedBy)) ?? nil)?.map(CallNames.visible)
             health = (try? c.decodeIfPresent(Health.self, forKey: .health)) ?? nil
             actions = (try? c.decodeIfPresent([Action].self, forKey: .actions)) ?? nil
             signedIn = (try? c.decodeIfPresent(Bool.self, forKey: .signedIn)) ?? nil
