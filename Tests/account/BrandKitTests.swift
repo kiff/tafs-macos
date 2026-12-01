@@ -31,6 +31,12 @@ let accountBrandKitTests: [Test] = [
         try expectEqual(read.words.title, "Brand")
         try expectEqual(read.words.fields["legal_name"], "Company name")
         try expect(!(read.words.help["sign"] ?? "").isEmpty, "what signing does, in tafs cloud's words")
+        // The screen's buttons and the sign sheet's lines are tafs cloud's too (tafs#2541): none of them is the app's.
+        try expectEqual(read.words.actions["check"], "Check and sign")
+        try expectEqual(read.words.actions["edit"], "Change the brand kit")
+        try expectEqual(read.words.signHeading, "What you sign")
+        try expect(read.words.signHosts != nil && read.words.signFooters != nil, "the sign sheet's lines")
+        try expect((read.words.unread ?? "").contains("last one you signed"), "the unread line says mail keeps the last signed kit")
     },
     Test("no signed kit yet reads as none, with tafs cloud's words for it; a logo reads by its hash and the path it's served at") {
         var answer = try JSONSerialization.jsonObject(with: try contractAnswer()) as? [String: Any] ?? [:]

@@ -219,7 +219,7 @@ let guardsLayoutTests: [Test] = [
         }
         try expectEqual(setOwn, [])
         let pages = try sources().filter { $0.text.contains(".pageColumn(.") }.map { URL(fileURLWithPath: $0.path).lastPathComponent }.sorted()
-        try expectEqual(pages, ["AccountView.swift", "AlertsView.swift", "AppConnectionsView.swift", "BriefView.swift", "CalendarView.swift",
+        try expectEqual(pages, ["AccountView.swift", "AlertsView.swift", "AppConnectionsView.swift", "BrandView.swift", "BriefView.swift", "CalendarView.swift",
                                 "ChromesView.swift", "ConnectAppsView.swift", "Devices.swift", "KiffAccountView.swift", "LanguagePicker.swift",
                                 "NeedsYou.swift", "OverviewView.swift", "PeopleView.swift", "RecipeGalleryView.swift", "UsageView.swift"])
     },

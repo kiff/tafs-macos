@@ -18,6 +18,8 @@ struct SignedInView: View {
     @StateObject private var exportChats: ExportChatsModel
     /// Files, the account's: Account's row opens them.
     @StateObject private var files: FilesModel
+    /// Account › Brand: the account's brand kit, read from tafs cloud.
+    @StateObject private var brand: BrandModel
     /// Account › Chrome, on planque's safe routes.
     @StateObject private var chromes: ChromesModel
     @StateObject private var accountModel: AccountModel
@@ -109,6 +111,7 @@ struct SignedInView: View {
         _accountHalt = StateObject(wrappedValue: HaltModel(cloud: cloud, taf: nil))
         _exportChats = StateObject(wrappedValue: ExportChatsModel(cloud: cloud))
         _files = StateObject(wrappedValue: FilesModel(cloud: cloud))
+        _brand = StateObject(wrappedValue: BrandModel(cloud: cloud))
         // Account › Chrome: planque's safe routes, each signed by the device key for that one request; the enrolment's
         // armed signer is never used for them (`PlanqueClient.Safe`).
         let safePlanque = { [account, planque] () -> PlanqueClient in
@@ -189,6 +192,7 @@ struct SignedInView: View {
         .onChange(of: accountModel.me?.answersHolds) { alerts.answersHolds = $0 }
         // Account's Chrome row shows once planque lists Chromes: read once with the window.
         .task { await chromes.load() }
+        .task { await brand.load() }
         // Signing another device out is approved by this Mac's security key, when it has one (kiff/cloud#96).
         .onAppear {
             devices.approveWithKey = approveWithKey
@@ -656,7 +660,7 @@ struct SignedInView: View {
     }
 
     private var accountScreen: some View {
-        AccountView(model: accountModel, devices: devices, people: people, exportChats: exportChats, alerts: alerts, files: files, chrome: chromes,
+        AccountView(model: accountModel, devices: devices, people: people, exportChats: exportChats, alerts: alerts, files: files, chrome: chromes, brand: brand,
                     tafName: { agent in overview.tafs.first { $0.id == agent }?.name },
                     open: { selection = $0 }, addThisMac: addThisMac, softwareKey: softwareKey, route: route, mayUseCoach: mayUseCoach, inSample: inSample, signOut: {
             Task { await signOut() }
