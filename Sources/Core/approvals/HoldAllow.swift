@@ -69,9 +69,19 @@ enum HoldAllow {
             var scope: [String]
             var states: [String]
             var nextSteps: [String]
-            /// What it opens (K4), each as "class|argument|value", sorted, as the iPhone's (tafs#2509): an opening is a term,
-            /// so a draft that opens what the Card in force doesn't, or opens it otherwise, is not what was offered.
-            var opens: [String] = []
+            /// What it opens (K4), sorted: an opening is a term (tafs#2509), so a draft that opens what the Card in force
+            /// doesn't, or opens it otherwise, is not what was offered. Each opening is compared field by field, never as
+            /// one joined string: an argument or a value is free text, and "a|b" + "c" must never equal "a" + "b|c".
+            var opens: [Opening] = []
+        }
+        /// One opening as KIFF sends it: each field kept as sent, a missing one apart from an empty one.
+        struct Opening: Hashable, Comparable {
+            var kind: String?
+            var argument: String?
+            var value: String?
+            /// The order openings are sorted in: field by field, a missing field first. Only the order: equality is the fields'.
+            var order: [String] { [kind, argument, value].map { $0.map { "1" + $0 } ?? "0" } }
+            static func < (a: Opening, b: Opening) -> Bool { a.order.lexicographicallyPrecedes(b.order) }
         }
         struct Total: Hashable {
             var quantity: String; var limit: Int64; var window: String; var unit: String?; var scale: Int?
@@ -142,7 +152,7 @@ enum HoldAllow {
             (grants ?? []).map { g in
                 Grant(action: g.action, caps: (g.perActionMax ?? []).map { Cap(quantity: $0.quantity, max: $0.max, unit: $0.unit, scale: $0.scale) },
                       scopeOf: g.resources?.parameter, scope: g.resources?.values ?? [], states: g.entityStates ?? [], nextSteps: g.nextSteps ?? [],
-                      opens: (g.opens ?? []).map { "\($0.class ?? "")|\($0.argument ?? "")|\($0.value ?? "")" })
+                      opens: (g.opens ?? []).map { Opening(kind: $0.class, argument: $0.argument, value: $0.value) })
             }
         }
 
@@ -162,7 +172,11 @@ enum HoldAllow {
 
         private static func capKey(_ c: Cap) -> String { "\(c.quantity)|\(c.unit ?? "")|\(c.max)|\(c.scale.map(String.init) ?? "")" }
         private static func grantKey(_ g: Grant) -> String {
-            "\(g.action)|\(g.caps.map(capKey).joined(separator: ";"))|\(g.scopeOf ?? "")|\(g.scope.joined(separator: ","))|\(g.states.joined(separator: ","))|\(g.nextSteps.joined(separator: ","))|\(g.opens.joined(separator: ";"))"
+            "\(g.action)|\(g.caps.map(capKey).joined(separator: ";"))|\(g.scopeOf ?? "")|\(g.scope.joined(separator: ","))|\(g.states.joined(separator: ","))|\(g.nextSteps.joined(separator: ","))|\(openKey(g.opens))"
+        }
+        /// The openings in a grant's sort key, written so no two lists of openings write the same (JSON).
+        private static func openKey(_ opens: [Opening]) -> String {
+            (try? JSONEncoder().encode(opens.map(\.order))).flatMap { String(data: $0, encoding: .utf8) } ?? ""
         }
         private static func totalKey(_ t: Total) -> String {
             "\(t.quantity)|\(t.window)|\(t.per)|\(t.measure)|\(t.unit ?? "")|\(t.limit)|\(t.scale.map(String.init) ?? "")"

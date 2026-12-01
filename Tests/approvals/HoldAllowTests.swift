@@ -132,6 +132,12 @@ let approvalsHoldAllowTests: [Test] = [
         try expect(try signs(with(swapped, two)), "the same, in another order")
         try expectNot(with(other, two), "another value")
         try expectNot(with(nil, money), "an opening dropped is a change too")
+        // Free text in a field never moves a boundary: "a|b" + "c" is not "a" + "b|c", and an empty field isn't a missing one.
+        let left = #"[{"class":"category","argument":"a|b","value":"c"}]"#
+        let right = #"[{"class":"category","argument":"a","value":"b|c"}]"#
+        try expectNot(with(left, right), "a field boundary moved inside the text")
+        try expectNot(with(#"[{"class":"money","argument":""}]"#, money), "an empty argument isn't a missing one")
+        try expect(try signs(with(left, left)), "the same text, the same opening")
     },
     Test("the changed Card reads as the Card in force with only the offered figure moved") {
         let count = cap.replacingOccurrences(of: "amount", with: "count")
