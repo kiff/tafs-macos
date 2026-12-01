@@ -21,6 +21,14 @@ let tafTabsTests: [Test] = [
         let none = try JSONDecoder().decode(TafSetup.self, from: Data(#"{"workflow":{"title":"Workflow","summary":"Ask Coach","steps":[]}}"#.utf8))
         try expectEqual(none.workflowSteps, [])
     },
+    Test("a taf's connections read tafs cloud's name, status and action words with no direction character; the id as sent") {
+        let setup = try JSONDecoder().decode(TafSetup.self, from: Data(#"{"workflow":{"title":"Workflow","summary":"Ask Coach","steps":[]},"connections":[{"id":"c\#u{202E}1","name":"Q\#u{202E}onto","status_words":"Signed \#u{2066}out","action_words":"Sign \#u{200F}in"}]}"#.utf8))
+        guard let c = setup.connections.first else { throw Failure(description: "no connection read") }
+        let marks: [UInt32] = [0x202E, 0x2066, 0x200F]
+        for s in [c.name, c.statusWords ?? "", c.actionWords ?? ""] { try expect(!s.unicodeScalars.contains { marks.contains($0.value) }, s) }
+        try expectEqual(c.name, "Qonto")
+        try expect(c.id.unicodeScalars.contains { $0.value == 0x202E }, "the id is kept as sent")
+    },
     Test("Connect again is drawn only with its connection, title and words, each trimmed, as the iPad's usable") {
         func again(_ json: String) throws -> TafSetup.ConnectAgain? {
             try JSONDecoder().decode(TafSetup.self, from: Data(#"{"workflow":{"title":"Workflow","summary":"Ask Coach","steps":[]},"connect_again":\#(json)}"#.utf8)).connectAgain

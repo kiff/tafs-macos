@@ -295,10 +295,11 @@ struct TafSetup: Decodable, Equatable {
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: Keys.self)
             id = try c.decode(String.self, forKey: .id)
-            name = try c.decode(String.self, forKey: .name)
-            statusWords = Lines.line((try? c.decodeIfPresent(String.self, forKey: .statusWords)) ?? nil)
+            // tafs cloud's words for the connection, through `visible` as the phones draw them (tafs#2525). The id stays as sent.
+            name = CallNames.visible(try c.decode(String.self, forKey: .name))
+            statusWords = Lines.line((try? c.decodeIfPresent(String.self, forKey: .statusWords)) ?? nil).map(CallNames.visible)
             reconnect = ((try? c.decodeIfPresent(Bool.self, forKey: .reconnect)) ?? nil) ?? false
-            actionWords = Lines.line((try? c.decodeIfPresent(String.self, forKey: .actionWords)) ?? nil)
+            actionWords = Lines.line((try? c.decodeIfPresent(String.self, forKey: .actionWords)) ?? nil).map(CallNames.visible)
             actions = ((try? c.decodeIfPresent([Lenient<Action>].self, forKey: .actions)) ?? nil)?.compactMap(\.value) ?? []
             actionCount = ((try? c.decodeIfPresent(Int.self, forKey: .actionCount)) ?? nil) ?? actions.count
             running = ((try? c.decodeIfPresent(Bool.self, forKey: .running)) ?? nil) ?? false
