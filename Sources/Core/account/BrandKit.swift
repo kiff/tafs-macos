@@ -50,19 +50,23 @@ struct BrandKit: Decodable, Equatable {
             let accent: String
             let ink: String
         }
-        /// A link as signed, its host in ASCII and as people read it (an IDN's Unicode form).
+        /// A link as signed. Its host is drawn from the signed URL itself, never from what tafs cloud sends beside it, so a
+        /// link signed to one site can't be shown as another; tafs cloud's `host_ascii` must say the same, or the kit is unread.
         struct Link: Decodable, Equatable {
             let label: String
             let url: String
-            let hostASCII: String
-            let host: String
-            enum CodingKeys: String, CodingKey { case label, url, hostASCII = "host_ascii", host }
+            /// The host tafs cloud sent for the URL, in ASCII: checked against the URL, never drawn.
+            let sentHostASCII: String
+            /// The host the signed URL names, in ASCII and lower case (an IDN reads as its `xn--` form): the one drawn.
+            var host: String { URL(string: url)?.host?.lowercased() ?? "" }
+            /// Whether tafs cloud's host is the one the signed URL names.
+            var hostMatches: Bool { !host.isEmpty && sentHostASCII.lowercased() == host }
+            enum CodingKeys: String, CodingKey { case label, url, hostASCII = "host_ascii" }
             init(from decoder: Decoder) throws {
                 let c = try decoder.container(keyedBy: CodingKeys.self)
                 label = CallNames.visible(try c.decode(String.self, forKey: .label))
                 url = try c.decode(String.self, forKey: .url)
-                hostASCII = try c.decode(String.self, forKey: .hostASCII)
-                host = CallNames.visible(try c.decode(String.self, forKey: .host))
+                sentHostASCII = try c.decode(String.self, forKey: .hostASCII)
             }
         }
         struct Logo: Decodable, Equatable {
@@ -149,8 +153,10 @@ struct BrandKit: Decodable, Equatable {
 
     /// Reads tafs cloud's answer, and keeps its kit only when what the screen draws is what was signed:
     /// - `kit_sha256` is the SHA-256 of `signed_form`'s JCS form (RFC 8785), the bytes the owner signed;
-    /// - and the kit's own name, signature, company, footer, colours, links (label and URL) and logo hash, as sent, are
-    ///   exactly `signed_form`'s, so no member drawn can differ from a signed one.
+    /// - the kit's own name, signature, company, footer, colours, links (label and URL) and logo hash, as sent, are
+    ///   exactly `signed_form`'s, so no member drawn can differ from a signed one;
+    /// - each link's host, as tafs cloud sent it, is the one its signed URL names (the host drawn is the URL's own);
+    /// - and no signed line holds a direction character, which `visible` would take out of what's drawn.
     /// Anything else is unread, never the kit. SHA-256 is given, as Commerce's, so Core builds without CryptoKit.
     static func read(_ answer: Data, sha256: (Data) -> Data) throws -> BrandKit {
         var read = try AccountClient.decoder.decode(BrandKit.self, from: answer)
@@ -160,11 +166,24 @@ struct BrandKit: Decodable, Equatable {
         let rebuilt = form
             .flatMap { try? JCS.canonical($0) }
             .map { sha256($0).map { String(format: "%02x", $0) }.joined() }
-        if rebuilt != kit.kitSHA256.lowercased() || form == nil || drawn(sent) != form {
+        let drawnForm = drawn(sent)
+        if rebuilt != kit.kitSHA256.lowercased() || form == nil || drawnForm != form
+            || !kit.links.allSatisfy(\.hostMatches) || !lines(drawnForm).allSatisfy({ CallNames.visible($0) == $0 }) {
             read.kit = nil
             read.kitUnread = true
         }
         return read
+    }
+
+    /// Every line in a value, so a signed line that `visible` would change (a direction character in it) makes the kit
+    /// unread, as the iPhone's read: the screen never shows a line other than the one signed.
+    private static func lines(_ value: JCS.Value?) -> [String] {
+        switch value {
+        case .string(let s)?: return [s]
+        case .array(let a)?: return a.flatMap { lines($0) }
+        case .object(let o)?: return o.values.flatMap { lines($0) }
+        default: return []
+        }
     }
 
     /// The members the screen draws, as tafs cloud sent them, in `signed_form`'s shape: a link's label and URL only (its

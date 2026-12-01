@@ -52,6 +52,28 @@ let accountBrandKitMacTests: [Test] = [
             try expectEqual(differs.kit, nil)
             try expectEqual(differs.kitUnread, true)
         }
+        // A link's host sent for another site than its signed URL names is unread: the host drawn is the URL's own.
+        var otherHost = try contract()
+        var k3 = otherHost["kit"] as? [String: Any] ?? [:]
+        var links3 = k3["links"] as? [[String: Any]] ?? []
+        links3[0]["host_ascii"] = "evil.example"
+        k3["links"] = links3
+        otherHost["kit"] = k3
+        try expectEqual(try BrandKit.read(try JSONSerialization.data(withJSONObject: otherHost), sha256: sha256).kitUnread, true)
+        // A direction character in a signed line: signed and hashed as it is, but the screen would draw it without the mark,
+        // so the kit is unread, never drawn as something other than what was signed.
+        var marked = try contract()
+        var k4 = marked["kit"] as? [String: Any] ?? [:]
+        var form4 = k4["signed_form"] as? [String: Any] ?? [:]
+        form4["name"] = "Acme\u{202E} support"
+        k4["signed_form"] = form4
+        k4["name"] = "Acme\u{202E} support"
+        let formData = try JSONSerialization.data(withJSONObject: form4)
+        k4["kit_sha256"] = sha256(try JCS.canonical(try JCS.parse(formData))).map { String(format: "%02x", $0) }.joined()
+        marked["kit"] = k4
+        let bidi = try BrandKit.read(try JSONSerialization.data(withJSONObject: marked), sha256: sha256)
+        try expectEqual(bidi.kit, nil)
+        try expectEqual(bidi.kitUnread, true)
         // No kit at all is no kit, not an unread one.
         var none = try contract()
         none["kit"] = NSNull()
