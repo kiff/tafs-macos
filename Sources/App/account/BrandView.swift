@@ -94,8 +94,9 @@ final class BrandModel: ObservableObject {
     /// "Approve on your phone instead" or a refusal, it says why. Signed, the kit is read again and the form closes.
     func sign() async -> Bool {
         guard let check, !busy else { return false }
+        // With no security key here, a kit is signed only once one is added: this Mac has nothing else that signs it.
         guard let approveWithKey else {
-            problem = Words.app("approval.device_can_not_approve_approve")
+            problem = Words.app("approval.security_key.add_title")
             return false
         }
         busy = true

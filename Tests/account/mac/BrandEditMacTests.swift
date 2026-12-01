@@ -69,7 +69,7 @@ let accountBrandEditMacTests: [Test] = [
         try expectEqual(model.draft, nil)
         try expectEqual(reads, 2)
     }),
-    Test("the key's sheet closed sends nothing more and says nothing; Approve on your phone, or a Mac with no key, says to approve elsewhere", awaiting: { @MainActor in
+    Test("the key's sheet closed sends nothing more and says nothing; Approve on your phone says to approve elsewhere, a Mac with no key says to add one", awaiting: { @MainActor in
         let kit = try answer("brand-kit.json")
         let check = try pinnedCheck()
         let model = BrandModel(read: { try BrandKit.read(kit, sha256: sha256) }, check: { _ in check })
@@ -85,10 +85,11 @@ let accountBrandEditMacTests: [Test] = [
         let signed2 = await model.sign()
         try expectEqual(signed2, false)
         try expectEqual(model.problem, Words.app("approval.device_can_not_approve_approve"))
+        // A Mac with no security key signs nothing: it says to add one.
         model.approveWithKey = nil
         let signed3 = await model.sign()
         try expectEqual(signed3, false)
-        try expectEqual(model.problem, Words.app("approval.device_can_not_approve_approve"))
+        try expectEqual(model.problem, Words.app("approval.security_key.add_title"))
     }),
     Test("a picked logo becomes the draft's by tafs cloud's hash; Approve waits for a logo drawn from verified bytes", awaiting: { @MainActor in
         let kit = try answer("brand-kit.json")

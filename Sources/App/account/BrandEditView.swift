@@ -200,7 +200,16 @@ struct BrandSignSheet: View {
     @ObservedObject var model: BrandModel
     let check: BrandCheck
     let words: BrandKit.Words
-    @State private var logoVerified = false
+    /// Whether the logo drawn is verified: true for a kit with no logo, set by `BrandLogoImage` once one's bytes hash to
+    /// the signed value. Set once, here, so the sheet appearing again never resets a verified logo.
+    @State private var logoVerified: Bool
+
+    init(model: BrandModel, check: BrandCheck, words: BrandKit.Words) {
+        self.model = model
+        self.check = check
+        self.words = words
+        _logoVerified = State(initialValue: check.fields.logoSHA256.isEmpty)
+    }
 
     var body: some View {
         ScrollView {
@@ -232,7 +241,6 @@ struct BrandSignSheet: View {
         }
         .frame(minWidth: 460, idealWidth: 520, minHeight: 420)
         .background(Theme.background)
-        .onAppear { logoVerified = check.fields.logoSHA256.isEmpty }
     }
 
     /// Every footer, by language.
