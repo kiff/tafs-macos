@@ -74,6 +74,10 @@ let overviewHomeTests: [Test] = [
         // An idle taf that isn't healthy says what went wrong, flagged or not.
         let idle = try taf("{\(base),\"state\":\"idle\",\"work\":{\"status\":\"idle\",\"line\":\"Its bank needs signing in again\"},\"health\":{\"level\":\"degraded\",\"lines\":[\"x\"]}}")
         try expectEqual(idle.healthNow, "Its bank needs signing in again")
+        // The attention line and the trouble line too, as the phones draw them: no direction character reaches the screen.
+        let flipped = try taf("{\(base),\"state\":\"idle\",\"work\":{\"status\":\"idle\",\"line\":\"Its \u{202E}bank\"},\"health\":{\"level\":\"degraded\",\"lines\":[\"Sign \u{202E}in\"]}}")
+        try expect(!(flipped.healthNow ?? "").unicodeScalars.contains { $0.value == 0x202E }, "no U+202E in the attention line")
+        try expect(!(flipped.trouble ?? "").unicodeScalars.contains { $0.value == 0x202E }, "no U+202E in the trouble line")
         let fine = try taf("{\(base),\"state\":\"idle\",\"work\":{\"status\":\"idle\",\"line\":\"Checked 3 cases\"},\"health\":{\"level\":\"healthy\",\"lines\":[]}}")
         try expectEqual(fine.healthNow, nil)
         try expectEqual(page.tafs[2].color, 0)

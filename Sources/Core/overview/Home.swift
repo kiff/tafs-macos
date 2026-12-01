@@ -187,10 +187,10 @@ enum Home {
         /// sidebar's row shows it in place of "now".
         var healthNow: String? {
             guard let workLine, attention || (workStatus == "idle" && health?.needsAttention == true) else { return nil }
-            return workLine
+            return CallNames.visible(workLine)
         }
         /// The first thing wrong with it, in tafs cloud's words.
-        var trouble: String? { health.flatMap { $0.healthy ? nil : $0.lines.first } }
+        var trouble: String? { health.flatMap { $0.healthy ? nil : $0.lines.first.map(CallNames.visible) } }
     }
 
     struct Page: Decodable, Equatable {
