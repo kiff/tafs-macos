@@ -128,11 +128,12 @@ struct TafWorkPanel: View {
     private func healthLines(_ health: Home.Taf.Health) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(health.lines.enumerated()), id: \.offset) { index, line in
-                Text(verbatim: line).font(.system(size: 14)).foregroundColor(health.failing ? Theme.no : Theme.amberText)
+                // tafs cloud's words, drawn through `visible` as the phones draw them: no direction character reaches the screen.
+                Text(verbatim: CallNames.visible(line)).font(.system(size: 14)).foregroundColor(health.failing ? Theme.no : Theme.amberText)
                     .fixedSize(horizontal: false, vertical: true)
                 ForEach(Array(health.fixes(for: index).enumerated()), id: \.offset) { _, fix in
                     if let act = TafActivityTab.action(fix, openUsage: openUsage) {
-                        Button(action: act) { Text(verbatim: fix.words).padding(.horizontal, 16) }
+                        Button(action: act) { Text(verbatim: CallNames.visible(fix.words)).padding(.horizontal, 16) }
                             .buttonStyle(OutlineButtonStyle())
                             .fixedSize()
                             .accessibilityIdentifier("taf.health.fix.\(fix.kind)")

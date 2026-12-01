@@ -173,7 +173,9 @@ enum Home {
             case "waiting": return words("taf.now.waiting_on_you")
             case "paused": return words("taf.state.paused")
             case "halted": return words("taf.now.halted")
-            case "working" where unscheduled: return words("taf.now.works_from_chat")
+            // tafs cloud's line when it sends one ("Works from its doors and its chat", tafs#2515), the app's own only when not.
+            // Drawn through `visible`, as the phones do: no direction character in it can reorder what's around it.
+            case "working" where unscheduled: return workLine.map(CallNames.visible) ?? words("taf.now.works_from_chat")
             case "working": return nextRunWords ?? nextRun.map { words("taf.now.next_run", ["time": time($0)]) } ?? words("taf.now.running")
             case "idle": return words("taf.now.acting_under_kiff")
             default: return words("taf.now.card_not_active")
@@ -185,10 +187,10 @@ enum Home {
         /// sidebar's row shows it in place of "now".
         var healthNow: String? {
             guard let workLine, attention || (workStatus == "idle" && health?.needsAttention == true) else { return nil }
-            return workLine
+            return CallNames.visible(workLine)
         }
         /// The first thing wrong with it, in tafs cloud's words.
-        var trouble: String? { health.flatMap { $0.healthy ? nil : $0.lines.first } }
+        var trouble: String? { health.flatMap { $0.healthy ? nil : $0.lines.first.map(CallNames.visible) } }
     }
 
     struct Page: Decodable, Equatable {
