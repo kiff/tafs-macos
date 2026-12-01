@@ -19,6 +19,32 @@ let tafHeldReplyTests: [Test] = [
         let older = try AccountClient.decoder.decode(TafDoors.Page.self, from: Data(#"{"doors":[],"apps":[],"knocks":[]}"#.utf8))
         try expect(older.replies.isEmpty, "a tafs cloud before them: none")
     },
+    Test("a held reply reads why it waits (tafs#2531): each reason clean and drawn, blanks left out; unreadable reasons say so, never hide the reply") {
+        func reply(_ concerns: String) throws -> TafDoors.HeldReply {
+            try AccountClient.decoder.decode(TafDoors.HeldReply.self, from: Data(#"{"run":"r1","door":"email","to":"ben@example.com","text":"Hi","text_sha256":"\#(hash)","words":\#(words)\#(concerns)}"#.utf8))
+        }
+        let two = try reply(#","concerns":["it links a site this door doesn't allow (kiff-\#u{202E}login.example)","  ","it names your setup"]"#)
+        try expectEqual(two.concerns.count, 2)
+        try expect(!two.concerns[0].unicodeScalars.contains { $0.value == 0x202E }, "no direction character")
+        // The blank entry is dropped and said as unread, as the iPhone (#2531) and Android (#2532) do.
+        try expectEqual(two.concernsUnread, true)
+        let clean = try reply(#","concerns":["it names your setup"]"#)
+        try expectEqual(clean.concernsUnread, false)
+        // Held only because the door holds every reply: no reasons, nothing extra.
+        let none = try reply("")
+        try expectEqual(none.concerns, [])
+        try expectEqual(none.concernsUnread, false)
+        try expectEqual(try reply(#","concerns":null"#).concernsUnread, false)
+        // Reasons it can't read are said, never taken as none, and the reply still reads.
+        let notList = try reply(#","concerns":"a site""#)
+        try expectEqual(notList.concernsUnread, true)
+        let mixed = try reply(#","concerns":["it names your setup",7]"#)
+        try expectEqual(mixed.concerns, ["it names your setup"])
+        try expectEqual(mixed.concernsUnread, true)
+        // The unread line is the shared one at the pin (tafs#2531), never worded here.
+        try expectEqual(try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))("door.held_reason_unread"),
+                        "Held for a reason this app couldn't read. Check the reply before you send it.")
+    },
     Test("Home's door lights give each taf's held replies and the newest one's line, for Needs you") {
         let lights = try AccountClient.decoder.decode([TafDoors.Light].self, from: Data(#"[{"app":"email","open":true,"knocks":0,"replies":2,"reply_line":"Rae's reply to Ben waits for you"},{"app":"slack","open":true,"knocks":1}]"#.utf8))
         let held = TafDoors.heldReplies(lights)

@@ -398,6 +398,18 @@ struct HeldReplyCard: View {
         DoorPanel(stroke: Theme.amber.opacity(0.45)) {
             Text(verbatim: reply.words.line).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
+            // Why it's held, before the subject, the text and Send, in amber (tafs#2531): one click never sends what a
+            // reason names. Reasons that couldn't be read say so, never nothing.
+            ForEach(Array(reply.concerns.enumerated()), id: \.offset) { _, why in
+                Text(verbatim: why).font(.system(size: 13)).foregroundColor(Theme.amberText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("held_reply.concern")
+            }
+            if reply.concernsUnread {
+                Text(verbatim: Words.app("door.held_reason_unread")).font(.system(size: 13)).foregroundColor(Theme.amberText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("held_reply.concern_unread")
+            }
             if let subject = reply.subject {
                 Text(verbatim: subject).font(.system(size: 13, weight: .medium)).foregroundColor(Theme.soft)
             }
