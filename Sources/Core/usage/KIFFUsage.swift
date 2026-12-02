@@ -153,26 +153,25 @@ struct KIFFUsage: Decodable, Equatable {
     /// Apple bills the plan, so it's managed in the Apple account's subscriptions (Manage).
     var managedByApple: Bool { billing?.source == "apple" }
 
-    /// The tiers this Mac offers on kiff.dev: KIFF decides who may buy them (`balance.buy.tiers`, its `can_buy.tiers`),
-    /// so the Mac keeps no rule of its own; KIFF's store gives the list, less the one the account is on. KIFF checks
-    /// it all again at checkout.
-    func tiersOnWeb(_ balance: Usage.Balance?) -> [Store.Plan] {
-        guard balance?.offersTiers == true, let store else { return [] }
+    /// The tiers this Mac offers on kiff.dev: only when KIFF says kiff.dev sells them to this reader now (`can_buy.web.tiers`,
+    /// kiff/cloud#327), less the one the account is on. The Mac keeps no rule of its own; KIFF checks it all again.
+    func tiersOnWeb(_ web: WebSale?) -> [Store.Plan] {
+        guard web?.tiers == true, let store else { return [] }
         return store.tiers.filter { !$0.current && $0.id != "solo" && Self.webPlan($0.id) != nil }
     }
 
-    /// Solo on kiff.dev: offered when KIFF says Solo can be bought (`balance.buy.solo`), and the account isn't on it. The
-    /// Mac keeps no rule of its own; KIFF's checkout checks it all again.
-    func soloOnWeb(_ balance: Usage.Balance?) -> Store.Plan? {
-        guard balance?.offersSolo == true, let solo = store?.plans.first(where: { $0.id == "solo" }), !solo.current else { return nil }
+    /// Solo on kiff.dev: only when KIFF says kiff.dev sells it to this reader now (`can_buy.web.solo`), and the account
+    /// isn't on it.
+    func soloOnWeb(_ web: WebSale?) -> Store.Plan? {
+        guard web?.solo == true, let solo = store?.plans.first(where: { $0.id == "solo" }), !solo.current else { return nil }
         return solo
     }
 
-    /// The credit packs on kiff.dev: offered when KIFF says packs can be bought (`balance.buy.packs`), each by KIFF's own
-    /// id. Never the First month pack, which is bought once in the app stores.
-    func packsOnWeb(_ balance: Usage.Balance?) -> [Store.Pack] {
-        guard balance?.offersPacks == true, let store else { return [] }
-        return store.packs.filter { !$0.once && WebCheckout.pack($0.id).body != nil }
+    /// The credit packs on kiff.dev: exactly the ones KIFF says kiff.dev sells to this reader now (`can_buy.web.packs`),
+    /// in the store's order, by KIFF's own id. Never the First month pack, which is bought once in the app stores.
+    func packsOnWeb(_ web: WebSale?) -> [Store.Pack] {
+        guard let web, let store else { return [] }
+        return store.packs.filter { !$0.once && web.packs.contains($0.id) && WebCheckout.pack($0.id).body != nil }
     }
 
     /// The checkout plan for a tier KIFF lists, from a closed set: "solo_plus" for `plus`, "solo_max" for `max`; nil for
@@ -294,6 +293,29 @@ extension AccountClient {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         return try encoder.encode(fields)
+    }
+}
+
+/// What kiff.dev sells this reader now, as KIFF says (`can_buy.web` on `GET /v1/me/usage/credits`, kiff/cloud#327): Solo,
+/// the tiers, and the credit packs by id. The stores' own flags (`can_buy.solo`, …) are the app stores', never the web's.
+struct WebSale: Equatable {
+    var solo = false
+    var tiers = false
+    var packs: [String] = []
+}
+
+extension AccountClient {
+    /// What kiff.dev sells this reader now. A KIFF that doesn't say (no `can_buy.web`) sells nothing on the web.
+    func webSale() async throws -> WebSale {
+        struct Answer: Decodable {
+            struct CanBuy: Decodable { let web: Web? }
+            struct Web: Decodable { let solo: Bool?; let tiers: Bool?; let packs: [String]? }
+            let canBuy: CanBuy?
+            enum CodingKeys: String, CodingKey { case canBuy = "can_buy" }
+        }
+        let answer: Answer = try read(try await send("GET", "/v1/me/usage/credits"))
+        guard let web = answer.canBuy?.web else { return WebSale() }
+        return WebSale(solo: web.solo == true, tiers: web.tiers == true, packs: web.packs ?? [])
     }
 }
 

@@ -17,6 +17,8 @@ final class UsageModel: ObservableObject {
     /// that fails keeps what was read, and says why (`usageError`).
     @Published private(set) var usage: KIFFUsage?
     @Published private(set) var usageError: String?
+    /// What kiff.dev sells this reader now (KIFF's `can_buy.web`); nil until read, or when the read failed: no web button.
+    @Published private(set) var webSale: WebSale?
     /// Why the last request wasn't sent, withdrawn or declined, as the iPad's `planMessage`.
     @Published private(set) var planMessage: String?
     /// A raise is on its way: Raise the limit waits, and a second click asks nothing.
@@ -61,6 +63,7 @@ final class UsageModel: ObservableObject {
         do {
             usage = try await account.usage()
             usageError = nil
+            webSale = try? await account.webSale()
         } catch {
             usageError = Words.app("billing.plan_could_not_read_kiff", ["why": Self.plainWhy(error)])
         }
@@ -355,11 +358,11 @@ struct UsageView: View {
                 if let line = store.plansWords?.noRollover {
                     Text(verbatim: line).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
                 }
-                // Bought on kiff.dev from here, for whoever manages billing, when KIFF says they can be bought: Solo
-                // (`buy.solo`) and the tiers (`buy.tiers`), one button per plan the account isn't on. KIFF's checkout
-                // opens in the browser.
-                if managesBilling, case .loaded(let balance) = model.balance {
-                    ForEach((u.soloOnWeb(balance).map { [$0] } ?? []) + u.tiersOnWeb(balance)) { plan in
+                // Bought on kiff.dev from here, for whoever manages billing, only where KIFF says kiff.dev sells it to
+                // this reader now (`can_buy.web`): Solo and the tiers, one button per plan the account isn't on. KIFF's
+                // checkout opens in the browser.
+                if managesBilling {
+                    ForEach((u.soloOnWeb(model.webSale).map { [$0] } ?? []) + u.tiersOnWeb(model.webSale)) { plan in
                         onWeb(plan.name, .plan(plan.id), id: "usage.tier_on_web.\(plan.id)")
                     }
                 }
@@ -552,8 +555,8 @@ struct UsageView: View {
                 Text(words("billing.buy_on_phone")).font(.system(size: 14)).foregroundColor(Theme.soft)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("usage.buy_on_phone")
-                // The credit packs on kiff.dev too, when KIFF says packs can be bought (`buy.packs`).
-                ForEach(model.usage?.packsOnWeb(balance) ?? []) { pack in
+                // The credit packs on kiff.dev too, exactly those KIFF says kiff.dev sells this reader (`can_buy.web.packs`).
+                ForEach(model.usage?.packsOnWeb(model.webSale) ?? []) { pack in
                     onWeb(pack.name, .pack(pack.id), id: "usage.pack_on_web.\(pack.id)")
                 }
                 if buying.team {

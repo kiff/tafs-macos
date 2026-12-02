@@ -63,17 +63,33 @@ private func balance(_ buy: String) throws -> Usage.Balance {
 }
 
 let usageTierCheckoutTests: [Test] = [
-    Test("Solo and the credit packs are offered on kiff.dev only when KIFF says they can be bought (buy.solo, buy.packs)") {
-        let both = try balance(#"{"solo":true,"packs":true}"#)
-        try expectEqual(try usage(source: nil, plan: nil, current: "none").soloOnWeb(both)?.id, "solo")
-        try expectEqual(try usage(source: nil).soloOnWeb(both)?.id, nil)
-        try expectEqual(try usage(source: nil, plan: nil, current: "none").soloOnWeb(try balance(#"{"solo":false}"#))?.id, nil)
-        try expectEqual(try usage(source: nil).packsOnWeb(both).map(\.id), ["credits-500", "credits-1500"])
-        try expectEqual(try usage(source: nil).packsOnWeb(try balance(#"{"packs":false}"#)).count, 0)
+    Test("Solo, the tiers and the credit packs are offered on kiff.dev only where KIFF's can_buy.web says, and nothing else") {
+        let all = WebSale(solo: true, tiers: true, packs: ["credits-500", "credits-1500", "credits-firstmonth"])
+        try expectEqual(try usage(source: nil, plan: nil, current: "none").soloOnWeb(all)?.id, "solo")
+        try expectEqual(try usage(source: nil).soloOnWeb(all)?.id, nil)
+        try expectEqual(try usage(source: nil, plan: nil, current: "none").soloOnWeb(WebSale())?.id, nil)
+        // Exactly the packs KIFF names, in the store's order, never the First month pack even if named.
+        try expectEqual(try usage(source: nil).packsOnWeb(all).map(\.id), ["credits-500", "credits-1500"])
+        try expectEqual(try usage(source: nil).packsOnWeb(WebSale(packs: ["credits-1500"])).map(\.id), ["credits-1500"])
+        try expectEqual(try usage(source: nil).packsOnWeb(WebSale()).count, 0)
         try expectEqual(try usage(source: nil).packsOnWeb(nil).count, 0)
-        // Solo is never among the tiers: it has its own flag.
-        try expectEqual(try usage(source: nil, current: "plus").tiersOnWeb(try balance(#"{"tiers":true}"#)).map(\.id), ["max"])
+        // The tiers on can_buy.web.tiers alone, less the one the account is on; Solo never among them.
+        try expectEqual(try usage(source: nil).tiersOnWeb(all).map(\.id), ["plus", "max"])
+        try expectEqual(try usage(source: nil, current: "plus").tiersOnWeb(all).map(\.id), ["max"])
+        try expectEqual(try usage(source: nil).tiersOnWeb(WebSale(solo: true, packs: ["credits-500"])).count, 0)
+        try expectEqual(try usage(source: nil).tiersOnWeb(nil).count, 0)
     },
+    Test("what kiff.dev sells is read from KIFF's can_buy.web; an answer without it sells nothing on the web", awaiting: {
+        let said = #"{"state":"ok","can_buy":{"solo":false,"packs":true,"web":{"solo":true,"tiers":false,"packs":["credits-500"]}}}"#
+        let transport = CannedTransport([(200, said)])
+        let sale = try await AccountClient(transport: transport, session: tierSession).webSale()
+        try expectEqual(sale, WebSale(solo: true, tiers: false, packs: ["credits-500"]))
+        try expectEqual(transport.sent.map { $0.method + " " + $0.path }, ["GET /v1/me/usage/credits"])
+        // The stores' flags alone (no web): nothing on the web.
+        let older = try await AccountClient(transport: CannedTransport([(200, #"{"can_buy":{"solo":true,"packs":true,"tiers":true}}"#)]),
+                                            session: tierSession).webSale()
+        try expectEqual(older, WebSale())
+    }),
     Test("a plan or a pack is sent as KIFF names it, and nothing outside the closed set or KIFF's id shape", awaiting: {
         for (item, sent) in [(WebCheckout.plan("solo"), #"{"plan":"solo"}"#), (.plan("plus"), #"{"plan":"solo_plus"}"#),
                              (.pack("credits-500"), #"{"pack":"credits-500"}"#)] {
@@ -90,26 +106,17 @@ let usageTierCheckoutTests: [Test] = [
             try expectEqual(none.sent.count, 0)
         }
     }),
-    Test("Solo Plus and Max are offered on kiff.dev only when KIFF says they can be bought (buy.tiers), less the one the account is on") {
-        // The fixture: KIFF's can_buy.tiers as tafs cloud passes it through.
+    Test("tafs cloud's balance still reads buy.tiers (KIFF's store flag), and the plans map to KIFF's checkout names") {
         let fixture = try JSONSerialization.jsonObject(with: try Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/tafs-balance-buy-tiers.json"))) as? [String: Any]
         guard let answer = fixture?["answer"] else { throw Failure(description: "tafs-balance-buy-tiers.json has no answer") }
-        let buy = try JSONSerialization.data(withJSONObject: answer)
-        let said = try balance(String(decoding: buy, as: UTF8.self))
-        try expect(said.offersTiers, "the fixture offers the tiers")
-        try expectEqual(try usage(source: nil).tiersOnWeb(said).map(\.id), ["plus", "max"])
-        try expectEqual(try usage(source: nil, current: "plus").tiersOnWeb(said).map(\.id), ["max"])
-        // Anything but true, or no balance read yet: nothing offered.
+        let said = try balance(String(decoding: try JSONSerialization.data(withJSONObject: answer), as: UTF8.self))
+        try expect(said.offersTiers, "the fixture's buy.tiers reads")
         for other in [#"{"tiers":false}"#, #"{}"#, #"{"tiers":null}"#, #"{"tiers":"yes"}"#, #"{"tiers":{}}"#] {
-            try expect(try usage(source: nil).tiersOnWeb(try balance(other)).isEmpty, "buy \(other)")
+            try expect(!(try balance(other)).offersTiers, "buy \(other)")
         }
-        try expectEqual(try usage(source: nil).tiersOnWeb(nil).count, 0)
-        // While KIFF's tiers are off (Solo alone): nothing to list, whatever buy says.
-        let off = try AccountClient.decoder.decode(KIFFUsage.self, from: Data(#"{"store":{"solo_product":"s","plans":[{"id":"solo","name":"Solo","line":"l","current":true}]}}"#.utf8))
-        try expectEqual(off.tiersOnWeb(said).count, 0)
+        try expectEqual(KIFFUsage.webPlan("solo"), "solo")
         try expectEqual(KIFFUsage.webPlan("plus"), "solo_plus")
         try expectEqual(KIFFUsage.webPlan("max"), "solo_max")
-        try expectEqual(KIFFUsage.webPlan("solo"), nil)
         try expectEqual(KIFFUsage.webPlan("ultra"), nil)
     },
     Test("the checkout is one POST of the tier's plan, and only Stripe's own checkout page is opened", awaiting: {
