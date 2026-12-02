@@ -75,12 +75,22 @@ struct Words {
         return try JSONDecoder().decode(Languages.self, from: Data(contentsOf: folder.appendingPathComponent("languages.json"))).variants ?? [:]
     }
 
-    /// The language the app is in: the first the person prefers that is shipped, as its regional variant when that's
+    /// The language the app is in: the first the person prefers that is shipped, as its script when that's shipped
+    /// ("zh-Hant-TW" and "zh-TW" read "zh-Hant", "sr-Latn-RS" reads "sr-Latn"), else its regional variant when that's
     /// shipped ("pt-BR"), else its language ("pt-PT" reads "pt", "fr-FR" reads "fr"); else English.
     static func language(preferred: [String], shipped: [String]) -> String {
         for tag in preferred {
             let parts = tag.split(whereSeparator: { $0 == "-" || $0 == "_" }).map(String.init)
             let code = parts.first?.lowercased() ?? ""
+            // A script subtag is four letters, written "Hant": macOS says "zh-Hant-TW" and "sr-Latn-RS".
+            if let script = parts.dropFirst().first(where: { $0.count == 4 && $0.allSatisfy(\.isLetter) }) {
+                let named = code + "-" + script.prefix(1).uppercased() + script.dropFirst().lowercased()
+                if shipped.contains(named) { return named }
+            }
+            // Chinese named by a region only: Taiwan, Hong Kong and Macao write Traditional.
+            if code == "zh", parts.count > 1, ["TW", "HK", "MO"].contains(parts[1].uppercased()), shipped.contains("zh-Hant") {
+                return "zh-Hant"
+            }
             if parts.count > 1, parts[1].count == 2, shipped.contains(code + "-" + parts[1].uppercased()) {
                 return code + "-" + parts[1].uppercased()
             }

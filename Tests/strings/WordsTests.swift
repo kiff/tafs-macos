@@ -220,6 +220,19 @@ let wordsTests: [Test] = [
         try expectEqual(Words.language(preferred: ["ja-JP", "fr_FR"], shipped: shipped), "fr")
         try expectEqual(Words.language(preferred: ["ja-JP"], shipped: shipped), "en")
     },
+    Test("a language named by its script reads its shipped script: Traditional Chinese and Serbian Latin, as macOS says them") {
+        let shipped = ["en", "zh-Hant", "sr-Latn", "pt", "pt-BR"]
+        try expectEqual(Words.language(preferred: ["zh-Hant-TW", "en-US"], shipped: shipped), "zh-Hant")
+        try expectEqual(Words.language(preferred: ["zh-Hant"], shipped: shipped), "zh-Hant")
+        try expectEqual(Words.language(preferred: ["zh-TW"], shipped: shipped), "zh-Hant")
+        try expectEqual(Words.language(preferred: ["zh_HK"], shipped: shipped), "zh-Hant")
+        try expectEqual(Words.language(preferred: ["sr-Latn-RS"], shipped: shipped), "sr-Latn")
+        try expectEqual(Words.language(preferred: ["sr-latn"], shipped: shipped), "sr-Latn")
+        // Simplified Chinese and Cyrillic Serbian aren't shipped: the next preferred, else English.
+        try expectEqual(Words.language(preferred: ["zh-Hans-CN", "pt-BR"], shipped: shipped), "pt-BR")
+        try expectEqual(Words.language(preferred: ["sr-Cyrl-RS"], shipped: shipped), "en")
+        try expectEqual(Words.language(preferred: ["zh-CN"], shipped: shipped), "en")
+    },
     Test("every key the code names is in the shared words") {
         let english = try words("en").lines
         let named = try NSRegularExpression(pattern: #"\bwords(\.count)?\(\s*"([a-z0-9_.]+)""#)
