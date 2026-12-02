@@ -12,7 +12,8 @@ struct BrandEditForm: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Group {
+            // Who the mail is from, apart from how it looks, as Stripe keeps business details apart from branding.
+            group {
                 text("name", \.name)
                 text("signature", \.signature)
                 text("legal_name", \.legalName)
@@ -20,13 +21,17 @@ struct BrandEditForm: View {
                 text("address", \.address)
                 text("vat", \.vat)
             }
-            footers
-            HStack(spacing: 16) {
-                text("accent", \.accent)
-                text("ink", \.ink)
+            group {
+                logo
+                HStack(alignment: .top, spacing: 24) {
+                    colour("accent", \.accent)
+                    colour("ink", \.ink)
+                }
             }
-            links
-            logo
+            group {
+                links
+                footers
+            }
             if let problem = model.problem {
                 Text(verbatim: problem).font(.system(size: 13)).foregroundColor(Theme.no)
                     .fixedSize(horizontal: false, vertical: true)
@@ -51,11 +56,62 @@ struct BrandEditForm: View {
         .accessibilityIdentifier("brand.edit")
     }
 
+    /// One group of fields, set apart on the form.
+    private func group<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 12) { content() }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.background.opacity(0.6)))
+    }
+
+    /// A field's label, with an ⓘ that says tafs cloud's help line for it on hover, as well as below it.
+    @ViewBuilder private func label(_ key: String, _ label: String) -> some View {
+        HStack(spacing: 4) {
+            Text(verbatim: label).font(.system(size: 12, weight: .medium)).foregroundColor(Theme.soft)
+            if let help = words.help[key] {
+                Image(systemName: "info.circle").font(.system(size: 11)).foregroundColor(Theme.dim)
+                    .help(help)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    /// A colour: a swatch that opens the system colour picker, beside its hex value, which stays editable. The picker
+    /// writes `#rrggbb`; tafs cloud checks it, and the contrast, and says why it refuses one.
+    @ViewBuilder private func colour(_ key: String, _ path: WritableKeyPath<BrandKit.Fields, String>) -> some View {
+        if let name = words.fields[key] {
+            VStack(alignment: .leading, spacing: 4) {
+                label(key, name)
+                HStack(spacing: 8) {
+                    ColorPicker(selection: Binding(
+                        get: { BrandView.colour(model.draft?[keyPath: path] ?? "") ?? .clear },
+                        set: { if let hex = Self.hex($0) { model.draft?[keyPath: path] = hex } }
+                    ), supportsOpacity: false) { EmptyView() }
+                        .labelsHidden()
+                        .accessibilityLabel(Text(verbatim: name))
+                    TextField("#rrggbb", text: binding(path))
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 13, design: .monospaced))
+                        .frame(width: 110)
+                        .accessibilityLabel(Text(verbatim: name))
+                }
+                if let line = words.help[key] { help(line) }
+            }
+        }
+    }
+
+    /// A picked colour as `#rrggbb`, in sRGB, as tafs cloud keeps it; nil for one that can't be read.
+    static func hex(_ colour: Color) -> String? {
+        guard let rgb = NSColor(colour).usingColorSpace(.sRGB) else { return nil }
+        func byte(_ value: CGFloat) -> Int { Int((min(max(value, 0), 1) * 255).rounded()) }
+        return String(format: "#%02x%02x%02x", byte(rgb.redComponent), byte(rgb.greenComponent), byte(rgb.blueComponent))
+    }
+
     /// One field under tafs cloud's label, with its help line when it sends one. A field without a label isn't drawn.
     @ViewBuilder private func text(_ key: String, _ path: WritableKeyPath<BrandKit.Fields, String>) -> some View {
         if let label = words.fields[key] {
             VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: label).font(.system(size: 12, weight: .medium)).foregroundColor(Theme.soft)
+                self.label(key, label)
                 TextField("", text: binding(path))
                     .textFieldStyle(.roundedBorder)
                     .accessibilityLabel(Text(verbatim: label))
@@ -77,7 +133,7 @@ struct BrandEditForm: View {
         if let label = words.fields["footer"] {
             let lines = model.draft?.footer ?? [:]
             VStack(alignment: .leading, spacing: 6) {
-                Text(verbatim: label).font(.system(size: 12, weight: .medium)).foregroundColor(Theme.soft)
+                self.label("footer", label)
                 ForEach(lines.keys.sorted(), id: \.self) { code in
                     HStack(spacing: 8) {
                         Text(verbatim: code).font(.system(size: 12, design: .monospaced)).foregroundColor(Theme.dim).frame(width: 52, alignment: .leading)
@@ -110,7 +166,7 @@ struct BrandEditForm: View {
         if let label = words.fields["links"] {
             let count = model.draft?.links.count ?? 0
             VStack(alignment: .leading, spacing: 6) {
-                Text(verbatim: label).font(.system(size: 12, weight: .medium)).foregroundColor(Theme.soft)
+                self.label("links", label)
                 ForEach(0..<count, id: \.self) { index in
                     HStack(spacing: 8) {
                         TextField("", text: linkBinding(index, \.label)).textFieldStyle(.roundedBorder).frame(width: 140)
@@ -138,7 +194,7 @@ struct BrandEditForm: View {
         if let label = words.fields["logo"] {
             let has = !(model.draft?.logoSHA256.isEmpty ?? true)
             VStack(alignment: .leading, spacing: 6) {
-                Text(verbatim: label).font(.system(size: 12, weight: .medium)).foregroundColor(Theme.soft)
+                self.label("logo", label)
                 HStack(spacing: 12) {
                     if let sha = model.draft?.logoSHA256, has { BrandLogoImage(model: model, sha256: sha, verified: .constant(false)) }
                     if let pick = words.actions[has ? "logo_change" : "logo_add"] {
