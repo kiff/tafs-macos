@@ -28,8 +28,6 @@ enum CoachStart {
     /// and Android's prompt say the same line.
     static let reasonKey = "coach.prompt.why"
 
-    /// Setup's KIFF agent, as the iPad's `setupAgent`.
-    static let setupAgent = "setup"
     /// Where a draft is submitted (KIFF's API).
     static let draftPath = "/v1/me/agent-drafts"
 

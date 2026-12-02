@@ -69,7 +69,6 @@ struct Knob: Decodable, Equatable {
             }
         }
         var size: Size?
-        var ringLabel: String { step.map { "\($0) · \(label)" } ?? label }
 
         enum CodingKeys: String, CodingKey { case id, kind, place, label, words, on, state, tap, expires, door, trigger, grant, step, action, ok, look, size, approval, followUp = "follow_up" }
         init(id: String, kind: String? = nil, place: String? = nil, label: String, words: String, on: Bool = true,
@@ -134,9 +133,6 @@ struct Knob: Decodable, Equatable {
             var what: [String]
             var results: [String]
             var id: String { grant ?? "taf" }
-            var rings: [(Ring, [String])] {
-                [(Ring.wakes, wakes), (.what, what), (.results, results)].filter { !$0.1.isEmpty }
-            }
         }
         var groups: [Group] = []
         let version: Int
@@ -158,10 +154,6 @@ struct Knob: Decodable, Equatable {
             when = try c.decodeIfPresent([String].self, forKey: .when) ?? []
             what = try c.decodeIfPresent([String].self, forKey: .what) ?? []
             results = try c.decodeIfPresent([String].self, forKey: .results) ?? []
-        }
-        /// Each ring's lines, inside to out, the empty ones left out.
-        var rings: [(Ring, [String])] {
-            [(Ring.wakes, wakes), (.what, what), (.results, results)].filter { !$0.1.isEmpty }
         }
     }
 
@@ -301,17 +293,6 @@ struct Knob: Decodable, Equatable {
     func acceptsChoices(waitingFor changedVersion: Int? = nil) -> Bool {
         let pending = max(self.pending?.version ?? draft?.version ?? 0, changedVersion ?? 0)
         return pending == 0 || pending <= (version ?? 0) || shown == pending
-    }
-
-    var orderedRings: [Ring] {
-        guard !rings.isEmpty else { return Ring.allCases }
-        var seen = Set<Ring>()
-        return rings.compactMap { name in
-            let ring: Ring?
-            switch name.key { case "wakes": ring = .wakes; case "what": ring = .what; case "results": ring = .results; default: ring = nil }
-            guard let ring, seen.insert(ring).inserted else { return nil }
-            return ring
-        }
     }
 
     func title(_ ring: Ring, _ say: Words) -> String {
