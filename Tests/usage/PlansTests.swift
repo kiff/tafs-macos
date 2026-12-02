@@ -18,8 +18,6 @@ let usagePlansTests: [Test] = [
         try expectEqual(store.plans.map(\.name), ["Solo", "Solo Plus", "Solo Max"])
         try expectEqual(store.plans.map(\.line), ["500 credits a month", "3,000 credits a month", "12,000 credits a month"])
         try expectEqual(store.plans.map(\.current), [true, false, false])
-        try expectEqual(store.plans[0].changeNote, nil)
-        try expectEqual(store.plans[1].changeNote, "Your new monthly credits start now.")
         try expectEqual(store.plansWords?.noRollover, "Unused monthly credits end with the month. Packs never expire.")
         try expect(store.plansWords?.billedElsewhere?.contains("Google Play") == true, "where a plan billed by Google Play is changed")
         try expectEqual(store.tiers.map(\.id), ["solo", "plus", "max"])

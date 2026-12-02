@@ -313,8 +313,8 @@ struct UsageView: View {
     /// Apple's with Manage. After a move from Solo to Company, while Solo still renews with
     /// Apple, a line says so with Cancel Solo. Both open the Apple account's subscriptions in the
     /// App Store, as the iPad's `manageSubscriptions`; the app never points anywhere else to buy.
-    /// The Solo plans, once KIFF's tiers are on (`Store.tiers`): each KIFF's name and line, the one the account is on
-    /// marked as KIFF says, and what changing does, in KIFF's words. The Mac never buys or changes a plan: KIFF's line
+    /// The Solo plans, once KIFF's tiers are on (`Store.tiers`): each KIFF's name and line, and the one the account is on
+    /// marked as KIFF says. The Mac never buys or changes a plan: KIFF's line
     /// says where a plan billed by another store is changed, and for whoever manages billing, where Solo is bought.
     @ViewBuilder private func plansPanel(_ u: KIFFUsage) -> some View {
         if let store = u.store, !store.tiers.isEmpty {
@@ -327,9 +327,8 @@ struct UsageView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(verbatim: plan.name).font(.system(size: 15, weight: plan.current ? .semibold : .regular)).foregroundColor(Theme.ink)
                             Text(verbatim: plan.line).font(.system(size: 14)).foregroundColor(Theme.soft)
-                            if !plan.current, let note = plan.changeNote {
-                                Text(verbatim: note).font(.system(size: 13)).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true)
-                            }
+                            // No change note: with no way to change a plan here, "Your new monthly credits start now"
+                            // would read as done.
                         }
                         Spacer(minLength: 0)
                     }

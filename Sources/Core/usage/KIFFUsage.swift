@@ -56,9 +56,7 @@ struct KIFFUsage: Decodable, Equatable {
             let line: String
             /// The plan the account is on, as KIFF says: never the app's own reading.
             var current = false
-            /// What changing to it does, in KIFF's words ("Your new monthly credits start now"); none for the current.
-            var changeNote: String? = nil
-            enum CodingKeys: String, CodingKey { case id, name, line, current, changeNote = "change_note" }
+            enum CodingKeys: String, CodingKey { case id, name, line, current }
 
             init(from decoder: Decoder) throws {
                 let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -66,7 +64,7 @@ struct KIFFUsage: Decodable, Equatable {
                 name = CallNames.visible(try c.decode(String.self, forKey: .name))
                 line = CallNames.visible(try c.decode(String.self, forKey: .line))
                 current = ((try? c.decodeIfPresent(Bool.self, forKey: .current)) ?? nil) ?? false
-                changeNote = ((try? c.decodeIfPresent(String.self, forKey: .changeNote)) ?? nil).map(CallNames.visible)
+                // `change_note` isn't read: the Mac changes no plan, so what a change does would read as done.
             }
         }
 
