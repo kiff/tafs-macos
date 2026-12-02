@@ -153,6 +153,30 @@ struct KIFFUsage: Decodable, Equatable {
     /// Apple bills the plan, so it's managed in the Apple account's subscriptions (Manage).
     var managedByApple: Bool { billing?.source == "apple" }
 
+    /// Solo Plus and Solo Max may be bought on kiff.dev from this Mac: KIFF lists the tiers (they're on sale), and
+    /// nothing bills the account's plan now, so no store or Stripe plan would be paid twice. KIFF checks it all again.
+    var sellsTiersOnWeb: Bool {
+        guard let store, !store.tiers.isEmpty else { return false }
+        switch billing?.source {
+        case nil, "none": break
+        default: return false
+        }
+        switch plan {
+        case "team", "company", "internal": return false
+        default: return true
+        }
+    }
+
+    /// The checkout plan for a tier KIFF lists, from a closed set: "solo_plus" for `plus`, "solo_max" for `max`; nil for
+    /// any other, which is never sent.
+    static func webPlan(_ tier: String) -> String? {
+        switch tier {
+        case "plus": return "solo_plus"
+        case "max": return "solo_max"
+        default: return nil
+        }
+    }
+
     /// After a move from Solo to Company, which KIFF bills now, the date Solo still renews with
     /// Apple unless it's cancelled there, as the iPad's `soloStillRenews`; nil otherwise.
     var soloStillRenews: Date? {
@@ -232,9 +256,38 @@ extension AccountClient {
         _ = try await send("PUT", "/v1/me/usage/limit", body: body, signed: true)
     }
 
+    /// Opens KIFF's checkout for a Solo tier on kiff.dev (`POST /v1/me/billing/checkout {"plan"}`) and answers its
+    /// URL, only when it's Stripe's own checkout page (`https://checkout.stripe.com/…`): the plan is one of KIFF's two,
+    /// and nothing else is sent. A refusal is KIFF's code and its words (`TierCheckoutRefused`).
+    func tierCheckout(_ tier: String) async throws -> URL {
+        guard let plan = KIFFUsage.webPlan(tier) else { throw KIFFError.refused(status: 0, code: "no_such_tier") }
+        let request = HTTPRequest(method: "POST", path: "/v1/me/billing/checkout", headers: [
+            "Authorization": "Bearer \(session.accessToken)", "Accept": "application/json", "Content-Type": "application/json",
+            "Accept-Language": language, "User-Agent": "tafs-macos",
+        ], body: try Self.json(["plan": plan]))
+        let (status, answer) = try await transport.send(request)
+        struct Answer: Decodable { var url: String?; var error: String?; var message: String? }
+        let read = try? JSONDecoder().decode(Answer.self, from: answer)
+        guard (200..<300).contains(status) else {
+            throw TierCheckoutRefused(status: status, code: read?.error ?? "", message: read?.message.map(CallNames.visible))
+        }
+        guard let raw = read?.url, let url = URL(string: raw), url.scheme == "https", url.host == "checkout.stripe.com" else {
+            throw KIFFError.unreadable
+        }
+        return url
+    }
+
     private static func json(_ fields: [String: String]) throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         return try encoder.encode(fields)
     }
+}
+
+/// KIFF refused a tier's checkout: its code (`tiers_not_sold`, `billed_by_apple`, `already_subscribed`, …) and its
+/// words, which the screen shows as sent.
+struct TierCheckoutRefused: Error, Equatable {
+    let status: Int
+    let code: String
+    let message: String?
 }

@@ -47,6 +47,7 @@ private let notYet = [
     "coach-wording.json": "Coach's wording rules, for tafs cloud's Setup and kiff/agents: no app draws a screen from it",
     "chrome-welcome.json": "planque's welcome to a Chrome, for the Chrome extension: no desktop app reads it",
     "chrome-connections.json": "planque's list of a Chrome's connections, for the Chrome extension: no desktop app reads it",
+    "tafs-balance-buy-tiers.json": "balance.buy.tiers, for the phones' in-app tier buy: the Mac's Plus and Max link out follows KIFF's store.tiers and who bills",
 ]
 
 /// A fixture's cases (`{about, cases: [{name, status, body}]}`), each body as the bytes the app would read.
