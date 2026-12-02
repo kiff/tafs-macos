@@ -45,14 +45,70 @@ struct KIFFUsage: Decodable, Equatable {
                 once = ((try? c.decodeIfPresent(Bool.self, forKey: .once)) ?? nil) ?? false
             }
         }
+        /// One of the Solo plans KIFF lists (kiff/tafs `contracts/kiff-usage-plans.json`): Solo, Solo Plus, Solo Max,
+        /// in display order, each in KIFF's words. On the Mac nothing is bought: a plan is only shown, the one the
+        /// account is on marked, and where a change is made is said.
+        struct Plan: Decodable, Equatable, Identifiable {
+            let id: String
+            /// "Solo Plus", as KIFF names it in every language.
+            let name: String
+            /// KIFF's line for it ("3,000 credits a month"), in the reader's language.
+            let line: String
+            /// The plan the account is on, as KIFF says: never the app's own reading.
+            var current = false
+            /// What changing to it does, in KIFF's words ("Your new monthly credits start now"); none for the current.
+            var changeNote: String? = nil
+            enum CodingKeys: String, CodingKey { case id, name, line, current, changeNote = "change_note" }
+
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                id = try c.decode(String.self, forKey: .id)
+                name = CallNames.visible(try c.decode(String.self, forKey: .name))
+                line = CallNames.visible(try c.decode(String.self, forKey: .line))
+                current = ((try? c.decodeIfPresent(Bool.self, forKey: .current)) ?? nil) ?? false
+                changeNote = ((try? c.decodeIfPresent(String.self, forKey: .changeNote)) ?? nil).map(CallNames.visible)
+            }
+        }
+
+        /// KIFF's lines beside the plans: that unused monthly credits end with the month, and, for a plan billed by
+        /// another store, where it's changed.
+        struct PlansWords: Decodable, Equatable {
+            var noRollover: String? = nil
+            var billedElsewhere: String? = nil
+            enum CodingKeys: String, CodingKey { case noRollover = "no_rollover", billedElsewhere = "billed_elsewhere" }
+
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                func line(_ key: CodingKeys) -> String? {
+                    guard let value = (try? c.decodeIfPresent(String.self, forKey: key)) ?? nil else { return nil }
+                    let clean = CallNames.visible(value)
+                    return clean.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : clean
+                }
+                noRollover = line(.noRollover)
+                billedElsewhere = line(.billedElsewhere)
+            }
+        }
+
         let soloProduct: String
         var packs: [Pack] = []
-        enum CodingKeys: String, CodingKey { case soloProduct = "solo_product", packs }
+        /// The Solo plans, read leniently: a row that doesn't read is left out, never the store. While KIFF's tiers
+        /// are off, Solo alone, and the Mac shows no plans list (`tiers`).
+        var plans: [Plan] = []
+        var plansWords: PlansWords? = nil
+        enum CodingKeys: String, CodingKey { case soloProduct = "solo_product", packs, plans, plansWords = "plans_words" }
 
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             soloProduct = try c.decode(String.self, forKey: .soloProduct)
             packs = ((try? c.decodeIfPresent([Lenient<Pack>].self, forKey: .packs)) ?? nil)?.compactMap(\.value) ?? []
+            plans = ((try? c.decodeIfPresent([Lenient<Plan>].self, forKey: .plans)) ?? nil)?.compactMap(\.value) ?? []
+            plansWords = (try? c.decodeIfPresent(PlansWords.self, forKey: .plansWords)) ?? nil
+        }
+
+        /// The plans to show: only when KIFF lists more than Solo (its tiers are on), and only once KIFF marks the one the
+        /// account is on; otherwise none, and Usage reads as it did before tiers.
+        var tiers: [Plan] {
+            plans.count > 1 && plans.contains(where: \.current) ? plans : []
         }
 
         /// The packs the app lists, as the iPad's `offered(firstMonth:)`: the First month pack

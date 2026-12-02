@@ -20,7 +20,9 @@ private let read = ["ai-consent.json", "home.json", "home-paused.json", "recipes
                          "brand-kit.json",
                          // Account › Brand's check before signing (rebuilt byte for byte) and its refusals, read by the
                          // account part's BrandCheckMacTests.
-                         "brand-kit-check.json", "brand-kit-refused.json"]
+                         "brand-kit-check.json", "brand-kit-refused.json",
+                         // KIFF's Solo plans (store.plans), read by the usage part's PlansTests.
+                         "kiff-usage-plans.json"]
 private let notYet = [
     "commerce-v1.json": "the commerce contract (shopping with a taf), with the Mac's commerce screens; its fixtures are in commerce-v1-fixtures",
     "coach-result-fields.json": "the taf fields tafs cloud reads from a Coach result: tafs cloud's contract with its runtime, which no Mac screen reads",
