@@ -226,24 +226,53 @@ let guardsLayoutTests: [Test] = [
 ]
 
 /// Code carries no raw direction control or mark (U+202A–U+202E, U+2066–U+2069, U+200E, U+200F, U+061C): one can make a line
-/// read other than it runs. A test
-/// that needs one writes its escape (`\u{202E}`, `\#u{202E}` in a raw string), so the character is in the value, not the file.
-/// The app's words come from kiff/tafs's strings, not from these folders.
-let guardsTextTests: [Test] = [
-    Test("no code file in Sources, Tests, scripts or the workflows holds a raw direction control or mark; tests write its escape") {
-        let controls: Set<UInt32> = [0x202A, 0x202B, 0x202C, 0x202D, 0x202E, 0x2066, 0x2067, 0x2068, 0x2069, 0x200E, 0x200F, 0x061C]
-        let kinds: Set<String> = ["swift", "sh", "py", "yml", "yaml"]
+/// read other than it runs. A test that needs one writes its escape (`\u{202E}`, `\#u{202E}` in a raw string), so the
+/// character is in the value, not the file. The app's words come from kiff/tafs's strings, not from these folders.
+enum DirectionControls {
+    static let scalars: Set<UInt32> = [0x202A, 0x202B, 0x202C, 0x202D, 0x202E, 0x2066, 0x2067, 0x2068, 0x2069, 0x200E, 0x200F, 0x061C]
+    static let kinds: Set<String> = ["swift", "sh", "py", "yml", "yaml"]
+
+    /// Each `path:line` holding one, under `root`'s folders. It fails closed: a folder it must read that isn't there, or a
+    /// file it can't read as UTF-8, is a finding too, never a pass.
+    static func found(root: URL, folders: [String], required: Set<String>) -> [String] {
         var found: [String] = []
-        for folder in ["Sources", "Tests", "scripts", ".github"] {
-            guard let walk = FileManager.default.enumerator(at: URL(fileURLWithPath: folder), includingPropertiesForKeys: nil) else { continue }
-            for case let url as URL in walk where kinds.contains(url.pathExtension) {
-                guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
+        for folder in folders {
+            let url = root.appendingPathComponent(folder)
+            guard FileManager.default.fileExists(atPath: url.path),
+                  let walk = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil) else {
+                if required.contains(folder) { found.append("\(folder): not there to read") }
+                continue
+            }
+            for case let file as URL in walk where kinds.contains(file.pathExtension) {
+                guard let text = try? String(contentsOf: file, encoding: .utf8) else {
+                    found.append("\(file.path): not readable as UTF-8")
+                    continue
+                }
                 for (n, line) in text.components(separatedBy: "\n").enumerated()
-                    where line.unicodeScalars.contains(where: { controls.contains($0.value) }) {
-                    found.append("\(url.path):\(n + 1)")
+                    where line.unicodeScalars.contains(where: { scalars.contains($0.value) }) {
+                    found.append("\(file.path):\(n + 1)")
                 }
             }
         }
-        try expectEqual(found, [])
+        return found
+    }
+}
+
+let guardsTextTests: [Test] = [
+    Test("no code file in Sources, Tests, scripts or the workflows holds a raw direction control or mark; tests write its escape") {
+        let here = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+        try expectEqual(DirectionControls.found(root: here, folders: ["Sources", "Tests", "scripts", ".github"], required: ["Sources", "Tests"]), [])
+    },
+    Test("the direction check fails closed: a planted control, a missing folder and an unreadable file are each found") {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("bidi-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("Sources"), withIntermediateDirectories: true)
+        try Data("let ok = 1\nlet x = \"a\u{202E}b\"\n".utf8).write(to: root.appendingPathComponent("Sources/Planted.swift"))
+        try Data([0xFF, 0xFE, 0x00]).write(to: root.appendingPathComponent("Sources/Broken.swift"))
+        let found = DirectionControls.found(root: root, folders: ["Sources", "Tests"], required: ["Sources", "Tests"])
+        try expect(found.contains { $0.hasSuffix("Sources/Planted.swift:2") }, "the planted U+202E: \(found)")
+        try expect(found.contains { $0.hasSuffix("Broken.swift: not readable as UTF-8") }, "the unreadable file: \(found)")
+        try expect(found.contains("Tests: not there to read"), "the missing folder: \(found)")
+        try expectEqual(found.count, 3)
     },
 ]
