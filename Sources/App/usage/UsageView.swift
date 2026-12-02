@@ -90,6 +90,22 @@ final class UsageModel: ObservableObject {
         }
     }
 
+    /// Opens KIFF's checkout for a Solo tier on kiff.dev and answers Stripe's page to open in the browser; nil when KIFF
+    /// refused, with its words in `planMessage` (or the app's line for why it couldn't reach it).
+    func tierCheckout(_ tier: String) async -> URL? {
+        planMessage = nil
+        guard let account else { return nil }
+        do {
+            return try await account.tierCheckout(tier)
+        } catch let refused as TierCheckoutRefused {
+            planMessage = refused.message
+                ?? Words.app("billing.request.not_sent", ["why": Self.plainWhy(KIFFError.refused(status: refused.status, code: refused.code))])
+        } catch {
+            planMessage = Words.app("billing.request.not_sent", ["why": Self.plainWhy(error)])
+        }
+        return nil
+    }
+
     /// Takes back this person's request, as the iPad's `withdrawRequest` (AppModel.swift:3596-3605).
     func withdrawRequest(_ request: PackRequest) async {
         planMessage = nil
@@ -338,6 +354,19 @@ struct UsageView: View {
                 }
                 if let line = store.plansWords?.noRollover {
                     Text(verbatim: line).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                }
+                // Bought on kiff.dev from here, for whoever manages billing, when KIFF says the tiers can be bought:
+                // KIFF's checkout opens in the browser (cloud#300's route), one button per tier the account isn't on.
+                if managesBilling, case .loaded(let balance) = model.balance {
+                    ForEach(u.tiersOnWeb(balance)) { plan in
+                        Button(words("billing.tier_on_web", ["plan": plan.name])) {
+                            Task { @MainActor in
+                                if let url = await model.tierCheckout(plan.id) { NSWorkspace.shared.open(url) }
+                            }
+                        }
+                        .buttonStyle(.plain).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.amberText)
+                        .accessibilityIdentifier("usage.tier_on_web.\(plan.id)")
+                    }
                 }
                 if let elsewhere = store.plansWords?.billedElsewhere {
                     Text(verbatim: elsewhere).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
