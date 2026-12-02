@@ -54,7 +54,7 @@ let accountFilesTests: [Test] = [
         let first = #"{"files":[\#(fileJSON("f1", name: "a.csv")),{"id":"bad"}],"next":"c 2"}"#
         let second = #"{"files":[\#(fileJSON("f2", name: "b.csv"))]}"#
         let transport = CannedTransport([(200, first), (200, second), (404, #"{"error":"not_found"}"#),
-                                         (200, #"{"preview":"a‮b\r\nc","preview_truncated":true}"#),
+                                         (200, #"{"preview":"a\#u{202E}b\r\nc","preview_truncated":true}"#),
                                          (200, #"{"url":"http://storage.test/x"}"#), (200, #"{"deleted":"f1"}"#)])
         let cloud = CloudClient(transport: transport, session: session)
         let all = try await cloud.allFiles()

@@ -34,7 +34,7 @@ let usagePlansTests: [Test] = [
         try expectEqual(unmarked.store?.tiers, [])
     },
     Test("a plan row that doesn't read is left out, never the store; a direction character is taken out of KIFF's words") {
-        let usage = try AccountClient.decoder.decode(KIFFUsage.self, from: Data(#"{"store":{"solo_product":"s","plans":[{"id":"solo","name":"Solo","line":"500","current":true},{"id":"plus","line":"no name"},{"id":"max","name":"Solo‮ Max","line":"12,000","current":"yes"}],"plans_words":{"no_rollover":"‏ ","billed_elsewhere":7}}}"#.utf8))
+        let usage = try AccountClient.decoder.decode(KIFFUsage.self, from: Data(#"{"store":{"solo_product":"s","plans":[{"id":"solo","name":"Solo","line":"500","current":true},{"id":"plus","line":"no name"},{"id":"max","name":"Solo\#u{202E} Max","line":"12,000","current":"yes"}],"plans_words":{"no_rollover":"‏ ","billed_elsewhere":7}}}"#.utf8))
         guard let store = usage.store else { throw Failure(description: "the store went with a bad row") }
         try expectEqual(store.plans.map(\.id), ["solo", "max"])
         try expectEqual(store.plans[1].name, "Solo Max")

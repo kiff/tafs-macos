@@ -224,3 +224,25 @@ let guardsLayoutTests: [Test] = [
                                 "NeedsYou.swift", "OverviewView.swift", "PeopleView.swift", "RecipeGalleryView.swift", "UsageView.swift"])
     },
 ]
+
+/// Code carries no raw direction control (U+202A–U+202E, U+2066–U+2069): one can make a line read other than it runs. A test
+/// that needs one writes its escape (`\u{202E}`, `\#u{202E}` in a raw string), so the character is in the value, not the file.
+/// The app's words come from kiff/tafs's strings, not from these folders.
+let guardsTextTests: [Test] = [
+    Test("no code file in Sources, Tests, scripts or the workflows holds a raw direction control; tests write its escape") {
+        let controls: Set<UInt32> = [0x202A, 0x202B, 0x202C, 0x202D, 0x202E, 0x2066, 0x2067, 0x2068, 0x2069]
+        let kinds: Set<String> = ["swift", "sh", "py", "yml", "yaml"]
+        var found: [String] = []
+        for folder in ["Sources", "Tests", "scripts", ".github"] {
+            guard let walk = FileManager.default.enumerator(at: URL(fileURLWithPath: folder), includingPropertiesForKeys: nil) else { continue }
+            for case let url as URL in walk where kinds.contains(url.pathExtension) {
+                guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
+                for (n, line) in text.components(separatedBy: "\n").enumerated()
+                    where line.unicodeScalars.contains(where: { controls.contains($0.value) }) {
+                    found.append("\(url.path):\(n + 1)")
+                }
+            }
+        }
+        try expectEqual(found, [])
+    },
+]

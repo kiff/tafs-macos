@@ -111,7 +111,7 @@ let recordNamingTests: [Test] = [
     Test("KIFF's key and reason are drawn without direction or control characters") {
         try expectEqual(Record.visible("a\u{202E}b\u{2066}c\u{200F}d"), "abcd")
         try expectEqual(Record.visible("a\nb\tc\u{7}d"), "a b c d")
-        let entry = try line("a", call: #"{"proposal_id":"p","entity_id":"tc-‮a","reason":"over\nthe limit"}"#)
+        let entry = try line("a", call: #"{"proposal_id":"p","entity_id":"tc-\#u{202E}a","reason":"over\nthe limit"}"#)
         try expectEqual(entry.entityID, "tc-a")
         try expectEqual(entry.reason, "over the limit")
     },
