@@ -69,6 +69,12 @@ struct ProfileWords: Equatable {
     static let cautionKinds: Set<String> = ["missing", "probation", "unpinned"]
     static let path = "/v1/profiles/words?v=2"
 
+    /// The words' path in `language`, the app's (`&lang=`, kiff/cloud#324): KIFF answers the lines in it, the language named
+    /// inside the words, so their digest covers it. English names none, so its request and words are as before.
+    static func path(language: String) -> String {
+        language.isEmpty || language == "en" ? path : path + "&lang=" + CloudClient.query(language)
+    }
+
     enum Failure: Error, Equatable {
         /// KIFF answered something that isn't words this app reads.
         case notWords
@@ -113,10 +119,17 @@ struct ProfileWords: Equatable {
 }
 
 extension AccountClient {
-    /// KIFF's words for `profile`, read with the session (`POST /v1/profiles/words?v=2`, the profile canonical), and
-    /// checked (`ProfileWords.checked`) before anything is shown.
+    /// KIFF's words for `profile`, in the app's language, read with the session (`POST /v1/profiles/words?v=2&lang=…`, the
+    /// profile canonical), and checked (`ProfileWords.checked`) before anything is shown. A language KIFF doesn't render is
+    /// refused (400), never answered in English: the words are then asked again with none, in English, as before.
     func profileWords(for profile: JCS.Value, sha256: (Data) -> Data) async throws -> ProfileWords {
-        let answer = try await send("POST", ProfileWords.path, body: try JCS.canonical(profile))
-        return try ProfileWords.checked(answer, profile: profile, sha256: sha256)
+        let body = try JCS.canonical(profile)
+        let asked = ProfileWords.path(language: language)
+        if asked != ProfileWords.path {
+            do {
+                return try ProfileWords.checked(try await send("POST", asked, body: body), profile: profile, sha256: sha256)
+            } catch KIFFError.refused(400, _) {}
+        }
+        return try ProfileWords.checked(try await send("POST", ProfileWords.path, body: body), profile: profile, sha256: sha256)
     }
 }
