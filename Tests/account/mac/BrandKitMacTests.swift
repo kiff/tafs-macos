@@ -11,7 +11,61 @@ private func contract() throws -> [String: Any] {
     return answer
 }
 
+/// The shape 2 kit, its links by named slot, as tafs cloud sends it.
+private func v2() throws -> [String: Any] {
+    let file = try JSONSerialization.jsonObject(with: try Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/brand-kit-v2.json"))) as? [String: Any]
+    guard let answer = file?["answer"] as? [String: Any] else { throw Failure(description: "no answer in the v2 contract") }
+    return answer
+}
+
 let accountBrandKitMacTests: [Test] = [
+    Test("a kit with named links (shape 2) rebuilds from signed_form and is kept, each slot's host its signed URL's") {
+        let read = try BrandKit.read(try JSONSerialization.data(withJSONObject: try v2()), sha256: sha256)
+        try expectEqual(read.kitUnread, false)
+        guard let kit = read.kit, let slots = kit.slots else { throw Failure(description: "no shape 2 kit kept") }
+        try expectEqual(kit.shape, 2)
+        try expectEqual(kit.links, [])
+        try expectEqual(slots.urls.map(\.key), ["website", "privacy", "terms", "support"])
+        try expectEqual(slots.support?.host, "help.acme.example")
+        try expectEqual(slots.supportEmail?.address, "Support@acme.example")
+        try expectEqual(slots.supportEmail?.domain, "acme.example")
+        try expectEqual(slots.other?.label, "Status")
+        try expect(slots.hostsMatch, "every host tafs cloud sent is its value's own")
+        try expectEqual(read.words.slots["support_email"], "Support email")
+        try expect(read.words.whereShown["accent"] != nil && read.words.whereSlots["website"] != nil, "where each field and slot shows")
+        try expectEqual(read.words.previewTitle, "How your mail looks")
+        try expect(read.words.reshape != nil, "the line for a kit signed in the earlier form")
+    },
+    Test("a shape 2 kit whose slot's host, or support address's domain, isn't its signed value's is unread; one whose drawn slot differs too") {
+        func tampered(_ change: (inout [String: Any]) -> Void) throws -> BrandKit {
+            var answer = try v2()
+            var kit = answer["kit"] as? [String: Any] ?? [:]
+            var links = kit["links"] as? [String: Any] ?? [:]
+            change(&links)
+            kit["links"] = links
+            answer["kit"] = kit
+            return try BrandKit.read(try JSONSerialization.data(withJSONObject: answer), sha256: sha256)
+        }
+        let host = try tampered { links in
+            var website = links["website"] as? [String: Any] ?? [:]
+            website["host_ascii"] = "evil.example"
+            links["website"] = website
+        }
+        try expectEqual(host.kitUnread, true)
+        let email = try tampered { links in
+            var email = links["support_email"] as? [String: Any] ?? [:]
+            email["host_ascii"] = "evil.example"
+            links["support_email"] = email
+        }
+        try expectEqual(email.kitUnread, true)
+        let drawn = try tampered { links in
+            var other = links["other"] as? [String: Any] ?? [:]
+            other["url"] = "https://status.acme.example/elsewhere"
+            other["host_ascii"] = "status.acme.example"
+            links["other"] = other
+        }
+        try expectEqual(drawn.kitUnread, true)
+    },
     Test("Account › Brand's model reads the kit once and keeps it; a read that fails keeps what was shown and says why", awaiting: { @MainActor in
         let answer = try JSONSerialization.data(withJSONObject: try contract())
         var fail = false

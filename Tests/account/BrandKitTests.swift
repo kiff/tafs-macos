@@ -11,13 +11,13 @@ private func contractAnswer() throws -> Data {
 private let brandSession = Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: "dev_1")
 
 let accountBrandKitTests: [Test] = [
-    Test("a kit this Mac can't decode (a later shape, its links as named slots) is unread, never the page; no kit is none") {
+    Test("a kit this Mac can't decode (a shape it doesn't know) is unread, never the page; no kit is none") {
         let file = try JSONSerialization.jsonObject(with: try Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/brand-kit.json"))) as? [String: Any]
         guard var answer = file?["answer"] as? [String: Any], var kit = answer["kit"] as? [String: Any] else {
             throw Failure(description: "no kit in the brand kit contract")
         }
         kit["links"] = ["website": "https://acme.example", "other": ["label": "Status", "url": "https://acme.example/status"]]
-        kit["shape"] = 2
+        kit["shape"] = 3
         answer["kit"] = kit
         let reshaped = try BrandKit.read(try JSONSerialization.data(withJSONObject: answer), sha256: { _ in Data(count: 32) })
         try expectEqual(reshaped.kit, nil)
