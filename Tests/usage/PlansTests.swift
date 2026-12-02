@@ -55,19 +55,28 @@ private func usage(source: String?, plan: String? = "solo", current: String = "s
     return try AccountClient.decoder.decode(KIFFUsage.self, from: Data(json.utf8))
 }
 
+private func balance(_ buy: String) throws -> Usage.Balance {
+    try AccountClient.decoder.decode(Usage.Balance.self, from: Data(#"{"balance":{"state":"ok","words":"w","buy":\#(buy)}}"#.utf8))
+}
+
 let usageTierCheckoutTests: [Test] = [
-    Test("Solo Plus and Max are offered on kiff.dev only while KIFF lists them and nothing bills the plan") {
-        try expect(try usage(source: nil, plan: nil).sellsTiersOnWeb, "no plan yet")
-        try expect(try usage(source: "none").sellsTiersOnWeb, "nothing bills it")
-        for source in ["apple", "google", "stripe", "contract"] {
-            try expect(!(try usage(source: source).sellsTiersOnWeb), "\(source) bills it: changed there")
+    Test("Solo Plus and Max are offered on kiff.dev only when KIFF says they can be bought (buy.tiers), less the one the account is on") {
+        // The fixture: KIFF's can_buy.tiers as tafs cloud passes it through.
+        let fixture = try JSONSerialization.jsonObject(with: try Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/tafs-balance-buy-tiers.json"))) as? [String: Any]
+        guard let answer = fixture?["answer"] else { throw Failure(description: "tafs-balance-buy-tiers.json has no answer") }
+        let buy = try JSONSerialization.data(withJSONObject: answer)
+        let said = try balance(String(decoding: buy, as: UTF8.self))
+        try expect(said.offersTiers, "the fixture offers the tiers")
+        try expectEqual(try usage(source: nil).tiersOnWeb(said).map(\.id), ["plus", "max"])
+        try expectEqual(try usage(source: nil, current: "plus").tiersOnWeb(said).map(\.id), ["max"])
+        // Anything but true, or no balance read yet: nothing offered.
+        for other in [#"{"tiers":false}"#, #"{}"#, #"{"tiers":null}"#, #"{"tiers":"yes"}"#, #"{"tiers":{}}"#] {
+            try expect(try usage(source: nil).tiersOnWeb(try balance(other)).isEmpty, "buy \(other)")
         }
-        for plan in ["team", "company", "internal"] {
-            try expect(!(try usage(source: nil, plan: plan).sellsTiersOnWeb), "\(plan) isn't Solo")
-        }
-        // While KIFF's tiers are off (Solo alone): nothing offered.
+        try expectEqual(try usage(source: nil).tiersOnWeb(nil).count, 0)
+        // While KIFF's tiers are off (Solo alone): nothing to list, whatever buy says.
         let off = try AccountClient.decoder.decode(KIFFUsage.self, from: Data(#"{"store":{"solo_product":"s","plans":[{"id":"solo","name":"Solo","line":"l","current":true}]}}"#.utf8))
-        try expect(!off.sellsTiersOnWeb, "the switch is off")
+        try expectEqual(off.tiersOnWeb(said).count, 0)
         try expectEqual(KIFFUsage.webPlan("plus"), "solo_plus")
         try expectEqual(KIFFUsage.webPlan("max"), "solo_max")
         try expectEqual(KIFFUsage.webPlan("solo"), nil)

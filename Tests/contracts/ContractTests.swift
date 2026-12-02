@@ -22,7 +22,9 @@ private let read = ["ai-consent.json", "home.json", "home-paused.json", "recipes
                          // account part's BrandCheckMacTests.
                          "brand-kit-check.json", "brand-kit-refused.json", "brand-kit-v2.json", "brand-kit-v2-check.json",
                          // KIFF's Solo plans (store.plans), read by the usage part's PlansTests.
-                         "kiff-usage-plans.json"]
+                         "kiff-usage-plans.json",
+                         // KIFF's can_buy.tiers as tafs cloud's balance.buy.tiers, read by the usage part's PlansTests.
+                         "tafs-balance-buy-tiers.json"]
 private let notYet = [
     "commerce-v1.json": "the commerce contract (shopping with a taf), with the Mac's commerce screens; its fixtures are in commerce-v1-fixtures",
     "coach-result-fields.json": "the taf fields tafs cloud reads from a Coach result: tafs cloud's contract with its runtime, which no Mac screen reads",
@@ -47,7 +49,6 @@ private let notYet = [
     "coach-wording.json": "Coach's wording rules, for tafs cloud's Setup and kiff/agents: no app draws a screen from it",
     "chrome-welcome.json": "planque's welcome to a Chrome, for the Chrome extension: no desktop app reads it",
     "chrome-connections.json": "planque's list of a Chrome's connections, for the Chrome extension: no desktop app reads it",
-    "tafs-balance-buy-tiers.json": "balance.buy.tiers, for the phones' in-app tier buy: the Mac's Plus and Max link out follows KIFF's store.tiers and who bills",
 ]
 
 /// A fixture's cases (`{about, cases: [{name, status, body}]}`), each body as the bytes the app would read.

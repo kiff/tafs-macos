@@ -98,7 +98,8 @@ final class UsageModel: ObservableObject {
         do {
             return try await account.tierCheckout(tier)
         } catch let refused as TierCheckoutRefused {
-            planMessage = refused.message ?? Words.app("billing.request.not_sent", ["why": refused.code])
+            planMessage = refused.message
+                ?? Words.app("billing.request.not_sent", ["why": Self.plainWhy(KIFFError.refused(status: refused.status, code: refused.code))])
         } catch {
             planMessage = Words.app("billing.request.not_sent", ["why": Self.plainWhy(error)])
         }
@@ -354,10 +355,10 @@ struct UsageView: View {
                 if let line = store.plansWords?.noRollover {
                     Text(verbatim: line).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
                 }
-                // Bought on kiff.dev from here, for whoever manages billing, when nothing bills the plan yet: KIFF's
-                // checkout opens in the browser (cloud#300's route), one button per tier the account isn't on.
-                if managesBilling, u.sellsTiersOnWeb {
-                    ForEach(store.tiers.filter { !$0.current && KIFFUsage.webPlan($0.id) != nil }) { plan in
+                // Bought on kiff.dev from here, for whoever manages billing, when KIFF says the tiers can be bought:
+                // KIFF's checkout opens in the browser (cloud#300's route), one button per tier the account isn't on.
+                if managesBilling, case .loaded(let balance) = model.balance {
+                    ForEach(u.tiersOnWeb(balance)) { plan in
                         Button(words("billing.tier_on_web", ["plan": plan.name])) {
                             Task { @MainActor in
                                 if let url = await model.tierCheckout(plan.id) { NSWorkspace.shared.open(url) }

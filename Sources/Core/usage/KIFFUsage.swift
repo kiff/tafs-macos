@@ -153,18 +153,12 @@ struct KIFFUsage: Decodable, Equatable {
     /// Apple bills the plan, so it's managed in the Apple account's subscriptions (Manage).
     var managedByApple: Bool { billing?.source == "apple" }
 
-    /// Solo Plus and Solo Max may be bought on kiff.dev from this Mac: KIFF lists the tiers (they're on sale), and
-    /// nothing bills the account's plan now, so no store or Stripe plan would be paid twice. KIFF checks it all again.
-    var sellsTiersOnWeb: Bool {
-        guard let store, !store.tiers.isEmpty else { return false }
-        switch billing?.source {
-        case nil, "none": break
-        default: return false
-        }
-        switch plan {
-        case "team", "company", "internal": return false
-        default: return true
-        }
+    /// The tiers this Mac offers on kiff.dev: KIFF decides who may buy them (`balance.buy.tiers`, its `can_buy.tiers`),
+    /// so the Mac keeps no rule of its own; KIFF's store gives the list, less the one the account is on. KIFF checks
+    /// it all again at checkout.
+    func tiersOnWeb(_ balance: Usage.Balance?) -> [Store.Plan] {
+        guard balance?.offersTiers == true, let store else { return [] }
+        return store.tiers.filter { !$0.current && Self.webPlan($0.id) != nil }
     }
 
     /// The checkout plan for a tier KIFF lists, from a closed set: "solo_plus" for `plus`, "solo_max" for `max`; nil for
