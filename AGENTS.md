@@ -15,3 +15,4 @@ The code map is local only, and nothing it generates is committed (`.trail/` is 
 - Never use `--deep`, `share`, `init --connect` or `init --team`: `--deep` sends code out, and `--team` commits the map.
 - Don't set `OPENROUTER_API_KEY` or `ORCAROUTER_API_KEY` where it runs.
 - Don't run it in a folder whose `.env` holds secrets: it reads `.env` from where it runs.
+- `trail build` writes `graft/`, `.ignore` and a `.gitignore` line: check `git status` and commit none of them.

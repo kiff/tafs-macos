@@ -5,4 +5,4 @@ __pycache__/
 .trail/
 **/graft/.cache/
 /graft/
-.ignore
+/.ignore
