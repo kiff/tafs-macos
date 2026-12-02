@@ -11,6 +11,27 @@ private func contractAnswer() throws -> Data {
 private let brandSession = Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: "dev_1")
 
 let accountBrandKitTests: [Test] = [
+    Test("a kit this Mac can't decode (a later shape, its links as named slots) is unread, never the page; no kit is none") {
+        let file = try JSONSerialization.jsonObject(with: try Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/brand-kit.json"))) as? [String: Any]
+        guard var answer = file?["answer"] as? [String: Any], var kit = answer["kit"] as? [String: Any] else {
+            throw Failure(description: "no kit in the brand kit contract")
+        }
+        kit["links"] = ["website": "https://acme.example", "other": ["label": "Status", "url": "https://acme.example/status"]]
+        kit["shape"] = 2
+        answer["kit"] = kit
+        let reshaped = try BrandKit.read(try JSONSerialization.data(withJSONObject: answer), sha256: { _ in Data(count: 32) })
+        try expectEqual(reshaped.kit, nil)
+        try expectEqual(reshaped.kitUnread, true)
+        try expectEqual(reshaped.words.title, "Brand")
+        try expect(reshaped.words.unread != nil, "tafs cloud's unread line is there to say")
+        answer["kit"] = NSNull()
+        let none = try BrandKit.read(try JSONSerialization.data(withJSONObject: answer), sha256: { _ in Data(count: 32) })
+        try expectEqual(none.kit, nil)
+        try expectEqual(none.kitUnread, false)
+        answer["kit"] = nil
+        let absent = try BrandKit.read(try JSONSerialization.data(withJSONObject: answer), sha256: { _ in Data(count: 32) })
+        try expectEqual(absent.kitUnread, false)
+    },
     Test("the brand kit reads as tafs cloud's contract pins it: the signed kit, its own hosts, the limits as data and every word") {
         let read = try AccountClient.decoder.decode(BrandKit.self, from: try contractAnswer())
         guard let kit = read.kit else { throw Failure(description: "no signed kit read") }
