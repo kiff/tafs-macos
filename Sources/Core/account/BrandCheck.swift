@@ -1,15 +1,11 @@
 import Foundation
 
 extension BrandKit {
-    /// A kit's fields as the edit screen holds them, in `signed_form`'s shape (kiff/tafs `contracts/brand-kit-check.json`):
-    /// what's sent to be checked, and what a check's signed form must be read back as before it's drawn. The app checks
-    /// none of their rules: tafs cloud trims, lower-cases the colours, drops an empty footer line and says why it refuses.
+    /// A kit's fields as the edit screen holds them, in `signed_form`'s shape 2 (kiff/tafs `contracts/brand-kit-v2-check.json`):
+    /// what's sent to be checked, and what a check's signed form must be read back as before it's drawn. Its links are
+    /// named slots, each absent when empty. The app checks none of their rules: tafs cloud trims, lower-cases the colours
+    /// and the support address's domain, drops an empty footer line, and says why it refuses.
     struct Fields: Equatable {
-        struct Link: Equatable {
-            var label: String
-            var url: String
-        }
-
         var name = ""
         var signature = ""
         var legalName = ""
@@ -20,13 +16,24 @@ extension BrandKit {
         var footer: [String: String] = [:]
         var accent = ""
         var ink = ""
-        var links: [Link] = []
+        /// The named link slots, each "" when empty.
+        var website = ""
+        var privacy = ""
+        var terms = ""
+        var support = ""
+        var supportEmail = ""
+        var otherLabel = ""
+        var otherURL = ""
         /// The logo tafs cloud keeps, by its SHA-256, or "" for none.
         var logoSHA256 = ""
 
+        /// The URL slots' keys, in tafs cloud's slot order.
+        static let urlSlots = ["website", "privacy", "terms", "support"]
+
         init() {}
 
-        /// The fields of a kit as it was signed, to edit from.
+        /// The fields of a kit as it was signed, to edit from. A shape 1 kit's list of links has no slots to go in, so
+        /// they start empty, and the kit is signed again in the new form.
         init(_ kit: Kit) {
             name = kit.name
             signature = kit.signature
@@ -37,28 +44,44 @@ extension BrandKit {
             footer = kit.footer
             accent = kit.colours.accent
             ink = kit.colours.ink
-            links = kit.links.map { Link(label: $0.label, url: $0.url) }
+            if let slots = kit.slots {
+                website = slots.website?.url ?? ""
+                privacy = slots.privacy?.url ?? ""
+                terms = slots.terms?.url ?? ""
+                support = slots.support?.url ?? ""
+                supportEmail = slots.supportEmail?.address ?? ""
+                otherLabel = slots.other?.label ?? ""
+                otherURL = slots.other?.url ?? ""
+            }
             logoSHA256 = kit.logo?.sha256 ?? ""
         }
 
-        /// The fields read from a signed form: every member it must hold, each a string, and nothing more; nil for any
-        /// other shape, so a check's form is never drawn with a member missing or one the sheet doesn't show.
+        /// The fields read from a signed form: every member it must hold, each a string, its links as named slots, and
+        /// nothing more; nil for any other shape, so a check's form is never drawn with a member missing or one the
+        /// sheet doesn't show.
         init?(_ form: JCS.Value) {
             guard let name = form["name"]?.string, let signature = form["signature"]?.string, let company = form["company"],
                   let legal = company["legal_name"]?.string, let registry = company["registry"]?.string,
                   let address = company["address"]?.string, let vat = company["vat"]?.string,
                   case .object(let footer)? = form["footer"], let accent = form["colours"]?["accent"]?.string,
-                  let ink = form["colours"]?["ink"]?.string, let links = form["links"]?.array,
+                  let ink = form["colours"]?["ink"]?.string, case .object(let links)? = form["links"],
                   let logo = form["logo_sha256"]?.string else { return nil }
             var lines: [String: String] = [:]
             for (language, line) in footer {
                 guard let line = line.string else { return nil }
                 lines[language] = line
             }
-            var read: [Link] = []
-            for link in links {
-                guard let label = link["label"]?.string, let url = link["url"]?.string else { return nil }
-                read.append(Link(label: label, url: url))
+            func slot(_ key: String) -> String? {
+                guard let value = links[key] else { return "" }
+                return value.string
+            }
+            guard let website = slot("website"), let privacy = slot("privacy"), let terms = slot("terms"),
+                  let support = slot("support"), let email = slot("support_email") else { return nil }
+            var otherLabel = "", otherURL = ""
+            if let other = links["other"] {
+                guard let label = other["label"]?.string, let url = other["url"]?.string else { return nil }
+                otherLabel = label
+                otherURL = url
             }
             self.name = name
             self.signature = signature
@@ -69,45 +92,84 @@ extension BrandKit {
             self.footer = lines
             self.accent = accent
             self.ink = ink
-            self.links = read
+            self.website = website
+            self.privacy = privacy
+            self.terms = terms
+            self.support = support
+            supportEmail = email
+            self.otherLabel = otherLabel
+            self.otherURL = otherURL
             logoSHA256 = logo
+            // An empty slot is absent in tafs cloud's form, so one sent as "" isn't this form.
             guard value == form else { return nil }
         }
 
-        /// The fields as `signed_form`'s object, which tafs cloud checks and hashes.
+        /// The URL in a URL slot, by its key.
+        func url(_ slot: String) -> String {
+            switch slot {
+            case "website": return website
+            case "privacy": return privacy
+            case "terms": return terms
+            case "support": return support
+            default: return ""
+            }
+        }
+
+        /// The fields as `signed_form`'s object, which tafs cloud checks and hashes: each slot only when it has a value.
         var value: JCS.Value {
-            .object([
+            var links: [String: JCS.Value] = [:]
+            for key in Self.urlSlots where !url(key).isEmpty { links[key] = .string(url(key)) }
+            if !supportEmail.isEmpty { links["support_email"] = .string(supportEmail) }
+            if !otherLabel.isEmpty || !otherURL.isEmpty {
+                links["other"] = .object(["label": .string(otherLabel), "url": .string(otherURL)])
+            }
+            return .object([
                 "name": .string(name),
                 "signature": .string(signature),
                 "company": .object(["legal_name": .string(legalName), "registry": .string(registry),
                                     "address": .string(address), "vat": .string(vat)]),
                 "footer": .object(footer.mapValues { .string($0) }),
                 "colours": .object(["accent": .string(accent), "ink": .string(ink)]),
-                "links": .array(links.map { .object(["label": .string($0.label), "url": .string($0.url)]) }),
+                "links": .object(links),
                 "logo_sha256": .string(logoSHA256),
             ])
         }
 
         /// Every line the sign sheet draws.
         var lines: [String] {
-            [name, signature, legalName, registry, address, vat, accent, ink, logoSHA256]
-                + footer.keys + footer.values + links.flatMap { [$0.label, $0.url] }
+            [name, signature, legalName, registry, address, vat, accent, ink, logoSHA256, website, privacy, terms, support,
+             supportEmail, otherLabel, otherURL] + footer.keys + footer.values
         }
 
-        /// The hosts the links name, as tafs cloud names them in its prompt: each signed URL's own host, https only, in
-        /// ASCII and lower case, once each, in the links' order. Nil when a link has none, so its check is never signed.
+        /// The hosts the links name, as tafs cloud names them in its prompt: each URL slot's own host (https only), then
+        /// the support address's domain, then the other link's host, in ASCII and lower case, once each, in slot order.
+        /// Nil when a filled slot names none, so its check is never signed.
         var hosts: [String]? {
-            var hosts: [String] = []
-            for link in links {
-                guard let url = URL(string: link.url), url.scheme == "https", let host = url.host?.lowercased(), !host.isEmpty else { return nil }
-                if !hosts.contains(host) { hosts.append(host) }
+            func host(_ value: String) -> String? {
+                guard let url = URL(string: value), url.scheme == "https", let host = url.host?.lowercased(), !host.isEmpty else { return nil }
+                return host
             }
-            return hosts
+            var found: [String] = []
+            func add(_ host: String) { if !found.contains(host) { found.append(host) } }
+            for key in Self.urlSlots where !url(key).isEmpty {
+                guard let h = host(url(key)) else { return nil }
+                add(h)
+            }
+            if !supportEmail.isEmpty {
+                let parts = supportEmail.split(separator: "@", omittingEmptySubsequences: false)
+                guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty else { return nil }
+                add(parts[1].lowercased())
+            }
+            if !otherURL.isEmpty {
+                guard let h = host(otherURL) else { return nil }
+                add(h)
+            }
+            return found
         }
     }
 }
 
-/// tafs cloud's check of a kit before it's signed (`POST /v1/brand/check`, kiff/tafs `contracts/brand-kit-check.json`),
+/// tafs cloud's check of a kit before it's signed (`POST /v1/brand/check`, kiff/tafs `contracts/brand-kit-v2-check.json`),
 /// never kept: the form it would sign, as it normalised it, that form's exact JCS bytes and their SHA-256, the hosts and
 /// the prompt the key is asked with. The sign sheet draws `fields`, the form itself, never what was typed, so what's
 /// drawn is what's signed; and the Mac signs only a check it rebuilt here (`read`).
@@ -166,5 +228,35 @@ extension CloudClient {
         guard (200..<300).contains(status) else { throw CloudRefusal(status: status, body: answer) }
         guard let check = BrandCheck.read(answer, sha256: sha256) else { throw KIFFError.unreadable }
         return check
+    }
+}
+
+/// tafs cloud's preview of a draft (`POST /v1/brand/preview`): the draft through the same mail as real mail, as HTML,
+/// never sent or kept. The Mac draws it in a view with no script and no network (`BrandPreviewView`), so what it holds
+/// can't run or reach anything; its logo is inlined by tafs cloud as `data:`.
+struct BrandPreview: Equatable {
+    /// A support reply, as KIFF's support mail would draw it.
+    let replyHTML: String
+    /// A mail to the owner, as tafs would draw it.
+    let ownerHTML: String?
+
+    /// Read from the preview's answer; nil without a reply's HTML.
+    static func read(_ answer: Data) -> BrandPreview? {
+        guard let sent = try? JCS.parse(answer), let reply = sent["reply"]?["html"]?.string, !reply.isEmpty else { return nil }
+        return BrandPreview(replyHTML: reply, ownerHTML: sent["owner"]?["html"]?.string)
+    }
+}
+
+extension CloudClient {
+    /// The draft rendered as mail (`POST /v1/brand/preview`), sent as its JCS bytes, as `/check` is. A field tafs cloud
+    /// refuses throws `CloudRefusal` with its words; an answer without a reply's HTML is unreadable.
+    func brandPreview(_ fields: BrandKit.Fields) async throws -> BrandPreview {
+        let headers = ["Authorization": "Bearer \(session.accessToken)", "Accept": "application/json", "Content-Type": "application/json",
+                       "Accept-Language": language, "User-Agent": "tafs-macos"]
+        let body = try JCS.canonical(fields.value)
+        let (status, answer) = try await transport.send(HTTPRequest(method: "POST", path: "/v1/brand/preview", headers: headers, body: body))
+        guard (200..<300).contains(status) else { throw CloudRefusal(status: status, body: answer) }
+        guard let preview = BrandPreview.read(answer) else { throw KIFFError.unreadable }
+        return preview
     }
 }

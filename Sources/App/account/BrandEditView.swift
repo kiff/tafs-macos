@@ -96,6 +96,7 @@ struct BrandEditForm: View {
                         .accessibilityLabel(Text(verbatim: name))
                 }
                 if let line = words.help[key] { help(line) }
+                shown(key)
             }
         }
     }
@@ -116,7 +117,18 @@ struct BrandEditForm: View {
                     .textFieldStyle(.roundedBorder)
                     .accessibilityLabel(Text(verbatim: label))
                 if let line = words.help[key] { help(line) }
+                shown(key)
             }
+        }
+    }
+
+    /// Where a field shows in the mail, in tafs cloud's words (`words.where`). The company lines share one, drawn once,
+    /// under the last of them.
+    @ViewBuilder private func shown(_ key: String) -> some View {
+        let field = key == "vat" ? "company" : key
+        if !["legal_name", "registry", "address"].contains(key), let line = words.whereShown[field] {
+            Text(verbatim: line).font(.system(size: 12)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("brand.where.\(field)")
         }
     }
 
@@ -134,6 +146,7 @@ struct BrandEditForm: View {
             let lines = model.draft?.footer ?? [:]
             VStack(alignment: .leading, spacing: 6) {
                 self.label("footer", label)
+                shown("footer")
                 ForEach(lines.keys.sorted(), id: \.self) { code in
                     HStack(spacing: 8) {
                         Text(verbatim: code).font(.system(size: 12, design: .monospaced)).foregroundColor(Theme.dim).frame(width: 52, alignment: .leading)
@@ -161,32 +174,49 @@ struct BrandEditForm: View {
         }
     }
 
-    /// The links, each its label and URL, up to tafs cloud's limit.
+    /// The links, by named slot (shape 2): each under tafs cloud's name for it, with where it shows; the support address
+    /// as text; and one other link with a label of its own. A slot left empty isn't sent.
     @ViewBuilder private var links: some View {
-        if let label = words.fields["links"] {
-            let count = model.draft?.links.count ?? 0
-            VStack(alignment: .leading, spacing: 6) {
-                self.label("links", label)
-                ForEach(0..<count, id: \.self) { index in
+        VStack(alignment: .leading, spacing: 10) {
+            if let label = words.fields["links"] { self.label("links", label) }
+            ForEach(BrandKit.Fields.urlSlots, id: \.self) { key in
+                slot(key, binding(Self.slotPath(key)), prompt: "https://")
+            }
+            slot("support_email", binding(\.supportEmail), prompt: "name@example.com")
+            if let name = words.slots["other"] {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: name).font(.system(size: 12, weight: .medium)).foregroundColor(Theme.soft)
                     HStack(spacing: 8) {
-                        TextField("", text: linkBinding(index, \.label)).textFieldStyle(.roundedBorder).frame(width: 140)
-                        TextField("https://", text: linkBinding(index, \.url)).textFieldStyle(.roundedBorder)
-                        if let remove = words.actions["link_remove"] {
-                            Button(remove) { if index < count { model.draft?.links.remove(at: index) } }.buttonStyle(.borderless)
-                        }
+                        TextField("", text: binding(\.otherLabel)).textFieldStyle(.roundedBorder).frame(width: 140)
+                            .accessibilityLabel(Text(verbatim: name))
+                        TextField("https://", text: binding(\.otherURL)).textFieldStyle(.roundedBorder)
+                            .accessibilityLabel(Text(verbatim: name))
                     }
+                    if let line = words.whereSlots["other"] { help(line) }
                 }
-                if let add = words.actions["link_add"], count < limits.linksMax {
-                    Button(add) { model.draft?.links.append(.init(label: "", url: "")) }.buttonStyle(.borderless)
-                }
-                if let line = words.help["links"] { help(line) }
             }
         }
     }
 
-    private func linkBinding(_ index: Int, _ path: WritableKeyPath<BrandKit.Fields.Link, String>) -> Binding<String> {
-        Binding(get: { (model.draft?.links.indices.contains(index) ?? false) ? model.draft?.links[index][keyPath: path] ?? "" : "" },
-                set: { if model.draft?.links.indices.contains(index) ?? false { model.draft?.links[index][keyPath: path] = $0 } })
+    /// One named slot under tafs cloud's name for it, with where it shows; a slot tafs cloud names nothing isn't drawn.
+    @ViewBuilder private func slot(_ key: String, _ value: Binding<String>, prompt: String) -> some View {
+        if let name = words.slots[key] {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: name).font(.system(size: 12, weight: .medium)).foregroundColor(Theme.soft)
+                TextField(prompt, text: value).textFieldStyle(.roundedBorder)
+                    .accessibilityLabel(Text(verbatim: name))
+                if let line = words.whereSlots[key] { help(line) }
+            }
+        }
+    }
+
+    static func slotPath(_ key: String) -> WritableKeyPath<BrandKit.Fields, String> {
+        switch key {
+        case "website": return \.website
+        case "privacy": return \.privacy
+        case "terms": return \.terms
+        default: return \.support
+        }
     }
 
     /// The logo: added, changed or removed. A picked file goes to tafs cloud, which draws it again and names it.
@@ -205,6 +235,7 @@ struct BrandEditForm: View {
                     }
                 }
                 if let line = words.help["logo"] { help(line) }
+                shown("logo")
             }
         }
     }
@@ -315,15 +346,20 @@ struct BrandSignSheet: View {
         }
     }
 
-    /// Every link by its label and URL, as it goes into each mail, then the hosts they name.
+    /// Every link by its slot's name and its URL or address, as it goes into each mail, then the hosts they name.
     @ViewBuilder private var links: some View {
-        if !check.fields.links.isEmpty {
+        let f = check.fields
+        let rows: [(String, String)] = BrandKit.Fields.urlSlots.compactMap { key in
+            f.url(key).isEmpty ? nil : (words.slots[key] ?? key, f.url(key))
+        } + (f.supportEmail.isEmpty ? [] : [(words.slots["support_email"] ?? "support_email", f.supportEmail)])
+          + (f.otherURL.isEmpty ? [] : [(f.otherLabel, f.otherURL)])
+        if !rows.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: words.signHosts ?? words.fields["links"] ?? "").font(.system(size: 12, weight: .medium)).foregroundColor(Theme.soft)
-                ForEach(Array(check.fields.links.enumerated()), id: \.offset) { _, link in
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(verbatim: link.label).font(.system(size: 14)).foregroundColor(Theme.ink)
-                        Text(verbatim: link.url).font(.system(size: 12)).foregroundColor(Theme.soft).textSelection(.enabled)
+                        Text(verbatim: row.0).font(.system(size: 14)).foregroundColor(Theme.ink)
+                        Text(verbatim: row.1).font(.system(size: 12)).foregroundColor(Theme.soft).textSelection(.enabled)
                     }
                     .accessibilityIdentifier("brand.sign-link")
                 }

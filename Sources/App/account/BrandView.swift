@@ -25,15 +25,26 @@ final class BrandModel: ObservableObject {
     private let checking: (BrandKit.Fields) async throws -> BrandCheck
     private let uploading: (Data) async throws -> String
     private let logo: (String) async throws -> Data?
+    private let previewing: (BrandKit.Fields) async throws -> BrandPreview
+    /// The draft as mail, from tafs cloud (`POST /v1/brand/preview`); the last one that came, until the next.
+    @Published private(set) var preview: BrandPreview?
 
     init(read: @escaping () async throws -> BrandKit,
          check: @escaping (BrandKit.Fields) async throws -> BrandCheck = { _ in throw KIFFError.unreadable },
          upload: @escaping (Data) async throws -> String = { _ in throw KIFFError.unreadable },
-         logo: @escaping (String) async throws -> Data? = { _ in nil }) {
+         logo: @escaping (String) async throws -> Data? = { _ in nil },
+         preview: @escaping (BrandKit.Fields) async throws -> BrandPreview = { _ in throw KIFFError.unreadable }) {
         self.read = read
         checking = check
         uploading = upload
         self.logo = logo
+        previewing = preview
+    }
+
+    /// Asks tafs cloud for the draft as mail. A draft it refuses keeps the last preview: Check and sign says why.
+    func refreshPreview() async {
+        guard let draft else { return }
+        if let fresh = try? await previewing(draft), self.draft == draft { preview = fresh }
     }
 
     convenience init(cloud: CloudClient) {
@@ -41,7 +52,8 @@ final class BrandModel: ObservableObject {
         self.init(read: { try await cloud.brand(sha256: sha256) },
                   check: { try await cloud.brandCheck($0, sha256: sha256) },
                   upload: { try await cloud.uploadBrandLogo($0) },
-                  logo: { try await cloud.brandLogo($0, hash: sha256) })
+                  logo: { try await cloud.brandLogo($0, hash: sha256) },
+                  preview: { try await cloud.brandPreview($0) })
     }
 
     /// Opens the form on the kit as signed, or on empty fields when none is.
@@ -52,6 +64,7 @@ final class BrandModel: ObservableObject {
 
     func cancel() {
         draft = nil
+        preview = nil
         check = nil
         problem = nil
     }
@@ -112,6 +125,7 @@ final class BrandModel: ObservableObject {
         }
         self.check = nil
         draft = nil
+        preview = nil
         await load()
         return true
     }
@@ -141,6 +155,7 @@ struct BrandView: View {
                     }
                     if model.draft != nil {
                         BrandEditForm(model: model, words: brand.words, limits: brand.limits)
+                        BrandPreviewPanel(model: model, words: brand.words)
                     } else if brand.kitUnread {
                         // A kit came that can't be shown as signed: tafs cloud's words say mail keeps the last one signed.
                         Text(verbatim: brand.words.unread ?? brand.words.none).font(.system(size: 14)).foregroundColor(Theme.amberText)
@@ -180,15 +195,24 @@ struct BrandView: View {
     /// The signed kit, each field under tafs cloud's label for it.
     private func kitPanel(_ kit: BrandKit.Kit, words: BrandKit.Words) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            field(words.fields["name"], kit.name)
-            field(words.fields["signature"], kit.signature)
-            field(words.fields["legal_name"], kit.company.legalName)
-            field(words.fields["registry"], kit.company.registry)
-            field(words.fields["address"], kit.company.address)
-            field(words.fields["vat"], kit.company.vat)
+            // A kit signed in the earlier form is shown as signed, with tafs cloud's line to sign it again.
+            if kit.shape == 1, let reshape = words.reshape {
+                Text(verbatim: reshape).font(.system(size: 13)).foregroundColor(Theme.amberText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("brand.reshape")
+            }
+            Group {
+                field(words.fields["name"], kit.name)
+                field(words.fields["signature"], kit.signature)
+                field(words.fields["legal_name"], kit.company.legalName)
+                field(words.fields["registry"], kit.company.registry)
+                field(words.fields["address"], kit.company.address)
+                field(words.fields["vat"], kit.company.vat)
+            }
             footers(kit, label: words.fields["footer"])
             colours(kit, accent: words.fields["accent"], ink: words.fields["ink"])
             links(kit, label: words.fields["links"])
+            slots(kit, words: words)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -256,6 +280,34 @@ struct BrandView: View {
                     .accessibilityIdentifier("brand.link")
                 }
             }
+        }
+    }
+
+    /// A shape 2 kit's links, each under its slot's name: its signed URL, or the support address as text.
+    @ViewBuilder private func slots(_ kit: BrandKit.Kit, words: BrandKit.Words) -> some View {
+        if let slots = kit.slots {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(slots.urls, id: \.key) { key, slot in
+                    slotRow(words.slots[key], slot.url)
+                }
+                if let email = slots.supportEmail {
+                    slotRow(words.slots["support_email"], email.address)
+                }
+                if let other = slots.other {
+                    slotRow(other.label, other.url)
+                }
+            }
+        }
+    }
+
+    /// One slot: its name, then its signed URL or address in full, which names its own host.
+    @ViewBuilder private func slotRow(_ name: String?, _ value: String) -> some View {
+        if let name {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: name).font(.system(size: 12, weight: .medium)).foregroundColor(Theme.soft)
+                Text(verbatim: value).font(.system(size: 14)).foregroundColor(Theme.ink).textSelection(.enabled)
+            }
+            .accessibilityIdentifier("brand.slot")
         }
     }
 

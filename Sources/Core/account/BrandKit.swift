@@ -17,6 +17,9 @@ struct BrandKit: Decodable, Equatable {
     let words: Words
 
     struct Kit: Decodable, Equatable {
+        /// The kit's form: 1, links as a list (kept as signed, drawn read-only with `words.reshape`), or 2, links by
+        /// named slot (`slots`).
+        let shape: Int
         let version: Int
         let name: String
         let signature: String
@@ -24,7 +27,10 @@ struct BrandKit: Decodable, Equatable {
         /// The footer line, by language.
         let footer: [String: String]
         let colours: Colours
+        /// A shape 1 kit's links, as signed; none for shape 2.
         let links: [Link]
+        /// A shape 2 kit's links, by slot; nil for shape 1.
+        let slots: Slots?
         /// The logo tafs cloud re-encoded, by its SHA-256, or nil for none.
         let logo: Logo?
         /// The SHA-256 of the signed form (JCS, RFC 8785), as the owner signed it.
@@ -69,6 +75,63 @@ struct BrandKit: Decodable, Equatable {
                 sentHostASCII = try c.decode(String.self, forKey: .hostASCII)
             }
         }
+        /// A shape 2 kit's links by named slot (kiff/tafs `contracts/brand-kit-v2.json`), each absent when empty. Each URL's
+        /// host is drawn from the signed URL itself; tafs cloud's `host_ascii` must say the same, or the kit is unread.
+        struct Slots: Decodable, Equatable {
+            /// A link in a named slot: its signed URL, and the host tafs cloud read from it.
+            struct URLSlot: Decodable, Equatable {
+                let url: String
+                let sentHostASCII: String
+                var host: String { URL(string: url)?.host?.lowercased() ?? "" }
+                var hostMatches: Bool { !host.isEmpty && sentHostASCII.lowercased() == host }
+                enum CodingKeys: String, CodingKey { case url, sentHostASCII = "host_ascii" }
+            }
+            /// The support address, drawn as text, and the domain tafs cloud read from it.
+            struct EmailSlot: Decodable, Equatable {
+                let address: String
+                let sentHostASCII: String
+                /// The address's domain, lower case: what's after its one `@`.
+                var domain: String {
+                    let parts = address.split(separator: "@", omittingEmptySubsequences: false)
+                    return parts.count == 2 ? parts[1].lowercased() : ""
+                }
+                var hostMatches: Bool { !domain.isEmpty && sentHostASCII.lowercased() == domain }
+                enum CodingKeys: String, CodingKey { case address, sentHostASCII = "host_ascii" }
+            }
+            /// The one link with a label of its own.
+            struct OtherSlot: Decodable, Equatable {
+                let label: String
+                let url: String
+                let sentHostASCII: String
+                var host: String { URL(string: url)?.host?.lowercased() ?? "" }
+                var hostMatches: Bool { !host.isEmpty && sentHostASCII.lowercased() == host }
+                enum CodingKeys: String, CodingKey { case label, url, sentHostASCII = "host_ascii" }
+                init(from decoder: Decoder) throws {
+                    let c = try decoder.container(keyedBy: CodingKeys.self)
+                    label = CallNames.visible(try c.decode(String.self, forKey: .label))
+                    url = try c.decode(String.self, forKey: .url)
+                    sentHostASCII = try c.decode(String.self, forKey: .sentHostASCII)
+                }
+            }
+
+            var website: URLSlot?
+            var privacy: URLSlot?
+            var terms: URLSlot?
+            var support: URLSlot?
+            var supportEmail: EmailSlot?
+            var other: OtherSlot?
+            enum CodingKeys: String, CodingKey { case website, privacy, terms, support, supportEmail = "support_email", other }
+
+            /// The URL slots, in tafs cloud's slot order, each with its key.
+            var urls: [(key: String, slot: URLSlot)] {
+                [("website", website), ("privacy", privacy), ("terms", terms), ("support", support)].compactMap { key, slot in slot.map { (key, $0) } }
+            }
+            /// Every host tafs cloud sent is the one its signed value names.
+            var hostsMatch: Bool {
+                urls.allSatisfy(\.slot.hostMatches) && (supportEmail?.hostMatches ?? true) && (other?.hostMatches ?? true)
+            }
+        }
+
         struct Logo: Decodable, Equatable {
             let sha256: String
             /// The path tafs cloud serves it at, the account's own only.
@@ -76,7 +139,7 @@ struct BrandKit: Decodable, Equatable {
         }
 
         enum CodingKeys: String, CodingKey {
-            case version, name, signature, company, footer, colours, links, logo, kitSHA256 = "kit_sha256", signed
+            case shape, version, name, signature, company, footer, colours, links, logo, kitSHA256 = "kit_sha256", signed
         }
         enum SignedKeys: String, CodingKey { case at }
         init(from decoder: Decoder) throws {
@@ -87,7 +150,18 @@ struct BrandKit: Decodable, Equatable {
             company = try c.decode(Company.self, forKey: .company)
             footer = try c.decode([String: String].self, forKey: .footer).mapValues(CallNames.visible)
             colours = try c.decode(Colours.self, forKey: .colours)
-            links = try c.decode([Link].self, forKey: .links)
+            shape = try c.decodeIfPresent(Int.self, forKey: .shape) ?? 1
+            switch shape {
+            case 1:
+                links = try c.decode([Link].self, forKey: .links)
+                slots = nil
+            case 2:
+                links = []
+                slots = try c.decode(Slots.self, forKey: .links)
+            default:
+                // A form this app doesn't know is unread (`BrandKit.init`), never drawn half.
+                throw DecodingError.dataCorruptedError(forKey: .shape, in: c, debugDescription: "brand kit shape \(shape)")
+            }
             logo = try c.decodeIfPresent(Logo.self, forKey: .logo)
             kitSHA256 = try c.decode(String.self, forKey: .kitSHA256)
             let signed = try? c.nestedContainer(keyedBy: SignedKeys.self, forKey: .signed)
@@ -142,9 +216,42 @@ struct BrandKit: Decodable, Equatable {
         let unread: String?
         /// What the screen says when a check came back that this Mac can't rebuild (`BrandCheck.read`): nothing was signed.
         let checkUnread: String?
+        /// Where each field shows in the mail, by field (`name`, `signature`, `company`, `footer`, `accent`, `ink`,
+        /// `logo`, `links`), and by slot in `whereSlots`: drawn under each, as Stripe says where each part shows.
+        var whereShown: [String: String] = [:]
+        var whereSlots: [String: String] = [:]
+        /// Each named link slot's name ("Website", "Privacy policy", …), by its key.
+        var slots: [String: String] = [:]
+        /// The preview's heading and its note that nothing is sent or kept.
+        var previewTitle: String? = nil
+        var previewNote: String? = nil
+        /// What a shape 1 kit, signed in the earlier form, says above it: sign it again to use the new fields.
+        var reshape: String? = nil
         enum CodingKeys: String, CodingKey {
             case title, none, fields, help, actions, signHeading = "sign_heading", signFooters = "sign_footers", signHosts = "sign_hosts", unread
-            case checkUnread = "check_unread"
+            case checkUnread = "check_unread", whereShown = "where", slots, preview, reshape
+        }
+        private struct Preview: Decodable { var title: String?; var note: String? }
+        /// `where`: a line per field, and `slots`, a line per slot.
+        private struct Where: Decodable {
+            var lines: [String: String] = [:]
+            var slots: [String: String] = [:]
+            struct Key: CodingKey {
+                var stringValue: String
+                var intValue: Int? { nil }
+                init?(stringValue: String) { self.stringValue = stringValue }
+                init?(intValue: Int) { nil }
+            }
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: Key.self)
+                for key in c.allKeys {
+                    if key.stringValue == "slots" {
+                        slots = ((try? c.decode([String: String].self, forKey: key)) ?? [:]).compactMapValues(brandLine)
+                    } else if let line = brandLine((try? c.decode(String.self, forKey: key)) ?? nil) {
+                        lines[key.stringValue] = line
+                    }
+                }
+            }
         }
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -160,6 +267,14 @@ struct BrandKit: Decodable, Equatable {
             signHosts = line(.signHosts)
             unread = line(.unread)
             checkUnread = line(.checkUnread)
+            let shown = (try? c.decodeIfPresent(Where.self, forKey: .whereShown)) ?? nil
+            whereShown = shown?.lines ?? [:]
+            whereSlots = shown?.slots ?? [:]
+            slots = (((try? c.decodeIfPresent([String: String].self, forKey: .slots)) ?? nil) ?? [:]).compactMapValues(brandLine)
+            let preview = (try? c.decodeIfPresent(Preview.self, forKey: .preview)) ?? nil
+            previewTitle = brandLine(preview?.title)
+            previewNote = brandLine(preview?.note)
+            reshape = line(.reshape)
         }
     }
 
@@ -198,7 +313,8 @@ struct BrandKit: Decodable, Equatable {
             .map { sha256($0).map { String(format: "%02x", $0) }.joined() }
         let drawnForm = drawn(sent)
         if rebuilt != kit.kitSHA256.lowercased() || form == nil || drawnForm != form
-            || !kit.links.allSatisfy(\.hostMatches) || !lines(drawnForm).allSatisfy({ CallNames.visible($0) == $0 }) {
+            || !kit.links.allSatisfy(\.hostMatches) || !(kit.slots?.hostsMatch ?? true)
+            || !lines(drawnForm).allSatisfy({ CallNames.visible($0) == $0 }) {
             read.kit = nil
             read.kitUnread = true
         }
@@ -216,15 +332,34 @@ struct BrandKit: Decodable, Equatable {
         }
     }
 
-    /// The members the screen draws, as tafs cloud sent them, in `signed_form`'s shape: a link's label and URL only (its
-    /// hosts are tafs cloud's reading of the URL), and the logo by its hash, "" for none. Nil when one is missing.
+    /// The members the screen draws, as tafs cloud sent them, in `signed_form`'s shape: a link's label and URL only, or in
+    /// shape 2 each slot's URL or address (its hosts are tafs cloud's reading of them), and the logo by its hash, "" for
+    /// none. Nil when one is missing.
     private static func drawn(_ kit: JCS.Value?) -> JCS.Value? {
         guard let kit, let name = kit["name"], let signature = kit["signature"], let company = kit["company"],
-              let footer = kit["footer"], let colours = kit["colours"], let links = kit["links"]?.array else { return nil }
+              let footer = kit["footer"], let colours = kit["colours"], let sentLinks = kit["links"] else { return nil }
         let logo: JCS.Value = kit["logo"]?["sha256"] ?? .string("")
+        let links: JCS.Value
+        switch sentLinks {
+        case .array(let list):
+            // Shape 1: each link's label and URL.
+            links = .array(list.map { .object(["label": $0["label"] ?? .null, "url": $0["url"] ?? .null]) })
+        case .object(let slots):
+            // Shape 2: each slot's URL, the support address, and the other link's label and URL, as signed.
+            var drawn: [String: JCS.Value] = [:]
+            for (key, slot) in slots {
+                switch key {
+                case "support_email": drawn[key] = slot["address"] ?? .null
+                case "other": drawn[key] = .object(["label": slot["label"] ?? .null, "url": slot["url"] ?? .null])
+                default: drawn[key] = slot["url"] ?? .null
+                }
+            }
+            links = .object(drawn)
+        default:
+            return nil
+        }
         return .object(["name": name, "signature": signature, "company": company, "footer": footer, "colours": colours,
-                        "links": .array(links.map { .object(["label": $0["label"] ?? .null, "url": $0["url"] ?? .null]) }),
-                        "logo_sha256": logo])
+                        "links": links, "logo_sha256": logo])
     }
 }
 

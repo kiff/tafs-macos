@@ -11,7 +11,7 @@ private func answer(_ file: String) throws -> Data {
 }
 
 private func pinnedCheck() throws -> BrandCheck {
-    let vector = try JCS.parse(try Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/brand-kit-check.json")))
+    let vector = try JCS.parse(try Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/brand-kit-v2-check.json")))
     guard let check = BrandCheck.read(try JCS.canonical(vector["answer"]?["answer"] ?? .null), sha256: sha256) else {
         throw Failure(description: "the pinned check isn't read")
     }
@@ -19,8 +19,8 @@ private func pinnedCheck() throws -> BrandCheck {
 }
 
 let accountBrandEditMacTests: [Test] = [
-    Test("Change opens the form on the kit as signed; Cancel closes it with nothing sent", awaiting: { @MainActor in
-        let kit = try answer("brand-kit.json")
+    Test("Change opens the form on the kit as signed, its named links in their slots; Cancel closes it with nothing sent", awaiting: { @MainActor in
+        let kit = try answer("brand-kit-v2.json")
         var checks = 0
         let model = BrandModel(read: { try BrandKit.read(kit, sha256: sha256) }, check: { _ in checks += 1; throw KIFFError.unreadable })
         await model.load()
@@ -30,6 +30,17 @@ let accountBrandEditMacTests: [Test] = [
         model.cancel()
         try expectEqual(model.draft, nil)
         try expectEqual(checks, 0)
+    }),
+    Test("a kit signed in the earlier form opens the form with its own lines, and its links' slots empty to fill again", awaiting: { @MainActor in
+        let kit = try answer("brand-kit.json")
+        let model = BrandModel(read: { try BrandKit.read(kit, sha256: sha256) })
+        await model.load()
+        try expectEqual(model.brand?.kit?.shape, 1)
+        try expect(model.brand?.words.reshape != nil, "tafs cloud's line to sign it again")
+        model.edit()
+        try expectEqual(model.draft?.name, "Acme support")
+        try expectEqual(model.draft?.website, "")
+        try expectEqual(model.draft?.otherURL, "")
     }),
     Test("a check this Mac can't rebuild says tafs cloud's check_unread and opens no sign sheet; a refused field says tafs cloud's words", awaiting: { @MainActor in
         let kit = try answer("brand-kit.json")
