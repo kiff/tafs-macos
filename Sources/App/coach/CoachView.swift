@@ -878,7 +878,10 @@ final class CoachModel: ObservableObject {
     func cardStepOffered(_ card: Thread.Card) -> Bool {
         guard approveWithKey != nil, signRequest != nil, card.type == "approval" else { return false }
         return SetupApproval.offered(connected: card.connected, cardNext: card.signs?.cardNext == true, draft: card.draft,
-                                     shownDraft: card.draft.flatMap { drafts[$0]?.draft?.version })
+                                     shownDraft: card.draft.flatMap { drafts[$0]?.draft }.flatMap { $0.wordsMissing ? nil : $0.version },
+                                     noApp: card.grant == nil,
+                                     signsCard: card.signs?.card == true,
+                                     draftHasNoCards: card.draft.flatMap { drafts[$0]?.draft }.map { ($0.cards ?? []).isEmpty } ?? false)
     }
 
     /// Approve on an approval card's Card step (`SetupApproval`), as the iPad's `approve(_:shown:shownDraft:)` for
@@ -886,8 +889,9 @@ final class CoachModel: ObservableObject {
     /// the draft and version drawn, with exactly the message this Mac builds; then KIFF's draft confirm on the security
     /// key, and what came of it reported, signed by the device key. The connection's step is never signed here.
     func approveCard(_ card: Thread.Card) async {
-        guard case .loaded(let coach, _) = state, answering == nil, cardStepOffered(card), let grant = card.grant,
-              let draft = card.draft, let shown = drafts[draft]?.draft?.version, let approve = approveWithKey,
+        guard case .loaded(let coach, _) = state, answering == nil, cardStepOffered(card),
+              let draft = card.draft, let read = drafts[draft]?.draft, !read.wordsMissing, let shown = Optional(read.version),
+              let approve = approveWithKey,
               let sign = signRequest else { return }
         answering = card.key
         defer { answering = nil }
@@ -895,7 +899,7 @@ final class CoachModel: ObservableObject {
         let tenant = cloud.session.tenant
         do {
             let decision = try await cloud.approval(taf: coach.id, component: card.id,
-                                                    body: .init(grant: grant, draft: draft, shownDraft: shown, session: card.session),
+                                                    body: .init(grant: card.grant, draft: draft, shownDraft: shown, session: card.session),
                                                     proof: await proof?())
             switch decision.outcome {
             case "answered":
@@ -2061,6 +2065,17 @@ struct CoachView: View {
         case .message(let message, _):
             if message.isNote {
                 Text(verbatim: message.text).font(.system(size: 12)).foregroundColor(Theme.dim)
+            } else if message.isContinued {
+                // Where this chat picks up a quiet one: tafs cloud's words as sent, a quiet divider, not a taf's line.
+                HStack(spacing: 10) {
+                    Rectangle().fill(Theme.line).frame(height: 1)
+                    Text(verbatim: CallNames.visible(message.text)).font(.system(size: 12)).foregroundColor(Theme.dim)
+                        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                        .layoutPriority(1)
+                    Rectangle().fill(Theme.line).frame(height: 1)
+                }
+                .padding(.vertical, 4)
+                .accessibilityElement(children: .combine)
             } else {
                 // The words are a person's or the model's: plain text, never a line of the app's.
                 if message.fromPerson {

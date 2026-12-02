@@ -2,3 +2,5 @@ build/
 .shared/
 .DS_Store
 __pycache__/
+.trail/
+**/graft/.cache/

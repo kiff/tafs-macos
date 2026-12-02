@@ -45,14 +45,68 @@ struct KIFFUsage: Decodable, Equatable {
                 once = ((try? c.decodeIfPresent(Bool.self, forKey: .once)) ?? nil) ?? false
             }
         }
+        /// One of the Solo plans KIFF lists (kiff/tafs `contracts/kiff-usage-plans.json`): Solo, Solo Plus, Solo Max,
+        /// in display order, each in KIFF's words. On the Mac nothing is bought: a plan is only shown, the one the
+        /// account is on marked, and where a change is made is said.
+        struct Plan: Decodable, Equatable, Identifiable {
+            let id: String
+            /// "Solo Plus", as KIFF names it in every language.
+            let name: String
+            /// KIFF's line for it ("3,000 credits a month"), in the reader's language.
+            let line: String
+            /// The plan the account is on, as KIFF says: never the app's own reading.
+            var current = false
+            enum CodingKeys: String, CodingKey { case id, name, line, current }
+
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                id = try c.decode(String.self, forKey: .id)
+                name = CallNames.visible(try c.decode(String.self, forKey: .name))
+                line = CallNames.visible(try c.decode(String.self, forKey: .line))
+                current = ((try? c.decodeIfPresent(Bool.self, forKey: .current)) ?? nil) ?? false
+                // `change_note` isn't read: the Mac changes no plan, so what a change does would read as done.
+            }
+        }
+
+        /// KIFF's lines beside the plans: that unused monthly credits end with the month, and, for a plan billed by
+        /// another store, where it's changed.
+        struct PlansWords: Decodable, Equatable {
+            var noRollover: String? = nil
+            var billedElsewhere: String? = nil
+            enum CodingKeys: String, CodingKey { case noRollover = "no_rollover", billedElsewhere = "billed_elsewhere" }
+
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                func line(_ key: CodingKeys) -> String? {
+                    guard let value = (try? c.decodeIfPresent(String.self, forKey: key)) ?? nil else { return nil }
+                    let clean = CallNames.visible(value)
+                    return clean.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : clean
+                }
+                noRollover = line(.noRollover)
+                billedElsewhere = line(.billedElsewhere)
+            }
+        }
+
         let soloProduct: String
         var packs: [Pack] = []
-        enum CodingKeys: String, CodingKey { case soloProduct = "solo_product", packs }
+        /// The Solo plans, read leniently: a row that doesn't read is left out, never the store. While KIFF's tiers
+        /// are off, Solo alone, and the Mac shows no plans list (`tiers`).
+        var plans: [Plan] = []
+        var plansWords: PlansWords? = nil
+        enum CodingKeys: String, CodingKey { case soloProduct = "solo_product", packs, plans, plansWords = "plans_words" }
 
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             soloProduct = try c.decode(String.self, forKey: .soloProduct)
             packs = ((try? c.decodeIfPresent([Lenient<Pack>].self, forKey: .packs)) ?? nil)?.compactMap(\.value) ?? []
+            plans = ((try? c.decodeIfPresent([Lenient<Plan>].self, forKey: .plans)) ?? nil)?.compactMap(\.value) ?? []
+            plansWords = (try? c.decodeIfPresent(PlansWords.self, forKey: .plansWords)) ?? nil
+        }
+
+        /// The plans to show: only when KIFF lists more than Solo (its tiers are on), and only once KIFF marks the one the
+        /// account is on; otherwise none, and Usage reads as it did before tiers.
+        var tiers: [Plan] {
+            plans.count > 1 && plans.contains(where: \.current) ? plans : []
         }
 
         /// The packs the app lists, as the iPad's `offered(firstMonth:)`: the First month pack
@@ -98,6 +152,24 @@ struct KIFFUsage: Decodable, Equatable {
 
     /// Apple bills the plan, so it's managed in the Apple account's subscriptions (Manage).
     var managedByApple: Bool { billing?.source == "apple" }
+
+    /// The tiers this Mac offers on kiff.dev: KIFF decides who may buy them (`balance.buy.tiers`, its `can_buy.tiers`),
+    /// so the Mac keeps no rule of its own; KIFF's store gives the list, less the one the account is on. KIFF checks
+    /// it all again at checkout.
+    func tiersOnWeb(_ balance: Usage.Balance?) -> [Store.Plan] {
+        guard balance?.offersTiers == true, let store else { return [] }
+        return store.tiers.filter { !$0.current && Self.webPlan($0.id) != nil }
+    }
+
+    /// The checkout plan for a tier KIFF lists, from a closed set: "solo_plus" for `plus`, "solo_max" for `max`; nil for
+    /// any other, which is never sent.
+    static func webPlan(_ tier: String) -> String? {
+        switch tier {
+        case "plus": return "solo_plus"
+        case "max": return "solo_max"
+        default: return nil
+        }
+    }
 
     /// After a move from Solo to Company, which KIFF bills now, the date Solo still renews with
     /// Apple unless it's cancelled there, as the iPad's `soloStillRenews`; nil otherwise.
@@ -178,9 +250,38 @@ extension AccountClient {
         _ = try await send("PUT", "/v1/me/usage/limit", body: body, signed: true)
     }
 
+    /// Opens KIFF's checkout for a Solo tier on kiff.dev (`POST /v1/me/billing/checkout {"plan"}`) and answers its
+    /// URL, only when it's Stripe's own checkout page (`https://checkout.stripe.com/…`): the plan is one of KIFF's two,
+    /// and nothing else is sent. A refusal is KIFF's code and its words (`TierCheckoutRefused`).
+    func tierCheckout(_ tier: String) async throws -> URL {
+        guard let plan = KIFFUsage.webPlan(tier) else { throw KIFFError.refused(status: 0, code: "no_such_tier") }
+        let request = HTTPRequest(method: "POST", path: "/v1/me/billing/checkout", headers: [
+            "Authorization": "Bearer \(session.accessToken)", "Accept": "application/json", "Content-Type": "application/json",
+            "Accept-Language": language, "User-Agent": "tafs-macos",
+        ], body: try Self.json(["plan": plan]))
+        let (status, answer) = try await transport.send(request)
+        struct Answer: Decodable { var url: String?; var error: String?; var message: String? }
+        let read = try? JSONDecoder().decode(Answer.self, from: answer)
+        guard (200..<300).contains(status) else {
+            throw TierCheckoutRefused(status: status, code: read?.error ?? "", message: read?.message.map(CallNames.visible))
+        }
+        guard let raw = read?.url, let url = URL(string: raw), url.scheme == "https", url.host == "checkout.stripe.com" else {
+            throw KIFFError.unreadable
+        }
+        return url
+    }
+
     private static func json(_ fields: [String: String]) throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         return try encoder.encode(fields)
     }
+}
+
+/// KIFF refused a tier's checkout: its code (`tiers_not_sold`, `billed_by_apple`, `already_subscribed`, …) and its
+/// words, which the screen shows as sent.
+struct TierCheckoutRefused: Error, Equatable {
+    let status: Int
+    let code: String
+    let message: String?
 }

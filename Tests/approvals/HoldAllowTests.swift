@@ -115,6 +115,30 @@ let approvalsHoldAllowTests: [Test] = [
         try expectNot(draft(extra: #",{"revises":"c1","grants":[\#(refund(raised))],"current":{"grants":[\#(refund(cap))]}}"#), "the named Card twice")
         try expectNot(draft(), offerJSON(kind: "something_new"), "a kind of change the contract doesn't name")
     },
+    Test("an opening is a term: a draft that opens what the Card in force doesn't, or otherwise, isn't what was offered (tafs#2509)") {
+        func grant(_ c: String, opens: String?) -> String {
+            let plain = refund(c)
+            guard let opens else { return plain }
+            return String(plain.dropLast()) + #","opens":\#(opens)}"#
+        }
+        func with(_ after: String?, _ before: String?) -> String { card("\(g)[\(grant(raised, opens: after))]", "\(g)[\(grant(cap, opens: before))]") }
+        let money = #"[{"class":"money"}]"#
+        let two = #"[{"class":"category","argument":"mcc","value":"5411"},{"class":"money"}]"#
+        let swapped = #"[{"class":"money"},{"class":"category","argument":"mcc","value":"5411"}]"#
+        let other = #"[{"class":"category","argument":"mcc","value":"5999"},{"class":"money"}]"#
+        try expect(try signs(with(nil, nil)), "as offered")
+        try expectNot(with(money, nil), "an opening filled")
+        try expect(try signs(with(money, money)), "kept")
+        try expect(try signs(with(swapped, two)), "the same, in another order")
+        try expectNot(with(other, two), "another value")
+        try expectNot(with(nil, money), "an opening dropped is a change too")
+        // Free text in a field never moves a boundary: "a|b" + "c" is not "a" + "b|c", and an empty field isn't a missing one.
+        let left = #"[{"class":"category","argument":"a|b","value":"c"}]"#
+        let right = #"[{"class":"category","argument":"a","value":"b|c"}]"#
+        try expectNot(with(left, right), "a field boundary moved inside the text")
+        try expectNot(with(#"[{"class":"money","argument":""}]"#, money), "an empty argument isn't a missing one")
+        try expect(try signs(with(left, left)), "the same text, the same opening")
+    },
     Test("the changed Card reads as the Card in force with only the offered figure moved") {
         let count = cap.replacingOccurrences(of: "amount", with: "count")
         try expect(try signs(card("\(g)[\(refund(raised))]", "\(g)[\(refund(cap))]")), "the offered cap, nothing else")
@@ -300,6 +324,28 @@ let approvalsHoldAllowTests: [Test] = [
         try expect(HoldAllow.keysKnown(raw), "every key read")
         try expect(HoldAllow.matches(draft, try offer(offered), agent: "rae", hold: "exc_fixed", action: "refund"), "the offered change")
     },
+    Test("an allow draft whose Card is scoped or opens a category, with no KIFF lines, reads as not offered: nothing is signed", awaiting: {
+        let call = try held(#"{"outcome":"per_action_exceeded"}"#)
+        // The offered change, exactly, with the Card limited to one recipient: only KIFF's lines can say "Only to: …".
+        let scope = #","resources":{"parameter":"to","values":["ops@example.com"]}"#
+        let scoped = draft().replacingOccurrences(of: #""max":32000,"unit":"EUR","scale":2}]}"#, with: #""max":32000,"unit":"EUR","scale":2}]\#(scope)}"#)
+            .replacingOccurrences(of: #""max":15000,"unit":"EUR","scale":2}]}"#, with: #""max":15000,"unit":"EUR","scale":2}]\#(scope)}"#)
+        try expect(scoped.contains("ops@example.com"), "the scope is in the draft")
+        func read(_ json: String) async throws -> HoldAllow.Read {
+            try await HoldAllow.read(offer: { _ in try JSONDecoder().decode(CloudClient.AllowAnswer.self, from: Data(offerJSON().utf8)) },
+                                     draft: { _ in (try JSONDecoder().decode(AccountClient.Draft.self, from: Data(json.utf8)), Data(json.utf8)) },
+                                     call: call, round: false)
+        }
+        let bare = try await read(scoped)
+        try expect(bare.draft?.wordsMissing == true, "scoped, no lines")
+        try expect(!bare.matches, "not offered, so no confirm")
+        // With KIFF's lines on the Card (and on the Card in force), it's the offered change and can be signed.
+        let worded = scoped.replacingOccurrences(of: #""revises":"c1","#, with: #""revises":"c1","lines":["Refunds up to €320 each · Only to: ops@example.com"],"#)
+            .replacingOccurrences(of: #""current":{"#, with: #""current":{"lines":["Refunds up to €150 each · Only to: ops@example.com"],"#)
+        let ok = try await read(worded)
+        try expect(ok.draft?.wordsMissing == false, "worded")
+        try expect(ok.matches, "the offered change, worded by KIFF")
+    }),
     Test("a draft whose Card carries a key KIFF adds later reads as not offered, so nothing is signed", awaiting: {
         let call = try held(#"{"outcome":"per_action_exceeded"}"#)
         let later = draft(extra: "").replacingOccurrences(of: #""revises":"c1","#, with: #""revises":"c1","room_grants":["rae"],"#)

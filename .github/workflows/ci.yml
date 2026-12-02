@@ -6,6 +6,8 @@ name: CI
 
 on:
   pull_request:
+    # ready_for_review too, so a draft marked ready runs what it skipped (`mac` below).
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
   schedule:
@@ -142,7 +144,9 @@ jobs:
 
   mac:
     needs: parts
-    if: needs.parts.outputs.mac == 'true' && needs.parts.outputs.parts != ''
+    # A draft pull request takes no Mac runner (the organization has few, shared with kiff/tafs's iOS jobs); it runs
+    # once marked ready. Push, the nightly run and a run by hand are never drafts.
+    if: needs.parts.outputs.mac == 'true' && needs.parts.outputs.parts != '' && github.event.pull_request.draft != true
     runs-on: macos-15
     # The native libraries take a few minutes when they're built, not restored.
     timeout-minutes: 30

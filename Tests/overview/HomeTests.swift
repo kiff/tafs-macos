@@ -60,6 +60,12 @@ let overviewHomeTests: [Test] = [
         try expectEqual(try taf("{\(base),\"state\":\"waiting\"}").now(words, time: at), "Waiting for you")
         try expectEqual(try taf("{\(base),\"state\":\"halted\"}").now(words, time: at), "Halted · resume it from Halt")
         try expectEqual(try taf("{\(base),\"state\":\"working\",\"unscheduled\":true}").now(words, time: at), "Works from its chat")
+        // tafs cloud's line wins when it sends one (tafs#2515: a taf with an open door); a blank one is none.
+        try expectEqual(try taf("{\(base),\"state\":\"working\",\"unscheduled\":true,\"work\":{\"line\":\"Works from its doors and its chat\"}}").now(words, time: at), "Works from its doors and its chat")
+        try expectEqual(try taf("{\(base),\"state\":\"working\",\"unscheduled\":true,\"work\":{\"line\":\"  \"}}").now(words, time: at), "Works from its chat")
+        // As the phones draw it: a direction character in the line never reaches the screen.
+        try expectEqual(try taf("{\(base),\"state\":\"working\",\"unscheduled\":true,\"work\":{\"line\":\"Works from its \u{202E}doors\"}}").now(words, time: at), CallNames.visible("Works from its \u{202E}doors"))
+        try expect(!(try taf("{\(base),\"state\":\"working\",\"unscheduled\":true,\"work\":{\"line\":\"Works from its \u{202E}doors\"}}").now(words, time: at)).unicodeScalars.contains { $0.value == 0x202E }, "no U+202E drawn")
         try expectEqual(try taf("{\(base),\"state\":\"working\",\"next_run\":\"2026-11-16T12:30:00Z\"}").now(words, time: at), "Next run 12:30")
         try expectEqual(try taf("{\(base),\"state\":\"working\"}").now(words, time: at), "Running")
         // A setup stopped partway says tafs cloud's words, with its chat; without the chat it's none.
@@ -68,6 +74,10 @@ let overviewHomeTests: [Test] = [
         // An idle taf that isn't healthy says what went wrong, flagged or not.
         let idle = try taf("{\(base),\"state\":\"idle\",\"work\":{\"status\":\"idle\",\"line\":\"Its bank needs signing in again\"},\"health\":{\"level\":\"degraded\",\"lines\":[\"x\"]}}")
         try expectEqual(idle.healthNow, "Its bank needs signing in again")
+        // The attention line and the trouble line too, as the phones draw them: no direction character reaches the screen.
+        let flipped = try taf("{\(base),\"state\":\"idle\",\"work\":{\"status\":\"idle\",\"line\":\"Its \u{202E}bank\"},\"health\":{\"level\":\"degraded\",\"lines\":[\"Sign \u{202E}in\"]}}")
+        try expect(!(flipped.healthNow ?? "").unicodeScalars.contains { $0.value == 0x202E }, "no U+202E in the attention line")
+        try expect(!(flipped.trouble ?? "").unicodeScalars.contains { $0.value == 0x202E }, "no U+202E in the trouble line")
         let fine = try taf("{\(base),\"state\":\"idle\",\"work\":{\"status\":\"idle\",\"line\":\"Checked 3 cases\"},\"health\":{\"level\":\"healthy\",\"lines\":[]}}")
         try expectEqual(fine.healthNow, nil)
         try expectEqual(page.tafs[2].color, 0)

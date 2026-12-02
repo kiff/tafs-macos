@@ -69,19 +69,21 @@ enum Apps {
             guard let shown = text(.name) ?? text(.title) else {
                 throw DecodingError.dataCorruptedError(forKey: .name, in: c, debugDescription: "a row with no name")
             }
-            name = shown
-            subtitle = text(.subtitle)
-            line = text(.line)
-            words = text(.words)
-            whose = text(.whose)
+            // tafs cloud's words are read through `visible` where they're decoded, as the phones do (tafs#2524/#2525): no
+            // direction character in a name or a line can reorder what's beside it. Ids and codes are kept as sent.
+            name = CallNames.visible(shown)
+            subtitle = text(.subtitle).map(CallNames.visible)
+            line = text(.line).map(CallNames.visible)
+            words = text(.words).map(CallNames.visible)
+            whose = text(.whose).map(CallNames.visible)
             method = text(.method)
             how = text(.how)
             logo = text(.logo).flatMap { Apps.logoPath($0) }
             // A user that doesn't read is left out, never the row.
             let users = ((try? c.decodeIfPresent([LenientUser].self, forKey: .usedBy)) ?? nil) ?? []
-            usedBy = users.compactMap { $0.name?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            usedBy = users.compactMap { $0.name?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.map(CallNames.visible)
             // Kept as sent, "" included: empty says something here ("nothing to say"), unlike absent.
-            usedByWords = ((try? c.decodeIfPresent(String.self, forKey: .usedByWords)) ?? nil)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            usedByWords = (((try? c.decodeIfPresent(String.self, forKey: .usedByWords)) ?? nil)?.trimmingCharacters(in: .whitespacesAndNewlines)).map(CallNames.visible)
             grant = text(.grant)
             // A list it can't read is none sent, as the iPad's: never a guess from half a list.
             neededBy = ((try? c.decodeIfPresent([Named].self, forKey: .neededBy)) ?? nil)?.filter { !$0.taf.isEmpty }
@@ -130,7 +132,7 @@ enum Apps {
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             taf = try c.decodeIfPresent(String.self, forKey: .taf) ?? ""
-            name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+            name = CallNames.visible(try c.decodeIfPresent(String.self, forKey: .name) ?? "")
         }
     }
 
@@ -144,7 +146,7 @@ enum Apps {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             grant = try c.decode(String.self, forKey: .grant)
             taf = try c.decodeIfPresent(String.self, forKey: .taf) ?? ""
-            name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+            name = CallNames.visible(try c.decodeIfPresent(String.self, forKey: .name) ?? "")
         }
     }
 

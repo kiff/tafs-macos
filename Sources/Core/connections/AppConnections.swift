@@ -20,7 +20,8 @@ enum AppConnections {
             init(from decoder: Decoder) throws {
                 let c = try decoder.container(keyedBy: CodingKeys.self)
                 ok = ((try? c.decodeIfPresent(Bool.self, forKey: .ok)) ?? nil) ?? false
-                words = (((try? c.decodeIfPresent(String.self, forKey: .words)) ?? nil) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                // planque's words, through `visible` as the phones read them (tafs#2525).
+                words = CallNames.visible((((try? c.decodeIfPresent(String.self, forKey: .words)) ?? nil) ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
             }
         }
 
@@ -40,8 +41,9 @@ enum AppConnections {
             init(from decoder: Decoder) throws {
                 guard let c = try? decoder.container(keyedBy: CodingKeys.self) else { return }
                 func text(_ k: CodingKeys) -> String { (((try? c.decodeIfPresent(String.self, forKey: k)) ?? nil) ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
-                id = text(.id); words = text(.words); how = text(.how)
-                let s = text(.stops); stops = s.isEmpty ? nil : s
+                // The id and how are codes, kept as sent; the words and what stops are planque's, through `visible`.
+                id = text(.id); words = CallNames.visible(text(.words)); how = text(.how)
+                let s = text(.stops); stops = s.isEmpty ? nil : CallNames.visible(s)
             }
             /// One this app knows how to take, with its words: anything else isn't drawn.
             var known: Bool {
@@ -147,12 +149,14 @@ enum AppConnections {
             }
             id = try c.decode(String.self, forKey: .id)
             status = try c.decode(String.self, forKey: .status)
-            statusWords = text(.statusWords)
+            // planque's words for its status, the taf's name and its users' names, through `visible` as the phones draw them
+            // (tafs#2525's shownStatusWords / shownAgentName): read once here, so every place that draws them is covered.
+            statusWords = text(.statusWords).map(CallNames.visible)
             title = text(.title)
             account = text(.account)
             entry = text(.entry)
-            agentName = text(.agentName)
-            usedBy = (try? c.decodeIfPresent([String].self, forKey: .usedBy)) ?? nil
+            agentName = text(.agentName).map(CallNames.visible)
+            usedBy = ((try? c.decodeIfPresent([String].self, forKey: .usedBy)) ?? nil)?.map(CallNames.visible)
             health = (try? c.decodeIfPresent(Health.self, forKey: .health)) ?? nil
             actions = (try? c.decodeIfPresent([Action].self, forKey: .actions)) ?? nil
             signedIn = (try? c.decodeIfPresent(Bool.self, forKey: .signedIn)) ?? nil

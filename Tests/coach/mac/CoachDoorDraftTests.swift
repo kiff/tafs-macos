@@ -2,7 +2,7 @@ import Foundation
 import SwiftUI
 
 private let session = Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: nil)
-private let draftAnswer = #"{"draft_id":"dd-1","body":{"kind":"api","draft":{"name":"Shop site","fields":[{"name":"order","type":"string"},{"name":"reason","type":"choice","values":["refund","exchange"]}],"job":"answer a customer's refund request","outcomes":["done","needs_you"],"text":true}}}"#
+private let draftAnswer = #"{"draft_id":"dd-1","body":{"kind":"api","draft":{"name":"Shop site","fields":[{"name":"order","type":"string"},{"name":"reason","type":"enum","values":["refund","exchange"]}],"job":"answer a customer's refund request","outcomes":["done","needs_you"],"text":true}}}"#
 
 let coachDoorDraftMacTests: [Test] = [
     Test("a drafted door is read once from tafs cloud for its card, and only read: nothing is signed or sent", awaiting: { @MainActor in

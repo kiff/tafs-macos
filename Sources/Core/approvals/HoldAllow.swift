@@ -69,6 +69,19 @@ enum HoldAllow {
             var scope: [String]
             var states: [String]
             var nextSteps: [String]
+            /// What it opens (K4), sorted: an opening is a term (tafs#2509), so a draft that opens what the Card in force
+            /// doesn't, or opens it otherwise, is not what was offered. Each opening is compared field by field, never as
+            /// one joined string: an argument or a value is free text, and "a|b" + "c" must never equal "a" + "b|c".
+            var opens: [Opening] = []
+        }
+        /// One opening as KIFF sends it: each field kept as sent, a missing one apart from an empty one.
+        struct Opening: Hashable, Comparable {
+            var kind: String?
+            var argument: String?
+            var value: String?
+            /// The order openings are sorted in: field by field, a missing field first. Only the order: equality is the fields'.
+            var order: [String] { [kind, argument, value].map { $0.map { "1" + $0 } ?? "0" } }
+            static func < (a: Opening, b: Opening) -> Bool { a.order.lexicographicallyPrecedes(b.order) }
         }
         struct Total: Hashable {
             var quantity: String; var limit: Int64; var window: String; var unit: String?; var scale: Int?
@@ -110,6 +123,7 @@ enum HoldAllow {
                 var g = g
                 g.caps = g.caps.sorted { Self.capKey($0) < Self.capKey($1) }
                 g.scope = g.scope.sorted()
+                g.opens = g.opens.sorted()
                 return g
             }.sorted { Self.grantKey($0) < Self.grantKey($1) }
             self.totals = totals.sorted { Self.totalKey($0) < Self.totalKey($1) }
@@ -137,7 +151,8 @@ enum HoldAllow {
         private static func grants(_ grants: [AccountClient.Draft.Card.Grant]?) -> [Grant] {
             (grants ?? []).map { g in
                 Grant(action: g.action, caps: (g.perActionMax ?? []).map { Cap(quantity: $0.quantity, max: $0.max, unit: $0.unit, scale: $0.scale) },
-                      scopeOf: g.resources?.parameter, scope: g.resources?.values ?? [], states: g.entityStates ?? [], nextSteps: g.nextSteps ?? [])
+                      scopeOf: g.resources?.parameter, scope: g.resources?.values ?? [], states: g.entityStates ?? [], nextSteps: g.nextSteps ?? [],
+                      opens: (g.opens ?? []).map { Opening(kind: $0.class, argument: $0.argument, value: $0.value) })
             }
         }
 
@@ -157,7 +172,11 @@ enum HoldAllow {
 
         private static func capKey(_ c: Cap) -> String { "\(c.quantity)|\(c.unit ?? "")|\(c.max)|\(c.scale.map(String.init) ?? "")" }
         private static func grantKey(_ g: Grant) -> String {
-            "\(g.action)|\(g.caps.map(capKey).joined(separator: ";"))|\(g.scopeOf ?? "")|\(g.scope.joined(separator: ","))|\(g.states.joined(separator: ","))|\(g.nextSteps.joined(separator: ","))"
+            "\(g.action)|\(g.caps.map(capKey).joined(separator: ";"))|\(g.scopeOf ?? "")|\(g.scope.joined(separator: ","))|\(g.states.joined(separator: ","))|\(g.nextSteps.joined(separator: ","))|\(openKey(g.opens))"
+        }
+        /// The openings in a grant's sort key, written so no two lists of openings write the same (JSON).
+        private static func openKey(_ opens: [Opening]) -> String {
+            (try? JSONEncoder().encode(opens.map(\.order))).flatMap { String(data: $0, encoding: .utf8) } ?? ""
         }
         private static func totalKey(_ t: Total) -> String {
             "\(t.quantity)|\(t.window)|\(t.per)|\(t.measure)|\(t.unit ?? "")|\(t.limit)|\(t.scale.map(String.init) ?? "")"
@@ -220,8 +239,9 @@ enum HoldAllow {
     }
 
     /// tafs cloud's offer for a held call, then KIFF's draft, read by this Mac with its bytes as KIFF sent them, and
-    /// whether the draft is what was offered: every key of its Cards one this check reads (`keysKnown`), and the change
-    /// the one offered (`matches`). A `none` reads no draft.
+    /// whether the draft is what was offered: every key of its Cards one this check reads (`keysKnown`), the change the
+    /// one offered (`matches`), and each Card worded by KIFF where only KIFF can word it (`!wordsMissing`: an allow is
+    /// often a scope widened, "this address from now on", which this app's own lines can't say). A `none` reads no draft.
     static func read(offer: (Bool) async throws -> CloudClient.AllowAnswer,
                      draft: (String) async throws -> (draft: AccountClient.Draft, raw: Data),
                      call: HeldCall, round: Bool) async throws -> Read {
@@ -229,7 +249,8 @@ enum HoldAllow {
         guard let made = answer.offer, !made.draft.isEmpty else { return Read(answer: answer, draft: nil, matches: false) }
         let (read, raw) = try await draft(made.draft)
         return Read(answer: answer, draft: read,
-                    matches: keysKnown(raw) && matches(read, made, agent: call.subject, hold: call.id, action: call.action))
+                    matches: keysKnown(raw) && !read.wordsMissing
+                        && matches(read, made, agent: call.subject, hold: call.id, action: call.action))
     }
 
     /// The keys each object of a draft's Cards may carry: those `matches` compares, and the few it reads as words or
@@ -240,11 +261,12 @@ enum HoldAllow {
                                 "environment", "location", "valid_from", "valid_until", "hold_expiry", "revoked_at"]),
         "current": termKeys.union(["id", "on_exceed", "lines", "subject", "subjects", "domain", "environment", "location",
                                    "valid_from", "valid_until", "active", "domain_id", "hold_expiry_seconds"]),
-        "grant": ["action", "title", "per_action_max", "resources", "entity_states", "next_steps"],
+        "grant": ["action", "title", "per_action_max", "resources", "entity_states", "next_steps", "opens"],
         "cap": ["quantity", "quantity_of", "max", "unit", "scale"],
         "total": ["quantity", "quantity_of", "limit", "window", "unit", "scale", "measure", "per"],
         "resources": ["parameter", "values"],
         "quantity_of": ["kind", "parameter"],
+        "opening": ["class", "argument", "value"],
     ]
 
     /// "Allow this from now on", its second half (the iPad's `HoldAllow.keysKnown`): every key of each of the draft's
@@ -283,6 +305,7 @@ enum HoldAllow {
         func grant(_ v: Any) -> Bool {
             guard let g = only(v, "grant") else { return false }
             return list(g["per_action_max"], cap) && (absent(g["resources"]) || only(g["resources"], "resources") != nil)
+                && list(g["opens"]) { only($0, "opening") != nil }
         }
         func terms(_ t: [String: Any]) -> Bool { list(t[term.grants], grant) && list(t[term.aggregates], total) }
         return list(root["cards"]) { v in

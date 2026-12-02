@@ -80,6 +80,10 @@ enum KeyAct: Equatable {
     /// taf is: on the security key, once (group changes step B; KIFF verifies the assertion on this route). Taking someone
     /// out (`DELETE`) stays the device key's, as stopping a share does.
     case setMember(group: String, subject: String, role: String)
+    /// Signing the account's brand kit (Account › Brand): `PUT /v1/brand` with the form's members exactly as tafs
+    /// cloud's check gave them, and beside them the hash this Mac rebuilt, with no wrapper (`BrandCheck.signBody`). It's an approval route, so it's the security key's
+    /// or this Mac's passkey's, once, for this one kit; tafs cloud refuses one that changed since (`brand_changed`).
+    case signBrand(BrandCheck)
 
     var method: String {
         switch self {
@@ -97,6 +101,7 @@ enum KeyAct: Equatable {
         case .unshare: return "DELETE"
         case .happened: return "POST"
         case .setMember: return "PUT"
+        case .signBrand: return "PUT"
         }
     }
 
@@ -127,6 +132,7 @@ enum KeyAct: Equatable {
         case .happened(let proposal, _): return "/v1/me/did-this-happen/\(CloudClient.escaped(proposal))"
         case .setMember(let group, let subject, let role):
             return PeopleChange.setMember(group: group, subject: subject, role: role).path
+        case .signBrand: return "/v1/brand"
         }
     }
 
@@ -174,6 +180,7 @@ enum KeyAct: Equatable {
         case .happened(_, let happened): return Data(happened ? #"{"happened":true}"#.utf8 : #"{"happened":false}"#.utf8)
         // PeopleChange's body, `{"role":…}`: the same bytes as the device-key route sent.
         case .setMember(let group, let subject, let role): return PeopleChange.setMember(group: group, subject: subject, role: role).body
+        case .signBrand(let check): return check.signBody
         }
     }
 
@@ -211,6 +218,8 @@ enum KeyAct: Equatable {
         case .setMember: return device
         // tafs cloud's own prompt for it ("Send this reply to Ben"), in `device`'s place.
         case .sendHeldReply, .sendOwnReply: return device
+        // tafs cloud's prompt from the check this Mac rebuilt, naming the sender and every host signed.
+        case .signBrand(let check): return check.prompt
         }
     }
 }

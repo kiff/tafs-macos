@@ -104,7 +104,7 @@ final class AccountModel: ObservableObject {
 
 /// A page of Account, opened from its row: Back returns to the page before.
 enum AccountPage: Equatable {
-    case language, alerts, people, devices, kiffAccount, timeZone, files, chrome
+    case language, alerts, people, devices, kiffAccount, timeZone, files, chrome, brand
 }
 
 /// Account, to the iPad's layout: a large title and grouped panels of rows.
@@ -122,6 +122,8 @@ struct AccountView: View {
     var files: FilesModel? = nil
     /// Account › Chrome: its row shows only once planque lists Chromes for this person (`chromes` read).
     var chrome: ChromesModel? = nil
+    /// Account › Brand: its row shows once tafs cloud's read has come, titled in tafs cloud's words.
+    var brand: BrandModel? = nil
     /// A taf's name by its KIFF agent, for what each group uses.
     var tafName: (String) -> String? = { _ in nil }
     /// Opens another screen of the sidebar from its row.
@@ -165,6 +167,7 @@ struct AccountView: View {
         case .timeZone: TimeZonePicker(model: model)
         case .files: if let files { FilesView(model: files, zone: model.me?.timeZone.flatMap(TimeZone.init(identifier:)) ?? .current) }
         case .chrome: if let chrome { ChromesView(model: chrome) }
+        case .brand: if let brand { BrandView(model: brand) }
         }
     }
 
@@ -234,6 +237,11 @@ struct AccountView: View {
             if files != nil {
                 divider
                 link(words("files.title")) { pages.append(.files) }
+            }
+            // Brand: how mail from the account's tafs looks, once tafs cloud's read has come (its title is tafs cloud's).
+            if let brand, let title = brand.brand?.words.title {
+                divider
+                link(title) { pages.append(.brand) }
             }
         }
         // The Plan card always, as on the iPad: tafs cloud's plan line in its tone's

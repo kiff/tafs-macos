@@ -14,7 +14,17 @@ private let read = ["ai-consent.json", "home.json", "home-paused.json", "recipes
                          "connect-apps.json",
                          // A held purchase (Thune): its approval and the answer's signed line, read by the approvals part's
                          // PurchaseTests; its receipt comes with the Record's receipt screen.
-                         "purchase.json"]
+                         "purchase.json",
+                         // Account › Brand's read (the signed kit, its limits and words), read by the account part's
+                         // BrandKitTests, its hash rebuilt from signed_form in BrandKitMacTests.
+                         "brand-kit.json",
+                         // Account › Brand's check before signing (rebuilt byte for byte) and its refusals, read by the
+                         // account part's BrandCheckMacTests.
+                         "brand-kit-check.json", "brand-kit-refused.json", "brand-kit-v2.json", "brand-kit-v2-check.json",
+                         // KIFF's Solo plans (store.plans), read by the usage part's PlansTests.
+                         "kiff-usage-plans.json",
+                         // KIFF's can_buy.tiers as tafs cloud's balance.buy.tiers, read by the usage part's PlansTests.
+                         "tafs-balance-buy-tiers.json"]
 private let notYet = [
     "commerce-v1.json": "the commerce contract (shopping with a taf), with the Mac's commerce screens; its fixtures are in commerce-v1-fixtures",
     "coach-result-fields.json": "the taf fields tafs cloud reads from a Coach result: tafs cloud's contract with its runtime, which no Mac screen reads",

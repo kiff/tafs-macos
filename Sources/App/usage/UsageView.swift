@@ -90,6 +90,22 @@ final class UsageModel: ObservableObject {
         }
     }
 
+    /// Opens KIFF's checkout for a Solo tier on kiff.dev and answers Stripe's page to open in the browser; nil when KIFF
+    /// refused, with its words in `planMessage` (or the app's line for why it couldn't reach it).
+    func tierCheckout(_ tier: String) async -> URL? {
+        planMessage = nil
+        guard let account else { return nil }
+        do {
+            return try await account.tierCheckout(tier)
+        } catch let refused as TierCheckoutRefused {
+            planMessage = refused.message
+                ?? Words.app("billing.request.not_sent", ["why": Self.plainWhy(KIFFError.refused(status: refused.status, code: refused.code))])
+        } catch {
+            planMessage = Words.app("billing.request.not_sent", ["why": Self.plainWhy(error)])
+        }
+        return nil
+    }
+
     /// Takes back this person's request, as the iPad's `withdrawRequest` (AppModel.swift:3596-3605).
     func withdrawRequest(_ request: PackRequest) async {
         planMessage = nil
@@ -279,6 +295,7 @@ struct UsageView: View {
                 if let u = model.usage {
                     // In the iPad's order: who bills, then asking an admin, then members' requests.
                     billingPanel(u)
+                    plansPanel(u)
                     askPanel(u)
                     requestsPanel(u)
                 }
@@ -312,6 +329,56 @@ struct UsageView: View {
     /// Apple's with Manage. After a move from Solo to Company, while Solo still renews with
     /// Apple, a line says so with Cancel Solo. Both open the Apple account's subscriptions in the
     /// App Store, as the iPad's `manageSubscriptions`; the app never points anywhere else to buy.
+    /// The Solo plans, once KIFF's tiers are on (`Store.tiers`): each KIFF's name and line, and the one the account is on
+    /// marked as KIFF says. The Mac never buys or changes a plan: KIFF's line
+    /// says where a plan billed by another store is changed, and for whoever manages billing, where Solo is bought.
+    @ViewBuilder private func plansPanel(_ u: KIFFUsage) -> some View {
+        if let store = u.store, !store.tiers.isEmpty {
+            panel {
+                ForEach(store.tiers) { plan in
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Image(systemName: plan.current ? "checkmark.circle.fill" : "circle")
+                            .foregroundColor(plan.current ? Theme.ok : Theme.soft.opacity(0.5))
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: plan.name).font(.system(size: 15, weight: plan.current ? .semibold : .regular)).foregroundColor(Theme.ink)
+                            Text(verbatim: plan.line).font(.system(size: 14)).foregroundColor(Theme.soft)
+                            // No change note: with no way to change a plan here, "Your new monthly credits start now"
+                            // would read as done.
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(plan.current ? .isSelected : [])
+                    .accessibilityIdentifier("usage.plan.\(plan.id)")
+                }
+                if let line = store.plansWords?.noRollover {
+                    Text(verbatim: line).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                }
+                // Bought on kiff.dev from here, for whoever manages billing, when KIFF says the tiers can be bought:
+                // KIFF's checkout opens in the browser (cloud#300's route), one button per tier the account isn't on.
+                if managesBilling, case .loaded(let balance) = model.balance {
+                    ForEach(u.tiersOnWeb(balance)) { plan in
+                        Button(words("billing.tier_on_web", ["plan": plan.name])) {
+                            Task { @MainActor in
+                                if let url = await model.tierCheckout(plan.id) { NSWorkspace.shared.open(url) }
+                            }
+                        }
+                        .buttonStyle(.plain).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.amberText)
+                        .accessibilityIdentifier("usage.tier_on_web.\(plan.id)")
+                    }
+                }
+                if let elsewhere = store.plansWords?.billedElsewhere {
+                    Text(verbatim: elsewhere).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("usage.plans_billed_elsewhere")
+                } else if managesBilling {
+                    Text(words("billing.buy_on_phone")).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .accessibilityIdentifier("usage.plans")
+        }
+    }
+
     @ViewBuilder private func billingPanel(_ u: KIFFUsage) -> some View {
         if let line = u.billingLine {
             panel {

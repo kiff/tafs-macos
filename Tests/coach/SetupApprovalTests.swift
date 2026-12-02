@@ -23,6 +23,26 @@ let coachSetupApprovalTests: [Test] = [
         try expect(!SetupApproval.offered(connected: true, cardNext: false, draft: "d1", shownDraft: "v7"), "a Card signed with the connection")
         try expect(!SetupApproval.offered(connected: true, cardNext: true, draft: nil, shownDraft: nil), "no Card drawn")
     },
+    Test("a taf with no app: Approve is offered on its draft alone, and the ask carries no grant key at all", awaiting: {
+        // tafs cloud's mark (docs/chat.md): a door-only card's fingerprint signs the Card itself, `signs.card == true`.
+        // A card that only lacks a grant (an older shape, a read that dropped it) is never offered on that alone.
+        try expect(SetupApproval.offered(connected: false, cardNext: false, draft: "d1", shownDraft: "v7", noApp: true, signsCard: true, draftHasNoCards: true), "marked: signs the Card, drawn")
+        try expect(!SetupApproval.offered(connected: false, cardNext: false, draft: "d1", shownDraft: "v7", noApp: true, draftHasNoCards: true), "no mark from tafs cloud")
+        try expect(!SetupApproval.offered(connected: false, cardNext: false, draft: "d1", shownDraft: "v7", noApp: true, signsCard: true), "the drawn draft has a Card")
+        try expect(!SetupApproval.offered(connected: false, cardNext: true, draft: "d1", shownDraft: "v7", noApp: true), "card: false (connection first) isn't a no-app card's mark")
+        try expect(!SetupApproval.offered(connected: false, cardNext: false, draft: "d1", shownDraft: nil, noApp: true, signsCard: true, draftHasNoCards: true), "not drawn yet")
+        try expect(!SetupApproval.offered(connected: false, cardNext: false, draft: nil, shownDraft: nil, noApp: true, signsCard: true, draftHasNoCards: true), "no draft")
+        let transport = CannedTransport([(200, #"{"outcome":"answered","note":"Approved."}"#)])
+        let cloud = CloudClient(transport: transport, session: session)
+        _ = try await cloud.approval(taf: "setup/1", component: "c1", body: .init(grant: nil, draft: "d1", shownDraft: "v7", session: "s1"), proof: nil)
+        let sent = try JSONSerialization.jsonObject(with: transport.sent[0].body) as? [String: Any]
+        try expect(sent?.keys.contains("grant") == false, "no grant key, not even null")
+        try expectEqual(sent?["draft"] as? String, "d1")
+        try expectEqual(sent?["shown_draft"] as? String, "v7")
+        // The signing check is the same: only the Card step, for this draft at this version, with this Mac's message.
+        let ask = SetupApproval.Decision.Ask(id: "a1", step: "cards", message: "tafs.cards.v1|t1|d1|v7", reason: "", kiff: .init(draft: "d1", version: "v7"))
+        try expect(SetupApproval.signsHere(ask, draft: "d1", shownDraft: "v7", tenant: "t1"), "signed as a cards step")
+    }),
     Test("the ask and the report go to tafs cloud's approval routes, the report signed over the exact bytes sent", awaiting: {
         let decision = #"{"outcome":"sign","ask":{"id":"a1","step":"cards","message":"tafs.cards.v1|t1|d1|v7","reason":"Approve","kiff":{"draft":"d1","version":"v7"}},"session":"s1"}"#
         let done = #"{"outcome":"answered","note":"Approved."}"#

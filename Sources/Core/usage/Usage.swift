@@ -34,6 +34,9 @@ enum Usage {
         /// null. Where to buy on a computer follows them; `buy` itself null (a company's agreement) offers neither.
         let offersPacks: Bool
         let offersSolo: Bool
+        /// KIFF's own "can buy" for Solo Plus and Max (`buy.tiers`, KIFF's `can_buy.tiers` passed through): only
+        /// `true` offers them. KIFF sets it for whoever manages billing on no plan or Solo while the tiers are on sale.
+        let offersTiers: Bool
         /// Raise the limit, as tafs cloud offers it (`balance.raise`), as the iPad's `Balance.Offer`: its words ("Raise
         /// the spend limit to €2,000"), and the limit now (`from_cents`), which the raise sends back to KIFF. None when
         /// it isn't offered, or offered without the limit now: there's nothing to raise from.
@@ -81,7 +84,7 @@ enum Usage {
         enum Keys: String, CodingKey { case balance, planLine = "plan_line", planTone = "plan_tone", homeLine = "home_line" }
         enum BalanceKeys: String, CodingKey { case state, meter = "meter_pct", words, detail, warning, buy, raise }
         enum RaiseKeys: String, CodingKey { case words, fromCents = "from_cents", currency }
-        enum BuyKeys: String, CodingKey { case firstMonth = "first_month", packs, solo }
+        enum BuyKeys: String, CodingKey { case firstMonth = "first_month", packs, solo, tiers }
         enum FirstMonthKeys: String, CodingKey { case ready }
 
         init(from decoder: Decoder) throws {
@@ -102,6 +105,7 @@ enum Usage {
             firstMonthReady = first.flatMap { (try? $0.decodeIfPresent(Bool.self, forKey: .ready)) ?? nil } == true
             offersPacks = buy.map { Usage.offered($0, .packs) } ?? false
             offersSolo = buy.map { Usage.offered($0, .solo) } ?? false
+            offersTiers = buy.flatMap { (try? $0.decodeIfPresent(Bool.self, forKey: .tiers)) ?? nil } == true
             let raised = try? c.nestedContainer(keyedBy: RaiseKeys.self, forKey: .raise)
             if let raised, let words = Usage.text((try? raised.decodeIfPresent(String.self, forKey: .words)) ?? nil),
                let from = (try? raised.decodeIfPresent(Int.self, forKey: .fromCents)) ?? nil, from >= 0 {

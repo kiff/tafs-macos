@@ -33,6 +33,26 @@ private func source(_ transport: CannedTransport, proof: String? = "t=1700000000
 }
 
 let appConnectionsTests: [Test] = [
+    Test("tafs cloud's and planque's connection words are read with no direction character, as the phones read them (tafs#2524/#2525); ids and codes as sent") {
+        let marks: [UInt32] = [0x202E, 0x2066, 0x200F]
+        func clean(_ s: String?) -> Bool { !(s ?? "").unicodeScalars.contains { marks.contains($0.value) } }
+        let odd = "a\u{202E}b\u{2066}c\u{200F}d"
+        let row = try AccountClient.decoder.decode(Apps.App.self, from: Data(("{\"entry\":\"e\u{202E}1\",\"name\":\"\(odd)\",\"subtitle\":\"\(odd)\",\"line\":\"\(odd)\",\"whose\":\"\(odd)\",\"state\":\"connected\",\"used_by\":[{\"name\":\"\(odd)\"}],\"used_by_words\":\"\(odd)\",\"needed_by\":[{\"taf\":\"t\",\"name\":\"\(odd)\"}]}").utf8))
+        for (what, value) in [("name", row.name), ("subtitle", row.subtitle), ("line", row.line), ("whose", row.whose), ("used_by", row.usedBy.first), ("used_by_words", row.usedByWords), ("needed_by", row.neededBy?.first?.name)] {
+            try expect(clean(value), "\(what): \(value ?? "nil")")
+        }
+        try expectEqual(row.name, "abcd")
+        try expect(!clean(row.entry), "an id is kept as sent")
+        let grant = try JSONDecoder().decode(AppConnections.Grant.self, from: Data(#"{"id":"g1","status":"connected","health":{"ok":false,"words":"Signed \#u{202E}out"},"actions":[{"id":"remove","words":"Remove \#u{2066}access","how":"delete","stops":"Refunds \#u{200F}stops"}]}"#.utf8))
+        try expect(clean(grant.health?.words), "health words")
+        try expect(clean(grant.knownActions.first?.words), "action words")
+        try expect(clean(grant.knownActions.first?.stops), "what stops")
+        // The status line, the taf's name and the users' names: decoded once, so every row and tab that draws them is clean.
+        let named = try JSONDecoder().decode(AppConnections.Grant.self, from: Data(#"{"id":"g2","status":"connected","status_words":"Paused \#u{202E}now","agent_name":"Re\#u{2066}funds","used_by":["Month \#u{200F}end"]}"#.utf8))
+        try expect(clean(named.statusWords), "status words")
+        try expect(clean(named.agentName), "agent name")
+        try expect(clean(named.usedBy?.first), "used by")
+    },
     Test("a grant's tools read with their titles, leniently, and a hand-over's tool takes its approval's title, as the iPad's toolTitle", awaiting: {
         let answer = #"""
         {"grants":[

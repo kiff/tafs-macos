@@ -252,6 +252,13 @@ enum TafDoors {
         let text: String
         let textSHA256: String
         let words: Words
+        /// Why tafs cloud holds it, each in the person's language ("it links a site this door doesn't allow (…)"), drawn
+        /// before the text and Send so one click never sends what a reason names (tafs#2531). Each line through `visible`,
+        /// blank ones left out. Empty when it's held only because its door holds every reply.
+        var concerns: [String] = []
+        /// tafs cloud sent reasons this app couldn't read (not a list of lines, or an entry that isn't one or is blank): the card says
+        /// so (`door.held_reason_unread`), so they never look like no reason. A reply is never hidden for it.
+        var concernsUnread = false
 
         var id: String { run }
 
@@ -264,7 +271,12 @@ enum TafDoors {
             let changed: String
         }
 
-        enum CodingKeys: String, CodingKey { case run, door, to, subject, text, textSHA256 = "text_sha256", words }
+        enum CodingKeys: String, CodingKey { case run, door, to, subject, text, textSHA256 = "text_sha256", words, concerns }
+        /// One entry of `concerns`, read leniently: a line, or something that isn't one.
+        private struct Concern: Decodable {
+            let line: String?
+            init(from decoder: Decoder) throws { line = try? decoder.singleValueContainer().decode(String.self) }
+        }
 
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -276,6 +288,16 @@ enum TafDoors {
             textSHA256 = try c.decode(String.self, forKey: .textSHA256)
             // A reply without its words isn't drawn: it would have to be worded here.
             words = try c.decode(Words.self, forKey: .words)
+            if c.contains(.concerns), (try? c.decodeNil(forKey: .concerns)) != true {
+                if let entries = try? c.decode([Concern].self, forKey: .concerns) {
+                    let cleaned = entries.map { $0.line.map(CallNames.visible) }
+                    concerns = cleaned.compactMap { $0 }.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+                    // An entry that isn't a line, or is blank once cleaned, is a reason this app can't show, as the phones read it.
+                    concernsUnread = cleaned.contains { ($0?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "").isEmpty }
+                } else {
+                    concernsUnread = true
+                }
+            }
             guard !run.isEmpty, Purchase.isDigest(textSHA256) else {
                 throw DecodingError.dataCorruptedError(forKey: .textSHA256, in: c, debugDescription: "a held reply that can't be sent as read")
             }
