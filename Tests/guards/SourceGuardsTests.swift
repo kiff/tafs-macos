@@ -225,12 +225,13 @@ let guardsLayoutTests: [Test] = [
     },
 ]
 
-/// Code carries no raw direction control (U+202A–U+202E, U+2066–U+2069): one can make a line read other than it runs. A test
+/// Code carries no raw direction control or mark (U+202A–U+202E, U+2066–U+2069, U+200E, U+200F, U+061C): one can make a line
+/// read other than it runs. A test
 /// that needs one writes its escape (`\u{202E}`, `\#u{202E}` in a raw string), so the character is in the value, not the file.
 /// The app's words come from kiff/tafs's strings, not from these folders.
 let guardsTextTests: [Test] = [
-    Test("no code file in Sources, Tests, scripts or the workflows holds a raw direction control; tests write its escape") {
-        let controls: Set<UInt32> = [0x202A, 0x202B, 0x202C, 0x202D, 0x202E, 0x2066, 0x2067, 0x2068, 0x2069]
+    Test("no code file in Sources, Tests, scripts or the workflows holds a raw direction control or mark; tests write its escape") {
+        let controls: Set<UInt32> = [0x202A, 0x202B, 0x202C, 0x202D, 0x202E, 0x2066, 0x2067, 0x2068, 0x2069, 0x200E, 0x200F, 0x061C]
         let kinds: Set<String> = ["swift", "sh", "py", "yml", "yaml"]
         var found: [String] = []
         for folder in ["Sources", "Tests", "scripts", ".github"] {
