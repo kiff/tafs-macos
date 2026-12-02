@@ -46,12 +46,15 @@ let usagePlansTests: [Test] = [
 
 private let tierSession = Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: "dev_1")
 
-/// A store with Solo, Plus and Max listed, for an account billed by `source` on `plan`.
+/// A store with Solo, Plus and Max listed, and the credit packs (the First month one too), for an account billed by
+/// `source` on `plan`.
 private func usage(source: String?, plan: String? = "solo", current: String = "solo") throws -> KIFFUsage {
     let billing = source.map { #","billing":{"source":"\#($0)"}"# } ?? ""
     let plans = ["solo", "plus", "max"].map { #"{"id":"\#($0)","name":"\#($0)","line":"l","current":\#($0 == current)}"# }.joined(separator: ",")
+    let packs = [("credits-firstmonth", true), ("credits-500", false), ("credits-1500", false)]
+        .map { #"{"id":"\#($0.0)","name":"N \#($0.0)","line":"l","apple_product":"a","once":\#($0.1)}"# }.joined(separator: ",")
     let planField = plan.map { #""plan":"\#($0)","# } ?? ""
-    let json = #"{\#(planField)"store":{"solo_product":"s","plans":[\#(plans)]}\#(billing)}"#
+    let json = #"{\#(planField)"store":{"solo_product":"s","plans":[\#(plans)],"packs":[\#(packs)]}\#(billing)}"#
     return try AccountClient.decoder.decode(KIFFUsage.self, from: Data(json.utf8))
 }
 
@@ -60,6 +63,33 @@ private func balance(_ buy: String) throws -> Usage.Balance {
 }
 
 let usageTierCheckoutTests: [Test] = [
+    Test("Solo and the credit packs are offered on kiff.dev only when KIFF says they can be bought (buy.solo, buy.packs)") {
+        let both = try balance(#"{"solo":true,"packs":true}"#)
+        try expectEqual(try usage(source: nil, plan: nil, current: "none").soloOnWeb(both)?.id, "solo")
+        try expectEqual(try usage(source: nil).soloOnWeb(both)?.id, nil)
+        try expectEqual(try usage(source: nil, plan: nil, current: "none").soloOnWeb(try balance(#"{"solo":false}"#))?.id, nil)
+        try expectEqual(try usage(source: nil).packsOnWeb(both).map(\.id), ["credits-500", "credits-1500"])
+        try expectEqual(try usage(source: nil).packsOnWeb(try balance(#"{"packs":false}"#)).count, 0)
+        try expectEqual(try usage(source: nil).packsOnWeb(nil).count, 0)
+        // Solo is never among the tiers: it has its own flag.
+        try expectEqual(try usage(source: nil, current: "plus").tiersOnWeb(try balance(#"{"tiers":true}"#)).map(\.id), ["max"])
+    },
+    Test("a plan or a pack is sent as KIFF names it, and nothing outside the closed set or KIFF's id shape", awaiting: {
+        for (item, sent) in [(WebCheckout.plan("solo"), #"{"plan":"solo"}"#), (.plan("plus"), #"{"plan":"solo_plus"}"#),
+                             (.pack("credits-500"), #"{"pack":"credits-500"}"#)] {
+            let transport = CannedTransport([(200, #"{"url":"https://checkout.stripe.com/c/pay/x"}"#)])
+            _ = try await AccountClient(transport: transport, session: tierSession).webCheckout(item)
+            try expectEqual(String(decoding: transport.sent[0].body, as: UTF8.self), sent)
+        }
+        for item in [WebCheckout.plan("ultra"), .pack("Credits 500"), .pack("../x"), .pack("")] {
+            let none = CannedTransport([])
+            do {
+                _ = try await AccountClient(transport: none, session: tierSession).webCheckout(item)
+                throw Failure(description: "\(item) was sent")
+            } catch is KIFFError {}
+            try expectEqual(none.sent.count, 0)
+        }
+    }),
     Test("Solo Plus and Max are offered on kiff.dev only when KIFF says they can be bought (buy.tiers), less the one the account is on") {
         // The fixture: KIFF's can_buy.tiers as tafs cloud passes it through.
         let fixture = try JSONSerialization.jsonObject(with: try Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/tafs-balance-buy-tiers.json"))) as? [String: Any]
@@ -99,8 +129,8 @@ let usageTierCheckoutTests: [Test] = [
         // A tier KIFF didn't name is never sent.
         let none = CannedTransport([])
         do {
-            _ = try await AccountClient(transport: none, session: tierSession).tierCheckout("solo")
-            throw Failure(description: "solo was sent")
+            _ = try await AccountClient(transport: none, session: tierSession).tierCheckout("ultra")
+            throw Failure(description: "ultra was sent")
         } catch is KIFFError {}
         try expectEqual(none.sent.count, 0)
     }),
