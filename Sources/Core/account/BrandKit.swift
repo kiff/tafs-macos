@@ -166,7 +166,16 @@ struct BrandKit: Decodable, Equatable {
     enum CodingKeys: String, CodingKey { case kit, ownHosts = "own_hosts", limits, words }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        kit = try c.decodeIfPresent(Kit.self, forKey: .kit)
+        // A kit this app can't decode (a later shape, say, with its links as named slots) is unread, never the page:
+        // the screen says mail still uses the last one signed, and draws none of it.
+        if (try? c.decodeNil(forKey: .kit)) ?? true {
+            kit = nil
+        } else if let read = try? c.decode(Kit.self, forKey: .kit) {
+            kit = read
+        } else {
+            kit = nil
+            kitUnread = true
+        }
         ownHosts = try c.decode([String].self, forKey: .ownHosts).map(CallNames.visible)
         limits = try c.decode(Limits.self, forKey: .limits)
         words = try c.decode(Words.self, forKey: .words)
