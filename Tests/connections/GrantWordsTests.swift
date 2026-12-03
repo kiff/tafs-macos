@@ -83,13 +83,47 @@ let grantWordsTests: [Test] = [
     Test("KIFF's words are read with the session, for the profile in its canonical form", awaiting: {
         let transport = CannedTransport([(200, try words())])
         let p = try JCS.parse(Data(profile.utf8))
-        let read = try await AccountClient(transport: transport, session: session, language: "fr").profileWords(for: p, sha256: testSHA256)
+        let read = try await AccountClient(transport: transport, session: session, language: "en").profileWords(for: p, sha256: testSHA256)
         try expectEqual(read.lines.count, 2)
         guard let sent = transport.sent.first else { throw Failure(description: "nothing sent") }
         try expectEqual(sent.method, "POST")
         try expectEqual(sent.path, "/v1/profiles/words?v=2")
         try expectEqual(sent.body, try JCS.canonical(p))
         try expectEqual(sent.headers["Authorization"], "Bearer tok")
+    }),
+    Test("the words are asked in the app's language; English names none, as before", awaiting: {
+        try expectEqual(ProfileWords.path(language: "en"), "/v1/profiles/words?v=2")
+        try expectEqual(ProfileWords.path(language: ""), "/v1/profiles/words?v=2")
+        try expectEqual(ProfileWords.path(language: "fr"), "/v1/profiles/words?v=2&lang=fr")
+        try expectEqual(ProfileWords.path(language: "pt-BR"), "/v1/profiles/words?v=2&lang=pt%2DBR")
+        // KIFF's French words name their language inside them, so their digest covers it; the lines are drawn as given.
+        let french = #"{"v":"kiff.words.v2","lang":"fr","lines":[{"op":"list_invoices","kind":"read","text":"Lit vos factures"}]}"#
+        let answer = #"{"words":\#(french),"profile_sha256":"\#(try hex(profile))","words_sha256":"\#(try hex(french))"}"#
+        let transport = CannedTransport([(200, answer)])
+        let p = try JCS.parse(Data(profile.utf8))
+        let read = try await AccountClient(transport: transport, session: session, language: "fr").profileWords(for: p, sha256: testSHA256)
+        try expectEqual(transport.sent.map(\.path), ["/v1/profiles/words?v=2&lang=fr"])
+        try expectEqual(read.lines.map(\.text), ["Lit vos factures"])
+        try expectEqual(read.wordsSHA256, try hex(french))
+        // The same lines claimed as English (no `lang`) don't match the French digest: nothing is drawn.
+        let unnamed = #"{"words":{"v":"kiff.words.v2","lines":[{"op":"list_invoices","kind":"read","text":"Lit vos factures"}]},"profile_sha256":"\#(try hex(profile))","words_sha256":"\#(try hex(french))"}"#
+        do {
+            _ = try ProfileWords.checked(Data(unnamed.utf8), profile: p, sha256: testSHA256)
+            throw Failure(description: "words without their language read as the French ones")
+        } catch ProfileWords.Failure.wordsChanged {}
+    }),
+    Test("a language KIFF refuses (400) is asked again in English; any other refusal stays one", awaiting: {
+        let p = try JCS.parse(Data(profile.utf8))
+        let again = CannedTransport([(400, #"{"error":"words_lang_unknown"}"#), (200, try words())])
+        let read = try await AccountClient(transport: again, session: session, language: "xx").profileWords(for: p, sha256: testSHA256)
+        try expectEqual(read.lines.count, 2)
+        try expectEqual(again.sent.map(\.path), ["/v1/profiles/words?v=2&lang=xx", "/v1/profiles/words?v=2"])
+        let down = CannedTransport([(503, #"{"error":"unavailable"}"#)])
+        do {
+            _ = try await AccountClient(transport: down, session: session, language: "fr").profileWords(for: p, sha256: testSHA256)
+            throw Failure(description: "a 503 read as words")
+        } catch KIFFError.refused(503, _) {}
+        try expectEqual(down.sent.count, 1)
     }),
     Test("the card's lines are shared words in every shipped language") {
         let folder = URL(fileURLWithPath: ".shared/app/strings")
