@@ -12,7 +12,127 @@ private func doors(_ answers: [(Int, String)]) -> (DoorsModel, CannedTransport) 
     return (model, transport)
 }
 
-let tafDoorsMacTests: [Test] = [
+/// A transport that answers in turn from `answers`, except a read of the doors started after `holdNextRead()`: that one
+/// waits until the test lets it go, then answers `held`. It's a read still on its way when a change is sent.
+private final class HeldRead: Transport, @unchecked Sendable {
+    private let lock = NSLock()
+    private var queued: [(Int, String)]
+    private var held: (Int, String)?
+    private var waiting: CheckedContinuation<Void, Never>?
+    private var holdingStarted = false
+    init(_ answers: [(Int, String)]) { queued = answers }
+
+    /// The next read of the doors waits, then answers this.
+    func holdNextRead(_ answer: (Int, String)) { lock.lock(); held = answer; holdingStarted = false; lock.unlock() }
+
+    /// The held read has been sent.
+    var started: Bool { lock.lock(); defer { lock.unlock() }; return holdingStarted }
+
+    func send(_ request: HTTPRequest) async throws -> (status: Int, body: Data) {
+        lock.lock()
+        if request.method == "GET", let answer = held {
+            held = nil
+            holdingStarted = true
+            lock.unlock()
+            await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in lock.lock(); waiting = c; lock.unlock() }
+            return (answer.0, Data(answer.1.utf8))
+        }
+        defer { lock.unlock() }
+        let (status, body) = queued.isEmpty ? (500, "") : queued.removeFirst()
+        return (status, Data(body.utf8))
+    }
+
+    /// Lets the held read answer, once it's waiting.
+    func release() async {
+        while true {
+            lock.lock(); let c = waiting; waiting = nil; lock.unlock()
+            if let c { c.resume(); return }
+            await Task.yield()
+        }
+    }
+}
+
+/// A taf's doors read once (`doorPage`, door d1 and knock k1 shown), then `answers` in turn.
+@MainActor
+private func shownDoors(then answers: [(Int, String)]) async -> (DoorsModel, HeldRead) {
+    let transport = HeldRead([(200, doorPage)] + answers)
+    let model = DoorsModel(cloud: CloudClient(transport: transport, session: session), taf: "taf-1")
+    model.retryDelays = [0, 0]
+    await model.load()
+    return (model, transport)
+}
+
+// As Android's `aReadBegunBeforeAChangeNeverWipesWhatTheChangeSaid` (tafs#2657): a knock's push, the Dial or a screen
+// starts a read, the owner removes a door, and the removal answers first. The older read must not bring the door back.
+private let readBegunBeforeAChange: Test = Test("aReadBegunBeforeAChangeNeverWipesWhatTheChangeSaid: a door removed while a read was on its way stays removed", awaiting: { @MainActor in
+    let (model, transport) = await shownDoors(then: [(200, #"{"removed":"d1"}"#)])
+    try expectEqual(model.doors.map(\.id), ["d1"])
+    transport.holdNextRead((200, doorPage))
+    let read = Task { await model.load() }
+    while !transport.started { await Task.yield() }
+    await model.remove(model.doors[0])
+    try expectEqual(model.doors.map(\.id), [])
+    // The older read lands after the removal: dropped, the door still gone.
+    await transport.release()
+    await read.value
+    try expectEqual(model.doors.map(\.id), [])  // the read begun before the removal is dropped
+    try expectEqual(model.error, nil)
+    // A read begun after the change is drawn as ever.
+    transport.holdNextRead((200, doorPage))
+    let after = Task { await model.load() }
+    await transport.release()
+    await after.value
+    try expectEqual(model.doors.map(\.id), ["d1"])
+})
+
+private let readBegunDuringAChange: Test = Test("a read begun while a change is on its way (during the key's prompt for an API door's removal) is dropped too", awaiting: { @MainActor in
+    let api = #"{"doors":[{"id":"a1","app":"api","kind":"api","label":"Acme ERP","open":true,"address":"/v1/doors/a1/work","proof":"proven","how":"by its key","keys":[],"today":0,"limit":20,"resting":false}],"apps":[],"knocks":[]}"#
+    let transport = HeldRead([(200, api), (200, #"{"removed":"a1"}"#)])
+    let model = DoorsModel(cloud: CloudClient(transport: transport, session: session), taf: "taf-1")
+    model.retryDelays = [0, 0]
+    await model.load()
+    try expectEqual(model.doors.map(\.id), ["a1"])
+    var read: Task<Void, Never>?
+    // The key's prompt is up: a read starts, and tafs cloud answers it before the removal lands.
+    model.signWithKey = { _, _ in
+        transport.holdNextRead((200, api))
+        read = Task { await model.load() }
+        while !transport.started { await Task.yield() }
+        return "assertion"
+    }
+    await model.remove(model.doors[0])
+    try expectEqual(model.doors.map(\.id), [])
+    await transport.release()
+    await read?.value
+    try expectEqual(model.doors.map(\.id), [])  // the read begun during the removal is dropped
+})
+
+private let readBegunBeforeARefusedChange: Test = Test("a read begun before a refused change neither clears the change's refusal nor puts its own failure over it", awaiting: { @MainActor in
+    let tooMany = (429, #"{"error":"rate_limited"}"#)
+    let words = "That's a lot of messages in a few minutes. Wait a little, then send it again: nothing was sent."
+    // The read lands with a page: the refusal stays.
+    let (model, transport) = await shownDoors(then: [tooMany])
+    transport.holdNextRead((200, doorPage))
+    let read = Task { await model.load() }
+    while !transport.started { await Task.yield() }
+    await model.answer(model.openKnocks[0], "ignore")
+    try expectEqual(model.error, words)
+    await transport.release()
+    await read.value
+    try expectEqual(model.error, words)  // the older read didn't clear it
+    // The read keeps failing: its "couldn't be read" doesn't replace the refusal either.
+    let (failing, stuck) = await shownDoors(then: [tooMany, (503, ""), (503, "")])
+    stuck.holdNextRead((503, ""))
+    let failed = Task { await failing.load() }
+    while !stuck.started { await Task.yield() }
+    await failing.answer(failing.openKnocks[0], "ignore")
+    await stuck.release()
+    await failed.value
+    try expectEqual(failing.error, words)  // the older read's failure is dropped too
+})
+
+/// Each read-race test is its own value: in one array literal with the rest, Swift 5.7 takes too long to type-check it.
+let tafDoorsMacTests: [Test] = [readBegunBeforeAChange, readBegunDuringAChange, readBegunBeforeARefusedChange] + [
     Test("the doors are read again quietly when a read fails; only one that keeps failing says so", awaiting: { @MainActor in
         let (flaky, transport) = doors([(503, ""), (200, doorPage)])
         await flaky.load()
