@@ -75,7 +75,7 @@ private let readBegunBeforeAChange: Test = Test("aReadBegunBeforeAChangeNeverWip
     // The older read lands after the removal: dropped, the door still gone.
     await transport.release()
     await read.value
-    try expectEqual(model.doors.map(\.id), [], "the read begun before the removal is dropped")
+    try expectEqual(model.doors.map(\.id), [])  // the read begun before the removal is dropped
     try expectEqual(model.error, nil)
     // A read begun after the change is drawn as ever.
     transport.holdNextRead((200, doorPage))
@@ -104,7 +104,7 @@ private let readBegunDuringAChange: Test = Test("a read begun while a change is 
     try expectEqual(model.doors.map(\.id), [])
     await transport.release()
     await read?.value
-    try expectEqual(model.doors.map(\.id), [], "the read begun during the removal is dropped")
+    try expectEqual(model.doors.map(\.id), [])  // the read begun during the removal is dropped
 })
 
 private let readBegunBeforeARefusedChange: Test = Test("a read begun before a refused change neither clears the change's refusal nor puts its own failure over it", awaiting: { @MainActor in
@@ -119,7 +119,7 @@ private let readBegunBeforeARefusedChange: Test = Test("a read begun before a re
     try expectEqual(model.error, words)
     await transport.release()
     await read.value
-    try expectEqual(model.error, words, "the older read didn't clear it")
+    try expectEqual(model.error, words)  // the older read didn't clear it
     // The read keeps failing: its "couldn't be read" doesn't replace the refusal either.
     let (failing, stuck) = await shownDoors(then: [tooMany, (503, ""), (503, "")])
     stuck.holdNextRead((503, ""))
@@ -128,7 +128,7 @@ private let readBegunBeforeARefusedChange: Test = Test("a read begun before a re
     await failing.answer(failing.openKnocks[0], "ignore")
     await stuck.release()
     await failed.value
-    try expectEqual(failing.error, words, "the older read's failure is dropped too")
+    try expectEqual(failing.error, words)  // the older read's failure is dropped too
 })
 
 /// Each read-race test is its own value: in one array literal with the rest, Swift 5.7 takes too long to type-check it.
