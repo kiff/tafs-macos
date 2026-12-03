@@ -17,6 +17,8 @@ final class UsageModel: ObservableObject {
     /// that fails keeps what was read, and says why (`usageError`).
     @Published private(set) var usage: KIFFUsage?
     @Published private(set) var usageError: String?
+    /// What kiff.dev sells this reader now (KIFF's `can_buy.web`); nil until read, or when the read failed: no web button.
+    @Published private(set) var webSale: WebSale?
     /// Why the last request wasn't sent, withdrawn or declined, as the iPad's `planMessage`.
     @Published private(set) var planMessage: String?
     /// A raise is on its way: Raise the limit waits, and a second click asks nothing.
@@ -59,8 +61,12 @@ final class UsageModel: ObservableObject {
     private func loadUsage() async {
         guard let account else { return }
         do {
-            usage = try await account.usage()
+            let read = try await account.usage()
+            usage = read
             usageError = nil
+            // What kiff.dev sells, only where KIFF lists a store; whoever bills the plan, since packs are sold on kiff.dev
+            // to an App Store subscriber too (KIFF's `can_buy.web` says what).
+            webSale = read.store != nil ? try? await account.webSale() : nil
         } catch {
             usageError = Words.app("billing.plan_could_not_read_kiff", ["why": Self.plainWhy(error)])
         }
@@ -90,20 +96,24 @@ final class UsageModel: ObservableObject {
         }
     }
 
-    /// Opens KIFF's checkout for a Solo tier on kiff.dev and answers Stripe's page to open in the browser; nil when KIFF
-    /// refused, with its words in `planMessage` (or the app's line for why it couldn't reach it).
-    func tierCheckout(_ tier: String) async -> URL? {
+    /// A purchase was opened on kiff.dev: when the window comes back, the plan is read again (`cameBack`).
+    private(set) var awaitingWeb = false
+
+    /// kiff.dev's page for a plan or a credit pack (`WebCheckout.upgradeURL`), in the app's language; nil for anything the
+    /// Mac never asks. Opening it marks the plan to be read again when the app comes back.
+    func upgradeURL(_ item: WebCheckout) -> URL? {
         planMessage = nil
-        guard let account else { return nil }
-        do {
-            return try await account.tierCheckout(tier)
-        } catch let refused as TierCheckoutRefused {
-            planMessage = refused.message
-                ?? Words.app("billing.request.not_sent", ["why": Self.plainWhy(KIFFError.refused(status: refused.status, code: refused.code))])
-        } catch {
-            planMessage = Words.app("billing.request.not_sent", ["why": Self.plainWhy(error)])
-        }
-        return nil
+        guard let account, let url = item.upgradeURL(language: account.language) else { return nil }
+        awaitingWeb = true
+        return url
+    }
+
+    /// The app came back to the front: after a purchase opened on kiff.dev, the plan and the credits are read again, so
+    /// what was bought shows here. Nothing is read otherwise.
+    func cameBack() async {
+        guard awaitingWeb else { return }
+        awaitingWeb = false
+        await load()
     }
 
     /// Takes back this person's request, as the iPad's `withdrawRequest` (AppModel.swift:3596-3605).
@@ -316,6 +326,10 @@ struct UsageView: View {
         }
         .background(Theme.background)
         .task { await model.load() }
+        // Back from kiff.dev's page: the plan is read again, so a purchase shows here (`UsageModel.cameBack`).
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await model.cameBack() }
+        }
         .sheet(isPresented: $asking) {
             AskAdminView(model: model, raise: model.usage.flatMap(Self.asks)).environment(\.words, words)
         }
@@ -355,17 +369,12 @@ struct UsageView: View {
                 if let line = store.plansWords?.noRollover {
                     Text(verbatim: line).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
                 }
-                // Bought on kiff.dev from here, for whoever manages billing, when KIFF says the tiers can be bought:
-                // KIFF's checkout opens in the browser (cloud#300's route), one button per tier the account isn't on.
-                if managesBilling, case .loaded(let balance) = model.balance {
-                    ForEach(u.tiersOnWeb(balance)) { plan in
-                        Button(words("billing.tier_on_web", ["plan": plan.name])) {
-                            Task { @MainActor in
-                                if let url = await model.tierCheckout(plan.id) { NSWorkspace.shared.open(url) }
-                            }
-                        }
-                        .buttonStyle(.plain).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.amberText)
-                        .accessibilityIdentifier("usage.tier_on_web.\(plan.id)")
+                // Bought on kiff.dev from here, for whoever manages billing, only where KIFF says kiff.dev sells it to
+                // this reader now (`can_buy.web`): Solo and the tiers, one button per plan the account isn't on. KIFF's
+                // checkout opens in the browser.
+                if managesBilling {
+                    ForEach((u.soloOnWeb(model.webSale).map { [$0] } ?? []) + u.tiersOnWeb(model.webSale)) { plan in
+                        onWeb(plan.name, .plan(plan.id), id: "usage.tier_on_web.\(plan.id)")
                     }
                 }
                 if let elsewhere = store.plansWords?.billedElsewhere {
@@ -377,6 +386,15 @@ struct UsageView: View {
             }
             .accessibilityIdentifier("usage.plans")
         }
+    }
+
+    /// "Get {name} on kiff.dev": kiff.dev's page for it, opened in the browser (`WebCheckout.upgradeURL`).
+    private func onWeb(_ name: String, _ item: WebCheckout, id: String) -> some View {
+        Button(words("billing.tier_on_web", ["plan": name])) {
+            if let url = model.upgradeURL(item) { NSWorkspace.shared.open(url) }
+        }
+        .buttonStyle(.plain).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.amberText)
+        .accessibilityIdentifier(id)
     }
 
     @ViewBuilder private func billingPanel(_ u: KIFFUsage) -> some View {
@@ -546,6 +564,10 @@ struct UsageView: View {
                 Text(words("billing.buy_on_phone")).font(.system(size: 14)).foregroundColor(Theme.soft)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("usage.buy_on_phone")
+                // The credit packs on kiff.dev too, exactly those KIFF says kiff.dev sells this reader (`can_buy.web.packs`).
+                ForEach(model.usage?.packsOnWeb(model.webSale) ?? []) { pack in
+                    onWeb(pack.name, .pack(pack.id), id: "usage.pack_on_web.\(pack.id)")
+                }
                 if buying.team {
                     Link(words("billing.team_on_web"), destination: Usage.teamCheckout)
                         .font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.amberText)
