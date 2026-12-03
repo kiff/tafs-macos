@@ -95,7 +95,8 @@ let tafVersionInstallMacTests: [Test] = [
         try expectEqual(closed.sent.contains("DELETE /v1/tafs/taf-1/switching"), true)
     }),
     Test("a version a plain click installs: what it changes and its note, Install puts it live with no key and no assertion; Cancel cancels", awaiting: { @MainActor in
-        let tap = #"{"switching":{"n":4,"draft":null,"at":"2026-11-24T01:00:00Z","change":{"kind":"words","changed":["instructions"],"confirm":"tap"}}}"#
+        // tafs cloud's switch answer: `change` beside `switching`.
+        let tap = #"{"switching":{"n":4,"draft":null,"at":"2026-11-24T01:00:00Z"},"change":{"kind":"words","changed":["instructions"],"confirm":"tap"}}"#
         let i = Install(cloud: [(200, tap), (200, tap), (200, #"{"live":4}"#), (200, versions)])
         let v = try await i.version()
         let running = Task { await i.model.install(v) }

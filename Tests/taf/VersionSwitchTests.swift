@@ -5,8 +5,8 @@ private func english() throws -> Words { try Words(language: "en", folder: URL(f
 
 private func begun(draft: String?, change: String = "") throws -> TafVersions.Begun {
     let d = draft.map { #""\#($0)""# } ?? "null"
-    let sw = try AccountClient.decoder.decode(TafVersions.Switching.self, from: Data(#"{"n":4,"draft":\#(d),"at":"2026-11-24T01:00:00Z"\#(change)}"#.utf8))
-    return TafVersions.Begun(switching: sw, stoppedWords: nil)
+    // The switch's whole answer, as tafs cloud sends it: `change` beside `switching`.
+    return try TafVersions.begun(Data(#"{"switching":{"n":4,"draft":\#(d),"at":"2026-11-24T01:00:00Z"}\#(change)}"#.utf8))
 }
 
 private func draft(_ version: String, status: String = "draft") throws -> AccountClient.Draft {
@@ -48,6 +48,14 @@ private func use(_ steps: Steps, draft d: String?, shown: String?, read: Account
 private let tapWords = #","change":{"kind":"words","changed":["instructions"],"confirm":"tap"}"#
 
 let tafVersionSwitchTests: [Test] = [
+    Test("the switch's answer as tafs cloud sends it: change beside switching is read; one inside switching isn't", awaiting: {
+        let beside = try TafVersions.begun(Data(#"{"switching":{"n":4,"draft":null,"at":"2026-11-24T01:00:00Z"},"change":{"kind":"words","changed":["instructions"],"confirm":"tap"},"stopped":[],"words":null}"#.utf8))
+        try expectEqual(beside.switching.change?.installsOnTap, true)
+        let inside = try TafVersions.begun(Data(#"{"switching":{"n":4,"draft":null,"at":"2026-11-24T01:00:00Z","change":{"kind":"words","confirm":"tap"}}}"#.utf8))
+        try expectEqual(inside.switching.change, nil)  // not tafs cloud's shape: asks the key
+        let odd = try TafVersions.begun(Data(#"{"switching":{"n":4,"draft":null,"at":"2026-11-24T01:00:00Z"},"change":7}"#.utf8))
+        try expectEqual(odd.switching.change, nil)  // a change that doesn't read is as if absent
+    }),
     Test("a version tafs cloud says a plain click installs (words or narrow, confirm tap): shown, then live unsigned, no key", awaiting: {
         for kind in ["words", "narrow"] {
             let steps = Steps()

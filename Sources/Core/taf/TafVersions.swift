@@ -50,10 +50,12 @@ enum TafVersions {
         /// The KIFF draft whose confirmation it waits for.
         let draft: String?
         let at: Date
-        /// What the version changes against the live one, as tafs cloud worked it out (the iPad's `VersionChange`).
+        /// What the version changes against the live one, as tafs cloud worked it out (the iPad's `VersionChange`). tafs
+        /// cloud sends it beside `switching` in the switch's answer, never inside it (`TafVersions.begun`), so it's set
+        /// from there, and a `switching` read anywhere else has none.
         var change: VersionChange? = nil
 
-        enum CodingKeys: String, CodingKey { case n, draft, at, change }
+        enum CodingKeys: String, CodingKey { case n, draft, at }
 
         init(n: Int, draft: String?, at: Date, change: VersionChange? = nil) {
             self.n = n; self.draft = draft; self.at = at; self.change = change
@@ -64,7 +66,6 @@ enum TafVersions {
             n = try c.decode(Int.self, forKey: .n)
             draft = try c.decodeIfPresent(String.self, forKey: .draft)
             at = try c.decode(Date.self, forKey: .at)
-            change = (try? c.decodeIfPresent(VersionChange.self, forKey: .change)) ?? nil
         }
     }
 
@@ -104,6 +105,22 @@ enum TafVersions {
     struct Begun: Equatable {
         let switching: Switching
         let stoppedWords: String?
+    }
+
+    /// The switch's answer (`POST …/versions/{n}/switch`), as tafs cloud sends it and the iPad reads it:
+    /// `{switching, change, stopped, words}`, with `change` beside `switching`. A `change` that doesn't read is as if
+    /// absent, so the version asks the key.
+    static func begun(_ body: Data) throws -> Begun {
+        struct Run: Decodable {}
+        struct Lenient: Decodable {
+            let value: VersionChange?
+            init(from decoder: Decoder) throws { value = try? VersionChange(from: decoder) }
+        }
+        struct Answer: Decodable { let switching: Switching; let change: Lenient?; let stopped: [Run]?; let words: String? }
+        guard let answer = try? AccountClient.decoder.decode(Answer.self, from: body) else { throw KIFFError.unreadable }
+        var switching = answer.switching
+        switching.change = answer.change?.value
+        return Begun(switching: switching, stoppedWords: answer.stopped?.isEmpty == false ? answer.words : nil)
     }
 
     struct State: Decodable, Equatable {
@@ -154,10 +171,7 @@ extension CloudClient {
             let stopBlocking: Bool
             enum CodingKeys: String, CodingKey { case redraft, stopBlocking = "stop_blocking" }
         }
-        struct Run: Decodable {}
-        struct Answer: Decodable { let switching: TafVersions.Switching; let stopped: [Run]?; let words: String? }
-        let answer: Answer = try decoded(try await post("/v1/tafs/\(Self.escaped(taf))/versions/\(n)/switch", body: Body(redraft: redraft, stopBlocking: stopBlocking)))
-        return TafVersions.Begun(switching: answer.switching, stoppedWords: answer.stopped?.isEmpty == false ? answer.words : nil)
+        return try TafVersions.begun(try await post("/v1/tafs/\(Self.escaped(taf))/versions/\(n)/switch", body: Body(redraft: redraft, stopBlocking: stopBlocking)))
     }
 
     /// Makes version n live, as the iPad's `makeLive`: tafs cloud refuses (409) while its Card isn't confirmed in KIFF.
