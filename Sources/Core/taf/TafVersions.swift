@@ -50,6 +50,54 @@ enum TafVersions {
         /// The KIFF draft whose confirmation it waits for.
         let draft: String?
         let at: Date
+        /// What the version changes against the live one, as tafs cloud worked it out (the iPad's `VersionChange`).
+        var change: VersionChange? = nil
+
+        enum CodingKeys: String, CodingKey { case n, draft, at, change }
+
+        init(n: Int, draft: String?, at: Date, change: VersionChange? = nil) {
+            self.n = n; self.draft = draft; self.at = at; self.change = change
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            n = try c.decode(Int.self, forKey: .n)
+            draft = try c.decodeIfPresent(String.self, forKey: .draft)
+            at = try c.decode(Date.self, forKey: .at)
+            change = (try? c.decodeIfPresent(VersionChange.self, forKey: .change)) ?? nil
+        }
+    }
+
+    /// What a version changes against the live one, as tafs cloud worked it out for the switch (kiff/tafs docs/api.md,
+    /// the switch's `change`), as the iPad's `TafsCloud.VersionChange`: `words` (only its instructions), `narrow` (it
+    /// widens nothing in force) or `widen`, what differs, and whether a plain tap installs it (`confirm`: `tap` or
+    /// `fingerprint`). tafs cloud works it out again at `…/live` and refuses an unsigned install it wouldn't allow, so this
+    /// decides only what the Mac asks first. Read leniently: anything missing or odd reads as `widen` and `fingerprint`,
+    /// so an answer the Mac can't read never installs on a click.
+    struct VersionChange: Decodable, Equatable {
+        let kind: String
+        let changed: [String]
+        let confirm: String
+
+        init(kind: String, changed: [String] = [], confirm: String) {
+            self.kind = kind; self.changed = changed; self.confirm = confirm
+        }
+
+        enum CodingKeys: String, CodingKey { case kind, changed, confirm }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            kind = (try? c.decode(String.self, forKey: .kind)) ?? "widen"
+            changed = (try? c.decode([String].self, forKey: .changed)) ?? []
+            confirm = (try? c.decode(String.self, forKey: .confirm)) ?? "fingerprint"
+        }
+
+        /// A plain click installs it: tafs cloud said `tap`, for a kind that widens nothing. A `tap` on `widen`, or on a
+        /// kind the Mac doesn't know, asks the security key all the same.
+        var installsOnTap: Bool { confirm == "tap" && (kind == "words" || kind == "narrow") }
+
+        /// What the Install prompt says it changes, as the iPad's `tapLine`.
+        func line(_ words: Words) -> String { words(kind == "narrow" ? "version.tap_narrow" : "version.tap_words") }
     }
 
     /// A switch just begun: tafs cloud's switch, and its words when it stopped runs that were in the way.

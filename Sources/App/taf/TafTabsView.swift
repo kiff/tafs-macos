@@ -11,6 +11,8 @@ final class TafPagesModel: ObservableObject {
     /// The security key's assertion over one act's request, without sending it: a version installed with no Card to
     /// confirm (`KeyAct.installVersion`), signed here and sent with tafs cloud's `…/live`. Set by the window.
     var signWithKey: ((KeyAct, String) async throws -> String)?
+    /// A version a plain click installs, on screen: what it changes, waiting for Install or Cancel (`askTapInstall`).
+    @Published var tapInstall: TapInstall?
     /// The taf's name, for the trial's prompts.
     var tafName = ""
     @Published private(set) var trial: Trials.Open?

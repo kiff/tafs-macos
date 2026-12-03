@@ -490,8 +490,9 @@ struct VersionLine: View {
 
 /// The taf's versions, as the iPad's `VersionsPanel`: newest first, the live one marked, each
 /// with what changed, who made it and when, and what each ended trial came to; a switch under
-/// way, with Finish and Cancel. Install this version on the security key when it brings a Card,
-/// else the owner's Touch ID or password (`VersionSwitch`); Try it under a Card of its own (`Trials`).
+/// way, with Finish and Cancel. Install this version on the security key: its Card's confirm, or its `…/live` signed; one
+/// tafs cloud says a plain click installs shows what it changes with Install and Cancel (`VersionSwitch`); Try it under a
+/// Card of its own (`Trials`).
 struct VersionsView: View {
     @Environment(\.words) private var words
     @ObservedObject var model: TafPagesModel
@@ -554,6 +555,8 @@ struct VersionsView: View {
         .padding(20)
         .frame(width: 520, height: 520)
         .background(Theme.background)
+        // A version a plain click installs: what it changes, Install or Cancel, and no key (`TapInstallAlert`).
+        .modifier(TapInstallAlert(model: model))
     }
 
     private func version(_ n: Int) -> TafVersions.Version? { model.versionList?.first { $0.n == n } }

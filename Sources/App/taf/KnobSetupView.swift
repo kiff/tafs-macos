@@ -663,6 +663,8 @@ struct KnobPendingPanel: View {
                     }).environment(\.words, words)
                 }
             }
+            // Make it live on a version a plain click installs: what it changes, Install or Cancel, and no key.
+            .background { if let pages { Color.clear.modifier(TapInstallAlert(model: pages)) } }
         }
     }
 
