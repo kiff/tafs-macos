@@ -107,10 +107,10 @@ let tafVersionInstallMacTests: [Test] = [
         try expect(prompt.message.contains("Refunds up to €100"), "then the version's note")
         i.model.answerTapInstall(true)
         _ = await running.value
-        try expectEqual(i.acts, [], "no key")
+        try expect(i.acts.isEmpty, "no key")
         guard let live = i.cloud.sent.first(where: { $0.path == "/v1/tafs/taf-1/versions/4/live" }) else { throw Failure(description: "not installed") }
         try expectEqual(live.headers[Passkeys.headerName], nil)
-        try expectEqual(i.model.tapInstall, nil)
+        try expect(i.model.tapInstall == nil, "the prompt is gone")
 
         let c = Install(cloud: [(200, tap), (200, tap), (200, #"{"cancelled":true}"#), (200, versions)])
         let again = try await c.version()
