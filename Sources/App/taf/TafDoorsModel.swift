@@ -46,6 +46,13 @@ final class DoorsModel: ObservableObject {
     /// A change starts: any read already on its way is now older than what the change will say.
     private func changing() { changes += 1 }
 
+    /// A change's request to tafs cloud, counted again when it ends, answered or refused: a read begun while it was on
+    /// its way may have been read before it landed, so it's dropped too. A read begun after this is drawn.
+    private func sending<T>(_ request: () async throws -> T) async rethrows -> T {
+        defer { changes += 1 }
+        return try await request()
+    }
+
     /// Reads the doors, trying again quietly when a read fails; only a read that keeps
     /// failing says so, in plain words. A read a change from this Mac overtook is dropped, its failure too (`changes`).
     func load() async {
@@ -151,7 +158,7 @@ final class DoorsModel: ObservableObject {
         defer { busy = false }
         do {
             let assertion = try await sign(act, act.title(Words.app, device: named))
-            let door = try await cloud.signedDoorChange(act, assertion: assertion)
+            let door = try await sending { try await cloud.signedDoorChange(act, assertion: assertion) }
             if let door, let i = doors.firstIndex(where: { $0.id == door.id }) { doors[i] = door }
             error = nil
             return .some(door)
@@ -180,7 +187,7 @@ final class DoorsModel: ObservableObject {
         defer { busy = false }
         do {
             let assertion = try await sign(act, act.title(Words.app, device: door.label))
-            issued = try await cloud.newDoorKey(act, assertion: assertion)
+            issued = try await sending { try await cloud.newDoorKey(act, assertion: assertion) }
             error = nil
             await load()
             return true
@@ -263,7 +270,7 @@ final class DoorsModel: ObservableObject {
         defer { busy = false }
         do {
             let assertion = try await sign(act, act.title(Words.app, device: reply.words.prompt))
-            _ = try await cloud.signedDoorChange(act, assertion: assertion)
+            _ = try await sending { try await cloud.signedDoorChange(act, assertion: assertion) }
             replies.removeAll { $0.run == reply.run }
             error = nil
         } catch is CancellationError {
@@ -282,7 +289,7 @@ final class DoorsModel: ObservableObject {
         busy = true
         defer { busy = false }
         do {
-            try await cloud.discardHeldReply(taf, run: reply.run)
+            try await sending { try await cloud.discardHeldReply(taf, run: reply.run) }
             replies.removeAll { $0.run == reply.run }
             error = nil
         } catch {
@@ -306,7 +313,7 @@ final class DoorsModel: ObservableObject {
         defer { busy = false }
         do {
             let assertion = try await sign(act, act.title(Words.app, device: item.words.prompt))
-            _ = try await cloud.signedDoorChange(act, assertion: assertion)
+            _ = try await sending { try await cloud.signedDoorChange(act, assertion: assertion) }
             unanswered.removeAll { $0.run == item.run }
             error = nil
             return true
@@ -328,7 +335,7 @@ final class DoorsModel: ObservableObject {
         busy = true
         defer { busy = false }
         do {
-            try await cloud.discardHeldReply(taf, run: item.run)
+            try await sending { try await cloud.discardHeldReply(taf, run: item.run) }
             unanswered.removeAll { $0.run == item.run }
             error = nil
         } catch {
@@ -342,7 +349,7 @@ final class DoorsModel: ObservableObject {
         busy = true
         defer { busy = false }
         do {
-            try await cloud.answerKnock(taf, knock: knock.id, action: action, say: say)
+            try await sending { try await cloud.answerKnock(taf, knock: knock.id, action: action, say: say) }
             // Pairing keeps the message waiting, with Do it and Ignore.
             if action == "pair" { await load() } else { knocks.removeAll { $0.id == knock.id } }
             error = nil
@@ -360,7 +367,7 @@ final class DoorsModel: ObservableObject {
         busy = true
         defer { busy = false }
         do {
-            guard let door = try await change() else { return nil }
+            guard let door = try await sending(change) else { return nil }
             if let i = doors.firstIndex(where: { $0.id == door.id }) { doors[i] = door } else { doors.append(door) }
             return door
         } catch {

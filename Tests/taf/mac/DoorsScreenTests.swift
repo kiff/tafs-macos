@@ -85,6 +85,27 @@ let tafDoorsMacTests: [Test] = [
         await after.value
         try expectEqual(model.doors.map(\.id), ["d1"])
     }),
+    Test("a read begun while a change is on its way (during the key's prompt for an API door's removal) is dropped too", awaiting: { @MainActor in
+        let api = #"{"doors":[{"id":"a1","app":"api","kind":"api","label":"Acme ERP","open":true,"address":"/v1/doors/a1/work","proof":"proven","how":"by its key","keys":[],"today":0,"limit":20,"resting":false}],"apps":[],"knocks":[]}"#
+        let transport = HeldRead([(200, api), (200, #"{"removed":"a1"}"#)])
+        let model = DoorsModel(cloud: CloudClient(transport: transport, session: session), taf: "taf-1")
+        model.retryDelays = [0, 0]
+        await model.load()
+        try expectEqual(model.doors.map(\.id), ["a1"])
+        var read: Task<Void, Never>?
+        // The key's prompt is up: a read starts, and tafs cloud answers it before the removal lands.
+        model.signWithKey = { _, _ in
+            transport.holdNextRead((200, api))
+            read = Task { await model.load() }
+            while !transport.started { await Task.yield() }
+            return "assertion"
+        }
+        await model.remove(model.doors[0])
+        try expectEqual(model.doors.map(\.id), [])
+        await transport.release()
+        await read?.value
+        try expectEqual(model.doors.map(\.id), [], "the read begun during the removal is dropped")
+    }),
     Test("a read begun before a refused change neither clears the change's refusal nor puts its own failure over it", awaiting: { @MainActor in
         let tooMany = (429, #"{"error":"rate_limited"}"#)
         let words = "That's a lot of messages in a few minutes. Wait a little, then send it again: nothing was sent."
