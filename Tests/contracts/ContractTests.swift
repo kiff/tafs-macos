@@ -26,6 +26,7 @@ private let read = ["ai-consent.json", "home.json", "home-paused.json", "recipes
                          // KIFF's can_buy.tiers as tafs cloud's balance.buy.tiers, read by the usage part's PlansTests.
                          "tafs-balance-buy-tiers.json"]
 private let notYet = [
+    "taf-try-cardless.json": "a version tried with no Card of its own (door-only Try), with the Mac's door-only Try, which reads it once kiff/tafs's cardless trial words are in",
     "commerce-v1.json": "the commerce contract (shopping with a taf), with the Mac's commerce screens; its fixtures are in commerce-v1-fixtures",
     "coach-result-fields.json": "the taf fields tafs cloud reads from a Coach result: tafs cloud's contract with its runtime, which no Mac screen reads",
     "tafs.json": "its schedule and time-zone words, with the screens that show them; the tafs list is home.json",
