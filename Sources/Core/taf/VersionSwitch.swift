@@ -50,13 +50,13 @@ enum VersionSwitch {
 
     /// Installs version `n`, as the iPad's `useVersion`. `shownDraft` is the version of the draft the owner's screen
     /// showed: the security key confirms exactly that, and a version that brings a Card with nothing shown signs nothing.
-    static func use(n: Int, shownDraft: String?, words: Words,
+    static func use(taf: String, n: Int, shownDraft: String?, words: Words,
                     begin: () async throws -> TafVersions.Begun,
                     readDraft: (String) async throws -> AccountClient.Draft,
-                    confirmOwner: () async throws -> Void,
+                    sign: (KeyAct) async throws -> String,
                     confirm: (KeyAct) async throws -> Data,
                     cancel: () async -> Void,
-                    makeLive: () async throws -> Void) async -> Done {
+                    makeLive: (String?) async throws -> Void) async -> Done {
         let begun: TafVersions.Begun
         do { begun = try await begin() } catch {
             return .failed(cantGoLive(n, why(error, words), words))
@@ -68,6 +68,7 @@ enum VersionSwitch {
                 return .failed(words("version.card_not_read", ["why": why(error, words)]))
             }
         }
+        var confirmedNow = false
         if let draft, !draft.signed {
             guard draft.version == shownDraft else {
                 await cancel()
@@ -80,6 +81,7 @@ enum VersionSwitch {
             }
             do {
                 _ = try await confirm(.confirmDraft(id: draft.id, version: draft.version))
+                confirmedNow = true
             } catch is CancellationError {
                 await cancel()
                 return .closed
@@ -90,13 +92,23 @@ enum VersionSwitch {
             } catch {
                 return .failed(words("version.install_unconfirmed", ["n": String(n), "why": why(error, words)]))
             }
-        } else {
-            do { try await confirmOwner() } catch {
+        }
+        // No Card confirmed here (none to confirm, or one signed before): the security key signs the POST that makes it
+        // live, as the iPad's approval key does, and tafs cloud asks KIFF whether this person signed it. Its prompt is
+        // the person's yes to this install, as the owner's prompt was. A Card the key just confirmed is that yes already.
+        var assertion: String?
+        if !confirmedNow {
+            do { assertion = try await sign(.installVersion(taf: taf, n: n)) } catch is CancellationError {
                 await cancel()
-                return error is OwnerPrompt.Closed ? .closed : .failed(words("common.not_sent_unconfirmed"))
+                return .closed
+            } catch is ApproveOnPhone {
+                return .failed(words("approval.device_can_not_approve_approve"))
+            } catch {
+                await cancel()
+                return .failed(words("common.not_sent_unconfirmed"))
             }
         }
-        do { try await makeLive() } catch {
+        do { try await makeLive(assertion) } catch {
             let key = begun.switching.draft == nil ? "version.not_live" : "version.install_unfinished"
             return .failed(words(key, ["n": String(n), "why": why(error, words)]))
         }

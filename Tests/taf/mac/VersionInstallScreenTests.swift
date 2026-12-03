@@ -15,7 +15,7 @@ private func switching(_ draft: String?) -> String {
     #"{"switching":{"n":4,"draft":\#(draft.map { #""\#($0)""# } ?? "null"),"at":"2026-11-24T01:00:00Z"}}"#
 }
 
-/// A taf's page that installs versions: tafs cloud's and KIFF's answers canned, the key and the owner's prompt recorded.
+/// A taf's page that installs versions: tafs cloud's and KIFF's answers canned, the key's confirms and signatures recorded.
 @MainActor
 private final class Install {
     let cloud: CannedTransport
@@ -25,7 +25,7 @@ private final class Install {
     var prompts: [String] = []
     var refreshed = 0
 
-    init(cloud answers: [(Int, String)], kiff: [(Int, String)] = [], key: Error? = nil, owner: Error? = nil) {
+    init(cloud answers: [(Int, String)], kiff: [(Int, String)] = [], key: Error? = nil, sign: Error? = nil) {
         cloud = CannedTransport([(200, versions)] + answers)
         self.kiff = CannedTransport(kiff)
         model = TafPagesModel(cloud: CloudClient(transport: cloud, session: session), taf: "taf-1")
@@ -36,9 +36,10 @@ private final class Install {
             if let key { throw key }
             return Data(#"{"status":"confirmed"}"#.utf8)
         }
-        model.confirmOwner = { [unowned self] prompt in
-            prompts.append(prompt)
-            if let owner { throw owner }
+        model.signWithKey = { [unowned self] act, prompt in
+            acts.append(act); prompts.append(prompt)
+            if let sign { throw sign }
+            return "assertion-1"
         }
         model.refreshTafs = { [unowned self] in refreshed += 1 }
     }
@@ -64,22 +65,34 @@ let tafVersionInstallMacTests: [Test] = [
         guard case .live? = done else { throw Failure(description: "\(String(describing: done))") }
         try expectEqual(i.acts, [.confirmDraft(id: "d1", version: "v7")])
         try expectEqual(i.prompts, ["Use version 4 of Refunds, with its Card"])
+        // The Card the key just confirmed is the yes: `…/live` goes without a signature of its own.
+        try expectEqual(i.cloud.sent.first { $0.path.hasSuffix("/live") }?.headers[Passkeys.headerName], nil)
         try expectEqual(i.sent, ["GET /v1/tafs/taf-1/versions", "POST /v1/tafs/taf-1/versions/4/switch", "POST /v1/tafs/taf-1/versions/4/switch",
                                  "POST /v1/tafs/taf-1/versions/4/live", "GET /v1/tafs/taf-1/versions"])
         try expectEqual(i.refreshed, 1)
         try expectEqual(i.model.installing, nil)
         try expectEqual(i.model.versionError, nil)
     }),
-    Test("Install this version with no Card: the owner confirms with Touch ID or the password, nothing on the key", awaiting: { @MainActor in
+    Test("Install this version with no Card: the key signs its …/live, which goes with the assertion, as the iPad's signed install", awaiting: { @MainActor in
         let i = Install(cloud: [(200, switching(nil)), (200, switching(nil)), (200, #"{"live":4}"#), (200, versions)])
         let v = try await i.version()
         let read = await i.model.install(v)
         try expectEqual(read, nil)
-        try expectEqual(i.acts, [])
+        try expectEqual(i.acts, [.installVersion(taf: "taf-1", n: 4)])
         try expectEqual(i.prompts, ["Use version 4 of Refunds"])
         try expectEqual(i.sent.last, "GET /v1/tafs/taf-1/versions")
-        try expectEqual(i.sent.contains("POST /v1/tafs/taf-1/versions/4/live"), true)
+        guard let live = i.cloud.sent.first(where: { $0.path == "/v1/tafs/taf-1/versions/4/live" }) else { throw Failure(description: "no install") }
+        try expectEqual(live.method, "POST")
+        try expectEqual(live.headers[Passkeys.headerName], "assertion-1")
+        try expectEqual(live.body, Data())
         try expectEqual(i.refreshed, 0)
+        // The key's sheet closed: nothing goes live, the switch is cancelled and nothing said.
+        let closed = Install(cloud: [(200, switching(nil)), (200, #"{"cancelled":true}"#), (200, versions)], sign: CancellationError())
+        let again = try await closed.version()
+        let done = await closed.model.useVersion(again)
+        try expectEqual(done, .closed)
+        try expectEqual(closed.sent.contains("POST /v1/tafs/taf-1/versions/4/live"), false)
+        try expectEqual(closed.sent.contains("DELETE /v1/tafs/taf-1/switching"), true)
     }),
     Test("the key's sheet closed: the switch is cancelled and nothing goes live; a refused Card offers Draft its Card again", awaiting: { @MainActor in
         let closed = Install(cloud: [(200, switching("d1")), (200, #"{"cancelled":true}"#), (200, versions)], kiff: [(200, card)], key: CancellationError())

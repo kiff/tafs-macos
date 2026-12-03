@@ -4,8 +4,9 @@ import SwiftUI
 /// install and Draft its Card again, and from the knob's Make it live, as the iPad's `prepareSwitch`, `useVersion` and
 /// `VersionCardSheet`.
 extension TafPagesModel {
-    /// Whether this Mac installs versions: with KIFF's client and the security key, for someone who isn't view-only.
-    var installsVersions: Bool { account != nil && confirmWithKey != nil && !viewOnly }
+    /// Whether this Mac installs versions: with KIFF's client and the security key (confirming a Card, and signing an
+    /// install that has none), for someone who isn't view-only.
+    var installsVersions: Bool { account != nil && confirmWithKey != nil && signWithKey != nil && !viewOnly }
 
     /// Begins switching to `v`, as the iPad's `prepareSwitch`: the switch, with the KIFF draft its Card waits for, if any.
     func prepareSwitch(_ v: TafVersions.Version, redraft: Bool = false, stopBlocking: Bool = false) async -> TafVersions.Switching? {
@@ -42,20 +43,20 @@ extension TafPagesModel {
     /// is signed. Answers `.read` when the version brings a Card no one was shown, for the caller to show it.
     @discardableResult
     func useVersion(_ v: TafVersions.Version, shownDraft: String? = nil) async -> VersionSwitch.Done? {
-        guard let account, let confirmKey = confirmWithKey, installsVersions, !v.live, installing == nil else { return nil }
+        guard let account, let confirmKey = confirmWithKey, let signKey = signWithKey, installsVersions, !v.live, installing == nil else { return nil }
         installing = v.n
         defer { installing = nil }
         versionError = nil
         changedCard = nil
-        let cloud = cloud, taf = taf, name = tafName, owner = confirmOwner
+        let cloud = cloud, taf = taf, name = tafName
         let done = await VersionSwitch.use(
-            n: v.n, shownDraft: shownDraft, words: Words.app,
+            taf: taf, n: v.n, shownDraft: shownDraft, words: Words.app,
             begin: { try await cloud.beginSwitch(of: taf, version: v.n) },
             readDraft: { try await account.draft(id: $0) },
-            confirmOwner: { try await owner(VersionSwitch.prompt(n: v.n, taf: name, withCard: false, words: Words.app)) },
+            sign: { try await signKey($0, VersionSwitch.prompt(n: v.n, taf: name, withCard: false, words: Words.app)) },
             confirm: { try await confirmKey($0, VersionSwitch.prompt(n: v.n, taf: name, withCard: true, words: Words.app)) },
             cancel: { _ = try? await cloud.cancelSwitch(of: taf) },
-            makeLive: { try await cloud.makeLive(of: taf, version: v.n) })
+            makeLive: { try await cloud.makeLive(of: taf, version: v.n, assertion: $0) })
         await loadVersions()
         switch done {
         case .live(let begun):

@@ -41,6 +41,10 @@ enum KeyAct: Equatable {
     /// each is the security key's, once, for that draft at the version the person read.
     case confirmTrial(id: String, version: String)
     case confirmDraft(id: String, version: String)
+    /// Installing a version with no Card to confirm (the iPad's signed `makeLive`): tafs cloud's
+    /// `POST /v1/tafs/{id}/versions/{n}/live`, empty body, signed and sent with the assertion, so tafs cloud asks KIFF
+    /// whether this person's key signed it, as for a removal (`TAFS_SIGNED_VERSION`).
+    case installVersion(taf: String, n: Int)
     /// Discarding a taf being set up (the iPad's `discardSettingUp`): tafs cloud's
     /// `POST /v1/home/setting-up/{agent}/discard`, empty body, signed before its Cards are revoked and sent after.
     case discardSettingUp(String)
@@ -93,6 +97,7 @@ enum KeyAct: Equatable {
         case .resume: return "POST"
         case .removeTaf: return "DELETE"
         case .confirmTrial, .confirmDraft: return "POST"
+        case .installVersion: return "POST"
         case .discardSettingUp: return "POST"
         case .reopenAPIDoor: return "PATCH"
         case .newAPIDoorKey, .addDraftedAPIDoor, .sendHeldReply, .sendOwnReply: return "POST"
@@ -113,6 +118,7 @@ enum KeyAct: Equatable {
         case .resume(let agent): return agent.map { "/v1/agents/\(CloudClient.escaped($0))/resume" } ?? "/v1/resume"
         case .removeTaf(let id): return "/v1/tafs/\(CloudClient.escaped(id))"
         case .confirmTrial(let id, _), .confirmDraft(let id, _): return "/v1/me/agent-drafts/\(CloudClient.escaped(id))/confirm"
+        case .installVersion(let taf, let n): return "/v1/tafs/\(CloudClient.escaped(taf))/versions/\(n)/live"
         case .discardSettingUp(let agent): return "/v1/home/setting-up/\(CloudClient.escaped(agent))/discard"
         case .reopenAPIDoor(let taf, let door), .removeAPIDoor(let taf, let door):
             return "/v1/tafs/\(CloudClient.escaped(taf))/doors/\(CloudClient.escaped(door))"
@@ -149,6 +155,7 @@ enum KeyAct: Equatable {
         case .removeTaf: return Data()
         case .confirmTrial(_, let version): return KeyAct.confirmBody(version: version, asTrial: true)
         case .confirmDraft(_, let version): return KeyAct.confirmBody(version: version, asTrial: false)
+        case .installVersion: return Data()
         case .discardSettingUp: return Data()
         // The iPad's `reopenBody`, these exact bytes.
         case .reopenAPIDoor: return Data(#"{"open":true}"#.utf8)
@@ -196,6 +203,8 @@ enum KeyAct: Equatable {
         case .removeTaf: return words("taf.remove.prompt", ["taf": device])
         // The iPad's prompt, filled with the version and the taf by the caller, in `device`'s place.
         case .confirmTrial, .confirmDraft: return device
+        // The iPad's prompt, "Use version {n} of {taf}", filled by the caller in `device`'s place.
+        case .installVersion: return device
         // tafs cloud's own words for it, given in `device`'s place: its title, else its button.
         case .discardSettingUp: return device
         // The door's app, or the key's name, in `device`'s place, as the iPad's reasons; Remove door as its button says.
