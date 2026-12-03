@@ -54,6 +54,9 @@ extension TafPagesModel {
             begin: { try await cloud.beginSwitch(of: taf, version: v.n) },
             readDraft: { try await account.draft(id: $0) },
             sign: { try await signKey($0, VersionSwitch.prompt(n: v.n, taf: name, withCard: false, words: Words.app)) },
+            tapConfirm: { [weak self] change in
+                guard let self, await self.askTapInstall(n: v.n, change: change, note: v.note) else { throw CancellationError() }
+            },
             confirm: { try await confirmKey($0, VersionSwitch.prompt(n: v.n, taf: name, withCard: true, words: Words.app)) },
             cancel: { _ = try? await cloud.cancelSwitch(of: taf) },
             makeLive: { try await cloud.makeLive(of: taf, version: v.n, assertion: $0) })
@@ -225,6 +228,63 @@ struct DraftCardsView: View {
     private func soft(_ lines: [String]) -> some View {
         ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
             Text(verbatim: line).font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// A version a plain click installs (tafs cloud's `confirm: tap` for a change that widens nothing), as the iPad's
+/// `TapInstall`: what it changes, then its note, with Install and Cancel. No key is asked.
+struct TapInstall: Identifiable {
+    let id = UUID()
+    let n: Int
+    let line: String
+    let note: String?
+    fileprivate let answer: (Bool) -> Void
+
+    /// The alert's text: what it changes, then the version's note.
+    var message: String {
+        [line, note.map { Words.app("version.number_note", ["version": String(n), "note": $0]) }].compactMap { $0 }.joined(separator: "\n\n")
+    }
+}
+
+extension TafPagesModel {
+    /// Shows what a click-installed version changes and waits for Install (true) or Cancel (false), as the iPad's
+    /// `askTapInstall`. A second ask answers the first with Cancel.
+    func askTapInstall(n: Int, change: TafVersions.VersionChange, note: String?) async -> Bool {
+        answerTapInstall(false)
+        let note = note.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+        return await withCheckedContinuation { continuation in
+            var answered = false
+            tapInstall = TapInstall(n: n, line: change.line(Words.app), note: note) { ok in
+                guard !answered else { return }
+                answered = true
+                continuation.resume(returning: ok)
+            }
+        }
+    }
+
+    /// The owner's answer to the click install on screen; nothing when none is.
+    func answerTapInstall(_ ok: Bool) {
+        guard let prompt = tapInstall else { return }
+        tapInstall = nil
+        prompt.answer(ok)
+    }
+}
+
+/// The Install prompt for a click-installed version, on any screen that installs versions: Install or Cancel, as the
+/// iPad's alert.
+struct TapInstallAlert: ViewModifier {
+    @ObservedObject var model: TafPagesModel
+
+    func body(content: Content) -> some View {
+        content.alert(Words.app("version.install_title", ["version": String(model.tapInstall?.n ?? 0)]), isPresented: Binding(
+            get: { model.tapInstall != nil },
+            set: { if !$0 { model.answerTapInstall(false) } }
+        )) {
+            Button(Words.app("version.install")) { model.answerTapInstall(true) }
+            Button(Words.app("common.cancel"), role: .cancel) { model.answerTapInstall(false) }
+        } message: {
+            Text(verbatim: model.tapInstall?.message ?? "")
         }
     }
 }

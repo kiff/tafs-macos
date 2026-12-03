@@ -50,6 +50,7 @@ let cardWordsMissingTests: [Test] = [
                                                begin: { TafVersions.Begun(switching: sw, stoppedWords: nil) },
                                                readDraft: { _ in read },
                                                sign: { _ in did.append("sign"); return "a1" },
+                                               tapConfirm: { _ in did.append("tap") },
                                                confirm: { _ in did.append("key"); return Data(#"{"status":"confirmed"}"#.utf8) },
                                                cancel: { did.append("cancel") },
                                                makeLive: { _ in did.append("live") })

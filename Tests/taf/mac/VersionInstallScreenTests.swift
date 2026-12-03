@@ -94,6 +94,35 @@ let tafVersionInstallMacTests: [Test] = [
         try expectEqual(closed.sent.contains("POST /v1/tafs/taf-1/versions/4/live"), false)
         try expectEqual(closed.sent.contains("DELETE /v1/tafs/taf-1/switching"), true)
     }),
+    Test("a version a plain click installs: what it changes and its note, Install puts it live with no key and no assertion; Cancel cancels", awaiting: { @MainActor in
+        // tafs cloud's switch answer: `change` beside `switching`.
+        let tap = #"{"switching":{"n":4,"draft":null,"at":"2026-11-24T01:00:00Z"},"change":{"kind":"words","changed":["instructions"],"confirm":"tap"}}"#
+        let i = Install(cloud: [(200, tap), (200, tap), (200, #"{"live":4}"#), (200, versions)])
+        let v = try await i.version()
+        let running = Task { await i.model.install(v) }
+        var waited = 0
+        while i.model.tapInstall == nil && waited < 200 { await Task.yield(); try await Task.sleep(nanoseconds: 5_000_000); waited += 1 }
+        guard let prompt = i.model.tapInstall else { throw Failure(description: "no Install prompt") }
+        try expectEqual(prompt.n, 4)
+        try expect(prompt.message.hasPrefix(Words.app("version.tap_words")), "what it changes first")
+        try expect(prompt.message.contains("Refunds up to €100"), "then the version's note")
+        i.model.answerTapInstall(true)
+        _ = await running.value
+        try expect(i.acts.isEmpty, "no key")
+        guard let live = i.cloud.sent.first(where: { $0.path == "/v1/tafs/taf-1/versions/4/live" }) else { throw Failure(description: "not installed") }
+        try expectEqual(live.headers[Passkeys.headerName], nil)
+        try expect(i.model.tapInstall == nil, "the prompt is gone")
+
+        let c = Install(cloud: [(200, tap), (200, tap), (200, #"{"cancelled":true}"#), (200, versions)])
+        let again = try await c.version()
+        let cancelling = Task { await c.model.install(again) }
+        waited = 0
+        while c.model.tapInstall == nil && waited < 200 { await Task.yield(); try await Task.sleep(nanoseconds: 5_000_000); waited += 1 }
+        c.model.answerTapInstall(false)
+        _ = await cancelling.value
+        try expectEqual(c.sent.contains("POST /v1/tafs/taf-1/versions/4/live"), false)
+        try expectEqual(c.sent.contains("DELETE /v1/tafs/taf-1/switching"), true)
+    }),
     Test("the key's sheet closed: the switch is cancelled and nothing goes live; a refused Card offers Draft its Card again", awaiting: { @MainActor in
         let closed = Install(cloud: [(200, switching("d1")), (200, #"{"cancelled":true}"#), (200, versions)], kiff: [(200, card)], key: CancellationError())
         let v = try await closed.version()

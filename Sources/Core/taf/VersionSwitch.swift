@@ -54,6 +54,7 @@ enum VersionSwitch {
                     begin: () async throws -> TafVersions.Begun,
                     readDraft: (String) async throws -> AccountClient.Draft,
                     sign: (KeyAct) async throws -> String,
+                    tapConfirm: (TafVersions.VersionChange) async throws -> Void,
                     confirm: (KeyAct) async throws -> Data,
                     cancel: () async -> Void,
                     makeLive: (String?) async throws -> Void) async -> Done {
@@ -96,6 +97,25 @@ enum VersionSwitch {
         // No Card confirmed here (none to confirm, or one signed before): the security key signs the POST that makes it
         // live, as the iPad's approval key does, and tafs cloud asks KIFF whether this person signed it. Its prompt is
         // the person's yes to this install, as the owner's prompt was. A Card the key just confirmed is that yes already.
+        // A version tafs cloud says a plain click installs (it widens nothing), with no Card to confirm now: what it changes
+        // is shown with Install and Cancel, and it goes live unsigned, as the iPad's tap install. Only tafs cloud's own
+        // `change.confirm` decides it, never the app. tafs cloud works it out again at `…/live`: when it then wants a
+        // signature (403 `signature_required`), the security key signs below and the install is sent again signed, never
+        // unsigned again.
+        if !confirmedNow, let change = begun.switching.change, change.installsOnTap {
+            do { try await tapConfirm(change) } catch {
+                await cancel()
+                return error is CancellationError ? .closed : .failed(words("common.not_sent_unconfirmed"))
+            }
+            do {
+                try await makeLive(nil)
+                return .live(begun)
+            } catch let refusal as CloudRefusal where refusal.status == 403 && refusal.code == "signature_required" {
+                // On to the key's prompt: the click was the yes to this change, the key's is the yes tafs cloud asks for.
+            } catch {
+                return .failed(words("version.not_live", ["n": String(n), "why": why(error, words)]))
+            }
+        }
         var assertion: String?
         if !confirmedNow {
             do { assertion = try await sign(.installVersion(taf: taf, n: n)) } catch is CancellationError {

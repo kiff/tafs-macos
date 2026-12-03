@@ -3,10 +3,10 @@ import Foundation
 private let session = Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: nil)
 private func english() throws -> Words { try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings")) }
 
-private func begun(draft: String?) throws -> TafVersions.Begun {
+private func begun(draft: String?, change: String = "") throws -> TafVersions.Begun {
     let d = draft.map { #""\#($0)""# } ?? "null"
-    let sw = try AccountClient.decoder.decode(TafVersions.Switching.self, from: Data(#"{"n":4,"draft":\#(d),"at":"2026-11-24T01:00:00Z"}"#.utf8))
-    return TafVersions.Begun(switching: sw, stoppedWords: nil)
+    // The switch's whole answer, as tafs cloud sends it: `change` beside `switching`.
+    return try TafVersions.begun(Data(#"{"switching":{"n":4,"draft":\#(d),"at":"2026-11-24T01:00:00Z"}\#(change)}"#.utf8))
 }
 
 private func draft(_ version: String, status: String = "draft") throws -> AccountClient.Draft {
@@ -18,10 +18,11 @@ private final class Steps {
     var did: [String] = []
 }
 
-private func use(_ steps: Steps, draft d: String?, shown: String?, read: AccountClient.Draft? = nil,
-                 sign: Error? = nil, key: Error? = nil, live: Error? = nil) async throws -> VersionSwitch.Done {
+private func use(_ steps: Steps, draft d: String?, shown: String?, read: AccountClient.Draft? = nil, change: String = "", tap: Error? = nil,
+                 sign: Error? = nil, key: Error? = nil, live: Error? = nil, firstLive: Error? = nil) async throws -> VersionSwitch.Done {
     let words = try english()
-    let b = try begun(draft: d)
+    var firstLive = firstLive
+    let b = try begun(draft: d, change: change)
     return await VersionSwitch.use(taf: "taf/1", n: 4, shownDraft: shown, words: words,
                                    begin: { steps.did.append("begin"); return b },
                                    readDraft: { steps.did.append("read \($0)"); return try read ?? draft("v7") },
@@ -30,16 +31,81 @@ private func use(_ steps: Steps, draft d: String?, shown: String?, read: Account
                                        if let sign { throw sign }
                                        return "a1"
                                    },
+                                   tapConfirm: { c in steps.did.append("tap \(c.kind)"); if let tap { throw tap } },
                                    confirm: { act in
                                        if case .confirmDraft(let id, let v) = act { steps.did.append("key \(id) \(v)") }
                                        if let key { throw key }
                                        return Data(#"{"status":"confirmed"}"#.utf8)
                                    },
                                    cancel: { steps.did.append("cancel") },
-                                   makeLive: { steps.did.append($0.map { "live \($0)" } ?? "live"); if let live { throw live } })
+                                   makeLive: {
+                                       steps.did.append($0.map { "live \($0)" } ?? "live")
+                                       if let first = firstLive { firstLive = nil; throw first }
+                                       if let live { throw live }
+                                   })
 }
 
+private let tapWords = #","change":{"kind":"words","changed":["instructions"],"confirm":"tap"}"#
+
 let tafVersionSwitchTests: [Test] = [
+    Test("the switch's answer as tafs cloud sends it: change beside switching is read; one inside switching isn't", awaiting: {
+        let beside = try TafVersions.begun(Data(#"{"switching":{"n":4,"draft":null,"at":"2026-11-24T01:00:00Z"},"change":{"kind":"words","changed":["instructions"],"confirm":"tap"},"stopped":[],"words":null}"#.utf8))
+        try expectEqual(beside.switching.change?.installsOnTap, true)
+        let inside = try TafVersions.begun(Data(#"{"switching":{"n":4,"draft":null,"at":"2026-11-24T01:00:00Z","change":{"kind":"words","confirm":"tap"}}}"#.utf8))
+        try expectEqual(inside.switching.change, nil)  // not tafs cloud's shape: asks the key
+        let odd = try TafVersions.begun(Data(#"{"switching":{"n":4,"draft":null,"at":"2026-11-24T01:00:00Z"},"change":7}"#.utf8))
+        try expectEqual(odd.switching.change, nil)  // a change that doesn't read is as if absent
+    }),
+    Test("a version tafs cloud says a plain click installs (words or narrow, confirm tap): shown, then live unsigned, no key", awaiting: {
+        for kind in ["words", "narrow"] {
+            let steps = Steps()
+            let done = try await use(steps, draft: nil, shown: nil, change: #","change":{"kind":"\#(kind)","changed":[],"confirm":"tap"}"#)
+            guard case .live = done else { throw Failure(description: "\(kind): \(done)") }
+            try expectEqual(steps.did, ["begin", "tap \(kind)", "live"])
+        }
+    }),
+    Test("the click prompt closed cancels the switch and says nothing; nothing goes live", awaiting: {
+        let steps = Steps()
+        let done = try await use(steps, draft: nil, shown: nil, change: tapWords, tap: CancellationError())
+        try expectEqual(done, .closed)
+        try expectEqual(steps.did, ["begin", "tap words", "cancel"])
+    }),
+    Test("a click install tafs cloud then wants signed (403 signature_required): the key signs and it's sent again signed, never unsigned", awaiting: {
+        let wantsSigned = CloudRefusal(status: 403, body: Data(#"{"code":"signature_required","error":"Install it from your device: this version asks for your screen lock. Nothing was installed."}"#.utf8))
+        let steps = Steps()
+        let done = try await use(steps, draft: nil, shown: nil, change: tapWords, firstLive: wantsSigned)
+        guard case .live = done else { throw Failure(description: "\(done)") }
+        try expectEqual(steps.did, ["begin", "tap words", "live", "sign taf/1 4", "live a1"])
+        // The key's sheet closed: the switch is cancelled, nothing is sent again.
+        let closed = Steps()
+        let backedOut = try await use(closed, draft: nil, shown: nil, change: tapWords, sign: CancellationError(), firstLive: wantsSigned)
+        try expectEqual(backedOut, .closed)
+        try expectEqual(closed.did, ["begin", "tap words", "live", "sign taf/1 4", "cancel"])
+        // Refused again, signed: it says so, and nothing is sent a third time.
+        let again = Steps()
+        let refused = try await use(again, draft: nil, shown: nil, change: tapWords, live: wantsSigned)
+        guard case .failed = refused else { throw Failure(description: "\(refused)") }
+        try expectEqual(again.did, ["begin", "tap words", "live", "sign taf/1 4", "live a1"])
+        // Any other refusal of the click install says why; the key isn't asked.
+        let other = Steps()
+        let no = try await use(other, draft: nil, shown: nil, change: tapWords, firstLive: CloudRefusal(status: 403, body: Data(#"{"code":"critical_key_required","error":"No."}"#.utf8)))
+        guard case .failed = no else { throw Failure(description: "\(no)") }
+        try expectEqual(other.did, ["begin", "tap words", "live"])
+    }),
+    Test("a tap on a change that widens, a confirm the Mac doesn't read, or no change at all: signed on the key as before", awaiting: {
+        for change in [#","change":{"kind":"widen","confirm":"tap"}"#, #","change":{"kind":"words","confirm":"fingerprint"}"#,
+                       #","change":{"kind":"words"}"#, #","change":"odd""#, ""] {
+            let steps = Steps()
+            _ = try await use(steps, draft: nil, shown: nil, change: change)
+            try expectEqual(steps.did, ["begin", "sign taf/1 4", "live a1"])
+        }
+    }),
+    Test("a Card to confirm comes first, whatever the change says: the key confirms it and no click prompt shows", awaiting: {
+        let steps = Steps()
+        let done = try await use(steps, draft: "dr_1", shown: "v7", change: #","change":{"kind":"narrow","confirm":"tap"}"#)
+        guard case .live = done else { throw Failure(description: "\(done)") }
+        try expectEqual(steps.did, ["begin", "read dr_1", "key dr_1 v7", "live"])
+    }),
     Test("a version with a Card: KIFF's draft read here, the key confirms the version shown, then tafs cloud makes it live", awaiting: {
         let steps = Steps()
         let done = try await use(steps, draft: "dr_1", shown: "v7")
