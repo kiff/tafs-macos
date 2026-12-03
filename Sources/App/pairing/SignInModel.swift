@@ -32,8 +32,9 @@ final class SignInModel: ObservableObject {
         case pairing(Code)
         /// The pairing's code ran out before the phone approved.
         case codeExpired
-        /// It didn't work: KIFF's code or the network's own words, and whether it was a pairing.
-        case failed(why: String, pairing: Bool)
+        /// It didn't work: KIFF's code or the network's own words, and whether it was a pairing. `line`, when set, is the
+        /// whole sentence to show instead (the Keychain's refusal, `pair.keychain_refused`).
+        case failed(why: String, pairing: Bool, line: String? = nil)
     }
 
     @Published private(set) var step: Step = .welcome
@@ -319,7 +320,7 @@ final class SignInModel: ObservableObject {
         case .browser: return .browser
         case .pairing: return .pairing
         case .codeExpired: return .codeExpired
-        case .failed(_, let pairing): return .failed(pairing: pairing)
+        case .failed(_, let pairing, _): return .failed(pairing: pairing)
         }
     }
 
@@ -343,7 +344,7 @@ final class SignInModel: ObservableObject {
     var isPairing: Bool {
         if pinSheet != nil { return true }
         switch step {
-        case .pairing, .codeExpired, .failed(why: _, pairing: true): return true
+        case .pairing, .codeExpired, .failed(why: _, pairing: true, line: _): return true
         default: return false
         }
     }
@@ -472,14 +473,17 @@ final class SignInModel: ObservableObject {
     private func fail(_ error: Error, _ mine: Int, pairing: Bool) {
         guard mine == attempt, !(error is CancellationError) else { return }
         let why: String
+        var line: String?
         switch error {
         case KIFFError.refused(_, let code) where !code.isEmpty: why = code
         case KIFFError.refused(let status, _): why = String(status)
         case let error as KIFFError: why = String(describing: error)
         // The Keychain's status number alone: never the item, and never the error's type.
-        case let refused as KeychainStore.Refused: why = String(refused.status)
+        case let refused as KeychainStore.Refused:
+            why = String(refused.status)
+            line = Words.app("pair.keychain_refused", ["code": why])
         default: why = error.localizedDescription
         }
-        step = .failed(why: why, pairing: pairing)
+        step = .failed(why: why, pairing: pairing, line: line)
     }
 }

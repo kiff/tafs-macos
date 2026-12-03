@@ -153,18 +153,32 @@ struct KIFFUsage: Decodable, Equatable {
     /// Apple bills the plan, so it's managed in the Apple account's subscriptions (Manage).
     var managedByApple: Bool { billing?.source == "apple" }
 
-    /// The tiers this Mac offers on kiff.dev: KIFF decides who may buy them (`balance.buy.tiers`, its `can_buy.tiers`),
-    /// so the Mac keeps no rule of its own; KIFF's store gives the list, less the one the account is on. KIFF checks
-    /// it all again at checkout.
-    func tiersOnWeb(_ balance: Usage.Balance?) -> [Store.Plan] {
-        guard balance?.offersTiers == true, let store else { return [] }
-        return store.tiers.filter { !$0.current && Self.webPlan($0.id) != nil }
+    /// The tiers this Mac offers on kiff.dev: only when KIFF says kiff.dev sells them to this reader now (`can_buy.web.tiers`,
+    /// kiff/cloud#327), less the one the account is on. The Mac keeps no rule of its own; KIFF checks it all again.
+    func tiersOnWeb(_ web: WebSale?) -> [Store.Plan] {
+        guard web?.tiers == true, let store else { return [] }
+        return store.tiers.filter { !$0.current && $0.id != "solo" && Self.webPlan($0.id) != nil }
+    }
+
+    /// Solo on kiff.dev: only when KIFF says kiff.dev sells it to this reader now (`can_buy.web.solo`), and the account
+    /// isn't on it.
+    func soloOnWeb(_ web: WebSale?) -> Store.Plan? {
+        guard web?.solo == true, let solo = store?.plans.first(where: { $0.id == "solo" }), !solo.current else { return nil }
+        return solo
+    }
+
+    /// The credit packs on kiff.dev: exactly the ones KIFF says kiff.dev sells to this reader now (`can_buy.web.packs`),
+    /// in the store's order, by KIFF's own id. Never the First month pack, which is bought once in the app stores.
+    func packsOnWeb(_ web: WebSale?) -> [Store.Pack] {
+        guard let web, let store else { return [] }
+        return store.packs.filter { !$0.once && web.packs.contains($0.id) && WebCheckout.pack($0.id).query != nil }
     }
 
     /// The checkout plan for a tier KIFF lists, from a closed set: "solo_plus" for `plus`, "solo_max" for `max`; nil for
     /// any other, which is never sent.
     static func webPlan(_ tier: String) -> String? {
         switch tier {
+        case "solo": return "solo"
         case "plus": return "solo_plus"
         case "max": return "solo_max"
         default: return nil
@@ -250,27 +264,6 @@ extension AccountClient {
         _ = try await send("PUT", "/v1/me/usage/limit", body: body, signed: true)
     }
 
-    /// Opens KIFF's checkout for a Solo tier on kiff.dev (`POST /v1/me/billing/checkout {"plan"}`) and answers its
-    /// URL, only when it's Stripe's own checkout page (`https://checkout.stripe.com/…`): the plan is one of KIFF's two,
-    /// and nothing else is sent. A refusal is KIFF's code and its words (`TierCheckoutRefused`).
-    func tierCheckout(_ tier: String) async throws -> URL {
-        guard let plan = KIFFUsage.webPlan(tier) else { throw KIFFError.refused(status: 0, code: "no_such_tier") }
-        let request = HTTPRequest(method: "POST", path: "/v1/me/billing/checkout", headers: [
-            "Authorization": "Bearer \(session.accessToken)", "Accept": "application/json", "Content-Type": "application/json",
-            "Accept-Language": language, "User-Agent": "tafs-macos",
-        ], body: try Self.json(["plan": plan]))
-        let (status, answer) = try await transport.send(request)
-        struct Answer: Decodable { var url: String?; var error: String?; var message: String? }
-        let read = try? JSONDecoder().decode(Answer.self, from: answer)
-        guard (200..<300).contains(status) else {
-            throw TierCheckoutRefused(status: status, code: read?.error ?? "", message: read?.message.map(CallNames.visible))
-        }
-        guard let raw = read?.url, let url = URL(string: raw), url.scheme == "https", url.host == "checkout.stripe.com" else {
-            throw KIFFError.unreadable
-        }
-        return url
-    }
-
     private static func json(_ fields: [String: String]) throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
@@ -278,10 +271,59 @@ extension AccountClient {
     }
 }
 
-/// KIFF refused a tier's checkout: its code (`tiers_not_sold`, `billed_by_apple`, `already_subscribed`, …) and its
-/// words, which the screen shows as sent.
-struct TierCheckoutRefused: Error, Equatable {
-    let status: Int
-    let code: String
-    let message: String?
+/// What kiff.dev sells this reader now, as KIFF says (`can_buy.web` on `GET /v1/me/usage/credits`, kiff/cloud#327): Solo,
+/// the tiers, and the credit packs by id. The stores' own flags (`can_buy.solo`, …) are the app stores', never the web's.
+struct WebSale: Equatable {
+    var solo = false
+    var tiers = false
+    var packs: [String] = []
+}
+
+extension AccountClient {
+    /// What kiff.dev sells this reader now. A KIFF that doesn't say (no `can_buy.web`) sells nothing on the web.
+    func webSale() async throws -> WebSale {
+        struct Answer: Decodable {
+            struct CanBuy: Decodable { let web: Web? }
+            struct Web: Decodable { let solo: Bool?; let tiers: Bool?; let packs: [String]? }
+            let canBuy: CanBuy?
+            enum CodingKeys: String, CodingKey { case canBuy = "can_buy" }
+        }
+        let answer: Answer = try read(try await send("GET", "/v1/me/usage/credits"))
+        guard let web = answer.canBuy?.web else { return WebSale() }
+        return WebSale(solo: web.solo == true, tiers: web.tiers == true, packs: web.packs ?? [])
+    }
+}
+
+/// What the Mac may buy on the web: a plan KIFF lists (`solo`, `plus`, `max`) or a credit pack by KIFF's id. Buying is
+/// on kiff.dev's one page for it, `app.kiff.dev/upgrade`, opened in the browser: the page signs the reader in, checks who
+/// manages billing, and takes them to Stripe. The Mac sends nothing to a checkout itself.
+enum WebCheckout: Equatable {
+    case plan(String)
+    case pack(String)
+
+    /// kiff.dev's page for buying tafs on the web.
+    static let upgradePage = "https://app.kiff.dev/upgrade"
+
+    /// What the page is asked for, or nil for anything the Mac never asks: a plan outside the closed set, or a pack id
+    /// that isn't KIFF's shape (`credits-500`).
+    var query: (name: String, value: String)? {
+        switch self {
+        case .plan(let id): return KIFFUsage.webPlan(id).map { ("plan", $0) }
+        case .pack(let id):
+            return id.range(of: #"^[a-z0-9][a-z0-9-]{0,39}\z"#, options: .regularExpression) != nil ? ("pack", id) : nil
+        }
+    }
+
+    /// The page for this plan or pack, in the app's language: `?plan=solo_plus` or `?pack=credits-500`, then `&lang=` when
+    /// the language is a tag's shape (the page checks it against its own list). Nil when there's nothing the Mac asks.
+    /// Nothing else goes in it: no return link, since the Mac reads the plan again when its window comes back.
+    func upgradeURL(language: String) -> URL? {
+        guard let query, var parts = URLComponents(string: Self.upgradePage) else { return nil }
+        var items = [URLQueryItem(name: query.name, value: query.value)]
+        if language.range(of: #"^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*\z"#, options: .regularExpression) != nil {
+            items.append(URLQueryItem(name: "lang", value: language))
+        }
+        parts.queryItems = items
+        return parts.url
+    }
 }

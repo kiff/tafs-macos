@@ -51,13 +51,19 @@ private func settle() async {
 }
 
 let coachDictationMacTests: [Test] = [
+    Test("each refusal opens the Mac's own pane for it: Dictation, Speech Recognition, or the Microphone") {
+        let base = "x-apple.systempreferences:com.apple.preference."
+        try expectEqual(MicButton.privacy(for: Words.app("voice.dictation_not_add_keyboard_dictation_mac"))?.absoluteString, base + "keyboard?Dictation")
+        try expectEqual(MicButton.privacy(for: Words.app("voice.speech_recognition_off_tafs_turn_mac"))?.absoluteString, base + "security?Privacy_SpeechRecognition")
+        try expectEqual(MicButton.privacy(for: Words.app("voice.microphone_off_tafs_turn_settings_mac"))?.absoluteString, base + "security?Privacy_Microphone")
+    },
     Test("a refused permission says why and how, and writes nothing, as the iPad's", awaiting: { @MainActor in
         let speech = StandInSpeech()
-        speech.refused = Words.app("voice.microphone_off_tafs_turn_settings")
+        speech.refused = Words.app("voice.microphone_off_tafs_turn_settings_mac")
         let dictation = Dictation(engine: speech, language: .english)
         var box = "Refund"
         await dictation.start(text: box, hints: []) { box = $0 }
-        try expectEqual(dictation.state, .blocked(Words.app("voice.microphone_off_tafs_turn_settings")))
+        try expectEqual(dictation.state, .blocked(Words.app("voice.microphone_off_tafs_turn_settings_mac")))
         try expect(speech.startedWith == nil, "nothing listens without permission")
         try expectEqual(box, "Refund")
         dictation.dismiss()
