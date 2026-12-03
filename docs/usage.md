@@ -112,7 +112,8 @@ amber with a warning, and the warning takes the same colour.
   plan is Team already. With `buy` null (a company's agreement) or nothing offered, neither.
   Nothing is bought here.
 - **Buying on kiff.dev** (`WebSale`, `WebCheckout`): only what KIFF says kiff.dev sells this reader now
-  (`can_buy.web` on `GET /v1/me/usage/credits`; none said, nothing), never the stores' own flags. Solo
+  (`can_buy.web` on `GET /v1/me/usage/credits`, read where KIFF lists a store, whoever bills the plan; none said,
+  nothing), never the stores' own flags. Solo
   and the tiers KIFF lists (`soloOnWeb`, `tiersOnWeb`, less the plan the account is on) go on the plans
   panel, and the credit packs (`packsOnWeb`, never the First month pack) on the credits panel, each as
   **Get {plan} on kiff.dev** (`billing.tier_on_web`).

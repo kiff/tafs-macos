@@ -310,7 +310,7 @@ enum WebCheckout: Equatable {
         switch self {
         case .plan(let id): return KIFFUsage.webPlan(id).map { ("plan", $0) }
         case .pack(let id):
-            return id.range(of: #"^[a-z0-9][a-z0-9-]{0,39}$"#, options: .regularExpression) != nil ? ("pack", id) : nil
+            return id.range(of: #"^[a-z0-9][a-z0-9-]{0,39}\z"#, options: .regularExpression) != nil ? ("pack", id) : nil
         }
     }
 
@@ -320,7 +320,7 @@ enum WebCheckout: Equatable {
     func upgradeURL(language: String) -> URL? {
         guard let query, var parts = URLComponents(string: Self.upgradePage) else { return nil }
         var items = [URLQueryItem(name: query.name, value: query.value)]
-        if language.range(of: #"^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"#, options: .regularExpression) != nil {
+        if language.range(of: #"^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*\z"#, options: .regularExpression) != nil {
             items.append(URLQueryItem(name: "lang", value: language))
         }
         parts.queryItems = items

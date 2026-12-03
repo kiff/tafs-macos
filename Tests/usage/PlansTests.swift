@@ -97,14 +97,14 @@ let usageTierCheckoutTests: [Test] = [
                             (.pack("credits-500"), "https://app.kiff.dev/upgrade?pack=credits-500&lang=fr")] {
             try expectEqual(item.upgradeURL(language: "fr")?.absoluteString, url)
         }
-        for item in [WebCheckout.plan("ultra"), .plan("solo_plus"), .pack("Credits 500"), .pack("../x"), .pack(""), .pack("a&plan=solo_max")] {
+        for item in [WebCheckout.plan("ultra"), .plan("solo_plus"), .pack("Credits 500"), .pack("../x"), .pack(""), .pack("a&plan=solo_max"), .pack("credits-500\n")] {
             try expectEqual(item.upgradeURL(language: "en")?.absoluteString, nil)
         }
     },
     Test("the upgrade page gets the app's language only as a tag, and never a return link or anything else") {
         try expectEqual(WebCheckout.plan("plus").upgradeURL(language: "pt-BR")?.absoluteString, "https://app.kiff.dev/upgrade?plan=solo_plus&lang=pt-BR")
         try expectEqual(WebCheckout.plan("plus").upgradeURL(language: "zh-Hant")?.absoluteString, "https://app.kiff.dev/upgrade?plan=solo_plus&lang=zh-Hant")
-        for odd in ["", "en&from=windows", "x", "fr/../", "EN"] {
+        for odd in ["", "en&from=windows", "x", "fr/../", "EN", "fr\n"] {
             try expectEqual(WebCheckout.plan("plus").upgradeURL(language: odd)?.absoluteString, "https://app.kiff.dev/upgrade?plan=solo_plus")
         }
         guard let url = WebCheckout.pack("credits-1500").upgradeURL(language: "de") else { throw Failure(description: "no page for a pack") }

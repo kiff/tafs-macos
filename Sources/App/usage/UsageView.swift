@@ -64,8 +64,9 @@ final class UsageModel: ObservableObject {
             let read = try await account.usage()
             usage = read
             usageError = nil
-            // What kiff.dev sells, only where there's something to sell: KIFF lists a store, and Apple doesn't bill the plan.
-            webSale = read.store != nil && !read.managedByApple ? try? await account.webSale() : nil
+            // What kiff.dev sells, only where KIFF lists a store; whoever bills the plan, since packs are sold on kiff.dev
+            // to an App Store subscriber too (KIFF's `can_buy.web` says what).
+            webSale = read.store != nil ? try? await account.webSale() : nil
         } catch {
             usageError = Words.app("billing.plan_could_not_read_kiff", ["why": Self.plainWhy(error)])
         }
