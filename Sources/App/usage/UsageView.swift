@@ -28,6 +28,10 @@ final class UsageModel: ObservableObject {
     @Published private(set) var balanceStale = false
     /// Why the last raise didn't go, in the app's words; nil once it did.
     @Published private(set) var raiseWhy: String?
+    /// What KIFF lists for this account (`GET /v1/offering?channel=web`), for the plans' own screen (`PlansView`). A read
+    /// that fails keeps the last one read, and says why (`offeringError`).
+    @Published private(set) var offering: Offering?
+    @Published private(set) var offeringError: String?
 
     private let cloud: CloudClient
     /// KIFF, for its usage and the requests; nil reads tafs cloud's halves alone.
@@ -69,6 +73,18 @@ final class UsageModel: ObservableObject {
             webSale = read.store != nil ? try? await account.webSale() : nil
         } catch {
             usageError = Words.app("billing.plan_could_not_read_kiff", ["why": Self.plainWhy(error)])
+        }
+    }
+
+    /// What kiff.dev sells this account, read when the plans' own screen opens (`PlansView`) and on its Read again: what's
+    /// read replaces what was; a read that fails keeps it, and says why.
+    func loadOffering() async {
+        guard let account else { return }
+        do {
+            offering = try await account.offering()
+            offeringError = nil
+        } catch {
+            offeringError = Words.app("billing.plans_could_not_read", ["why": Self.plainWhy(error)])
         }
     }
 
@@ -279,6 +295,7 @@ struct UsageView: View {
     /// the iPad's opens only for a taf (a removed taf's line doesn't).
     var tafName: (String) -> String? = { _ in nil }
     @State private var asking = false
+    @State private var showingPlans = false
     @State private var declining: PackRequest?
     /// A taf's runs, opened from its line.
     @State private var runs: OpenRuns?
@@ -334,6 +351,9 @@ struct UsageView: View {
             AskAdminView(model: model, raise: model.usage.flatMap(Self.asks)).environment(\.words, words)
         }
         .sheet(item: $declining) { DeclineRequestView(model: model, request: $0).environment(\.words, words) }
+        .sheet(isPresented: $showingPlans) {
+            PlansView(model: model) { showingPlans = false }.environment(\.words, words)
+        }
         .sheet(item: $runs) { open in
             TafCreditsView(model: open.model, name: open.name) { runs = nil }.environment(\.words, words)
         }
@@ -343,46 +363,23 @@ struct UsageView: View {
     /// Apple's with Manage. After a move from Solo to Company, while Solo still renews with
     /// Apple, a line says so with Cancel Solo. Both open the Apple account's subscriptions in the
     /// App Store, as the iPad's `manageSubscriptions`; the app never points anywhere else to buy.
-    /// The Solo plans, once KIFF's tiers are on (`Store.tiers`): each KIFF's name and line, and the one the account is on
-    /// marked as KIFF says. The Mac never buys or changes a plan: KIFF's line
-    /// says where a plan billed by another store is changed, and for whoever manages billing, where Solo is bought.
+    /// The plans: one row, Choose a plan, or Change plan on a plan, that opens them on their own screen (`PlansView`), the
+    /// only one that draws them, for whoever manages billing alone. Anyone else gets this screen's own lines: who bills the
+    /// plan, and Ask an admin. This screen is the account's plan and usage.
     @ViewBuilder private func plansPanel(_ u: KIFFUsage) -> some View {
-        if let store = u.store, !store.tiers.isEmpty {
+        if managesBilling, let store = u.store, !store.tiers.isEmpty || !(model.offering?.plans.isEmpty ?? true) {
+            let onAPlan = model.offering?.plans.contains(where: \.current) ?? store.tiers.contains(where: \.current)
             panel {
-                ForEach(store.tiers) { plan in
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Image(systemName: plan.current ? "checkmark.circle.fill" : "circle")
-                            .foregroundColor(plan.current ? Theme.ok : Theme.soft.opacity(0.5))
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(verbatim: plan.name).font(.system(size: 15, weight: plan.current ? .semibold : .regular)).foregroundColor(Theme.ink)
-                            Text(verbatim: plan.line).font(.system(size: 14)).foregroundColor(Theme.soft)
-                            // No change note: with no way to change a plan here, "Your new monthly credits start now"
-                            // would read as done.
-                        }
+                Button { showingPlans = true } label: {
+                    HStack {
+                        Text(words(onAPlan ? "usage.change_plan" : "usage.choose_plan"))
+                            .font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                         Spacer(minLength: 0)
+                        Image(systemName: "chevron.forward").font(.system(size: 13)).foregroundColor(Theme.soft)
                     }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityAddTraits(plan.current ? .isSelected : [])
-                    .accessibilityIdentifier("usage.plan.\(plan.id)")
+                    .contentShape(Rectangle())
                 }
-                if let line = store.plansWords?.noRollover {
-                    Text(verbatim: line).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
-                }
-                // Bought on kiff.dev from here, for whoever manages billing, only where KIFF says kiff.dev sells it to
-                // this reader now (`can_buy.web`): Solo and the tiers, one button per plan the account isn't on. KIFF's
-                // checkout opens in the browser.
-                if managesBilling {
-                    ForEach((u.soloOnWeb(model.webSale).map { [$0] } ?? []) + u.tiersOnWeb(model.webSale)) { plan in
-                        onWeb(plan.name, .plan(plan.id), id: "usage.tier_on_web.\(plan.id)")
-                    }
-                }
-                if let elsewhere = store.plansWords?.billedElsewhere {
-                    Text(verbatim: elsewhere).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("usage.plans_billed_elsewhere")
-                } else if managesBilling {
-                    Text(words("billing.buy_on_phone")).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
-                }
+                .buttonStyle(.plain)
             }
             .accessibilityIdentifier("usage.plans")
         }
