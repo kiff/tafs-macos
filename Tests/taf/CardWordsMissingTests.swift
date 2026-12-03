@@ -46,13 +46,13 @@ let cardWordsMissingTests: [Test] = [
         for lines in [false, true] {
             did = []
             let read = try doorDraft(lines: lines)
-            let done = await VersionSwitch.use(n: 4, shownDraft: "v7", words: words,
+            let done = await VersionSwitch.use(taf: "taf-1", n: 4, shownDraft: "v7", words: words,
                                                begin: { TafVersions.Begun(switching: sw, stoppedWords: nil) },
                                                readDraft: { _ in read },
-                                               confirmOwner: { did.append("owner") },
+                                               sign: { _ in did.append("sign"); return "a1" },
                                                confirm: { _ in did.append("key"); return Data(#"{"status":"confirmed"}"#.utf8) },
                                                cancel: { did.append("cancel") },
-                                               makeLive: { did.append("live") })
+                                               makeLive: { _ in did.append("live") })
             if lines {
                 guard case .live = done else { throw Failure(description: "with lines: \(done)") }
                 try expectEqual(did, ["key", "live"])

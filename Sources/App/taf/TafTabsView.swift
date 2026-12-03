@@ -8,6 +8,9 @@ final class TafPagesModel: ObservableObject {
     /// the security key's approval of a draft confirm, set by the window. Nil leaves trials to the phone.
     var account: AccountClient?
     var confirmWithKey: ((KeyAct, String) async throws -> Data)?
+    /// The security key's assertion over one act's request, without sending it: a version installed with no Card to
+    /// confirm (`KeyAct.installVersion`), signed here and sent with tafs cloud's `…/live`. Set by the window.
+    var signWithKey: ((KeyAct, String) async throws -> String)?
     /// The taf's name, for the trial's prompts.
     var tafName = ""
     @Published private(set) var trial: Trials.Open?
@@ -25,8 +28,6 @@ final class TafPagesModel: ObservableObject {
     @Published var changedCard: AccountClient.Draft?
     /// tafs cloud's words when beginning a switch stopped runs that were in the way.
     @Published var stoppedWords: String?
-    /// The owner's Touch ID or the Mac's password, before a version with no Card goes live.
-    var confirmOwner: (String) async throws -> Void = NeedsYouModel.confirmOwnerForCore
     /// Reads the tafs again, after a version brought a Card, so its page shows the new one at once.
     var refreshTafs: (() async -> Void)?
     /// Revokes the taf's Cards in KIFF, as the iPad's `revoke`: set by the window; nil draws no Revoke.

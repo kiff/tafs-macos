@@ -113,9 +113,17 @@ extension CloudClient {
     }
 
     /// Makes version n live, as the iPad's `makeLive`: tafs cloud refuses (409) while its Card isn't confirmed in KIFF.
-    func makeLive(of taf: String, version n: Int) async throws {
+    /// `assertion`, for a version with no Card to confirm: the security key's over this exact request
+    /// (`KeyAct.installVersion`, empty body), sent as `KIFF-Passkey-Assertion`, so tafs cloud asks KIFF whether this
+    /// person signed it. A version whose Card KIFF confirmed goes without one, as the iPad's.
+    func makeLive(of taf: String, version n: Int, assertion: String? = nil) async throws {
         struct Answer: Decodable { let live: Int }
-        let _: Answer = try decoded(try await post("/v1/tafs/\(Self.escaped(taf))/versions/\(n)/live", body: [String: String]()))
+        var headers = ["Authorization": "Bearer \(session.accessToken)", "Accept": "application/json",
+                       "Accept-Language": language, "User-Agent": "tafs-macos"]
+        if let assertion { headers[Passkeys.headerName] = assertion }
+        let (status, body) = try await transport.send(HTTPRequest(method: "POST", path: KeyAct.installVersion(taf: taf, n: n).path, headers: headers))
+        guard (200..<300).contains(status) else { throw CloudRefusal(status: status, body: body) }
+        let _: Answer = try decoded(body)
     }
 
     /// Drops a switch under way, as the iPad's `cancelSwitch`: the live version runs again. It

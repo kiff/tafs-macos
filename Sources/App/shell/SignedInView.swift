@@ -537,6 +537,8 @@ struct SignedInView: View {
         // A version's trial: KIFF's draft read here, its confirm on the security key, going back with the device key.
         pages.account = account
         pages.confirmWithKey = approveWithKey
+        // A version with no Card to confirm: the key signs its `…/live`, as the iPad's approval key does.
+        pages.signWithKey = signWithKey
         // A version installed with a new Card: the tafs read again, so its page shows the Card at once.
         pages.refreshTafs = { await readTafs() }
         pages.tafName = taf.name
