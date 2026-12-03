@@ -96,7 +96,7 @@ let connectionsBrowserWaysTests: [Test] = [
         try expect(stripe.wayWords == nil, "no words sent: nothing drawn for its way")
     },
     Test("direction characters are taken out of a way's and a sign-in's words") {
-        let json = #"{"apps":[],"saved_sign_ins":[{"grant":"g","site":"a‮b.example","health":{"state":"stopped","words":{"line":"Stopped ‮working"}}}],"ways":[{"way":"cloud","words":{"title":"Cloud ‮browser","line":"x","facts":["‮"]}}]}"#
+        let json = #"{"apps":[],"saved_sign_ins":[{"grant":"g","site":"a\#u{202E}b.example","health":{"state":"stopped","words":{"line":"Stopped \#u{202E}working"}}}],"ways":[{"way":"cloud","words":{"title":"Cloud \#u{202E}browser","line":"x","facts":["\#u{202E}"]}}]}"#
         let p = try AccountClient.decoder.decode(Apps.Page.self, from: Data(json.utf8))
         try expect(!p.ways[0].words.title.unicodeScalars.contains { $0.value == 0x202E }, "title")
         try expect(p.ways[0].words.facts.isEmpty, "a fact that's only a direction character is none")
