@@ -81,9 +81,14 @@ let coachArchiveTests: [Test] = [
             try expect(PlanPrompt.words(CloudRefusal(status: 402, body: Data(other.utf8)), say: say) == nil, other)
         }
         try expect(PlanPrompt.words(URLError(.notConnectedToInternet), say: say) == nil, "the network")
-        // Solo's line is Plan & usage's, already in every language.
-        let en = try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))
-        try expectEqual(en(PlanPrompt.soloKey), "For one person: 500 credits a month, Coach included.")
+        // The prompt says only tafs cloud's words, with Choose a plan and Not now: Solo's line stays under Solo's row in
+        // Plan & usage, where it's true.
+        let view = try String(contentsOfFile: "Sources/App/coach/CoachView.swift", encoding: .utf8)
+        guard let start = view.range(of: "private func planPrompt(") else { throw Failure(description: "no planPrompt") }
+        let end = view.range(of: "\n    }\n", range: start.upperBound..<view.endIndex)?.lowerBound ?? view.endIndex
+        let prompt = String(view[start.upperBound..<end])
+        try expect(prompt.contains("usage.choose_plan"), "Choose a plan")
+        try expect(!prompt.contains("tafs_kiff_one_person_every") && !prompt.contains("soloKey"), "no Solo line in the prompt")
     },
     Test("an archived list whose chat lacks its times doesn't read", awaiting: {
         let (client, _) = cloud([(200, #"{"chats":[{"session":"s1","title":"No times"}]}"#)])

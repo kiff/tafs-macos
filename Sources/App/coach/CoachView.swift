@@ -1693,13 +1693,12 @@ struct CoachView: View {
         return page.working || model.live != nil ? words("chat.write_next") : words("chat.message_taf", ["taf": taf.name])
     }
 
-    /// A message refused for want of a plan, as Android's `PlanPrompt` (kiff/tafs#2193, #2198): tafs cloud's words, Solo's
-    /// line, Choose a plan (Plan & usage) and Not now, above the box where the words wait.
+    /// A message refused for want of a plan, as Android's `PlanPrompt` (kiff/tafs#2193, #2198): tafs cloud's words, Choose a
+    /// plan (Plan & usage) and Not now, above the box where the words wait. What Solo gives is said under Solo's own row in
+    /// Plan & usage, where it's true, not here.
     private func planPrompt(_ needed: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(verbatim: needed).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(words(PlanPrompt.soloKey)).font(.system(size: 13)).foregroundColor(Theme.soft)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
                 Button(words("usage.choose_plan")) { model.dismissPlanPrompt(); openUsage() }
