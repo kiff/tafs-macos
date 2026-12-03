@@ -54,9 +54,9 @@ struct SignInView: View {
             waiting(words("sign_in.waiting"))
             agreement
             back
-        case (.failed, .failed(let why, _)):
+        case (.failed, .failed(let why, _, let line)):
             firstRun
-            note(words("sign_in.could_not_start", ["why": why]), color: Theme.no)
+            note(line ?? words("sign_in.could_not_start", ["why": why]), color: Theme.no)
             primary(words("common.try_again")) { await model.signIn() }
         default:
             firstRun
@@ -122,9 +122,9 @@ struct SignInView: View {
         switch (shown, model.step) {
         case (.code, .pairing(let code)):
             pairing(code)
-        case (.failed, .failed(let why, _)):
+        case (.failed, .failed(let why, _, let line)):
             SignInArt.phone()
-            note(words("pair.failed", ["device": device, "why": why]), color: Theme.no)
+            note(line ?? words("pair.failed", ["device": device, "why": why]), color: Theme.no)
             primary(words("common.try_again"), isDefault: halves.kiff == nil) { await model.pair() }
         case (.offer, _):
             SignInArt.phone()

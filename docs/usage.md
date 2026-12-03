@@ -111,6 +111,20 @@ amber with a warning, and the warning takes the same colour.
   (`billing.team_on_web`, opening `kiff.dev/dashboard/checkout`, `Usage.teamCheckout`) unless the
   plan is Team already. With `buy` null (a company's agreement) or nothing offered, neither.
   Nothing is bought here.
+- **Buying on kiff.dev** (`WebSale`, `WebCheckout`): only what KIFF says kiff.dev sells this reader now
+  (`can_buy.web` on `GET /v1/me/usage/credits`, read where KIFF lists a store, whoever bills the plan; none said,
+  nothing), never the stores' own flags. Solo
+  and the tiers KIFF lists (`soloOnWeb`, `tiersOnWeb`, less the plan the account is on) go on the plans
+  panel, and the credit packs (`packsOnWeb`, never the First month pack) on the credits panel, each as
+  **Get {plan} on kiff.dev** (`billing.tier_on_web`).
+  - Each opens kiff.dev's one page for buying tafs, `https://app.kiff.dev/upgrade`, in the browser:
+    `?plan=solo|solo_plus|solo_max` from a closed set, or `?pack=<KIFF's id>` in KIFF's id shape, then
+    `&lang=<the app's language>` when it's a tag's shape. Nothing else goes in the link: no return link,
+    since `tafs://` belongs to the App Store build on a Mac.
+  - The page signs the reader in, checks who manages billing and goes to Stripe; the Mac sends no
+    checkout request of its own.
+  - When the app comes back to the front after one was opened (`UsageModel.cameBack`), the plan and the
+    credits are read again, so a purchase shows at once. Nothing is read otherwise.
 - Every line is drawn as sent (`Text(verbatim:)`).
 - **Each half is read on its own.** One that can't be read says so and leaves the other.
 

@@ -69,10 +69,10 @@ struct MicButton: View {
     /// dictation isn't on this Mac; Security & Privacy's Speech Recognition list when speech
     /// recognition is off; else its Microphone list.
     static func privacy(for why: String) -> URL? {
-        if why == Words.app("voice.dictation_not_add_keyboard_dictation", ["device": "Mac"]) {
+        if why == Words.app("voice.dictation_not_add_keyboard_dictation_mac") {
             return URL(string: "x-apple.systempreferences:com.apple.preference.keyboard?Dictation")
         }
-        let speech = why == Words.app("voice.speech_recognition_off_tafs_turn")
+        let speech = why == Words.app("voice.speech_recognition_off_tafs_turn_mac")
         return URL(string: "x-apple.systempreferences:com.apple.preference.security?" + (speech ? "Privacy_SpeechRecognition" : "Privacy_Microphone"))
     }
 }

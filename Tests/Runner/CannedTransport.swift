@@ -7,7 +7,17 @@ final class CannedTransport: Transport, @unchecked Sendable {
     private let lock = NSLock()
     private var queued: [(Int, String)]
     private var made: [HTTPRequest] = []
-    init(_ answers: [(Int, String)]) { queued = answers }
+    /// Answers by path that take no turn in the queue and aren't kept in `sent`: a read a screen makes beside the ones a
+    /// test is about (`aside` lists them).
+    private let fixed: [String: (Int, String)]
+    private var asideMade: [HTTPRequest] = []
+    init(_ answers: [(Int, String)], fixed: [String: (Int, String)] = [:]) { queued = answers; self.fixed = fixed }
+
+    /// What was answered from `fixed`, in order.
+    var aside: [HTTPRequest] {
+        lock.lock(); defer { lock.unlock() }
+        return asideMade
+    }
 
     /// The answers still to give; a test can add to them.
     var answers: [(Int, String)] {
@@ -28,6 +38,7 @@ final class CannedTransport: Transport, @unchecked Sendable {
 
     private func take(_ request: HTTPRequest) -> (Int, String) {
         lock.lock(); defer { lock.unlock() }
+        if let answer = fixed[request.path] { asideMade.append(request); return answer }
         made.append(request)
         return queued.isEmpty ? (500, "") : queued.removeFirst()
     }

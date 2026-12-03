@@ -72,7 +72,7 @@ struct DoorDraft: Equatable {
     /// Whether everything in the answer's `body` is drawn, as the shared vector says: only its keys (a key present with
     /// null is still a key); an API door's; a `draft_id`, if any, naming the draft read; a name and a job that aren't
     /// blank; fields a list of objects, each named, of a known type, with `max` (a positive whole number) on a string
-    /// only and `values` (text, required) on an enum only; outcomes text; `text` true or false. What's drawn is read
+    /// only and `values` (text, at least one, required) on an enum only; outcomes text; `text` true or false. What's drawn is read
     /// from `body`, never from the copy beside it.
     static func drawsWhole(_ data: Data) -> Bool {
         // Read through JCS, which keeps JSON's own types (a `true` is never a 1), the same on every platform.
@@ -102,7 +102,8 @@ struct DoorDraft: Equatable {
                       let type = text(f["type"]), fieldTypes.contains(type) else { return false }
                 if f.keys.contains("max") { guard type == "string", wholePositive(f["max"]) else { return false } }
                 if type == "enum" {
-                    guard texts(f["values"]) else { return false }
+                    // At least one value: an enum with none offers nothing to choose.
+                    guard texts(f["values"]), case .array(let values)? = f["values"], !values.isEmpty else { return false }
                 } else if f.keys.contains("values") {
                     return false
                 }
