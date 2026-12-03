@@ -3,6 +3,9 @@ import LocalAuthentication
 import SwiftUI
 
 private let session = Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: "dev_1")
+/// What kiff.dev sells (`can_buy.web`), read beside KIFF's usage where it lists a store: answered by its path, outside the
+/// requests these tests count.
+let webSaleAside: [String: (Int, String)] = ["/v1/me/usage/credits": (200, #"{"can_buy":{"web":{"solo":false,"tiers":false,"packs":[]}}}"#)]
 private let teamUsage = #"{"plan":"team","requests":[{"id":"req_5","asked_by":"u1","kind":"raise","reason":"","status":"open","created_at":"2026-11-15T10:00:00Z","expires_at":"2026-11-30T23:59:59Z"}]}"#
 
 /// A model whose tafs cloud answers the balance and the credits, and whose KIFF answers `kiff`.
@@ -10,7 +13,7 @@ private let teamUsage = #"{"plan":"team","requests":[{"id":"req_5","asked_by":"u
 private func model(_ kiff: [(Int, String)], signed: Bool = true,
                    confirm: @escaping (String) async throws -> Void = { _ in }) -> (UsageModel, CannedTransport) {
     let cloud = CannedTransport([(200, balanceAnswer), (200, creditsAnswer), (200, balanceAnswer), (200, creditsAnswer)])
-    let transport = CannedTransport(kiff)
+    let transport = CannedTransport(kiff, fixed: webSaleAside)
     let account = AccountClient(transport: transport, session: session, sign: signed ? { _ in "t=x,v1=SIG" } : nil)
     return (UsageModel(cloud: CloudClient(transport: cloud, session: session), account: account, confirm: confirm), transport)
 }

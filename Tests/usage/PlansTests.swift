@@ -90,22 +90,29 @@ let usageTierCheckoutTests: [Test] = [
                                             session: tierSession).webSale()
         try expectEqual(older, WebSale())
     }),
-    Test("a plan or a pack is sent as KIFF names it, and nothing outside the closed set or KIFF's id shape", awaiting: {
-        for (item, sent) in [(WebCheckout.plan("solo"), #"{"plan":"solo"}"#), (.plan("plus"), #"{"plan":"solo_plus"}"#),
-                             (.pack("credits-500"), #"{"pack":"credits-500"}"#)] {
-            let transport = CannedTransport([(200, #"{"url":"https://checkout.stripe.com/c/pay/x"}"#)])
-            _ = try await AccountClient(transport: transport, session: tierSession).webCheckout(item)
-            try expectEqual(String(decoding: transport.sent[0].body, as: UTF8.self), sent)
+    Test("a plan or a pack opens kiff.dev's upgrade page as KIFF names it, and nothing outside the closed set or KIFF's id shape") {
+        for (item, url) in [(WebCheckout.plan("solo"), "https://app.kiff.dev/upgrade?plan=solo&lang=fr"),
+                            (.plan("plus"), "https://app.kiff.dev/upgrade?plan=solo_plus&lang=fr"),
+                            (.plan("max"), "https://app.kiff.dev/upgrade?plan=solo_max&lang=fr"),
+                            (.pack("credits-500"), "https://app.kiff.dev/upgrade?pack=credits-500&lang=fr")] {
+            try expectEqual(item.upgradeURL(language: "fr")?.absoluteString, url)
         }
-        for item in [WebCheckout.plan("ultra"), .pack("Credits 500"), .pack("../x"), .pack("")] {
-            let none = CannedTransport([])
-            do {
-                _ = try await AccountClient(transport: none, session: tierSession).webCheckout(item)
-                throw Failure(description: "\(item) was sent")
-            } catch is KIFFError {}
-            try expectEqual(none.sent.count, 0)
+        for item in [WebCheckout.plan("ultra"), .plan("solo_plus"), .pack("Credits 500"), .pack("../x"), .pack(""), .pack("a&plan=solo_max")] {
+            try expectEqual(item.upgradeURL(language: "en")?.absoluteString, nil)
         }
-    }),
+    },
+    Test("the upgrade page gets the app's language only as a tag, and never a return link or anything else") {
+        try expectEqual(WebCheckout.plan("plus").upgradeURL(language: "pt-BR")?.absoluteString, "https://app.kiff.dev/upgrade?plan=solo_plus&lang=pt-BR")
+        try expectEqual(WebCheckout.plan("plus").upgradeURL(language: "zh-Hant")?.absoluteString, "https://app.kiff.dev/upgrade?plan=solo_plus&lang=zh-Hant")
+        for odd in ["", "en&from=windows", "x", "fr/../", "EN"] {
+            try expectEqual(WebCheckout.plan("plus").upgradeURL(language: odd)?.absoluteString, "https://app.kiff.dev/upgrade?plan=solo_plus")
+        }
+        guard let url = WebCheckout.pack("credits-1500").upgradeURL(language: "de") else { throw Failure(description: "no page for a pack") }
+        try expectEqual(url.scheme, "https")
+        try expectEqual(url.host, "app.kiff.dev")
+        try expectEqual(url.path, "/upgrade")
+        try expectEqual(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.map(\.name), ["pack", "lang"])
+    },
     Test("tafs cloud's balance still reads buy.tiers (KIFF's store flag), and the plans map to KIFF's checkout names") {
         let fixture = try JSONSerialization.jsonObject(with: try Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/tafs-balance-buy-tiers.json"))) as? [String: Any]
         guard let answer = fixture?["answer"] else { throw Failure(description: "tafs-balance-buy-tiers.json has no answer") }
@@ -119,35 +126,4 @@ let usageTierCheckoutTests: [Test] = [
         try expectEqual(KIFFUsage.webPlan("max"), "solo_max")
         try expectEqual(KIFFUsage.webPlan("ultra"), nil)
     },
-    Test("the checkout is one POST of the tier's plan, and only Stripe's own checkout page is opened", awaiting: {
-        let transport = CannedTransport([(200, #"{"url":"https://checkout.stripe.com/c/pay/cs_live_1"}"#)])
-        let url = try await AccountClient(transport: transport, session: tierSession).tierCheckout("max")
-        try expectEqual(url.absoluteString, "https://checkout.stripe.com/c/pay/cs_live_1")
-        try expectEqual(transport.sent.map { $0.method + " " + $0.path }, ["POST /v1/me/billing/checkout"])
-        try expectEqual(String(decoding: transport.sent[0].body, as: UTF8.self), #"{"plan":"solo_max"}"#)
-        for other in ["https://evil.example/pay", "http://checkout.stripe.com/c/pay/x", "https://checkout.stripe.com.evil.example/x"] {
-            do {
-                _ = try await AccountClient(transport: CannedTransport([(200, #"{"url":"\#(other)"}"#)]), session: tierSession).tierCheckout("plus")
-                throw Failure(description: "\(other) was opened")
-            } catch let error as KIFFError {
-                try expectEqual(error, KIFFError.unreadable)
-            }
-        }
-        // A tier KIFF didn't name is never sent.
-        let none = CannedTransport([])
-        do {
-            _ = try await AccountClient(transport: none, session: tierSession).tierCheckout("ultra")
-            throw Failure(description: "ultra was sent")
-        } catch is KIFFError {}
-        try expectEqual(none.sent.count, 0)
-    }),
-    Test("a refusal is KIFF's code and its words, as sent", awaiting: {
-        let body = #"{"error":"billed_by_apple","message":"Apple bills this account's plan. Change it there."}"#
-        do {
-            _ = try await AccountClient(transport: CannedTransport([(409, body)]), session: tierSession).tierCheckout("plus")
-            throw Failure(description: "a refusal opened")
-        } catch let refused as TierCheckoutRefused {
-            try expectEqual(refused, TierCheckoutRefused(status: 409, code: "billed_by_apple", message: "Apple bills this account's plan. Change it there."))
-        }
-    }),
 ]
