@@ -23,6 +23,8 @@ private let read = ["ai-consent.json", "home.json", "home-paused.json", "recipes
                          "brand-kit-check.json", "brand-kit-refused.json", "brand-kit-v2.json", "brand-kit-v2-check.json",
                          // KIFF's Solo plans (store.plans), read by the usage part's PlansTests.
                          "kiff-usage-plans.json",
+                         // KIFF's offering on kiff.dev, read by the usage part's OfferingTests against kiff/tafs's buy vector.
+                         "kiff-offering-web.json", "kiff-offering-web-billed-elsewhere.json", "kiff-offering-web-no-plan.json",
                          // KIFF's can_buy.tiers as tafs cloud's balance.buy.tiers, read by the usage part's PlansTests.
                          "tafs-balance-buy-tiers.json"]
 private let notYet = [
@@ -30,9 +32,6 @@ private let notYet = [
     "kiff-offering-apple-billed-elsewhere.json": "KIFF's offering for app 1.2's plan screens: the iPhone and iPad's (App Store channel)",
     "kiff-offering-google.json": "KIFF's offering for app 1.2's plan screens: Android's (Google Play channel)",
     "kiff-offering-none.json": "KIFF's offering for app 1.2's plan screens, with nothing on sale: the phones'",
-    "kiff-offering-web.json": "KIFF's offering on kiff.dev, with the Mac's plan screen in app 1.2 (its Buy opens /upgrade)",
-    "kiff-offering-web-billed-elsewhere.json": "KIFF's offering on kiff.dev for a plan a store bills, with the Mac's plan screen in app 1.2",
-    "kiff-offering-web-no-plan.json": "KIFF's offering on kiff.dev with no plan, with the Mac's plan screen in app 1.2",
     "tafs-ready.json": "Get tafs ready, the checklist on Home in app 1.2, with the Mac's Overview",
     "tafs-ready-some.json": "Get tafs ready partway, with the Mac's Overview in app 1.2",
     "connect-apps-saved-sign-ins.json": "the sites a tafs browser connection keeps a sign-in for, with the Mac's Connect apps",

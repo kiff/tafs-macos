@@ -1,0 +1,92 @@
+import Foundation
+
+private let shared = URL(fileURLWithPath: ".shared")
+
+/// An RFC 6901 pointer's tokens ("/items/1/buy" → ["items", "1", "buy"]), with ~1 and ~0 read back.
+private func path(_ pointer: String) -> [String] {
+    pointer.split(separator: "/", omittingEmptySubsequences: false).dropFirst()
+        .map { $0.replacingOccurrences(of: "~1", with: "/").replacingOccurrences(of: "~0", with: "~") }
+}
+
+/// `doc` with the value at `path` set, or removed when `value` is nil.
+private func setting(_ doc: Any, _ path: [String], to value: Any?) -> Any {
+    guard let key = path.first else { return value ?? doc }
+    let rest = Array(path.dropFirst())
+    if var object = doc as? [String: Any] {
+        if rest.isEmpty { object[key] = value } else { object[key] = setting(object[key] ?? [String: Any](), rest, to: value) }
+        return object
+    }
+    if var list = doc as? [Any], let i = Int(key), list.indices.contains(i) {
+        if rest.isEmpty {
+            if let value { list[i] = value } else { list.remove(at: i) }
+        } else {
+            list[i] = setting(list[i], rest, to: value)
+        }
+        return list
+    }
+    return doc
+}
+
+private func json(_ file: String) throws -> [String: Any] {
+    guard let read = try JSONSerialization.jsonObject(with: Data(contentsOf: shared.appendingPathComponent(file))) as? [String: Any] else {
+        throw Failure(description: "\(file) isn't an object")
+    }
+    return read
+}
+
+let usageOfferingTests: [Test] = [
+    Test("kiff/tafs's buy vector, kiff.dev's cases: what each item draws and what a tap buys, every item compared") {
+        guard let cases = try json("vectors/offering-buy.json")["cases"] as? [[String: Any]] else { throw Failure(description: "no cases") }
+        var web = 0
+        for c in cases {
+            guard let name = c["name"] as? String, let file = c["contract"] as? String,
+                  let expected = c["expect"] as? [String: Any], let wanted = expected["draw"] as? [String: String],
+                  let tapWanted = expected["tap"] as? [String: Any], let tapped = c["tap"] as? String,
+                  var answer: Any = try json(file)["answer"]
+            else { throw Failure(description: "a case that doesn't read") }
+            for (pointer, value) in (c["set"] as? [String: Any]) ?? [:] { answer = setting(answer, path(pointer), to: value) }
+            for pointer in (c["remove"] as? [String]) ?? [] { answer = setting(answer, path(pointer), to: nil) }
+            guard (answer as? [String: Any])?["channel"] as? String == "web" else { continue }
+            web += 1
+            let offering = try JSONDecoder().decode(Offering.self, from: JSONSerialization.data(withJSONObject: answer))
+            for id in wanted.keys {
+                try expect(offering.items.contains { $0.id == id }, "\(name): \(id) listed")
+            }
+            for item in offering.items {
+                try expect(offering.draw(item).rawValue == (wanted[item.id] ?? "none"), "\(name): \(item.id) draws \(offering.draw(item).rawValue)")
+            }
+            let owns = (c["store"] as? [String: Any])?["owns"] as? String
+            let got = offering.items.first { $0.id == tapped }.map { offering.tap($0, owns: owns) } ?? .nothing("not_drawn")
+            let want: Offering.Tap
+            switch tapWanted["do"] as? String {
+            case "purchase": want = .purchase(tapWanted["product"] as? String ?? "")
+            case "replace": want = .replace(from: tapWanted["from"] as? String ?? "", to: tapWanted["to"] as? String ?? "")
+            default: want = .nothing(tapWanted["why"] as? String ?? "")
+            }
+            try expect(got == want, "\(name): tap \(got), want \(want)")
+        }
+        try expectEqual(web, 7)
+    },
+    Test("kiff.dev's offering reads leniently: an item that doesn't read is left out, a flag is only KIFF's true, KIFF's words are shown only") {
+        let o = try JSONDecoder().decode(Offering.self, from: Data(#"""
+        {"channel":"web","store":"web","billed_by":"google","items":[
+          {"id":"solo","kind":"plan","name":"Solo","line":"500 credits a month","credits":500,"buy":"yes","current":true,"product":"kiff_solo_monthly"},
+          {"id":"gift","kind":"gift","name":"Gift","line":"x","credits":5},
+          {"id":"Bad Id","kind":"pack","name":"Bad","line":"x","credits":5},
+          {"id":"solo","kind":"plan","name":"Solo again","line":"x","credits":5}
+        ],"words":{"billed_elsewhere":"Your plan is billed by Google Play."}}
+        """#.utf8))
+        try expectEqual(o.items.map(\.id), ["solo"])
+        try expectEqual(o.items.first?.buy, false)
+        try expectEqual(o.billedByAnother, true)
+        try expectEqual(o.billedElsewhere, "Your plan is billed by Google Play.")
+        // kiff.dev's own biller is Stripe: a plan it bills isn't billed elsewhere.
+        try expectEqual(try JSONDecoder().decode(Offering.self, from: Data(#"{"channel":"web","billed_by":"stripe","items":[]}"#.utf8)).billedByAnother, false)
+    },
+    Test("the offering is KIFF's GET /v1/offering?channel=web", awaiting: {
+        let transport = CannedTransport([(200, #"{"channel":"web","items":[]}"#)])
+        let session = Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: "dev_1")
+        _ = try await AccountClient(transport: transport, session: session).offering()
+        try expectEqual(transport.sent.map { $0.method + " " + $0.path }, ["GET /v1/offering?channel=web"])
+    }),
+]
