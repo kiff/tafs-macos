@@ -241,9 +241,10 @@ final class DeviceSpeech: SpeechEngine {
         switch await Self.speechPermission() {
         case .authorized: break
         case .restricted: return Words.app("voice.speech_recognition_restricted_device_dictation")
-        default: return Words.app("voice.speech_recognition_off_tafs_turn")
+        // The Mac's own paths (System Settings, and System Preferences on macOS 12), never the iPhone's Settings.
+        default: return Words.app("voice.speech_recognition_off_tafs_turn_mac")
         }
-        return await Self.microphonePermission() ? nil : Words.app("voice.microphone_off_tafs_turn_settings")
+        return await Self.microphonePermission() ? nil : Words.app("voice.microphone_off_tafs_turn_settings_mac")
     }
 
     /// The device's on-device languages, read once: asking each recognizer takes a moment. The
@@ -256,7 +257,7 @@ final class DeviceSpeech: SpeechEngine {
 
     func languages() -> [Dictation.Language] { have }
 
-    var noLanguage: String { Words.app("voice.dictation_not_add_keyboard_dictation", ["device": "Mac"]) }
+    var noLanguage: String { Words.app("voice.dictation_not_add_keyboard_dictation_mac") }
 
     func unavailable(_ language: Dictation.Language) -> String? {
         guard let recognizer = Self.recognizer(for: language) else { return noLanguage }

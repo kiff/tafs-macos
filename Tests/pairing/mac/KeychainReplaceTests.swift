@@ -80,7 +80,8 @@ let pairingKeychainTests: [Test] = [
                 watching.cancel()
                 try expect(!shown, "no code is shown for \(account)")
                 try expectEqual(transport.sent.count, 0)
-                try expectEqual(model.step, .failed(why: String(errSecDuplicateItem), pairing: true))
+                try expectEqual(model.step, .failed(why: String(errSecDuplicateItem), pairing: true,
+                                                    line: Words.app("pair.keychain_refused", ["code": String(errSecDuplicateItem)])))
                 try expectEqual(model.session, signedIn ? viewOnly : nil)
                 try expectEqual(model.key.publicKeyDER, key.publicKeyDER)
             }
