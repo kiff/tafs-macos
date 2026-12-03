@@ -1694,8 +1694,8 @@ struct CoachView: View {
     }
 
     /// A message refused for want of a plan, as Android's `PlanPrompt` (kiff/tafs#2193, #2198): tafs cloud's words, Choose a
-    /// plan (Plan & usage) and Not now, above the box where the words wait. What Solo gives is said under Solo's own row in
-    /// Plan & usage, where it's true, not here.
+    /// plan (Plan & usage) and Not now, above the box where the words wait. What a plan gives is said in Plan & usage, in
+    /// KIFF's own line for each plan, not here.
     private func planPrompt(_ needed: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(verbatim: needed).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink)

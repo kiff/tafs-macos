@@ -81,8 +81,8 @@ let coachArchiveTests: [Test] = [
             try expect(PlanPrompt.words(CloudRefusal(status: 402, body: Data(other.utf8)), say: say) == nil, other)
         }
         try expect(PlanPrompt.words(URLError(.notConnectedToInternet), say: say) == nil, "the network")
-        // The prompt says only tafs cloud's words, with Choose a plan and Not now: Solo's line stays under Solo's row in
-        // Plan & usage, where it's true.
+        // The prompt says only tafs cloud's words, with Choose a plan and Not now: what a plan gives is KIFF's own line for
+        // each plan in Plan & usage.
         let view = try String(contentsOfFile: "Sources/App/coach/CoachView.swift", encoding: .utf8)
         guard let start = view.range(of: "private func planPrompt(") else { throw Failure(description: "no planPrompt") }
         let end = view.range(of: "\n    }\n", range: start.upperBound..<view.endIndex)?.lowerBound ?? view.endIndex
