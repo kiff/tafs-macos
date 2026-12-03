@@ -212,6 +212,7 @@ let tafDraftedDoorTests: [Test] = [
             ("a max that isn't whole", ["/body/draft/fields/0/max": 40.5], false),
             ("values on a string", ["/body/draft/fields/0/values": ["a"]], false),
             ("an enum with null values", ["/body/draft/fields/1/values": NSNull()], false),
+            ("an enum with no values", ["/body/draft/fields/1/values": [String]()], false),
             ("an enum's value that isn't text", ["/body/draft/fields/1/values/0": 1], false),
             ("an outcome that isn't text", ["/body/draft/outcomes/0": 3], false),
             ("outcomes that aren't a list", ["/body/draft/outcomes": "refunded"], false),
