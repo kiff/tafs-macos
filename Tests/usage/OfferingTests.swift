@@ -8,23 +8,29 @@ private func path(_ pointer: String) -> [String] {
         .map { $0.replacingOccurrences(of: "~1", with: "/").replacingOccurrences(of: "~0", with: "~") }
 }
 
-/// `doc` with the value at `path` set, or removed when `value` is nil.
-private func setting(_ doc: Any, _ path: [String], to value: Any?) -> Any {
+/// `doc` with the value at `path` set, or removed when `value` is nil. A pointer whose parent isn't there, or an index
+/// past a list's end, fails the case, as kiff/tafs's reference walk does: a case never quietly tests something else.
+private func setting(_ doc: Any, _ path: [String], to value: Any?) throws -> Any {
     guard let key = path.first else { return value ?? doc }
     let rest = Array(path.dropFirst())
     if var object = doc as? [String: Any] {
-        if rest.isEmpty { object[key] = value } else { object[key] = setting(object[key] ?? [String: Any](), rest, to: value) }
+        if rest.isEmpty {
+            object[key] = value
+        } else {
+            guard let next = object[key] else { throw Failure(description: "no \(key) under the pointer") }
+            object[key] = try setting(next, rest, to: value)
+        }
         return object
     }
     if var list = doc as? [Any], let i = Int(key), list.indices.contains(i) {
         if rest.isEmpty {
             if let value { list[i] = value } else { list.remove(at: i) }
         } else {
-            list[i] = setting(list[i], rest, to: value)
+            list[i] = try setting(list[i], rest, to: value)
         }
         return list
     }
-    return doc
+    throw Failure(description: "no \(key) under the pointer")
 }
 
 private func json(_ file: String) throws -> [String: Any] {
@@ -44,8 +50,8 @@ let usageOfferingTests: [Test] = [
                   let tapWanted = expected["tap"] as? [String: Any], let tapped = c["tap"] as? String,
                   var answer: Any = try json(file)["answer"]
             else { throw Failure(description: "a case that doesn't read") }
-            for (pointer, value) in (c["set"] as? [String: Any]) ?? [:] { answer = setting(answer, path(pointer), to: value) }
-            for pointer in (c["remove"] as? [String]) ?? [] { answer = setting(answer, path(pointer), to: nil) }
+            for (pointer, value) in (c["set"] as? [String: Any]) ?? [:] { answer = try setting(answer, path(pointer), to: value) }
+            for pointer in (c["remove"] as? [String]) ?? [] { answer = try setting(answer, path(pointer), to: nil) }
             guard (answer as? [String: Any])?["channel"] as? String == "web" else { continue }
             web += 1
             let offering = try JSONDecoder().decode(Offering.self, from: JSONSerialization.data(withJSONObject: answer))
@@ -65,7 +71,8 @@ let usageOfferingTests: [Test] = [
             }
             try expect(got == want, "\(name): tap \(got), want \(want)")
         }
-        try expectEqual(web, 7)
+        // Every kiff.dev case the vector holds, and at least the 7 it held when this was written.
+        try expect(web >= 7, "kiff.dev's cases: \(web)")
     },
     Test("kiff.dev's offering reads leniently: an item that doesn't read is left out, a flag is only KIFF's true, KIFF's words are shown only") {
         let o = try JSONDecoder().decode(Offering.self, from: Data(#"""
