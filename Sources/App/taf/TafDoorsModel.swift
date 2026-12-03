@@ -38,12 +38,23 @@ final class DoorsModel: ObservableObject {
     /// Waits between tries of a read that failed: a first request after waking often times out.
     var retryDelays: [UInt64] = [1_000_000_000, 3_000_000_000]
 
+    /// How many door changes this Mac has sent (a door added, changed or removed, a key made or revoked, a reply sent or
+    /// dropped, a knock answered), as Android's `doorChanges`: a read begun before one is older than the change's own
+    /// answer, so it's dropped rather than drawn over that answer, or over the refusal it says.
+    private var changes = 0
+
+    /// A change starts: any read already on its way is now older than what the change will say.
+    private func changing() { changes += 1 }
+
     /// Reads the doors, trying again quietly when a read fails; only a read that keeps
-    /// failing says so, in plain words.
+    /// failing says so, in plain words. A read a change from this Mac overtook is dropped, its failure too (`changes`).
     func load() async {
+        let begun = changes
         for attempt in 0...retryDelays.count {
             do {
                 let page = try await cloud.doors(of: taf)
+                // A change sent since this read began: its answer is newer than this read. Drop the read; nothing is wiped.
+                guard changes == begun else { return }
                 doors = page.doors
                 apps = page.apps
                 knocks = page.knocks
@@ -65,6 +76,7 @@ final class DoorsModel: ObservableObject {
                 do { try await Task.sleep(nanoseconds: delay) } catch { return }
             }
         }
+        guard changes == begun else { return }
         error = Words.app("door.not_read")
     }
 
@@ -134,6 +146,7 @@ final class DoorsModel: ObservableObject {
             return nil
         }
         let cloud = cloud
+        changing()
         busy = true
         defer { busy = false }
         do {
@@ -162,6 +175,7 @@ final class DoorsModel: ObservableObject {
         }
         let act = KeyAct.newAPIDoorKey(taf: taf, door: door.id, name: APIInstructions.keyName(name, door: door.label))
         let cloud = cloud
+        changing()
         busy = true
         defer { busy = false }
         do {
@@ -244,6 +258,7 @@ final class DoorsModel: ObservableObject {
         }
         let act = KeyAct.sendHeldReply(taf: taf, run: reply.run, textSHA256: hash)
         let cloud = cloud
+        changing()
         busy = true
         defer { busy = false }
         do {
@@ -263,6 +278,7 @@ final class DoorsModel: ObservableObject {
 
     /// Don't send: nothing goes, so nothing is signed; the reply leaves Needs you.
     func discard(_ reply: TafDoors.HeldReply) async {
+        changing()
         busy = true
         defer { busy = false }
         do {
@@ -285,6 +301,7 @@ final class DoorsModel: ObservableObject {
         }
         let act = KeyAct.sendOwnReply(taf: taf, run: item.run, text: text, textSHA256: Self.textSHA256(text))
         let cloud = cloud
+        changing()
         busy = true
         defer { busy = false }
         do {
@@ -307,6 +324,7 @@ final class DoorsModel: ObservableObject {
 
     /// Ignore: nothing goes to the writer, so nothing is signed; it leaves the list.
     func ignore(_ item: TafDoors.Unanswered) async {
+        changing()
         busy = true
         defer { busy = false }
         do {
@@ -320,6 +338,7 @@ final class DoorsModel: ObservableObject {
 
     /// The owner's answer to a knock. "do" starts the taf's run from their words.
     func answer(_ knock: TafDoors.Knock, _ action: String, say: String? = nil) async {
+        changing()
         busy = true
         defer { busy = false }
         do {
@@ -337,6 +356,7 @@ final class DoorsModel: ObservableObject {
 
     /// A change on tafs cloud that answers with the door: it replaces the one shown.
     private func work(_ change: @escaping () async throws -> TafDoors.Door?) async -> TafDoors.Door? {
+        changing()
         busy = true
         defer { busy = false }
         do {
