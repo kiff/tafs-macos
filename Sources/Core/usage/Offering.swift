@@ -230,9 +230,7 @@ extension Offering {
     static func builds(_ plan: Item, on before: Item) -> Bool {
         let has = Set(plan.included)
         let missing = before.included.filter { !has.contains($0) }
-        // With nothing to add, no heading either: never "Everything in Solo, plus:" over nothing.
         return !before.included.isEmpty && !before.line.isEmpty && missing.count <= 1 && missing.allSatisfy { $0.hasPrefix(before.line) }
-            && plan.included.contains { !before.included.contains($0) }
     }
 
     /// The lines a card lists: all a plan includes, or, when it builds on the plan before, only what it adds, in KIFF's
@@ -240,6 +238,8 @@ extension Offering {
     static func lines(_ plan: Item, after before: Item?) -> (everythingIn: Item?, lines: [String]) {
         guard let before, builds(plan, on: before) else { return (nil, plan.included) }
         let had = Set(before.included)
-        return (before, plan.included.filter { !had.contains($0) })
+        // The heading only over something: a plan with the same lines as the one before lists nothing, under no heading.
+        let added = plan.included.filter { !had.contains($0) }
+        return (added.isEmpty ? nil : before, added)
     }
 }
