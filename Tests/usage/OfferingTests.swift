@@ -90,6 +90,41 @@ let usageOfferingTests: [Test] = [
         // kiff.dev's own biller is Stripe: a plan it bills isn't billed elsewhere.
         try expectEqual(try JSONDecoder().decode(Offering.self, from: Data(#"{"channel":"web","billed_by":"stripe","items":[]}"#.utf8)).billedByAnother, false)
     },
+    Test("kiff/tafs's plan-cards vector, kiff.dev's cases: each card's slot, price, heading and lines, every plan compared") {
+        let buy = try json("vectors/offering-buy.json")["cases"] as? [[String: Any]] ?? []
+        guard let cases = try json("vectors/plan-cards.json")["cases"] as? [[String: Any]] else { throw Failure(description: "no cases") }
+        var web = 0
+        for c in cases {
+            guard let name = c["name"] as? String, let from = c["from"] as? String, let expected = c["expect"] as? [String: Any],
+                  let base = buy.first(where: { $0["name"] as? String == from }), let file = base["contract"] as? String,
+                  var answer: Any = try json(file)["answer"]
+            else { throw Failure(description: "a case that doesn't read") }
+            // The buy case's pointers first, then this case's: set, then remove.
+            for step in [base, c] {
+                for (pointer, value) in (step["set"] as? [String: Any]) ?? [:] { answer = try setting(answer, path(pointer), to: value) }
+                for pointer in (step["remove"] as? [String]) ?? [] { answer = try setting(answer, path(pointer), to: nil) }
+            }
+            guard (answer as? [String: Any])?["channel"] as? String == "web" else { continue }
+            web += 1
+            let offering = try JSONDecoder().decode(Offering.self, from: JSONSerialization.data(withJSONObject: answer))
+            let wanted = expected["cards"] as? [[String: Any]] ?? []
+            let plans = offering.plans
+            try expect(plans.map(\.id) == wanted.compactMap { $0["id"] as? String }, "\(name): the cards")
+            for (i, plan) in plans.enumerated() {
+                let want = wanted[i]
+                let listed = Offering.lines(plan, after: i > 0 ? plans[i - 1] : nil)
+                try expect(offering.webSlot(plan).rawValue == want["slot"] as? String, "\(name): \(plan.id)'s slot is \(offering.webSlot(plan).rawValue)")
+                try expect(offering.webPrice(plan) == want["price"] as? String, "\(name): \(plan.id)'s price")
+                try expect(listed.everythingIn?.id == want["everything_in"] as? String, "\(name): \(plan.id)'s heading")
+                try expect(listed.lines == want["lines"] as? [String] ?? [], "\(name): \(plan.id)'s lines")
+            }
+            if let none = expected["none"] as? Bool {
+                try expect((plans.isEmpty && offering.noneWords != nil) == none, "\(name): KIFF's line in the plans' place")
+            }
+        }
+        // Every kiff.dev case the vector holds, and at least the 15 it held when this was written.
+        try expect(web >= 15, "kiff.dev's cases: \(web)")
+    },
     Test("the offering is KIFF's GET /v1/offering?channel=web", awaiting: {
         let transport = CannedTransport([(200, #"{"channel":"web","items":[]}"#)])
         let session = Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: "dev_1")

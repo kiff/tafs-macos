@@ -25,11 +25,14 @@ struct Offering: Decodable, Equatable {
         var buy = false
         var change: String? = nil
         var once = false
+        /// KIFF's price for it in this channel, as KIFF writes it (`price.text`, "€49"); nil when KIFF sends none.
+        var priceText: String? = nil
 
         enum CodingKeys: String, CodingKey {
-            case id, kind, name, line, credits, who, badge, included, product, current, featured, buy, change, once
+            case id, kind, name, line, credits, who, badge, included, product, current, featured, buy, change, once, price
             case barPercent = "bar_pct"
         }
+        enum PriceKeys: String, CodingKey { case text }
 
         init(id: String, kind: Kind, name: String, line: String, credits: Int) {
             self.id = id; self.kind = kind; self.name = name; self.line = line; self.credits = credits
@@ -39,7 +42,9 @@ struct Offering: Decodable, Equatable {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             guard let id = Offering.text(c, .id), id.range(of: #"\A[a-z0-9][a-z0-9_-]{0,63}\z"#, options: .regularExpression) != nil,
                   let kind = Offering.text(c, .kind).flatMap(Kind.init(rawValue:)),
-                  let name = Offering.text(c, .name), let line = Offering.text(c, .line),
+                  let name = Offering.text(c, .name),
+                  // KIFF's line, or "" where KIFF sends it empty: the plan is still listed (vectors/plan-cards.json).
+                  let line = Offering.text(c, .line) ?? ((try? c.decodeIfPresent(String.self, forKey: .line)) ?? nil).map { _ in "" },
                   let credits = (try? c.decodeIfPresent(Int.self, forKey: .credits)) ?? nil, credits > 0 else {
                 throw DecodingError.dataCorrupted(.init(codingPath: c.codingPath, debugDescription: "an offering item that doesn't read"))
             }
@@ -54,6 +59,7 @@ struct Offering: Decodable, Equatable {
             buy = Offering.flag(c, .buy)
             change = Offering.text(c, .change)
             once = Offering.flag(c, .once)
+            if let price = try? c.nestedContainer(keyedBy: PriceKeys.self, forKey: .price) { priceText = Offering.text(price, .text) }
         }
     }
 
@@ -67,9 +73,19 @@ struct Offering: Decodable, Equatable {
     var items: [Item] = []
     /// KIFF's line where another store bills the plan: display only, never what decides it.
     var billedElsewhere: String? = nil
+    /// KIFF's period for its prices ("a month, VAT included"): without it no price is drawn.
+    var perMonth: String? = nil
+    /// KIFF's line on kiff.dev while kiff.dev bills the plan: cancel it first, then choose another.
+    var cancelFirst: String? = nil
+    /// KIFF's line in the plans' place when it lists none.
+    var noneWords: String? = nil
+    /// KIFF's line under the plans: how they renew, how to cancel, that credits don't roll over.
+    var renews: String? = nil
 
     enum CodingKeys: String, CodingKey { case channel, store, items, words; case billedBy = "billed_by" }
-    enum WordKeys: String, CodingKey { case billedElsewhere = "billed_elsewhere" }
+    enum WordKeys: String, CodingKey {
+        case billedElsewhere = "billed_elsewhere", perMonth = "per_month", cancelFirst = "cancel_first", none, renews
+    }
 
     init(channel: String, items: [Item] = []) { self.channel = channel; self.items = items }
 
@@ -83,7 +99,13 @@ struct Offering: Decodable, Equatable {
         billedBy = Offering.text(c, .billedBy)
         var seen = Set<String>()
         items = (((try? c.decodeIfPresent([Lenient<Item>].self, forKey: .items)) ?? nil) ?? []).compactMap(\.value).filter { seen.insert($0.id).inserted }
-        if let words = try? c.nestedContainer(keyedBy: WordKeys.self, forKey: .words) { billedElsewhere = Offering.text(words, .billedElsewhere) }
+        if let words = try? c.nestedContainer(keyedBy: WordKeys.self, forKey: .words) {
+            billedElsewhere = Offering.text(words, .billedElsewhere)
+            perMonth = Offering.text(words, .perMonth)
+            cancelFirst = Offering.text(words, .cancelFirst)
+            noneWords = Offering.text(words, .none)
+            renews = Offering.text(words, .renews)
+        }
     }
 
     var plans: [Item] { items.filter { $0.kind == .plan } }
@@ -165,5 +187,59 @@ extension AccountClient {
     /// What kiff.dev sells this account (`GET /v1/offering?channel=web`), in the reader's language.
     func offering() async throws -> Offering {
         try read(try await send("GET", "/v1/offering?channel=web"))
+    }
+}
+
+// MARK: The macOS 12 disk image's plan cards
+
+/// What each plan card draws on the disk image, which sells on kiff.dev (kiff/tafs `vectors/plan-cards.json`, its kiff.dev
+/// cases, as Windows and Linux read them): one card per plan KIFF lists, in KIFF's order, for whoever manages billing.
+extension Offering {
+    /// What's in a card's button's place: never empty.
+    enum WebSlot: String {
+        /// "Get {plan} on kiff.dev", with KIFF's price: KIFF's checkout opens in the browser.
+        case choose
+        /// "Current plan".
+        case current
+        /// KIFF's `billed_elsewhere` line: another channel bills the account's plan.
+        case billedElsewhere = "billed_elsewhere"
+        /// KIFF's `cancel_first` line: kiff.dev bills the plan, and its checkout never changes one.
+        case cancelFirst = "cancel_first"
+        /// The app's line: KIFF sent no price, or no period for it, so nothing is sold here.
+        case notPriced = "not_priced"
+        /// The app's line, "Not available here right now", for any other card KIFF's rule draws none for.
+        case notAvailable = "not_available"
+    }
+
+    /// KIFF's price for a plan, drawn only with KIFF's period for it: never a price without "a month".
+    func webPrice(_ item: Item) -> String? {
+        perMonth == nil ? nil : item.priceText
+    }
+
+    func webSlot(_ item: Item) -> WebSlot {
+        if item.current { return .current }
+        if draw(item) == .choose { return webPrice(item) == nil ? .notPriced : .choose }
+        if billedByAnother, billedElsewhere != nil { return .billedElsewhere }
+        if let billedBy, billedBy == Self.biller(of: store ?? channel), cancelFirst != nil { return .cancelFirst }
+        return .notAvailable
+    }
+
+    /// Whether a plan builds on the one before it, so its card can say "Everything in {before}, plus:": the plan before
+    /// has lines and a non-empty `line`, and at most one of its lines is missing here, its credits line (the one that
+    /// starts with its `line`), which a larger plan replaces.
+    static func builds(_ plan: Item, on before: Item) -> Bool {
+        let has = Set(plan.included)
+        let missing = before.included.filter { !has.contains($0) }
+        return !before.included.isEmpty && !before.line.isEmpty && missing.count <= 1 && missing.allSatisfy { $0.hasPrefix(before.line) }
+    }
+
+    /// The lines a card lists: all a plan includes, or, when it builds on the plan before, only what it adds, in KIFF's
+    /// order, under the plan before. KIFF's own lines, never the app's.
+    static func lines(_ plan: Item, after before: Item?) -> (everythingIn: Item?, lines: [String]) {
+        guard let before, builds(plan, on: before) else { return (nil, plan.included) }
+        let had = Set(before.included)
+        // The heading only over something: a plan with the same lines as the one before lists nothing, under no heading.
+        let added = plan.included.filter { !had.contains($0) }
+        return (added.isEmpty ? nil : before, added)
     }
 }

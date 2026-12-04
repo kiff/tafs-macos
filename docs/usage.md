@@ -113,10 +113,20 @@ amber with a warning, and the warning takes the same colour.
   Nothing is bought here.
 - **Buying on kiff.dev** (`WebSale`, `WebCheckout`): only what KIFF says kiff.dev sells this reader now
   (`can_buy.web` on `GET /v1/me/usage/credits`, read where KIFF lists a store, whoever bills the plan; none said,
-  nothing), never the stores' own flags. Solo
-  and the tiers KIFF lists (`soloOnWeb`, `tiersOnWeb`, less the plan the account is on) go on the plans
-  panel, and the credit packs (`packsOnWeb`, never the First month pack) on the credits panel, each as
-  **Get {plan} on kiff.dev** (`billing.tier_on_web`).
+  nothing), never the stores' own flags. The plans are on their own screen (below), and the credit packs
+  (`packsOnWeb`, never the First month pack) on the credits panel, each as **Get {pack} on kiff.dev**
+  (`billing.tier_on_web`).
+- **The plans, one list** (`PlansView`, opened from Plan & usage's one row, **Choose a plan**, or **Change
+  plan** on a plan; for whoever manages billing only): what kiff.dev sells this account
+  (`GET /v1/offering?channel=web`, read when the screen opens and on its **Read it again**), one full-width card
+  per plan in KIFF's order, as `vectors/plan-cards.json`'s kiff.dev cases draw them, the same as Windows and
+  Linux (`Offering.webSlot`, `webPrice`, `lines`):
+  - its name and who it's for, KIFF's price with its period (`words.per_month`; never a price without it);
+  - in the button's place, never empty: **Get {plan} on kiff.dev** (`choose`), **Current plan**, KIFF's
+    `billed_elsewhere` line, KIFF's `cancel_first` line while kiff.dev bills the plan, or **Not available here
+    right now** (`not_priced`, `not_available`). Get is off while the last read failed;
+  - its lines, under **Everything in {plan before}, plus:** where it builds on the plan before;
+  - KIFF's `none` line with no plan listed, and its `renews` line under the cards.
   - Each opens kiff.dev's one page for buying tafs, `https://app.kiff.dev/upgrade`, in the browser:
     `?plan=solo|solo_plus|solo_max` from a closed set, or `?pack=<KIFF's id>` in KIFF's id shape, then
     `&lang=<the app's language>` when it's a tag's shape. Nothing else goes in the link: no return link,
