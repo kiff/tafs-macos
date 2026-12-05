@@ -36,6 +36,10 @@ struct HeldCall: Decodable, Identifiable, Equatable {
     /// in full, nested values below their name, read from KIFF's own bytes (`heldCalls`) so no number
     /// is rounded. Empty when KIFF sends none, or none that reads as an object.
     var argumentLines: [String] = []
+    /// What a held `version_install` installs, from its own arguments: tafs cloud's id for the taf and the version. Nil for
+    /// any other call, or one whose arguments don't name both. Whether it's Coach's is checked against Coach's agent.
+    var install: Install?
+    struct Install: Equatable { let taf: String; let n: Int }
     /// KIFF's id for the call the hold is of (`proposal_id`): what the Record's line is matched by.
     let proposalID: String?
     /// What KIFF holds it as (`kind`): a Card unit request ("card_unit") isn't a held call.
@@ -101,11 +105,23 @@ struct HeldCall: Decodable, Identifiable, Equatable {
             guard var call else { return nil }
             if case .object(let fields) = one, case .object(let arguments)? = fields["arguments"] {
                 call.argumentLines = HeldArguments.lines(arguments)
+                if call.action == "version_install", case .text(let taf)? = arguments["taf"], !taf.isEmpty,
+                   case .number(let raw)? = arguments["n"], let n = Int(raw), n > 0 {
+                    call.install = Install(taf: taf, n: n)
+                }
             } else {
                 call = unshown(call)
             }
             return call
         }
+    }
+
+    /// Coach's held install of version `n` of the taf tafs cloud knows as `taf`, among `calls`: matched on KIFF's own record
+    /// of the held call (its `taf` and `n`, exactly, never a name or Coach's words), Coach's own call only (held for
+    /// `coach`, its KIFF agent), and one read whole. Nil without Coach's agent: nothing is answered on a guess.
+    static func coachInstall(in calls: [HeldCall], coach: String?, taf: String, n: Int) -> HeldCall? {
+        guard let coach, !coach.isEmpty else { return nil }
+        return calls.first { $0.subject == coach && $0.install == Install(taf: taf, n: n) && !$0.partlyRead }
     }
 
     /// The calls KIFF holds, by proposal id (else the hold's own id), as the iPad reads them for the

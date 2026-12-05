@@ -127,6 +127,16 @@ final class NeedsYouModel: ObservableObject {
     /// with it (the badge, the sidebar, the Overview), never waiting for the next read.
     var readHomeAgain: () async -> Void = {}
 
+    /// A version just went live on this Mac: Coach's held install of it, if KIFF holds one, is answered Approve once, so it
+    /// leaves Needs you, wherever the install came from. On the security key, after its own PIN or touch (a key signs one
+    /// message per touch, so it's a second one after the install's); a Mac with no key leaves it for the phone.
+    func answerCoachInstall(taf: String, n: Int, coach: String?) async {
+        await load()
+        guard case .loaded(let calls) = state, let call = HeldCall.coachInstall(in: calls, coach: coach, taf: taf, n: n),
+              offersApproveOnce(call) else { return }
+        await answerOnKey(call, .approveOnce)
+    }
+
     func load() async {
         do {
             let read = try await account.heldCallsRead()

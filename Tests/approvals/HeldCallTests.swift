@@ -28,6 +28,28 @@ private func refusal(_ body: @autoclosure () async throws -> Void, is code: Stri
 }
 
 let approvalsHeldTests: [Test] = [
+    Test("installing a version answers Coach's held install of it: KIFF's own record, the taf's id and version exactly, Coach's call only") {
+        func held(_ id: String, subject: String = "setup-acme", taf: String = "depl_1", n: String = "2", extra: String = "") throws -> HeldCall {
+            let body = #"{"exceptions":[{"id":"\#(id)","subject":"\#(subject)","action":"version_install","created_at":"2026-12-05T17:00:00Z","accounting_version":1,"arguments":{"taf":"\#(taf)","n":\#(n),"tafs_op":"op"},"details":["taf: \#(taf)"]\#(extra)}]}"#
+            return try client([]).0.heldRead(Data(body.utf8)).calls[0]
+        }
+        let coachs = try held("h1")
+        try expectEqual(coachs.install, HeldCall.Install(taf: "depl_1", n: 2))
+        try expectEqual(HeldCall.coachInstall(in: [coachs], coach: "setup-acme", taf: "depl_1", n: 2)?.id, "h1")
+        try expect(HeldCall.coachInstall(in: [coachs], coach: "setup-acme", taf: "depl_9", n: 2) == nil, "another taf")
+        try expect(HeldCall.coachInstall(in: [coachs], coach: "setup-acme", taf: "depl_1", n: 3) == nil, "another version")
+        try expect(HeldCall.coachInstall(in: [coachs], coach: "setup-acme", taf: "DEPL_1", n: 2) == nil, "the id exactly")
+        try expect(HeldCall.coachInstall(in: [coachs], coach: nil, taf: "depl_1", n: 2) == nil, "without Coach's agent, nothing")
+        try expect(HeldCall.coachInstall(in: [try held("h2", subject: "refunds-acme")], coach: "setup-acme", taf: "depl_1", n: 2) == nil,
+                   "another agent's call of the same shape")
+        try expect(HeldCall.coachInstall(in: [try held("h3", extra: #","arguments_unavailable":true"#)], coach: "setup-acme", taf: "depl_1", n: 2) == nil,
+                   "one read only in part stays")
+        try expect(try held("h4", n: #""two""#).install == nil, "no version: an ordinary held call")
+        // Coach's agent comes from tafs cloud's /v1/setup.
+        let coach = try JSONDecoder().decode(Coach.self, from: Data(#"{"id":"taf-setup","name":"Setup","kiff_agent":"setup-acme"}"#.utf8))
+        try expectEqual(coach.kiffAgent, "setup-acme")
+        try expect(try JSONDecoder().decode(Coach.self, from: Data(#"{"id":"t","name":"S"}"#.utf8)).kiffAgent == nil, "older tafs cloud")
+    },
     Test("a held call partly read is listed and can be refused, never approved or allowed: KIFF's own fields only") {
         func one(_ fields: String) throws -> HeldCall {
             let body = #"{"exceptions":[{"id":"h","subject":"a","action":"door_send","created_at":"2026-12-05T11:00:00Z","accounting_version":1,"breaches":[{"outcome":"limit_reached"}]"# + fields + "}]}"

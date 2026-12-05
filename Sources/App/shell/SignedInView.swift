@@ -544,6 +544,11 @@ struct SignedInView: View {
         pages.signWithKey = signWithKey
         // A version installed with a new Card: the tafs read again, so its page shows the Card at once.
         pages.refreshTafs = { await readTafs() }
+        // A version live here answers Coach's held install of it: Coach's agent is read when it's needed.
+        pages.installedVersion = { taf, n in
+            let coach = ((try? await cloud.coach()) ?? nil)?.kiffAgent
+            await needsYou.answerCoachInstall(taf: taf, n: n, coach: coach)
+        }
         pages.tafName = taf.name
         pages.halt.agent = taf.kiffAgent
         pages.halt.name = taf.name

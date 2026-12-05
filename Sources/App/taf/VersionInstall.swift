@@ -64,6 +64,8 @@ extension TafPagesModel {
         switch done {
         case .live(let begun):
             if begun.switching.draft != nil { await refreshTafs?() }
+            // Coach's held install of this version, if any, is answered too, so it never stays in Needs you.
+            await installedVersion?(taf, v.n)
         case .read, .closed:
             break
         case .changed(let draft):
