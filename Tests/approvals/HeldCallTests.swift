@@ -93,6 +93,11 @@ let approvalsHeldTests: [Test] = [
         try expectEqual(read.calls.map(\.argumentLines.isEmpty), [true, false])
         let fetched = try await account.heldCalls()
         try expectEqual(fetched.map(\.id), ["exc_count", "exc_each"])
+        // Needs you's read carries the count of those left out, so it can say so.
+        let (again, _) = client([(200, json)])
+        let listed = try await again.heldCallsRead()
+        try expectEqual(listed.calls.map(\.id), ["exc_count", "exc_each"])
+        try expectEqual(listed.unread, 1)
         // Only a body that isn't KIFF's list is unread as a whole.
         do { _ = try account.heldRead(Data(#"{"held":[]}"#.utf8)); throw Failure(description: "it read") } catch let error as KIFFError {
             try expectEqual(error, .unreadable)

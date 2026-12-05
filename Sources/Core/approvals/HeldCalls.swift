@@ -263,8 +263,12 @@ extension AccountClient {
     /// The calls waiting for the person's answer. Each is read on its own, as the iPad's `heldRead`: one of a shape this
     /// Mac doesn't read is left out, never the others, so Needs you never loses every call KIFF holds to one. Only a body
     /// that isn't KIFF's list throws.
-    func heldCalls() async throws -> [HeldCall] {
-        try heldRead(try await send("GET", "/v1/me/card-exceptions?status=held")).calls
+    func heldCalls() async throws -> [HeldCall] { try await heldCallsRead().calls }
+
+    /// The calls waiting for the person's answer, and how many of KIFF's held calls didn't read, which Needs you says
+    /// (`needs_you.held_unread`): a call left out is never silent.
+    func heldCallsRead() async throws -> (calls: [HeldCall], unread: Int) {
+        try heldRead(try await send("GET", "/v1/me/card-exceptions?status=held"))
     }
 
     /// KIFF's held list, and how many of its calls didn't read (`unread`), so a call left out can be counted.

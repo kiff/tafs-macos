@@ -178,6 +178,8 @@ struct SignedInView: View {
             notifier.pushed = { brief in Task { if brief { await self.brief.load() } else { await needsYou.load() } } }
             notifier.listen()
             PushToken.shared.heldChanged = { Task { await needsYou.load() } }
+            // An answer KIFF took is counted off at once: Home is read again, so the badge drops with the call.
+            needsYou.readHomeAgain = { await readTafs() }
             notifier.account = account.session.tenant
             notifier.sample = inSample
             LaunchClock.mark("first window")

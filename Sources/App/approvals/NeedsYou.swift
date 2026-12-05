@@ -120,8 +120,19 @@ final class NeedsYouModel: ObservableObject {
         return 0
     }
 
+    /// KIFF's held calls this Mac couldn't read and left out: said under the list, never dropped silently. It goes with
+    /// the list it was counted from, and with the session (a new session's model starts at none).
+    @Published private(set) var heldUnread = 0
+    /// Reads Home again at once, set by the window: after an answer KIFF took, every count that included the call drops
+    /// with it (the badge, the sidebar, the Overview), never waiting for the next read.
+    var readHomeAgain: () async -> Void = {}
+
     func load() async {
-        do { state = .loaded(try await account.heldCalls()) } catch { state = .unread(why: Self.why(error)) }
+        do {
+            let read = try await account.heldCallsRead()
+            state = .loaded(read.calls)
+            heldUnread = read.unread
+        } catch { state = .unread(why: Self.why(error)) }
     }
 
     /// Home's steps, less those answered here that it still lists, as the iPad's `showSteps`;
@@ -372,6 +383,7 @@ final class NeedsYouModel: ObservableObject {
             notTaken[key] = nil
             unproven.removeAll { $0.proposal == call.proposal }
             await loadUnproven(answersHolds: true)
+            await readHomeAgain()
         } catch is CancellationError {
             notTaken[key] = nil
         } catch is ApproveOnPhone {
@@ -407,6 +419,7 @@ final class NeedsYouModel: ObservableObject {
             notTaken[call.id] = nil
             await goOn(call)
             await load()
+            await readHomeAgain()
         } catch let unconfirmed as Unconfirmed {
             notTaken[call.id] = Self.cancelled(unconfirmed.error) ?? Words.app("common.not_sent_unconfirmed")
         } catch {
@@ -440,6 +453,7 @@ final class NeedsYouModel: ObservableObject {
             notTaken[call.id] = nil
             await goOn(call)
             await load()
+            await readHomeAgain()
         } catch is CancellationError {
             notTaken[call.id] = nil
         } catch is ApproveOnPhone {
@@ -556,10 +570,16 @@ struct NeedsYouView: View {
                     ProgressView().controlSize(.small)
                 case .unread(let why):
                     Text(words("needs_you.request_not_read", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
-                case .loaded(let calls) where calls.isEmpty && knocked.isEmpty:
+                case .loaded(let calls) where calls.isEmpty && knocked.isEmpty && model.heldUnread == 0:
                     if model.unproven.isEmpty, model.steps.isEmpty, model.coachWaiting().isEmpty, model.signIns.isEmpty { nothing }
                 case .loaded(let calls):
                     ForEach(calls) { card($0) }
+                    // Held calls this Mac couldn't read: how many, and that none goes ahead without the owner.
+                    if model.heldUnread > 0 {
+                        Text(words.count("needs_you.held_unread", model.heldUnread)).font(.system(size: 13)).foregroundColor(Theme.soft)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("needs_you.held_unread")
+                    }
                 }
                 // A knock at a taf's door waits for the owner too, after the held calls, as on the
                 // iPad (NeedsYouView.swift:21, 33): its count is Home's, so the rows show whether
@@ -882,7 +902,13 @@ struct NeedsYouView: View {
     /// line, the next steps, then Refuse, and why the last answer wasn't taken.
     @ViewBuilder private func answers(_ call: HeldCall) -> some View {
         Text(verbatim: call.purchase?.words.nothingUntil ?? words("needs_you.nothing_sent")).font(.system(size: 14)).foregroundColor(Theme.soft)
-        if model.route == .phoneOrPasskey {
+        if call.partlyRead {
+            // Something the owner must see didn't read: it can only be refused, here and on every app, so the card says
+            // that, never to approve it elsewhere.
+            Text(words("needs_you.held_unreadable")).font(.system(size: 13)).foregroundColor(Theme.soft)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("needs_you.held_unreadable")
+        } else if model.route == .phoneOrPasskey {
             Text(words("approval.device_can_not_approve_approve")).font(.system(size: 13)).foregroundColor(Theme.soft)
                 .fixedSize(horizontal: false, vertical: true)
         } else if call.fillsInChrome || call.purchaseUnreadable {
