@@ -5,7 +5,7 @@ import Foundation
 /// platform, whose lists keep codes ISO withdrew (HRK, SLL, CUC) and leave out ones it lists (VED, CLF, UYI, UYW). A code
 /// is looked up as written. One ISO lists with no digits (metals, the SDR, testing, no currency) or one it doesn't list at
 /// all gives nil: no amount is drawn, never one at a guessed 2. Fund codes keep their digits. Not for a Card's figures,
-/// which follow a payment company's units on purpose. `CurrencyDigitsTests` checks this table against the vector at the pin.
+/// which follow a payment company's units on purpose. `CommerceTests`' "currency digits" checks this table against the vector at the pin.
 enum CurrencyDigits {
     static func of(_ code: String) -> Int? { table[code] }
 

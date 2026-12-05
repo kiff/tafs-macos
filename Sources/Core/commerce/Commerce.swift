@@ -23,8 +23,8 @@ enum Commerce {
         let currency: String
 
         /// The amount as the person's language writes money, with every minor digit ("€379.00", "¥58,000", "379,00 €"),
-        /// in Latin digits where the language's lines use them (`Words.formatLocale`). Nil for a currency the platform
-        /// doesn't know.
+        /// in Latin digits where the language's lines use them (`Words.formatLocale`). Nil for a currency ISO 4217's table
+        /// gives no digits, or doesn't list (`Commerce.minorDigits`).
         func written(_ words: Words) -> String? {
             guard let digits = Commerce.minorDigits(currency) else { return nil }
             var divisor = Decimal(1)
