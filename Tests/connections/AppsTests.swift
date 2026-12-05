@@ -24,7 +24,7 @@ let connectionsAppsTests: [Test] = [
         {"entry":"github@1","app":"github","name":"GitHub","state":"connected",
          "routes":[{"entry":"connector:p:github","kind":"managed","how":"oauth","holder":"Composio","disclaimer":"Its owner sees what your tafs send.‮"},
                    {"entry":"github-key@1","kind":"own","how":"key","holder":"GitHub"}],
-         "connections":[{"grant":"g1","taf":{"id":"t1","name":"Release watch"},"account":"ops@shop.example","route":{"entry":"connector:p:github","how":"oauth","holder":"Composio"},"health":"Working","since":"since 2 Dec","last_used":"last used today"},
+         "connections":[{"grant":"g1","taf":{"id":"t1","name":"Release watch"},"account":"ops@shop.example","route":{"entry":"connector:p:github","how":"oauth","holder":"Composio","holder_words":"Composio holds it"},"health":{"status":"working","words":"Working"},"since":"since 2 Dec","last_used":"last used today"},
                         {"grant":"g2","taf":{"id":"t2","name":"Shopping"},"route":{"entry":"github-key@1","how":"key","holder":"GitHub"},"key_kept_by":"GitHub","sites":{"access":"limited","list":["shop.example","*.example.com"]}},
                         {"grant":"g3","taf":{"id":"t3","name":"Research"},"sites":{"access":"everywhere"}},
                         {"grant":"g4"},
@@ -39,6 +39,9 @@ let connectionsAppsTests: [Test] = [
         try expectEqual(app.connections.map(\.grant), ["g1", "g2", "g3"])
         try expectEqual(app.connections.map(\.taf.name), ["Release watch", "Shopping", "Research"])
         try expectEqual(app.connections[0].route?.holder, "Composio")
+        try expectEqual(app.connections[0].route?.holderWords, "Composio holds it")
+        try expectEqual(app.connections[0].health?.status, "working")
+        try expectEqual(app.connections[0].health?.words, "Working")
         try expectEqual(app.connections[0].lastUsed, "last used today")
         try expectEqual(app.connections[1].keyKeptBy, "GitHub")
         try expectEqual(app.connections[1].sites?.list, ["shop.example", "*.example.com"])

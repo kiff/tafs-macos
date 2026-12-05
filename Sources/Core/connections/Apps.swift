@@ -157,7 +157,9 @@ enum Apps {
         var holder: String?
         /// The connector's own disclaimer, drawn under the route as sent; nil when it has none.
         var disclaimer: String?
-        enum CodingKeys: String, CodingKey { case entry, kind, state, grant, how, holder, disclaimer }
+        /// Who keeps its sign-in or key, in the person's language ("Composio holds it", "tafs keeps it encrypted").
+        var holderWords: String?
+        enum CodingKeys: String, CodingKey { case entry, kind, state, grant, how, holder, disclaimer, holderWords = "holder_words" }
         init(entry: String, kind: String = "", state: String = "available", grant: String? = nil) {
             self.entry = entry; self.kind = kind; self.state = state; self.grant = grant
         }
@@ -174,6 +176,7 @@ enum Apps {
             }
             holder = words(.holder)
             disclaimer = words(.disclaimer)
+            holderWords = words(.holderWords)
         }
     }
 
@@ -185,6 +188,32 @@ enum Apps {
             let entry: String
             var how = ""
             var holder: String?
+            /// Who keeps it, in the person's language ("Composio holds it").
+            var holderWords: String?
+            enum CodingKeys: String, CodingKey { case entry, how, holder, holderWords = "holder_words" }
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                entry = try c.decode(String.self, forKey: .entry)
+                how = ((try? c.decodeIfPresent(String.self, forKey: .how)) ?? nil) ?? ""
+                func words(_ k: CodingKeys) -> String? {
+                    ((try? c.decodeIfPresent(String.self, forKey: k)) ?? nil).map { CallNames.visible($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+                        .flatMap { $0.isEmpty ? nil : $0 }
+                }
+                holder = words(.holder)
+                holderWords = words(.holderWords)
+            }
+        }
+        /// Its health: tafs cloud's status (`working`, `needs_reconnect`, …) and its words for it.
+        struct Health: Decodable, Equatable {
+            let status: String
+            var words: String?
+            enum CodingKeys: String, CodingKey { case status, words }
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                status = try c.decode(String.self, forKey: .status)
+                words = ((try? c.decodeIfPresent(String.self, forKey: .words)) ?? nil).map { CallNames.visible($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .flatMap { $0.isEmpty ? nil : $0 }
+            }
         }
         /// A browser connection's site access: `limited` with its list, or `full`.
         struct Sites: Decodable, Equatable {
@@ -218,7 +247,7 @@ enum Apps {
         var route: Route?
         /// Who keeps a key route's key, in tafs cloud's words; nil when tafs's own vault does (or it isn't a key).
         var keyKeptBy: String?
-        var health: String?
+        var health: Health?
         var since: String?
         var lastUsed: String?
         var sites: Sites?
@@ -235,7 +264,8 @@ enum Apps {
             account = words(.account)
             route = (try? c.decodeIfPresent(Route.self, forKey: .route)) ?? nil
             keyKeptBy = words(.keyKeptBy)
-            health = words(.health)
+            // Health that doesn't read is none said, never the connection.
+            health = (try? c.decodeIfPresent(Health.self, forKey: .health)) ?? nil
             since = words(.since)
             lastUsed = words(.lastUsed)
             // Sites that don't read are none said: the row shows no site access, never a guess.
