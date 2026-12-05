@@ -53,8 +53,11 @@ struct AppConnectionsView: View {
 
     @ViewBuilder private var page: some View {
         let tafs = self.tafs
+        // Each connection under its taf: tafs cloud's name for it when it sends the connection model, else this Mac's.
+        let app = self.app
         let parts = AppConnections.groups(AppConnections.connections(of: app, in: model.grants),
-                                          taf: { AppConnections.taf(of: $0, in: tafs) }, removed: Set(model.removedTafs.map(\.agent)))
+                                          taf: { g in app.connections.first { $0.grant == g.id }?.taf.name ?? AppConnections.taf(of: g, in: tafs) },
+                                          removed: Set(model.removedTafs.map(\.agent)))
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 backButton
@@ -113,7 +116,8 @@ struct AppConnectionsView: View {
         ForEach(grants) { g in
             if g.id != grants.first?.id { Rectangle().fill(Theme.line).frame(height: 1) }
             ConnectionRow(grant: g, app: app, taf: taf, alsoOn: AppConnections.alsoOn(g, in: tafs), lastFailed: lastFailure(g),
-                          managesCards: managesCards, model: model, gated: $gated) { detail = g.id }
+                          managesCards: managesCards, model: model, gated: $gated,
+                          cloudLine: app.connections.first { $0.grant == g.id }?.line) { detail = g.id }
         }
     }
 
@@ -250,6 +254,8 @@ private struct ConnectionRow: View {
     let managesCards: Bool
     @ObservedObject var model: ConnectAppsModel
     @Binding var gated: String?
+    /// tafs cloud's one line for this connection (`Apps.Connection.line`): account, who holds it, health, since when.
+    var cloudLine: String? = nil
     /// Opens planque's row's page.
     let open: () -> Void
 
@@ -257,6 +263,10 @@ private struct ConnectionRow: View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: grant.name ?? app.name).font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.ink)
+                if let cloudLine {
+                    Text(verbatim: cloudLine).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("connection.cloud-line")
+                }
                 if grant.rowFromPlanque { planqueLines } else { ownLines }
                 // As the iPad's `entry`: the other Cards on it, then its last failed call (gap 13), in red.
                 if let also = AppConnections.alsoOnLine(alsoOn, words) {

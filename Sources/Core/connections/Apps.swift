@@ -248,10 +248,19 @@ enum Apps {
         /// Who keeps a key route's key, in tafs cloud's words; nil when tafs's own vault does (or it isn't a key).
         var keyKeptBy: String?
         var health: Health?
+        /// The day it was made, `YYYY-MM-DD`, for the app to word.
         var since: String?
         var lastUsed: String?
         var sites: Sites?
         var id: String { grant }
+
+        /// The connection's one line under its name, in tafs cloud's words only: the account, who keeps its sign-in or
+        /// key ("Composio holds it") and its health. Nil with nothing said. `since` is a day (`YYYY-MM-DD`) for the app to
+        /// word with its own "since {date}" line, which comes with the shared Connect apps words; it isn't drawn raw.
+        var line: String? {
+            let parts = [account, route?.holderWords, health?.words].compactMap { $0 }
+            return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        }
         enum CodingKeys: String, CodingKey { case grant, taf, account, route, health, since, sites, keyKeptBy = "key_kept_by", lastUsed = "last_used" }
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
