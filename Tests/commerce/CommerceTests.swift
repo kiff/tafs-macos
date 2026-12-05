@@ -142,6 +142,17 @@ let commerceTests: [Test] = [
                    "Latin digits: \(aed)")
         try expectEqual(Commerce.Money(minor: 37900, currency: "EUR").written(english), "€379.00")
         try expectEqual(Commerce.Money(minor: 100, currency: "XYZ").written(english), nil)
+        // Every currency the platform knows is drawn with its own minor digits, not only the ten v1 listed.
+        for (code, digits) in [("INR", 2), ("BRL", 2), ("AUD", 2), ("MXN", 2), ("KWD", 3), ("VND", 0), ("BAM", 2)] {
+            try expectEqual(Commerce.minorDigits(code), digits)
+            try expect(Commerce.Money(minor: 1250, currency: code).written(english) != nil, code)
+        }
+        try expect(try Commerce.Money(minor: 1250, currency: "KWD").written(english).unwrap("KWD").contains("1.250"), "KWD keeps 3 digits")
+        // Not ISO 4217's three capitals, or unknown to the platform: refused, never guessed.
+        // ISO 4217's exponent, not the formatter's display digits: HUF and IDR are 2, IQD 3, whatever CLDR draws.
+        for (code, digits) in [("HUF", 2), ("IDR", 2), ("COP", 2), ("IQD", 3), ("JPY", 0)] { try expectEqual(Commerce.minorDigits(code), digits) }
+        try expect(Commerce.minorDigits("CLF") == nil, "4 digits: more than this app draws")
+        for code in ["eur", "EU", "EURO", "XYZ", "€", ""] { try expect(Commerce.minorDigits(code) == nil, code) }
     },
 ]
 
