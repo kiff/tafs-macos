@@ -47,7 +47,8 @@ let approvalsHeldTests: [Test] = [
         try expectEqual(read.calls.map(\.id), ["exc_count", "exc_each"])
         try expectEqual(read.unread, 1)
         try expectEqual(read.calls.map(\.argumentLines.isEmpty), [true, false])
-        try expectEqual(try await account.heldCalls().map(\.id), ["exc_count", "exc_each"])
+        let fetched = try await account.heldCalls()
+        try expectEqual(fetched.map(\.id), ["exc_count", "exc_each"])
         // Only a body that isn't KIFF's list is unread as a whole.
         do { _ = try account.heldRead(Data(#"{"held":[]}"#.utf8)); throw Failure(description: "it read") } catch let error as KIFFError {
             try expectEqual(error, .unreadable)
@@ -209,12 +210,16 @@ let approvalsHeldTests: [Test] = [
         try expectEqual(all[1].canApproveOnce, true)
         try expectEqual(all[1].accountingVersion, nil)
     }),
-    Test("a hold without its id or its time is unreadable, never dropped silently", awaiting: {
+    Test("a hold without its id or its time is left out and counted, never the list; a body that isn't KIFF's list is unreadable", awaiting: {
+        let (account, _) = client([])
         for body in [#"{"exceptions":[{"subject":"a","action":"b","created_at":"2026-11-14T18:00:00Z"}]}"#,
-                     #"{"exceptions":[{"id":"x","subject":"a","action":"b","created_at":"yesterday"}]}"#, "{}"] {
-            do { _ = try await client([(200, body)]).0.heldCalls(); throw Failure(description: "\(body) was read") } catch let error as KIFFError {
-                try expectEqual(error, .unreadable)
-            }
+                     #"{"exceptions":[{"id":"x","subject":"a","action":"b","created_at":"yesterday"}]}"#] {
+            let read = try account.heldRead(Data(body.utf8))
+            try expectEqual(read.calls.count, 0)
+            try expectEqual(read.unread, 1)
+        }
+        do { _ = try await client([(200, "{}")]).0.heldCalls(); throw Failure(description: "{} was read") } catch let error as KIFFError {
+            try expectEqual(error, .unreadable)
         }
     }),
     Test("the answer's message is one field per line, with empty lines for no next step and no note") {

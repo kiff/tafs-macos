@@ -286,7 +286,7 @@ enum Sample {
             if taf.key == "support" {
                 let question = words("sample.chat.question")
                 items.append(message("sample-question", "owner", now.addingTimeInterval(-1800), question))
-                items.append(message("sample-question-reply", "taf", now.addingTimeInterval(-1799), reply(to: question, taf: taf, words: words, rounds: rounds).0))
+                items.append(message("sample-question-reply", "taf", now.addingTimeInterval(-1799), reply(to: question, taf: taf, words: words, rounds: rounds)))
             }
             // What the person said here, each with the taf's reply.
             for (index, one) in said.enumerated() {
@@ -345,29 +345,17 @@ enum Sample {
         var paused: Set<String> = []
     }
 
-    /// What a message asks of the taf, besides its reply.
-    enum Turn: Equatable { case pause, resume, none }
-
     /// A sample taf's reply, as the iPad's `sampleReply`: from its own record, what it did lately and what waits for
-    /// the owner, with the sample's note; or a pause, a return to work, or that only the owner gives it more room.
-    static func reply(to text: String, taf: Taf, words: Words, rounds: Int = firstRounds) -> (String, Turn) {
-        let lower = text.lowercased()
-        if ["stop", "pause", "hold off"].contains(where: { lower.contains($0) }) {
-            return (words("sample.reply.paused"), .pause)
-        }
-        if ["go", "carry on", "resume", "continue"].contains(where: { lower == $0 || lower.hasPrefix($0 + " ") }) {
-            return (words("sample.reply.back_to_work"), .resume)
-        }
-        if ["more", "raise", "limit", "bigger", "increase"].contains(where: { lower.contains($0) }) {
-            return (words("sample.reply.more_room"), .none)
-        }
+    /// the owner, with the sample's note. No word the person says is read for what it means: pausing and resuming
+    /// stay on the taf's Pause button.
+    static func reply(to text: String, taf: Taf, words: Words, rounds: Int = firstRounds) -> String {
         // Its own calls, newest first, as the Record has them: the last three.
         let done = made(rounds).reversed().filter { $0.0.key == taf.key }.prefix(3).map { "• " + $0.1.title(words) }
         let waiting = held(rounds: rounds).filter { $0.0.key == taf.key }.count
         var lines = [done.isEmpty ? words("sample.reply.nothing_done") : words("sample.reply.lately", ["done": done.joined(separator: "\n")])]
         if waiting > 0 { lines.append(words.count("sample.reply.waiting", waiting)) }
         lines.append(words("sample.reply.note"))
-        return (lines.joined(separator: "\n\n"), .none)
+        return lines.joined(separator: "\n\n")
     }
 
     /// The line for what the sample can't do, in the person's language, the shared one every app says: "This isn't in
@@ -464,19 +452,24 @@ final class SampleTransport: Transport, @unchecked Sendable {
                 return Sample.answer(method: request.method, path: request.path, words: said, now: now())
             }
             let at = now()
-            let (reply, turn) = Sample.reply(to: text, taf: taf, words: said, rounds: rounds)
+            let reply = Sample.reply(to: text, taf: taf, words: said, rounds: rounds)
             let count: Int = {
                 lock.lock(); defer { lock.unlock() }
                 talked.said[taf.key, default: []].append(Sample.Said(text: text, reply: reply, at: at))
-                switch turn {
-                case .pause: talked.paused.insert(taf.key)
-                case .resume: talked.paused.remove(taf.key)
-                case .none: break
-                }
                 keep()
                 return talked.said[taf.key]?.count ?? 0
             }()
             return (200, Sample.json(["session": "sample", "new_session": false, "message": ["id": "sample-said-\(count - 1)"]]))
+        }
+        // The taf's Pause and Resume buttons: the sample taf pauses or goes back to work, kept in memory.
+        if request.method == "POST", let (taf, rest) = Sample.taf(in: request.path), rest == "/pause" || rest == "/resume" {
+            let paused = rest == "/pause"
+            lock.lock()
+            if paused { talked.paused.insert(taf.key) } else { talked.paused.remove(taf.key) }
+            keep()
+            lock.unlock()
+            return (200, Sample.json(["taf": ["id": Sample.tafID(taf), "name": said("sample.\(taf.key).name"),
+                                              "job": said("sample.\(taf.key).job"), "status": paused ? "paused" : "active"]]))
         }
         return Sample.answer(method: request.method, path: request.path, words: said, now: now(), rounds: rounds, talk: talk)
     }
