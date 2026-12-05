@@ -405,6 +405,8 @@ struct ConnectAppsView: View {
                     ChromesView(model: chromes)
                 }
                 .frame(minWidth: 520, minHeight: 420)
+                // A sheet doesn't take the window's words on its own: passed in, as every other sheet does.
+                .environment(\.words, words)
             }
         }
         .sheet(item: $model.signInView) { open in
