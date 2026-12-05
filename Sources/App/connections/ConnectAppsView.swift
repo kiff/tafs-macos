@@ -295,9 +295,14 @@ struct ConnectAppsView: View {
     /// Whoever manages the account's Cards (KIFF's `cards.manage`) sees a connection's actions.
     var managesCards = true
     var openCoach: () -> Void = {}
+    /// Puts words in Coach's box to edit and send: the Connect sheet's "Connect {app} to {taf}". Coach drafts the
+    /// connect card, which the phone approves (docs/connect-apps.md, "How connecting works").
+    var handCoach: (String) -> Void = { _ in }
     /// Account › Chrome's model, only where planque offers this person Chromes: the Chrome card's Pair a Chrome opens it.
     var chromes: ChromesModel? = nil
     @State private var pairingChrome = false
+    /// The app whose Connect sheet is open: For, Sign in, Other ways.
+    @State private var connecting: Apps.App?
 
     /// The columns' widths, the same for the headings and every row, as the iPad's
     /// `ConnectColumns`: the app takes the rest, at least 200.
@@ -357,6 +362,14 @@ struct ConnectAppsView: View {
                 // A sheet doesn't take the window's words on its own: passed in, as every other sheet does.
                 .environment(\.words, words)
             }
+        }
+        .sheet(item: $connecting) { app in
+            ConnectSheet(app: app, tafs: Apps.connectable(connectable, needed: app.neededBy),
+                         goOn: { taf in
+                             connecting = nil
+                             handCoach(words("connect.prompt.connect", ["vendor": app.name, "agent": taf.name]))
+                         }, cancel: { connecting = nil })
+                .environment(\.words, words)
         }
         .sheet(item: $model.signInView) { open in
             SiteSignInSheet(view: open.view) { Task { await model.signInClosed() } }
@@ -581,7 +594,8 @@ struct ConnectAppsView: View {
             Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ok)
                 .accessibilityLabel(words("connect.status.connected"))
         } else {
-            Button(action: openCoach) {
+            // A taf to pick: the Connect sheet. No taf needs it: Coach sets one up, as before.
+            Button { Apps.route(app, connectable: connectable) == .ask ? (connecting = app) : openCoach() } label: {
                 Text(words(Apps.buttonKey(app, connectable: connectable))).padding(.horizontal, 16)
             }
             .buttonStyle(OutlineButtonStyle())

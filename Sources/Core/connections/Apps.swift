@@ -409,6 +409,36 @@ enum Apps {
         return path
     }
 
+    /// One way to connect an app on the Connect screen, as the iPhone's `ConnectWays.Way`.
+    struct Way: Equatable {
+        let entry: String
+        /// A key, by `how`; from a tafs cloud before `how`, the app's own route when the app takes a key.
+        let key: Bool
+        /// The app's own server (`kind` "own"), never a connection provider's.
+        let own: Bool
+        var holderWords: String?
+
+        /// Its line, as the connection rows say it: how it connects, then who keeps it ("Sign-in · Composio holds it").
+        func line(_ words: (String) -> String) -> String {
+            [words(key ? "connect.v2.key" : "connect.custom.sign_in"), holderWords].compactMap { $0 }.joined(separator: " · ")
+        }
+        /// An other way's name: the app's key, its own server, or a sign-in to it through a connection provider.
+        var titleKey: String { key ? "connect.v2.app_key" : own ? "connect.v2.app_server" : "connect.v2.sign_in_to" }
+        /// An other way's button: Use a key for a key, else Connect.
+        var buttonKey: String { key ? "connect.v2.use_key" : "connect.apps.connect" }
+    }
+
+    /// The Connect screen's ways, as the iPhone's `ConnectWays.of`: every route not waiting on an operator's setup, Sign
+    /// in first (the first that isn't a key), then the other ways in tafs cloud's order.
+    static func connectWays(_ app: App) -> (signIn: Way?, others: [Way]) {
+        let ways = app.routes.filter { $0.state != "needs_setup" }.map { r in
+            Way(entry: r.entry, key: r.how.isEmpty ? (r.entry == app.entry && app.howKey == "connect.how.key") : r.how == "key",
+                own: r.kind == "own", holderWords: r.holderWords)
+        }
+        let lead = ways.first { !$0.key }
+        return (lead, ways.filter { $0 != lead })
+    }
+
     /// Whom a Discover row's button connects for, as the iPad's `ConnectRow.ConnectFor`.
     enum ConnectFor: Equatable {
         /// The taf the list was opened from.

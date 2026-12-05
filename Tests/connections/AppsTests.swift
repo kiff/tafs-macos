@@ -19,6 +19,21 @@ private func cloud(_ answers: [(Int, String)]) -> (CloudClient, CannedTransport)
 }
 
 let connectionsAppsTests: [Test] = [
+    Test("the Connect screen, as the iPhone's: Sign in first, the first way that isn't a key, then the other ways in order") {
+        let app = try AccountClient.decoder.decode(Apps.App.self, from: Data(#"{"entry":"e","name":"GitHub","state":"available","routes":[{"entry":"github-key@1","how":"key","holder_words":"tafs keeps it encrypted"},{"entry":"connector:p:github","how":"oauth","holder_words":"Composio holds it"},{"entry":"github@2","how":"oauth","kind":"own"},{"entry":"x","how":"oauth","state":"needs_setup"}]}"#.utf8))
+        let ways = Apps.connectWays(app)
+        try expectEqual(ways.signIn?.entry, "connector:p:github")
+        try expectEqual(ways.others.map(\.entry), ["github-key@1", "github@2"])
+        let words: (String) -> String = { ["connect.v2.key": "Key", "connect.custom.sign_in": "Sign-in"][$0] ?? $0 }
+        try expectEqual(ways.signIn?.line(words), "Sign-in · Composio holds it")
+        try expectEqual(ways.others.map { $0.line(words) }, ["Key · tafs keeps it encrypted", "Sign-in"])
+        try expectEqual(ways.others.map(\.titleKey), ["connect.v2.app_key", "connect.v2.app_server"])
+        try expectEqual(ways.others.map(\.buttonKey), ["connect.v2.use_key", "connect.apps.connect"])
+        // From a tafs cloud before `how`: the app's own route is a key when the app takes one.
+        let old = try AccountClient.decoder.decode(Apps.App.self, from: Data(#"{"entry":"k","name":"N","state":"available","method":"key","routes":[{"entry":"k"},{"entry":"s"}]}"#.utf8))
+        try expectEqual(Apps.connectWays(old).signIn?.entry, "s")
+        try expectEqual(Apps.connectWays(old).others.map(\.key), [true])
+    },
     Test("tafs cloud's one connection model is read: each connection by taf, with its route's holder, health, since, last used and sites") {
         let json = #"""
         {"entry":"github@1","app":"github","name":"GitHub","state":"connected",
