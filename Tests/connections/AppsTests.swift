@@ -19,6 +19,35 @@ private func cloud(_ answers: [(Int, String)]) -> (CloudClient, CannedTransport)
 }
 
 let connectionsAppsTests: [Test] = [
+    Test("tafs cloud's one connection model is read: each connection by taf, with its route's holder, health, since, last used and sites") {
+        let json = #"""
+        {"entry":"github@1","app":"github","name":"GitHub","state":"connected",
+         "routes":[{"entry":"connector:p:github","kind":"managed","how":"oauth","holder":"Composio","disclaimer":"Its owner sees what your tafs send.‮"},
+                   {"entry":"github-key@1","kind":"own","how":"key","holder":"GitHub"}],
+         "connections":[{"grant":"g1","taf":{"id":"t1","name":"Release watch"},"account":"ops@shop.example","route":{"entry":"connector:p:github","how":"oauth","holder":"Composio"},"health":"Working","since":"since 2 Dec","last_used":"last used today"},
+                        {"grant":"g2","taf":{"id":"t2","name":"Shopping"},"route":{"entry":"github-key@1","how":"key","holder":"GitHub"},"key_kept_by":"GitHub","sites":{"access":"limited","list":["shop.example","*.example.com"]}},
+                        {"grant":"g3","taf":{"id":"t3","name":"Research"},"sites":{"access":"everywhere"}},
+                        {"grant":"g4"},
+                        {"taf":{"id":"t5","name":"No grant"}}]}
+        """#
+        let app = try AccountClient.decoder.decode(Apps.App.self, from: Data(json.utf8))
+        try expectEqual(app.routes.map(\.how), ["oauth", "key"])
+        try expectEqual(app.routes.map(\.holder), ["Composio", "GitHub"])
+        // No direction character.
+        try expectEqual(app.routes.first?.disclaimer, "Its owner sees what your tafs send.")
+        // A connection that doesn't read is left out, never the row.
+        try expectEqual(app.connections.map(\.grant), ["g1", "g2", "g3"])
+        try expectEqual(app.connections.map(\.taf.name), ["Release watch", "Shopping", "Research"])
+        try expectEqual(app.connections[0].route?.holder, "Composio")
+        try expectEqual(app.connections[0].lastUsed, "last used today")
+        try expectEqual(app.connections[1].keyKeptBy, "GitHub")
+        try expectEqual(app.connections[1].sites?.list, ["shop.example", "*.example.com"])
+        try expect(app.connections[1].sites?.full == false, "limited")
+        try expect(app.connections[2].sites == nil, "an access this app doesn't know is none said")
+        // A tafs cloud before the model: no connections, the row as before.
+        let before = try AccountClient.decoder.decode(Apps.App.self, from: Data(#"{"entry":"github@1","name":"GitHub","state":"connected"}"#.utf8))
+        try expect(before.connections.isEmpty, "none from a tafs cloud before it")
+    },
     Test("one row per app: a connection through either route is listed under the app's one row, and a later page keeps it") {
         func app(_ json: String) throws -> Apps.App { try AccountClient.decoder.decode(Apps.App.self, from: Data(json.utf8)) }
         let row = try app(#"{"entry":"notion@1","app":"notion","name":"Notion","state":"connected","grant":"g_own","routes":[{"entry":"notion@1","kind":"own","state":"connected","grant":"g_own"},{"entry":"connector:p:notion","kind":"managed","state":"connected","grant":"g_managed"},{"kind":"managed"}]}"#)
