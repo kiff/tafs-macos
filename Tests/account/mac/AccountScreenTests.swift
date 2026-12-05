@@ -143,7 +143,9 @@ let accountControlsMacTests: [Test] = [
         await model.loadSettings()
         try expectEqual(model.consent?.given, false)
         model.askConsent()
-        try expectEqual(model.consentAsked?.version, "2")
+        // The screen asks for the version read, whatever tafs cloud's words are at now.
+        try expect(model.consent?.version.isEmpty == false, "a version read")
+        try expectEqual(model.consentAsked?.version, model.consent?.version)
         model.notNowAI()
         try expectEqual(model.consentAsked, nil)
         let sent = cloud.sent.count
