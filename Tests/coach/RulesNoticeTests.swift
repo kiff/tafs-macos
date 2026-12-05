@@ -36,6 +36,8 @@ let rulesNoticeTests: [Test] = [
         try expect(page1.holdsBackAgree(try must(cards(page1).last, "the confirm")), "held back")
         // A row for each rule: Agree.
         try expectEqual(try drawn(with(text: #""Buys: asks you each time\nSends mail: asks you each time""#, rules: two) + "," + confirm), ["agree", "change"])
+        // Rows written with "\r\n" count as tafs cloud counts them.
+        try expectEqual(try drawn(with(text: #""Buys: asks you each time\r\nSends mail: asks you each time""#, rules: two) + "," + confirm), ["agree", "change"])
         // Blank rows don't count as rules.
         try expectEqual(try drawn(with(text: #""Buys: asks you each time\n \n\n""#, rules: two) + "," + confirm), ["change"])
         // A taf with no tools (`rules: []`): one row that reads is enough; none isn't.

@@ -715,8 +715,9 @@ enum Thread {
                 newest = shown
             }
             guard let newest, let text = newest.text, let rules = newest.ruleCount else { return false }
-            // Rows split on "\n", as tafs cloud splits them, so both count the same.
-            let rows = text.split(separator: "\n", omittingEmptySubsequences: false).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+            // Rows split on "\n" as tafs cloud splits them: by the scalar, so a "\r\n" (one Character in Swift) splits too,
+            // and its "\r" is trimmed with the rest of the row's space.
+            let rows = text.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             // A taf with no tools sends `rules: []`: one row that reads is enough, as tafs cloud allows it.
             return rows.count >= max(rules, 1)
         }
