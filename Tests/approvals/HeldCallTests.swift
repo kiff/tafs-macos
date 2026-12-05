@@ -28,6 +28,76 @@ private func refusal(_ body: @autoclosure () async throws -> Void, is code: Stri
 }
 
 let approvalsHeldTests: [Test] = [
+    Test("a held call partly read is listed and can be refused, never approved or allowed: KIFF's own fields only") {
+        func one(_ fields: String) throws -> HeldCall {
+            let body = #"{"exceptions":[{"id":"h","subject":"a","action":"door_send","created_at":"2026-12-05T11:00:00Z","accounting_version":1,"breaches":[{"outcome":"limit_reached"}]"# + fields + "}]}"
+            let read = try client([]).0.heldRead(Data(body.utf8))
+            guard let call = read.calls.first else { throw Failure(description: "\(fields) was left out") }
+            return call
+        }
+        // Whole: every field KIFF sent reads, and Details came with the arguments.
+        let whole = try one(#","summary":"Send a reply","reason_text":"Over 5 a day.","amount_text":"€5","arguments":{"to":"a@example.com"},"details":["To: a@example.com"],"mail":{"to":["a@example.com"]},"expires_at":"2026-12-05T11:10:00Z""#)
+        try expect(!whole.partlyRead, "whole")
+        try expect(HoldAllow.allowable(whole), "a whole hold can be allowed")
+        // The recipient missing: arguments with no details, written generically, with no tool's own field.
+        let noDetails = try one(#","arguments":{"to":"a@example.com"}"#)
+        try expect(noDetails.partlyRead, "arguments without details")
+        try expect(!HoldAllow.allowable(noDetails), "never allowed from now on")
+        // Each field KIFF sent that doesn't read.
+        for fields in [#","summary":7"#, #","reason_text":{"a":1}"#, #","amount_text":5"#, #","details":"To: a""#,
+                       #","details":[{"line":1}]"#, #","mail":"a@example.com""#] {
+            try expect(try one(fields).partlyRead, fields)
+        }
+        let badBreach = try client([]).0.heldRead(Data(#"{"exceptions":[{"id":"h","subject":"a","action":"b","created_at":"2026-12-05T11:00:00Z","breaches":[{"rule":1}]}]}"#.utf8)).calls.first
+        try expect(badBreach?.partlyRead == true, "a breach entry that doesn't read")
+        // Arguments that aren't an object would show no Details, even with KIFF's details read: refuse only.
+        for arguments in [#"["a"]"#, #""to a""#, "7"] {
+            try expect(try one(#","arguments":\#(arguments),"details":["To: a"]"#).partlyRead, "arguments \(arguments)")
+        }
+        // KIFF saying the arguments can't be shown counts; saying they can doesn't.
+        try expect(try one(#","arguments_unavailable":true"#).partlyRead, "arguments_unavailable")
+        try expect(!(try one(#","arguments_unavailable":false"#).partlyRead), "arguments_unavailable false")
+        // A value that isn't a Boolean isn't taken as "available": it counts, as on Windows.
+        for value in [#""yes""#, "1", "{}"] {
+            try expect(try one(#","arguments_unavailable":\#(value)"#).partlyRead, "arguments_unavailable \(value)")
+        }
+        try expect(!(try one(#","arguments_unavailable":null"#).partlyRead), "null is not sent")
+        // An amount that doesn't read leaves the card with none: refuse only.
+        try expect(try one(#","parameters":{"amount":"12.50"},"parameter_units":{"amount":{"unit":"EUR","scale":2}}"#).partlyRead, "a string amount")
+        try expect(try one(#","parameters":{"amount":1250},"parameter_units":{"amount":{"unit":"EUR"}}"#).partlyRead, "a unit with no scale")
+        try expect(!(try one(#","parameters":{"amount":1250},"parameter_units":{"amount":{"unit":"EUR","scale":2}}"#).partlyRead), "a whole amount")
+        // A number too big for the decoder is that call's alone: it's refuse only, and the list still reads.
+        try expect(try one(#","parameters":{"amount":1e400},"parameter_units":{"amount":{"unit":"EUR","scale":2}}"#).partlyRead, "1e400")
+        try expect(try one(#","parameters":{"amount":12.5}"#).partlyRead, "not a whole number")
+        // The taf's own words never count either way.
+        try expect(!(try one(#","taf_about":7,"taf_reason":{"x":1}"#).partlyRead), "the taf's words don't count")
+    },
+    Test("each held call is read on its own: one this Mac doesn't read is left out and counted, never the others", awaiting: {
+        // A daily-count hold, one this Mac can't read (no subject, a time of another shape), and an each-call hold with
+        // its approval window and arguments: the two that read stay, each with its own Details.
+        let json = #"""
+        {"exceptions":[
+          {"id":"exc_count","subject":"agent_mail","action":"door_send","status":"held","title":"Send a reply email",
+           "reason_text":"Over its 5 a day.","breaches":[{"outcome":"limit_reached"}],
+           "created_at":"2026-12-05T11:03:00Z","expires_at":"2026-12-05T11:13:00Z","accounting_version":1},
+          {"id":"exc_bad","action":"door_send","created_at":1733396580},
+          {"id":"exc_each","subject":"agent_mail","action":"door_send","status":"held","title":"Send a reply email",
+           "reason_text":"Asks you before each send.","arguments":{"to":"a@example.com"},
+           "created_at":"2026-12-05T11:04:00Z","expires_at":"2026-12-05T11:14:00Z","accounting_version":1}
+        ]}
+        """#
+        let (account, _) = client([(200, json)])
+        let read = try account.heldRead(Data(json.utf8))
+        try expectEqual(read.calls.map(\.id), ["exc_count", "exc_each"])
+        try expectEqual(read.unread, 1)
+        try expectEqual(read.calls.map(\.argumentLines.isEmpty), [true, false])
+        let fetched = try await account.heldCalls()
+        try expectEqual(fetched.map(\.id), ["exc_count", "exc_each"])
+        // Only a body that isn't KIFF's list is unread as a whole.
+        do { _ = try account.heldRead(Data(#"{"held":[]}"#.utf8)); throw Failure(description: "it read") } catch let error as KIFFError {
+            try expectEqual(error, .unreadable)
+        }
+    }),
     Test("a held call's arguments are written as every app writes them: every case of the shared contract") {
         let data = try Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/held-arguments.json"))
         guard case .object(let file)? = HeldArguments.parse(data), case .list(let cases)? = file["cases"] else { throw Failure(description: "the contract doesn't read") }
@@ -184,12 +254,16 @@ let approvalsHeldTests: [Test] = [
         try expectEqual(all[1].canApproveOnce, true)
         try expectEqual(all[1].accountingVersion, nil)
     }),
-    Test("a hold without its id or its time is unreadable, never dropped silently", awaiting: {
+    Test("a hold without its id or its time is left out and counted, never the list; a body that isn't KIFF's list is unreadable", awaiting: {
+        let (account, _) = client([])
         for body in [#"{"exceptions":[{"subject":"a","action":"b","created_at":"2026-11-14T18:00:00Z"}]}"#,
-                     #"{"exceptions":[{"id":"x","subject":"a","action":"b","created_at":"yesterday"}]}"#, "{}"] {
-            do { _ = try await client([(200, body)]).0.heldCalls(); throw Failure(description: "\(body) was read") } catch let error as KIFFError {
-                try expectEqual(error, .unreadable)
-            }
+                     #"{"exceptions":[{"id":"x","subject":"a","action":"b","created_at":"yesterday"}]}"#] {
+            let read = try account.heldRead(Data(body.utf8))
+            try expectEqual(read.calls.count, 0)
+            try expectEqual(read.unread, 1)
+        }
+        do { _ = try await client([(200, "{}")]).0.heldCalls(); throw Failure(description: "{} was read") } catch let error as KIFFError {
+            try expectEqual(error, .unreadable)
         }
     }),
     Test("the answer's message is one field per line, with empty lines for no next step and no note") {

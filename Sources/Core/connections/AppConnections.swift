@@ -239,14 +239,17 @@ enum AppConnections {
     /// An app's connections grouped by the taf each was made for, as the iPad's
     /// `connectionGroups` (`AppModel.swift:7063-7083`): tafs with one needing attention first, then
     /// the rest by name; then those of tafs tafs cloud names as removed; then the others, whose taf
-    /// this app can't name (never taken as removed without tafs cloud's word).
-    static func groups(_ grants: [Grant], taf: (Grant) -> String?, removed: Set<String> = [])
-        -> (tafs: [Group], removed: [Grant], others: [Grant]) {
+    /// this app can't name (never taken as removed without tafs cloud's word). A taf is never split: its name is the one
+    /// tafs cloud placed any of its connections under (`placed`), else this app's own (`taf`), whichever grant comes first.
+    static func groups(_ grants: [Grant], placed: (Grant) -> String? = { _ in nil }, taf: (Grant) -> String?,
+                       removed: Set<String> = []) -> (tafs: [Group], removed: [Grant], others: [Grant]) {
+        var named: [String: String] = [:]
+        for g in grants where named[g.agent] == nil { named[g.agent] = placed(g) }
         var groups: [Group] = []
         var gone: [Grant] = []
         var others: [Grant] = []
         for g in grants {
-            guard let name = taf(g) else {
+            guard let name = named[g.agent] ?? taf(g) else {
                 if removed.contains(g.agent) { gone.append(g) } else { others.append(g) }
                 continue
             }

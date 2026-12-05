@@ -348,6 +348,14 @@ let approvalsPasskeyTests: [Test] = [
         let fill = try heldCall(#"{"id":"e3","subject":"a","action":"b","created_at":"2026-11-14T18:00:00Z","title":"T","accounting_version":3,"browser":{"sealed_fill":{"sealed":"h"}}}"#)
         do { try await passkey.approveOnce(fill, pin: nil); throw Failure(description: "the fill was sent") } catch is ApproveOnPhone {}
         do { try await passkey.extraRoom(fill, pin: nil); throw Failure(description: "the fill was sent") } catch is ApproveOnPhone {}
+        // Partly read (arguments without KIFF's details): neither Approve once nor Extra room is signed, whatever drew it.
+        let partly = try heldCall(#"{"id":"e4","subject":"a","action":"b","created_at":"2026-11-14T18:00:00Z","title":"T","accounting_version":3,"arguments":{"to":"a@example.com"}}"#)
+        try expect(partly.partlyRead, "arguments without details")
+        for answer in [{ try await passkey.approveOnce(partly, pin: nil) }, { try await passkey.extraRoom(partly, pin: nil) }] {
+            do { try await answer(); throw Failure(description: "the partly read call was sent") } catch let error as KIFFError {
+                try expectEqual(error, .refused(status: 0, code: "partly_read"))
+            }
+        }
         try await refused(.notAnApproval) {
             try await approver(key).answer(tenant: "t1", callID: "e1", answer: .reject, accountingVersion: 3, signedAt: "t", pin: nil)
         }
