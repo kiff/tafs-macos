@@ -299,7 +299,7 @@ struct SignedInView: View {
             case .calendar: return AnyView(CalendarView(model: calendar, tafs: overview.tafs, open: { open($0) }))
             case .usage: return AnyView(UsageView(model: usage, managesBilling: accountModel.me?.managesBilling ?? true,
                                                   tafName: { id in overview.tafs.first { $0.tafID == id }?.name }))
-            case .connectApps: return AnyView(ConnectAppsView(model: connect, tafs: overview.tafs, connectable: overview.tafs.filter { $0.tafID != nil && Access.manages(access[$0.id]) }, managesCards: managesCards, openCoach: openCoach,
+            case .connectApps: return AnyView(ConnectAppsView(model: connect, tafs: overview.tafs, connectable: overview.tafs.filter { $0.tafID != nil && Access.manages(access[$0.id]) }, managesCards: managesCards, openCoach: openCoach, handCoach: startNextMove,
                                                               chromes: chromes.chromes != nil ? chromes : nil))
             // Coach is never a screen of its own: it opens over the one chosen (`coachPanel`).
             case .coach: return nil

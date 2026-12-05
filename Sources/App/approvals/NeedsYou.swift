@@ -426,7 +426,8 @@ final class NeedsYouModel: ObservableObject {
     func extraRoom(_ call: HeldCall) async { await answerOnKey(call, .changeCard) }
 
     private func answerOnKey(_ call: HeldCall, _ answer: Answer) async {
-        guard let answerWithKey, answer.grants, answering == nil else { return }
+        // A call partly read is never approved or given room, whichever way the answer came: its card offers neither.
+        guard let answerWithKey, answer.grants, answering == nil, !call.partlyRead else { return }
         // A fill in Chrome is allowed only with the phone's release: nothing is asked or sent here.
         guard !call.fillsInChrome else {
             notTaken[call.id] = Self.why(ApproveOnPhone())
@@ -465,13 +466,14 @@ final class NeedsYouModel: ObservableObject {
     /// Never for a step that fills a field in Chrome: that needs the phone's release, which this Mac can't make.
     func offersApproveOnce(_ call: HeldCall) -> Bool {
         call.canApproveOnce && call.accountingVersion != nil && answerWithKey != nil && !call.fillsInChrome && !call.purchaseUnreadable
+            && !call.partlyRead
     }
 
     /// Whether this card offers Extra room, as the iPad's: over a total approving once can't pass, for someone who
     /// manages the Cards (KIFF's `cards.manage`), on a Mac that approves with its key.
     func offersExtraRoom(_ call: HeldCall, managesCards: Bool) -> Bool {
         // Never on a purchase: its room is the case's, approved once (the purchase approval design, "Extra room is never offered").
-        !call.canApproveOnce && managesCards && call.accountingVersion != nil && answerWithKey != nil && !call.fillsInChrome
+        !call.canApproveOnce && managesCards && call.accountingVersion != nil && answerWithKey != nil && !call.fillsInChrome && !call.partlyRead
             && call.purchase == nil && !call.purchaseUnreadable
     }
 
@@ -890,7 +892,7 @@ struct NeedsYouView: View {
                 .accessibilityIdentifier("needs_you.fill_on_phone")
         }
         if model.offersApproveOnce(call) { approveOnceButton(call) }
-        if !call.canApproveOnce, call.purchase == nil { overTotal }
+        if !call.canApproveOnce, call.purchase == nil, !call.partlyRead { overTotal }
         if model.offersExtraRoom(call, managesCards: managesCards) { extraRoomButton(call) }
         if call.purchase == nil, !call.purchaseUnreadable, let taf = tafs.first(where: { $0.kiffAgent == call.subject })?.tafID,
            model.offersAllow(call, taf: taf, managesCards: managesCards, allowIsLive: allowIsLive) {

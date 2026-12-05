@@ -182,25 +182,29 @@ let shellSampleTests: [Test] = [
         try expectEqual(texts.filter { $0 == words("sample.chat.question") }.count, 1)
         try expectEqual(transport.talk.said["support"]?.count, 1)
     }),
-    Test("stop pauses a sample taf on Home and go brings it back; raise says only its Card gives room; nothing else is written", awaiting: {
+    Test("Pause pauses a sample taf on Home and Resume brings it back; what the person says is never read for what it means", awaiting: {
         let (_, cloud, transport) = clients()
         let words = english()
+        // Words alone change nothing: the sample answers from its record.
         _ = try await cloud.send("Please stop for now", to: "sample-parcels")
         var home = try await cloud.home()
+        try expectEqual(home.tafs.first { $0.name == words("sample.parcels.name") }?.paused, false)
+        try expectEqual(Sample.reply(to: "stop", taf: Sample.tafs[0], words: words), Sample.reply(to: "gold", taf: Sample.tafs[0], words: words))
+        // The Pause button pauses it; the screens read the state: paused, unless a call of its waits on the owner.
+        let pausedTaf = try await cloud.setPaused("sample-parcels", true)
+        try expectEqual(pausedTaf.paused, true)
+        home = try await cloud.home()
         let parcels = home.tafs.first { $0.name == words("sample.parcels.name") }
         try expectEqual(parcels?.paused, true)
-        // The screens read the state: paused, unless a call of its waits on the owner, as tafs cloud's stateOf.
         try expectEqual(parcels?.state, parcels?.waiting == 0 ? "paused" : "waiting")
-        _ = try await cloud.send("stop", to: "sample-access")
+        _ = try await cloud.setPaused("sample-access", true)
         let access = try await cloud.home().tafs.first { $0.name == words("sample.access.name") }
-        try expectEqual(access?.state, "paused")
         try expectEqual(access?.now(words, time: { _ in "" }), words("taf.state.paused"))
-        _ = try await cloud.send("carry on", to: "sample-access")
-        _ = try await cloud.send("go", to: "sample-parcels")
+        // Resume brings each back.
+        _ = try await cloud.setPaused("sample-access", false)
+        _ = try await cloud.setPaused("sample-parcels", false)
         home = try await cloud.home()
         try expectEqual(home.tafs.first { $0.name == words("sample.parcels.name") }?.paused, false)
-        try expectEqual(Sample.reply(to: "Can you raise your limit?", taf: Sample.tafs[0], words: words).0, words("sample.reply.more_room"))
-        try expectEqual(Sample.reply(to: "gold", taf: Sample.tafs[0], words: words).1, .none)
         try expectEqual(transport.talk.paused, [])
         // Any other write is still refused, with the sample's own line.
         do { try await cloud.setPromise(of: "sample-support", hours: 4); throw Failure(description: "a write went through") } catch let r as CloudRefusal {
@@ -217,6 +221,7 @@ let shellSampleTests: [Test] = [
         try expectEqual(store.load()?.rounds, Sample.firstRounds)
         first.playNext()
         _ = try await CloudClient(transport: first, session: Sample.session).send("stop", to: "sample-access")
+        _ = try await CloudClient(transport: first, session: Sample.session).setPaused("sample-access", true)
         // A later launch: a new transport reads where the person left off.
         let again = SampleTransport(words: english(), now: { at }, store: store)
         try expectEqual(again.rounds, Sample.firstRounds + 1)
