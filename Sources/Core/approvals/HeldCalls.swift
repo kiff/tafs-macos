@@ -59,8 +59,9 @@ struct HeldCall: Decodable, Identifiable, Equatable {
     /// KIFF sent something the owner must see before saying yes, and it didn't read: its `summary`, `reason_text`, a
     /// `breaches` entry, its `amount_text`, a `details` line, its `mail`, or `details` itself when `arguments` came
     /// without them. Such a call is listed and can be refused, never approved or allowed from now on, as on every app.
-    /// Only KIFF's own fields count: the taf's words (`taf_about`, `taf_reason`) never do.
-    let partlyRead: Bool
+    /// Only KIFF's own fields count: the taf's words (`taf_about`, `taf_reason`) never do. KIFF saying the arguments
+    /// can't be shown (`arguments_unavailable`), or arguments this Mac can't write out (`withArguments`), count too.
+    var partlyRead: Bool
 
     /// The held list with each call's arguments set apart (an object left empty in their place, so `hasArguments` reads
     /// the same): the decoder reads numbers through `Double` and refuses the whole list for one it can't hold (`1e400`),
@@ -81,12 +82,21 @@ struct HeldCall: Decodable, Identifiable, Equatable {
     /// Read call by call, a call that didn't read (nil) keeps its place, so each Details stays its own call's, and is
     /// then left out.
     static func withArguments(_ calls: [HeldCall?], from body: Data) -> [HeldCall] {
+        // Arguments sent that this Mac can't write out would leave the card with no Details: such a call can only be
+        // refused, whether the list can't be matched back or its arguments aren't an object.
+        func unshown(_ call: HeldCall) -> HeldCall {
+            var call = call
+            if call.hasArguments { call.partlyRead = true }
+            return call
+        }
         guard case .object(let top)? = HeldArguments.parse(body), case .list(let sent)? = top["exceptions"],
-              sent.count == calls.count else { return calls.compactMap { $0 } }
+              sent.count == calls.count else { return calls.compactMap { $0 }.map(unshown) }
         return zip(calls, sent).compactMap { call, one in
             guard var call else { return nil }
             if case .object(let fields) = one, case .object(let arguments)? = fields["arguments"] {
                 call.argumentLines = HeldArguments.lines(arguments)
+            } else {
+                call = unshown(call)
             }
             return call
         }
@@ -115,7 +125,7 @@ struct HeldCall: Decodable, Identifiable, Equatable {
         case parameters, parameterUnits = "parameter_units"
         case entityID = "entity_id", arguments
         case proposalID = "proposal_id", kind, breaches, browser, purchase
-        case summary, amountText = "amount_text", details, mail
+        case summary, amountText = "amount_text", details, mail, argumentsUnavailable = "arguments_unavailable"
     }
 
     init(from decoder: Decoder) throws {
@@ -166,6 +176,7 @@ struct HeldCall: Decodable, Identifiable, Equatable {
             || (sent(.breaches) && breachOutcomes == nil) || unread(.amountText, as: String.self)
             || unread(.details, as: [String].self) || unread(.mail, as: [String: JSONValue].self)
             || (hasArguments && !sent(.details))
+            || ((try? c.decodeIfPresent(Bool.self, forKey: .argumentsUnavailable)) ?? nil) == true
         if c.contains(.purchase), !((try? c.decodeNil(forKey: .purchase)) ?? false) {
             purchase = try? c.decode(Purchase.self, forKey: .purchase)
             purchaseBinding = purchase?.binding ?? (try? c.decode(Purchase.Binding.self, forKey: .purchase))

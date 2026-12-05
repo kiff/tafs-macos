@@ -50,6 +50,13 @@ let approvalsHeldTests: [Test] = [
         }
         let badBreach = try client([]).0.heldRead(Data(#"{"exceptions":[{"id":"h","subject":"a","action":"b","created_at":"2026-12-05T11:00:00Z","breaches":[{"rule":1}]}]}"#.utf8)).calls.first
         try expect(badBreach?.partlyRead == true, "a breach entry that doesn't read")
+        // Arguments that aren't an object would show no Details, even with KIFF's details read: refuse only.
+        for arguments in [#"["a"]"#, #""to a""#, "7"] {
+            try expect(try one(#","arguments":\#(arguments),"details":["To: a"]"#).partlyRead, "arguments \(arguments)")
+        }
+        // KIFF saying the arguments can't be shown counts; saying they can doesn't.
+        try expect(try one(#","arguments_unavailable":true"#).partlyRead, "arguments_unavailable")
+        try expect(!(try one(#","arguments_unavailable":false"#).partlyRead), "arguments_unavailable false")
         // The taf's own words never count either way.
         try expect(!(try one(#","taf_about":7,"taf_reason":{"x":1}"#).partlyRead), "the taf's words don't count")
     },
