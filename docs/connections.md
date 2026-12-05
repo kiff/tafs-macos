@@ -66,8 +66,15 @@ panels.
 - **"Not listed? Ask Coach"** ends the screen only while tafs cloud says Coach can connect an
   app by key (`by_key`). A new search asks again; the next page of one keeps it.
 - Search by name; Return searches. What is typed is escaped and cut at 100 characters.
-- **Show more apps** reads the next page of the same search. An app already listed isn't
-  listed twice.
+- **One row per app** (tafs cloud's `app` and `routes`, the iPhone's tafs#2825). planque can reach one app by our own
+  registered app and by the managed sign-in. tafs cloud makes them one row, and every route's entry and grant count as
+  that row's (`Apps.App.entries`, `grants`), so a connection through the route not chosen is listed and can be ended.
+- **Show more apps** reads the next page of the same search, one row per app (`Apps.merged`). An app a later page
+  brings again takes its earlier row's spot, unless the earlier row is the person's own and the later one isn't, and
+  the row keeps every route both pages listed.
+- **The ways' state:** the cloud browser's card shows tafs cloud's `words.reason` when it isn't `available` on the
+  account. The Chrome card offers **Pair a Chrome** (Account › Chrome in a sheet) when it isn't `paired` and planque
+  offers Chromes. Unsaid, the cards are as before.
 - A slower answer to an older search is dropped.
 
 ## Logos (`AppLogos`, `AppLogoImages`, `AppLogo`)

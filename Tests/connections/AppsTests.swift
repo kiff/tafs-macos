@@ -19,6 +19,37 @@ private func cloud(_ answers: [(Int, String)]) -> (CloudClient, CannedTransport)
 }
 
 let connectionsAppsTests: [Test] = [
+    Test("one row per app: a connection through either route is listed under the app's one row, and a later page keeps it") {
+        func app(_ json: String) throws -> Apps.App { try AccountClient.decoder.decode(Apps.App.self, from: Data(json.utf8)) }
+        let row = try app(#"{"entry":"notion@1","app":"notion","name":"Notion","state":"connected","grant":"g_own","routes":[{"entry":"notion@1","kind":"own","state":"connected","grant":"g_own"},{"entry":"connector:p:notion","kind":"managed","state":"connected","grant":"g_managed"},{"kind":"managed"}]}"#)
+        try expectEqual(row.app, "notion")
+        try expectEqual(row.routes.map(\.entry), ["notion@1", "connector:p:notion"])
+        try expectEqual(row.grants, ["g_own", "g_managed"])
+        func grant(_ id: String, _ entry: String) throws -> AppConnections.Grant {
+            try AccountClient.decoder.decode(AppConnections.Grant.self, from: Data(#"{"id":"\#(id)","status":"connected","entry":"\#(entry)","request":{"server":"s","agent":"a"}}"#.utf8))
+        }
+        let grants = [try grant("g_own", "notion@1"), try grant("g_managed", "connector:p:notion"), try grant("g_other", "connector:p:notion"), try grant("g_gmail", "connector:p:gmail")]
+        try expectEqual(AppConnections.connections(of: row, in: grants).map(\.id), ["g_own", "g_managed", "g_other"])
+        // A tafs cloud before it: the row is its entry's alone, as before.
+        let before = try app(#"{"entry":"notion@1","name":"Notion","state":"connected","grant":"g_own"}"#)
+        try expectEqual(before.rowKey, "notion@1")
+        try expectEqual(AppConnections.connections(of: before, in: grants).map(\.id), ["g_own"])
+
+        // A direct Stripe connection on page 1, Stripe again on page 2 by its managed route only: the direct one keeps its
+        // row, with both routes; a later row the person holds too takes the spot, still with both.
+        let direct = try app(#"{"entry":"stripe","app":"stripe","name":"Stripe","state":"connected","grant":"g_direct","routes":[{"entry":"stripe","kind":"own","state":"connected","grant":"g_direct"}]}"#)
+        let offered = try app(#"{"entry":"connector:p:stripe","app":"stripe","name":"Stripe","state":"available","routes":[{"entry":"connector:p:stripe","kind":"managed","state":"available"}]}"#)
+        let kept = Apps.merged([direct], [offered])
+        try expectEqual(kept.map(\.entry), ["stripe"])
+        try expectEqual(kept[0].routes.map(\.entry), ["stripe", "connector:p:stripe"])
+        let managed = try app(#"{"entry":"connector:p:stripe","app":"stripe","name":"Stripe","state":"connected","grant":"g_managed","routes":[{"entry":"connector:p:stripe","kind":"managed","state":"connected","grant":"g_managed"}]}"#)
+        let both = Apps.merged([direct], [managed])
+        try expectEqual(both.map(\.entry), ["connector:p:stripe"])
+        try expectEqual(both[0].grants, ["g_managed", "g_direct"])
+        // A new app goes after; rows stay one per app.
+        let more = Apps.merged([direct], [try app(#"{"entry":"connector:p:slack","app":"slack","name":"Slack","state":"available"}"#)])
+        try expectEqual(more.map(\.rowKey), ["stripe", "slack"])
+    },
     Test("the removed tafs unread: tafs cloud's note is kept as sent, and an empty or missing one is none") {
         func page(_ more: String) throws -> Apps.Page {
             try JSONDecoder().decode(Apps.Page.self, from: Data(#"{"apps":[],"removed_tafs":[]\#(more)}"#.utf8))

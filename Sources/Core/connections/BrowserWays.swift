@@ -9,7 +9,26 @@ enum BrowserWays {
         /// `cloud` or `chrome`.
         let way: String
         let words: Words
+        /// `cloud`: whether the hosted browser is offered on this account; nil when tafs cloud didn't say.
+        var available: Bool?
+        /// `chrome`: whether a Chrome is paired with the account; nil when tafs cloud didn't say (its grants unread too).
+        var paired: Bool?
         var id: String { way }
+
+        /// The cloud browser isn't offered on this account: tafs cloud's reason, drawn where Connect would be.
+        var notOffered: String? { way == "cloud" && available == false ? words.reason : nil }
+        /// No Chrome is paired yet: the card leads to Account › Chrome to pair one.
+        var unpairedChrome: Bool { way == "chrome" && paired == false }
+
+        enum CodingKeys: String, CodingKey { case way, words, available, paired }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            way = try c.decode(String.self, forKey: .way)
+            words = try c.decode(Words.self, forKey: .words)
+            // A flag of another shape is none said: the card draws as before.
+            available = (try? c.decodeIfPresent(Bool.self, forKey: .available)) ?? nil
+            paired = (try? c.decodeIfPresent(Bool.self, forKey: .paired)) ?? nil
+        }
 
         struct Words: Decodable, Equatable {
             let title: String
@@ -18,8 +37,10 @@ enum BrowserWays {
             let facts: [String]
             /// The way's state on this account ("2 sign-ins saved", "Paired with Office Mac"); nil with nothing to say.
             let status: String?
+            /// Why the way isn't offered on this account ("Not offered on this account yet"); nil when it is, or unsaid.
+            let reason: String?
 
-            enum CodingKeys: String, CodingKey { case title, line, facts, status }
+            enum CodingKeys: String, CodingKey { case title, line, facts, status, reason }
             init(from decoder: Decoder) throws {
                 let c = try decoder.container(keyedBy: CodingKeys.self)
                 guard let title = BrowserWays.text(c, .title), let line = BrowserWays.text(c, .line) else {
@@ -29,6 +50,7 @@ enum BrowserWays {
                 self.line = line
                 facts = (((try? c.decodeIfPresent([String].self, forKey: .facts)) ?? nil) ?? []).compactMap(BrowserWays.shown)
                 status = BrowserWays.text(c, .status)
+                reason = BrowserWays.text(c, .reason)
             }
         }
     }

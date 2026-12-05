@@ -244,8 +244,7 @@ final class ConnectAppsModel: ObservableObject {
             let proof = await source?.proof()
             let page = try await cloud.apps(q, cursor: cursor, proof: proof)
             guard mine == asked else { return }
-            let listed = Set(apps.map(\.entry))
-            apps += page.apps.filter { !listed.contains($0.entry) }
+            apps = Apps.merged(apps, page.apps)
             show(page)
         } catch {
             guard mine == asked else { return }
@@ -292,6 +291,9 @@ struct ConnectAppsView: View {
     /// Whoever manages the account's Cards (KIFF's `cards.manage`) sees a connection's actions.
     var managesCards = true
     var openCoach: () -> Void = {}
+    /// Account › Chrome's model, only where planque offers this person Chromes: the Chrome card's Pair a Chrome opens it.
+    var chromes: ChromesModel? = nil
+    @State private var pairingChrome = false
 
     /// The columns' widths, the same for the headings and every row, as the iPad's
     /// `ConnectColumns`: the app takes the rest, at least 200.
@@ -341,7 +343,10 @@ struct ConnectAppsView: View {
                     // words, before any browser connection exists too.
                     if !model.ways.isEmpty {
                         HStack(alignment: .top, spacing: 14) {
-                            ForEach(model.ways) { WayCard(way: $0) }
+                            // No Chrome paired, where Chromes are offered: the Chrome card's Pair a Chrome opens Account › Chrome.
+                            ForEach(model.ways) { way in
+                                WayCard(way: way, pair: way.unpairedChrome && chromes != nil ? { pairingChrome = true } : nil)
+                            }
                         }
                         .padding(.top, 8)
                     }
@@ -393,6 +398,17 @@ struct ConnectAppsView: View {
         .background(Theme.background)
         .task { await model.load() }
         // Sign in again: planque's live view, in a sheet, until Close; then the list is read again.
+        .sheet(isPresented: $pairingChrome) {
+            if let chromes {
+                VStack(spacing: 0) {
+                    HStack { Spacer(); Button(words("common.done")) { pairingChrome = false }.keyboardShortcut(.cancelAction) }.padding(12)
+                    ChromesView(model: chromes)
+                }
+                .frame(minWidth: 520, minHeight: 420)
+                // A sheet doesn't take the window's words on its own: passed in, as every other sheet does.
+                .environment(\.words, words)
+            }
+        }
         .sheet(item: $model.signInView) { open in
             SiteSignInSheet(view: open.view) { Task { await model.signInClosed() } }
                 .environment(\.words, words)
@@ -563,7 +579,10 @@ struct ConnectAppsView: View {
 /// One of the two ways a taf uses websites (browser batch 2, frame 1a): its title, the line that says what the owner gets,
 /// its two facts, and its state on this account, every word tafs cloud's.
 struct WayCard: View {
+    @Environment(\.words) private var words
     let way: BrowserWays.Way
+    /// Opens Account › Chrome to pair one: only on the Chrome card, with none paired, where Chromes are offered.
+    var pair: (() -> Void)? = nil
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -587,6 +606,16 @@ struct WayCard: View {
                         .padding(.horizontal, 9).padding(.vertical, 3)
                         .background(Capsule().fill(Theme.soft.opacity(0.1)))
                         .padding(.top, 4)
+                }
+                // Not offered on this account: tafs cloud's reason, where Connect would be.
+                if let reason = way.notOffered {
+                    Text(verbatim: reason).font(.system(size: 13, weight: .medium)).foregroundColor(Theme.soft)
+                        .fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+                        .accessibilityIdentifier("connect.way.reason." + way.way)
+                }
+                if let pair {
+                    Button(words("chrome.pair"), action: pair).buttonStyle(OutlineButtonStyle()).padding(.top, 6)
+                        .accessibilityIdentifier("connect.way.pair-chrome")
                 }
             }
             Spacer(minLength: 0)
