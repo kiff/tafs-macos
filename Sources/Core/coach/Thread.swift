@@ -276,7 +276,6 @@ enum Thread {
         /// (TafsCloud.swift:1178-1195): the person's request in the taf's words, which Ask Coach
         /// writes into Coach's box on that taf. Nil for any other card, or one with no words.
         var askCoach: String? { type == "ask_coach" ? text : nil }
-        /// A door Coach drafted (`taf_door_api`) with its taf and draft, as the iPad's `case .door`: nil otherwise.
         /// An app event card (`app_event`): the taf, the live dial's version it was shown for and the stop it names, as the
         /// iPad's `AppEventCard`. Nil for any other card, or one missing any of them.
         var appEvent: AppEvent? {
@@ -288,6 +287,7 @@ enum Thread {
             let version: Int
             let trigger: String
         }
+        /// A door Coach drafted (`taf_door_api`) with its taf and draft, as the iPad's `case .door`: nil otherwise.
         var door: (taf: String, draft: String)? {
             guard type == "taf_door_api", let doorTaf, let doorDraftID else { return nil }
             return (doorTaf, doorDraftID)

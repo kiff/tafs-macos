@@ -660,14 +660,14 @@ final class CoachModel: ObservableObject {
         }
     }
 
-    /// A door Coach drafted, read from tafs cloud, as the iPad's `DoorDraftCard.read`: nil when its answer holds none
-    /// this app can draw. Read only: approving it is the phone's.
     /// A taf's live dial, for an app event card's stop: read only, since approving the event is the phone's.
     func knob(taf: String) async throws -> Knob {
         let client = cloud
         return try await client.knob(of: taf)
     }
 
+    /// A door Coach drafted, read from tafs cloud, as the iPad's `DoorDraftCard.read`: nil when its answer holds none
+    /// this app can draw. Read only: approving it is the phone's.
     func doorDraft(taf: String, draft: String) async throws -> DoorDraft? {
         let client = cloud
         return try await client.doorDraft(of: taf, draft: draft)
