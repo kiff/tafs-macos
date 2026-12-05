@@ -37,7 +37,7 @@ let connectionsAppsTests: [Test] = [
     Test("tafs cloud's one connection model is read: each connection by taf, with its route's holder, health, since, last used and sites") {
         let json = #"""
         {"entry":"github@1","app":"github","name":"GitHub","state":"connected",
-         "routes":[{"entry":"connector:p:github","kind":"managed","how":"oauth","holder":"Composio","disclaimer":"Its owner sees what your tafs send.‮"},
+         "routes":[{"entry":"connector:p:github","kind":"managed","how":"oauth","holder":"Composio","disclaimer":"Its owner sees what your tafs send.\u202E"},
                    {"entry":"github-key@1","kind":"own","how":"key","holder":"GitHub"}],
          "connections":[{"grant":"g1","taf":{"id":"t1","name":"Release watch"},"account":"ops@shop.example","route":{"entry":"connector:p:github","how":"oauth","holder":"Composio","holder_words":"Composio holds it"},"health":{"status":"working","words":"Working"},"since":"2026-12-02","last_used":"last used today"},
                         {"grant":"g2","taf":{"id":"t2","name":"Shopping"},"route":{"entry":"github-key@1","how":"key","holder":"GitHub"},"key_kept_by":"GitHub","sites":{"access":"limited","list":["shop.example","*.example.com"]}},
