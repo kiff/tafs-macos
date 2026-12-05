@@ -569,12 +569,15 @@ struct ResultsGoToView: View {
 
 /// One app event the taf starts on: its words, and whether it listens. A view of its own, since Swift 5.7
 /// couldn't type-check the whole row inside `StartsWhenView.events` in reasonable time.
-private struct AppEventRow: View {
+struct AppEventRow: View {
     @Environment(\.words) private var words
     let item: Knob.Item
     /// Stop, when the person manages the taf.
     let stop: (() -> Void)?
     let disabled: Bool
+    /// Whether a waiting approval's filters and "approve it on another device" are drawn: only for someone who manages the
+    /// taf, as the iPad's card draws its buttons. A viewer sees the stop and its words.
+    var asksHere = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -583,6 +586,15 @@ private struct AppEventRow: View {
                 Text(verbatim: item.words).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
             }
             if item.approval?.state == "needed", item.ok == "approve" {
+                if asksHere { waiting }
+            } else if item.approval?.state == "approved" || item.on {
+                listening
+            }
+        }
+    }
+
+    /// A waiting approval's filters, then the line for an approval made on another device.
+    @ViewBuilder private var waiting: some View {
                 // What the iPad's `AppEventApprovalSheet` shows before it signs: the server's whole filters, as sent.
                 // Approving signs planque's trigger for the grant, a route this Mac never signs (`PlanqueRoutesTests`):
                 // here, the filters to read, then the line for an approval made on another device.
@@ -596,10 +608,6 @@ private struct AppEventRow: View {
                 }
                 Text(words("approval.device_can_not_approve_approve")).font(.system(size: 13)).foregroundColor(Theme.soft)
                     .fixedSize(horizontal: false, vertical: true)
-            } else if item.approval?.state == "approved" || item.on {
-                listening
-            }
-        }
     }
 
     private var listening: some View {

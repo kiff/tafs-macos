@@ -660,6 +660,12 @@ final class CoachModel: ObservableObject {
         }
     }
 
+    /// A taf's live dial, for an app event card's stop: read only, since approving the event is the phone's.
+    func knob(taf: String) async throws -> Knob {
+        let client = cloud
+        return try await client.knob(of: taf)
+    }
+
     /// A door Coach drafted, read from tafs cloud, as the iPad's `DoorDraftCard.read`: nil when its answer holds none
     /// this app can draw. Read only: approving it is the phone's.
     func doorDraft(taf: String, draft: String) async throws -> DoorDraft? {
@@ -942,9 +948,12 @@ final class CoachModel: ObservableObject {
     }
 
     func decline(_ card: Thread.Card) async {
-        guard case .loaded(let coach, _) = state, answering == nil, card.grants else { return }
-        // A sign-in while it waits; an approval as the iPad offers Decline, failed ones answered too.
-        if card.type == "approval" {
+        guard case .loaded(let coach, _) = state, answering == nil, card.grants || card.appEvent != nil else { return }
+        // A sign-in while it waits; an approval as the iPad offers Decline, failed ones answered too; an app event's Not now
+        // while it's unanswered.
+        if card.appEvent != nil {
+            guard card.answerState == nil else { return }
+        } else if card.type == "approval" {
             guard ApprovalLines.declinable(card, ApprovalLines.state(card, grant: grant(for: card)), replaced: replaced(card), grant: grant(for: card)) else { return }
         } else {
             guard card.waitsForPerson else { return }
@@ -2145,6 +2154,9 @@ struct CoachView: View {
         } else if let door = card.door {
             DoorDraftCard(model: model, taf: door.taf, draft: door.draft,
                           tafName: tafs.first { $0.tafID == door.taf }?.name ?? "", manages: managesTaf(door.taf))
+        } else if let event = card.appEvent {
+            AppEventCard(model: model, card: card, event: event, tafName: tafs.first { $0.tafID == event.taf }?.name ?? "",
+                         manages: managesTaf(event.taf))
         } else if card.isPlan {
             // Beside the conversation while "Taking shape" shows, as the iPad's (SetupChatView.swift:86).
             if !shaping { plan(card) }

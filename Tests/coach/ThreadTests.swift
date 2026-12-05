@@ -58,6 +58,27 @@ let coachThreadTests: [Test] = [
         try expect(door(try page(#"{"type":"taf_door_api","id":"door-1","taf_id":"taf-1"}"#)) == nil, "no draft, no door")
         try expect(door(try page(#"{"type":"notice","id":"n","taf_id":"taf-1","draft_id":"dd-1"}"#)) == nil, "another kind is no door")
     },
+    Test("an app event card is read with its taf, version and stop, and its stop is the live dial's only; Not now is declined") {
+        let page = { (component: String) in
+            try JSONDecoder().decode(Thread.Page.self, from: Data(#"{"working":false,"items":[{"type":"card","card":{"key":"s1#ae-1","session":"s1","component":\#(component)}}]}"#.utf8))
+        }
+        let card = { (p: Thread.Page) -> Thread.Card? in
+            for item in p.items { if case .card(let card, _) = item { return card } }
+            return nil
+        }
+        let read = try card(page(#"{"type":"app_event","id":"ae-1","taf_id":"taf-1","version":2,"trigger":"trg_event_1"}"#))
+        try expectEqual(read?.appEvent, Thread.Card.AppEvent(taf: "taf-1", version: 2, trigger: "trg_event_1"))
+        try expect(try card(page(#"{"type":"app_event","id":"ae-1","taf_id":"taf-1","trigger":"trg_event_1"}"#))?.appEvent == nil, "no version")
+        try expect(try card(page(#"{"type":"notice","id":"n","taf_id":"taf-1","version":2,"trigger":"trg_event_1"}"#))?.appEvent == nil, "another kind")
+        let dial = { (version: Int, kind: String) in
+            try JSONDecoder().decode(Knob.self, from: Data(#"{"version":\#(version),"wakes":[{"id":"trg_event_1","kind":"\#(kind)","label":"New email","words":"When a new email arrives"}]}"#.utf8))
+        }
+        let event = Thread.Card.AppEvent(taf: "taf-1", version: 2, trigger: "trg_event_1")
+        try expectEqual(event.stop(on: try dial(2, "app_event"))?.label, "New email")
+        try expect(event.stop(on: try dial(3, "app_event")) == nil, "a newer dial replaced it")
+        try expect(event.stop(on: try dial(2, "schedule")) == nil, "only an app event")
+        try expect(Thread.Card.AppEvent(taf: "taf-1", version: 2, trigger: "trg_event_9").stop(on: try dial(2, "app_event")) == nil, "no such stop")
+    },
     Test("Coach is the account's, or none before it is started, and reading it sends no time zone", awaiting: {
         let (client, transport) = cloud([(200, setupAnswer), (200, #"{"setup":null,"tools":null}"#)])
         let coach = try await client.coach()
