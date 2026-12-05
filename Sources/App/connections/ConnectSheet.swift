@@ -9,8 +9,9 @@ struct ConnectSheet: View {
     let app: Apps.App
     /// The tafs this app can be connected for (`Apps.connectable`), in tafs cloud's order.
     let tafs: [Home.Taf]
-    /// Goes on in Coach for the taf picked. "A new taf" isn't drawn: tafs cloud can't yet open Coach with the app named.
-    let goOn: (Home.Taf) -> Void
+    /// Goes on in Coach for the taf picked, with the name of the way clicked ("GitHub key"). "A new taf" isn't drawn:
+    /// tafs cloud can't yet open Coach with the app named.
+    let goOn: (Home.Taf, String) -> Void
     let cancel: () -> Void
     @State private var picked: String?
 
@@ -20,19 +21,21 @@ struct ConnectSheet: View {
             Text(words("connect.prompt.connect_app", ["vendor": app.name])).font(.system(size: 22, weight: .semibold))
             Text(words("connect.v2.pick_taf")).font(.system(size: 13)).foregroundColor(Theme.soft)
             Text(words("connect.v2.for")).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.soft)
-            // Nothing is picked, even with one taf: Sign in waits for the click.
+            // Nothing is picked, even with one taf: every way waits for the click.
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(tafs) { taf in
                     choice(taf.name, on: picked == taf.id) { picked = taf.id }
                 }
             }
-            if let signIn = ways.signIn {
-                Button { go() } label: {
-                    Text(words("connect.v2.sign_in_to", ["app": app.name])).frame(maxWidth: .infinity)
+            // tafs cloud's first route leads: Sign in and Sign in to {app}, or Key and Use a key on a key route.
+            if let lead = ways.lead {
+                Text(words(lead.leadHeadingKey)).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.soft).padding(.top, 6)
+                Button { go(lead) } label: {
+                    Text(words(lead.leadButtonKey, ["app": app.name])).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(PrimaryButtonStyle())
                 .disabled(picked == nil)
-                Text(verbatim: signIn.line { words($0) }).font(.system(size: 12)).foregroundColor(Theme.dim)
+                Text(verbatim: lead.line { words($0) }).font(.system(size: 12)).foregroundColor(Theme.dim)
             }
             if !ways.others.isEmpty {
                 Text(words("connect.v2.other_ways")).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.soft).padding(.top, 6)
@@ -43,7 +46,7 @@ struct ConnectSheet: View {
                             Text(verbatim: way.line { words($0) }).font(.system(size: 12)).foregroundColor(Theme.dim)
                         }
                         Spacer()
-                        Button(words(way.buttonKey)) { go() }
+                        Button(words(way.buttonKey)) { go(way) }
                             .buttonStyle(OutlineButtonStyle()).fixedSize().disabled(picked == nil)
                     }
                 }
@@ -54,9 +57,11 @@ struct ConnectSheet: View {
         .frame(width: 440)
     }
 
-    private func go() {
+    /// Goes on in Coach for the taf picked, naming the way that was clicked: its name, and who keeps it, so two
+    /// providers' sign-ins to the same app ("Composio holds it") never read the same.
+    private func go(_ way: Apps.Way) {
         guard let taf = tafs.first(where: { $0.id == picked }) else { return }
-        goOn(taf)
+        goOn(taf, [words(way.titleKey, ["app": app.name]), way.holderWords].compactMap { $0 }.joined(separator: " · "))
     }
 
     private func choice(_ name: String, on: Bool, _ action: @escaping () -> Void) -> some View {

@@ -19,20 +19,26 @@ private func cloud(_ answers: [(Int, String)]) -> (CloudClient, CannedTransport)
 }
 
 let connectionsAppsTests: [Test] = [
-    Test("the Connect screen, as the iPhone's: Sign in first, the first way that isn't a key, then the other ways in order") {
-        let app = try AccountClient.decoder.decode(Apps.App.self, from: Data(#"{"entry":"e","name":"GitHub","state":"available","routes":[{"entry":"github-key@1","how":"key","holder_words":"tafs keeps it encrypted"},{"entry":"connector:p:github","how":"oauth","holder_words":"Composio holds it"},{"entry":"github@2","how":"oauth","kind":"own"},{"entry":"x","how":"oauth","state":"needs_setup"}]}"#.utf8))
+    Test("the Connect screen, as the iPhone's: tafs cloud's first route leads, then the other ways in its order, none reordered") {
+        let app = try AccountClient.decoder.decode(Apps.App.self, from: Data(#"{"entry":"e","name":"GitHub","state":"available","routes":[{"entry":"connector:p:github","how":"oauth","holder_words":"Composio holds it"},{"entry":"github@2","how":"oauth","kind":"own"},{"entry":"github-key@1","how":"key","kind":"own","holder_words":"tafs keeps it encrypted"},{"entry":"x","how":"oauth","state":"needs_setup"}]}"#.utf8))
         let ways = Apps.connectWays(app)
-        try expectEqual(ways.signIn?.entry, "connector:p:github")
-        try expectEqual(ways.others.map(\.entry), ["github-key@1", "github@2"])
+        try expectEqual(ways.lead?.entry, "connector:p:github")
+        try expectEqual(ways.lead.map { [$0.leadHeadingKey, $0.leadButtonKey] }, ["connect.how.sign_in", "connect.v2.sign_in_to"])
+        try expectEqual(ways.others.map(\.entry), ["github@2", "github-key@1"])
         let words: (String) -> String = { ["connect.v2.key": "Key", "connect.custom.sign_in": "Sign-in"][$0] ?? $0 }
-        try expectEqual(ways.signIn?.line(words), "Sign-in · Composio holds it")
-        try expectEqual(ways.others.map { $0.line(words) }, ["Key · tafs keeps it encrypted", "Sign-in"])
-        try expectEqual(ways.others.map(\.titleKey), ["connect.v2.app_key", "connect.v2.app_server"])
-        try expectEqual(ways.others.map(\.buttonKey), ["connect.v2.use_key", "connect.apps.connect"])
-        // From a tafs cloud before `how`: the app's own route is a key when the app takes one.
-        let old = try AccountClient.decoder.decode(Apps.App.self, from: Data(#"{"entry":"k","name":"N","state":"available","method":"key","routes":[{"entry":"k"},{"entry":"s"}]}"#.utf8))
-        try expectEqual(Apps.connectWays(old).signIn?.entry, "s")
-        try expectEqual(Apps.connectWays(old).others.map(\.key), [true])
+        try expectEqual(ways.lead?.line(words), "Sign-in · Composio holds it")
+        try expectEqual(ways.others.map { $0.line(words) }, ["Sign-in", "Key · tafs keeps it encrypted"])
+        try expectEqual(ways.others.map(\.titleKey), ["connect.v2.app_server", "connect.v2.app_key"])
+        try expectEqual(ways.others.map(\.buttonKey), ["connect.apps.connect", "connect.v2.use_key"])
+        // A key that tafs cloud sends first leads, as Key and Use a key: nothing is moved ahead of it.
+        let keyFirst = try AccountClient.decoder.decode(Apps.App.self, from: Data(#"{"entry":"q","name":"Qonto","state":"available","routes":[{"entry":"q","how":"key","kind":"own"},{"entry":"connector:p:q","how":"oauth"}]}"#.utf8))
+        try expectEqual(Apps.connectWays(keyFirst).lead.map { [$0.entry, $0.leadHeadingKey, $0.leadButtonKey] }, ["q", "connect.v2.key", "connect.v2.use_key"])
+        // From a tafs cloud before `routes`: the app's own entry is its one way, a key when the app takes one.
+        let bare = try AccountClient.decoder.decode(Apps.App.self, from: Data(#"{"entry":"k","name":"N","state":"available","method":"key"}"#.utf8))
+        try expectEqual(Apps.connectWays(bare).lead.map { [$0.entry, String($0.key), String($0.own)] }, ["k", "true", "true"])
+        try expect(Apps.connectWays(bare).others.isEmpty, "one way")
+        let setUpFirst = try AccountClient.decoder.decode(Apps.App.self, from: Data(#"{"entry":"k","name":"N","state":"needs_setup"}"#.utf8))
+        try expect(Apps.connectWays(setUpFirst).lead == nil, "nothing to offer before it's set up")
     },
     Test("tafs cloud's one connection model is read: each connection by taf, with its route's holder, health, since, last used and sites") {
         let json = #"""

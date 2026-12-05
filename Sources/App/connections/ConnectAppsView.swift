@@ -365,9 +365,10 @@ struct ConnectAppsView: View {
         }
         .sheet(item: $connecting) { app in
             ConnectSheet(app: app, tafs: Apps.connectable(connectable, needed: app.neededBy),
-                         goOn: { taf in
+                         goOn: { taf, way in
                              connecting = nil
-                             handCoach(words("connect.prompt.connect", ["vendor": app.name, "agent": taf.name]))
+                             // Coach is told the way the person clicked, so it drafts that one's card.
+                             handCoach([words("connect.prompt.connect", ["vendor": app.name, "agent": taf.name]), way].joined(separator: " · "))
                          }, cancel: { connecting = nil })
                 .environment(\.words, words)
         }

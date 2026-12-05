@@ -56,6 +56,11 @@ struct HeldCall: Decodable, Identifiable, Equatable {
     let purchaseUnreadable: Bool
     /// The case the hold's purchase binds, read on its own: what any answer to it signs, Refuse included.
     let purchaseBinding: Purchase.Binding?
+    /// KIFF sent something the owner must see before saying yes, and it didn't read: its `summary`, `reason_text`, a
+    /// `breaches` entry, its `amount_text`, a `details` line, its `mail`, or `details` itself when `arguments` came
+    /// without them. Such a call is listed and can be refused, never approved or allowed from now on, as on every app.
+    /// Only KIFF's own fields count: the taf's words (`taf_about`, `taf_reason`) never do.
+    let partlyRead: Bool
 
     /// The held list with each call's arguments set apart (an object left empty in their place, so `hasArguments` reads
     /// the same): the decoder reads numbers through `Double` and refuses the whole list for one it can't hold (`1e400`),
@@ -110,6 +115,7 @@ struct HeldCall: Decodable, Identifiable, Equatable {
         case parameters, parameterUnits = "parameter_units"
         case entityID = "entity_id", arguments
         case proposalID = "proposal_id", kind, breaches, browser, purchase
+        case summary, amountText = "amount_text", details, mail
     }
 
     init(from decoder: Decoder) throws {
@@ -153,6 +159,13 @@ struct HeldCall: Decodable, Identifiable, Equatable {
         } else {
             fillsInChrome = false
         }
+        // What the owner must see before saying yes, sent but not read: the call can only be refused.
+        func sent(_ key: CodingKeys) -> Bool { c.contains(key) && !((try? c.decodeNil(forKey: key)) ?? false) }
+        func unread<T: Decodable>(_ key: CodingKeys, as type: T.Type) -> Bool { sent(key) && (try? c.decode(T.self, forKey: key)) == nil }
+        partlyRead = unread(.summary, as: String.self) || unread(.reasonText, as: String.self)
+            || (sent(.breaches) && breachOutcomes == nil) || unread(.amountText, as: String.self)
+            || unread(.details, as: [String].self) || unread(.mail, as: [String: JSONValue].self)
+            || (hasArguments && !sent(.details))
         if c.contains(.purchase), !((try? c.decodeNil(forKey: .purchase)) ?? false) {
             purchase = try? c.decode(Purchase.self, forKey: .purchase)
             purchaseBinding = purchase?.binding ?? (try? c.decode(Purchase.Binding.self, forKey: .purchase))

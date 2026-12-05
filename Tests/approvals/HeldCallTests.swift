@@ -28,6 +28,31 @@ private func refusal(_ body: @autoclosure () async throws -> Void, is code: Stri
 }
 
 let approvalsHeldTests: [Test] = [
+    Test("a held call partly read is listed and can be refused, never approved or allowed: KIFF's own fields only") {
+        func one(_ fields: String) throws -> HeldCall {
+            let body = #"{"exceptions":[{"id":"h","subject":"a","action":"door_send","created_at":"2026-12-05T11:00:00Z","accounting_version":1,"breaches":[{"outcome":"limit_reached"}]"# + fields + "}]}"
+            let read = try client([]).0.heldRead(Data(body.utf8))
+            guard let call = read.calls.first else { throw Failure(description: "\(fields) was left out") }
+            return call
+        }
+        // Whole: every field KIFF sent reads, and Details came with the arguments.
+        let whole = try one(#","summary":"Send a reply","reason_text":"Over 5 a day.","amount_text":"€5","arguments":{"to":"a@example.com"},"details":["To: a@example.com"],"mail":{"to":["a@example.com"]},"expires_at":"2026-12-05T11:10:00Z""#)
+        try expect(!whole.partlyRead, "whole")
+        try expect(HoldAllow.allowable(whole), "a whole hold can be allowed")
+        // The recipient missing: arguments with no details, the generic form of qa-kiff's fixture.
+        let noDetails = try one(#","arguments":{"to":"a@example.com"}"#)
+        try expect(noDetails.partlyRead, "arguments without details")
+        try expect(!HoldAllow.allowable(noDetails), "never allowed from now on")
+        // Each field KIFF sent that doesn't read.
+        for fields in [#","summary":7"#, #","reason_text":{"a":1}"#, #","amount_text":5"#, #","details":"To: a""#,
+                       #","details":[{"line":1}]"#, #","mail":"a@example.com""#] {
+            try expect(try one(fields).partlyRead, fields)
+        }
+        let badBreach = try client([]).0.heldRead(Data(#"{"exceptions":[{"id":"h","subject":"a","action":"b","created_at":"2026-12-05T11:00:00Z","breaches":[{"rule":1}]}]}"#.utf8)).calls.first
+        try expect(badBreach?.partlyRead == true, "a breach entry that doesn't read")
+        // The taf's own words never count either way.
+        try expect(!(try one(#","taf_about":7,"taf_reason":{"x":1}"#).partlyRead), "the taf's words don't count")
+    },
     Test("each held call is read on its own: one this Mac doesn't read is left out and counted, never the others", awaiting: {
         // A daily-count hold, one this Mac can't read (no subject, a time of another shape), and an each-call hold with
         // its approval window and arguments: the two that read stay, each with its own Details.

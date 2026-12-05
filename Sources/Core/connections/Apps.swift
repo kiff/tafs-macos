@@ -426,17 +426,28 @@ enum Apps {
         var titleKey: String { key ? "connect.v2.app_key" : own ? "connect.v2.app_server" : "connect.v2.sign_in_to" }
         /// An other way's button: Use a key for a key, else Connect.
         var buttonKey: String { key ? "connect.v2.use_key" : "connect.apps.connect" }
+        /// The leading way's heading: Key on a key route, else Sign in.
+        var leadHeadingKey: String { key ? "connect.v2.key" : "connect.how.sign_in" }
+        /// The leading way's button: Use a key on a key route, else Sign in to {app}.
+        var leadButtonKey: String { key ? "connect.v2.use_key" : "connect.v2.sign_in_to" }
     }
 
-    /// The Connect screen's ways, as the iPhone's `ConnectWays.of`: every route not waiting on an operator's setup, Sign
-    /// in first (the first that isn't a key), then the other ways in tafs cloud's order.
-    static func connectWays(_ app: App) -> (signIn: Way?, others: [Way]) {
-        let ways = app.routes.filter { $0.state != "needs_setup" }.map { r in
-            Way(entry: r.entry, key: r.how.isEmpty ? (r.entry == app.entry && app.howKey == "connect.how.key") : r.how == "key",
-                own: r.kind == "own", holderWords: r.holderWords)
+    /// The Connect screen's ways, as the iPhone's `ConnectWays.of`: tafs cloud's chosen route leads (it ranks a sign-in
+    /// before a key), then the other ways in its order, nothing reordered. A route not set up for anyone yet is left
+    /// out, and an app from a tafs cloud before `routes` has its own entry as its one way.
+    static func connectWays(_ app: App) -> (lead: Way?, others: [Way]) {
+        let takesKey = app.howKey == "connect.how.key"
+        let ways: [Way]
+        if app.routes.isEmpty {
+            ways = app.needsSetup ? [] : [Way(entry: app.entry, key: takesKey, own: !app.entry.hasPrefix("connector:"))]
+        } else {
+            ways = app.routes.filter { $0.state != "needs_setup" }.map { r in
+                // A route from a tafs cloud before `how` says nothing of it: the row's own how stands for its own route.
+                Way(entry: r.entry, key: r.how.isEmpty ? (r.entry == app.entry && takesKey) : r.how == "key",
+                    own: r.kind == "own", holderWords: r.holderWords)
+            }
         }
-        let lead = ways.first { !$0.key }
-        return (lead, ways.filter { $0 != lead })
+        return (ways.first, Array(ways.dropFirst()))
     }
 
     /// Whom a Discover row's button connects for, as the iPad's `ConnectRow.ConnectFor`.
