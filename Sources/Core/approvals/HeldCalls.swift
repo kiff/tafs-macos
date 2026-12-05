@@ -73,16 +73,18 @@ struct HeldCall: Decodable, Identifiable, Equatable {
 
     /// Each call's Details lines, from the same answer's bytes read as sent (`HeldArguments.parse`): the
     /// decoder reads numbers as `Double`, which would show digits the taf never sent.
-    static func withArguments(_ calls: [HeldCall], from body: Data) -> [HeldCall] {
+    /// Read call by call, a call that didn't read (nil) keeps its place, so each Details stays its own call's, and is
+    /// then left out.
+    static func withArguments(_ calls: [HeldCall?], from body: Data) -> [HeldCall] {
         guard case .object(let top)? = HeldArguments.parse(body), case .list(let sent)? = top["exceptions"],
-              sent.count == calls.count else { return calls }
-        var out = calls
-        for (i, one) in sent.enumerated() {
+              sent.count == calls.count else { return calls.compactMap { $0 } }
+        return zip(calls, sent).compactMap { call, one in
+            guard var call else { return nil }
             if case .object(let fields) = one, case .object(let arguments)? = fields["arguments"] {
-                out[i].argumentLines = HeldArguments.lines(arguments)
+                call.argumentLines = HeldArguments.lines(arguments)
             }
+            return call
         }
-        return out
     }
 
     /// The calls KIFF holds, by proposal id (else the hold's own id), as the iPad reads them for the
@@ -223,12 +225,23 @@ enum ApprovalRoute: Equatable {
 }
 
 extension AccountClient {
-    /// The calls waiting for the person's answer.
+    /// The calls waiting for the person's answer. Each is read on its own, as the iPad's `heldRead`: one of a shape this
+    /// Mac doesn't read is left out, never the others, so Needs you never loses every call KIFF holds to one. Only a body
+    /// that isn't KIFF's list throws.
     func heldCalls() async throws -> [HeldCall] {
-        struct Answer: Decodable { let exceptions: [HeldCall] }
-        let body = try await send("GET", "/v1/me/card-exceptions?status=held")
+        try heldRead(try await send("GET", "/v1/me/card-exceptions?status=held")).calls
+    }
+
+    /// KIFF's held list, and how many of its calls didn't read (`unread`), so a call left out can be counted.
+    func heldRead(_ body: Data) throws -> (calls: [HeldCall], unread: Int) {
+        struct One: Decodable {
+            let call: HeldCall?
+            init(from decoder: Decoder) throws { call = try? HeldCall(from: decoder) }
+        }
+        struct Answer: Decodable { let exceptions: [One] }
         let answer: Answer = try read(HeldCall.argumentsApart(body))
-        return HeldCall.withArguments(answer.exceptions, from: body)
+        let calls = HeldCall.withArguments(answer.exceptions.map(\.call), from: body)
+        return (calls, answer.exceptions.count - calls.count)
     }
 
     /// Refuses a held call, signed by the device key over the hold as the person saw it.

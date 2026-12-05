@@ -28,6 +28,31 @@ private func refusal(_ body: @autoclosure () async throws -> Void, is code: Stri
 }
 
 let approvalsHeldTests: [Test] = [
+    Test("each held call is read on its own: one this Mac doesn't read is left out and counted, never the others", awaiting: {
+        // A daily-count hold, one this Mac can't read (no subject, a time of another shape), and an each-call hold with
+        // its approval window and arguments: the two that read stay, each with its own Details.
+        let json = #"""
+        {"exceptions":[
+          {"id":"exc_count","subject":"agent_mail","action":"door_send","status":"held","title":"Send a reply email",
+           "reason_text":"Over its 5 a day.","breaches":[{"outcome":"limit_reached"}],
+           "created_at":"2026-12-05T11:03:00Z","expires_at":"2026-12-05T11:13:00Z","accounting_version":1},
+          {"id":"exc_bad","action":"door_send","created_at":1733396580},
+          {"id":"exc_each","subject":"agent_mail","action":"door_send","status":"held","title":"Send a reply email",
+           "reason_text":"Asks you before each send.","arguments":{"to":"a@example.com"},
+           "created_at":"2026-12-05T11:04:00Z","expires_at":"2026-12-05T11:14:00Z","accounting_version":1}
+        ]}
+        """#
+        let (account, _) = client([(200, json)])
+        let read = try account.heldRead(Data(json.utf8))
+        try expectEqual(read.calls.map(\.id), ["exc_count", "exc_each"])
+        try expectEqual(read.unread, 1)
+        try expectEqual(read.calls.map(\.argumentLines.isEmpty), [true, false])
+        try expectEqual(try await account.heldCalls().map(\.id), ["exc_count", "exc_each"])
+        // Only a body that isn't KIFF's list is unread as a whole.
+        do { _ = try account.heldRead(Data(#"{"held":[]}"#.utf8)); throw Failure(description: "it read") } catch let error as KIFFError {
+            try expectEqual(error, .unreadable)
+        }
+    }),
     Test("a held call's arguments are written as every app writes them: every case of the shared contract") {
         let data = try Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/held-arguments.json"))
         guard case .object(let file)? = HeldArguments.parse(data), case .list(let cases)? = file["cases"] else { throw Failure(description: "the contract doesn't read") }
