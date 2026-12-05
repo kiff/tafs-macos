@@ -34,9 +34,9 @@ let usageRequestTests: [Test] = [
         try expectEqual(eur?.fromLine(words), words("usage.raise_limit.from", ["amount": TafCard.Amount(minor: 150000, unit: "EUR", scale: 2).written(language: "en")]))
         try expect(eur?.fromLine(words)?.contains("1,500") == true, "the figure is from_cents")
         // `from_cents` is in the currency's smallest unit: JPY has none, so 150000 is ¥150,000.
-        try expectEqual(Usage.Balance.Raise.decimals("EUR"), 2)
-        try expectEqual(Usage.Balance.Raise.decimals("JPY"), 0)
-        try expectEqual(Usage.Balance.Raise.decimals("KWD"), 3)
+        try expectEqual(Usage.Balance.Raise.decimals("EUR"), 2 as Int?)
+        try expectEqual(Usage.Balance.Raise.decimals("JPY"), 0 as Int?)
+        try expectEqual(Usage.Balance.Raise.decimals("KWD"), 3 as Int?)
         try expect(try raise(#","currency":"JPY""#)?.fromLine(words)?.contains("150,000") == true, "a currency with no decimals")
         // A tafs cloud from before raise.currency sends none: no line, never a guessed currency.
         try expectEqual(try raise("")?.fromLine(words), nil)

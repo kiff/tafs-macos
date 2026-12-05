@@ -154,6 +154,21 @@ let commerceTests: [Test] = [
         try expect(Commerce.minorDigits("CLF") == nil, "4 digits: more than this app draws")
         for code in ["eur", "EU", "EURO", "XYZ", "€", ""] { try expect(Commerce.minorDigits(code) == nil, code) }
     },
+    Test("currency digits: the table is tafs's vector at the pin, code for code, and every vector case reads as it says") {
+        struct Vector: Decodable {
+            struct Case: Decodable { let code: String; let digits: Int? }
+            let digits: [String: Int]
+            let no_digits: [String]
+            let cases: [Case]
+        }
+        let vector = try JSONDecoder().decode(Vector.self, from: Data(contentsOf: URL(fileURLWithPath: ".shared/vectors/currency-digits.json")))
+        try expectEqual(CurrencyDigits.table, vector.digits)
+        for code in vector.no_digits { try expect(CurrencyDigits.of(code) == nil, "\(code) has no digits") }
+        for c in vector.cases { try expect(CurrencyDigits.of(c.code) == c.digits, "\(c.code)") }
+        // The spend limit draws nothing for a code with no digits or not listed, never a guessed 2.
+        for code in ["XAU", "HRK", "XYZ"] { try expect(Usage.Balance.Raise.decimals(code) == nil, code) }
+        try expectEqual(Usage.Balance.Raise.decimals("VED"), 2)
+    },
 ]
 
 private extension Optional {
