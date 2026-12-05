@@ -775,6 +775,9 @@ enum Thread {
 struct Coach: Decodable, Equatable {
     let id: String
     let name: String
+    /// Coach's KIFF agent (`kiff_agent`): its held calls are held for this subject. Nil from a tafs cloud that doesn't say.
+    var kiffAgent: String?
+    enum CodingKeys: String, CodingKey { case id, name, kiffAgent = "kiff_agent" }
 }
 
 /// A message as it may be sent: 1 to 2,000 characters once trimmed.

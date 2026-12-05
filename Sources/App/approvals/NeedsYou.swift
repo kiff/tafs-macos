@@ -120,8 +120,29 @@ final class NeedsYouModel: ObservableObject {
         return 0
     }
 
+    /// KIFF's held calls this Mac couldn't read and left out: said under the list, never dropped silently. It goes with
+    /// the list it was counted from, and with the session (a new session's model starts at none).
+    @Published private(set) var heldUnread = 0
+    /// Reads Home again at once, set by the window: after an answer KIFF took, every count that included the call drops
+    /// with it (the badge, the sidebar, the Overview), never waiting for the next read.
+    var readHomeAgain: () async -> Void = {}
+
+    /// A version just went live on this Mac: Coach's held install of it, if KIFF holds one, is answered Approve once, so it
+    /// leaves Needs you, wherever the install came from. On the security key, after its own PIN or touch (a key signs one
+    /// message per touch, so it's a second one after the install's); a Mac with no key leaves it for the phone.
+    func answerCoachInstall(taf: String, n: Int, coach: String?) async {
+        await load()
+        guard case .loaded(let calls) = state, let call = HeldCall.coachInstall(in: calls, coach: coach, taf: taf, n: n),
+              offersApproveOnce(call, installed: true) else { return }
+        await answerOnKey(call, .approveOnce, installed: true)
+    }
+
     func load() async {
-        do { state = .loaded(try await account.heldCalls()) } catch { state = .unread(why: Self.why(error)) }
+        do {
+            let read = try await account.heldCallsRead()
+            state = .loaded(read.calls)
+            heldUnread = read.unread
+        } catch { state = .unread(why: Self.why(error)) }
     }
 
     /// Home's steps, less those answered here that it still lists, as the iPad's `showSteps`;
@@ -372,6 +393,7 @@ final class NeedsYouModel: ObservableObject {
             notTaken[key] = nil
             unproven.removeAll { $0.proposal == call.proposal }
             await loadUnproven(answersHolds: true)
+            await readHomeAgain()
         } catch is CancellationError {
             notTaken[key] = nil
         } catch is ApproveOnPhone {
@@ -407,6 +429,7 @@ final class NeedsYouModel: ObservableObject {
             notTaken[call.id] = nil
             await goOn(call)
             await load()
+            await readHomeAgain()
         } catch let unconfirmed as Unconfirmed {
             notTaken[call.id] = Self.cancelled(unconfirmed.error) ?? Words.app("common.not_sent_unconfirmed")
         } catch {
@@ -425,9 +448,15 @@ final class NeedsYouModel: ObservableObject {
     /// over a total approving once can't pass. Then as Approve once.
     func extraRoom(_ call: HeldCall) async { await answerOnKey(call, .changeCard) }
 
-    private func answerOnKey(_ call: HeldCall, _ answer: Answer) async {
+    private func answerOnKey(_ call: HeldCall, _ answer: Answer, installed: Bool = false) async {
         // A call partly read is never approved or given room, whichever way the answer came: its card offers neither.
         guard let answerWithKey, answer.grants, answering == nil, !call.partlyRead else { return }
+        // A held install is approved only once its version is live here (`answerCoachInstall`), never from its card: that
+        // would tell Coach "approved" for a version that isn't live, as Android refuses it.
+        guard !call.isInstall || installed else {
+            notTaken[call.id] = Words.app("needs_you.install_from_card")
+            return
+        }
         // A fill in Chrome is allowed only with the phone's release: nothing is asked or sent here.
         guard !call.fillsInChrome else {
             notTaken[call.id] = Self.why(ApproveOnPhone())
@@ -440,6 +469,7 @@ final class NeedsYouModel: ObservableObject {
             notTaken[call.id] = nil
             await goOn(call)
             await load()
+            await readHomeAgain()
         } catch is CancellationError {
             notTaken[call.id] = nil
         } catch is ApproveOnPhone {
@@ -463,10 +493,12 @@ final class NeedsYouModel: ObservableObject {
     }
 
     /// Whether this card offers Approve once: KIFF allows it for the call, and this Mac approves with its key.
-    /// Never for a step that fills a field in Chrome: that needs the phone's release, which this Mac can't make.
-    func offersApproveOnce(_ call: HeldCall) -> Bool {
+    /// Never for a step that fills a field in Chrome: that needs the phone's release, which this Mac can't make. Never on
+    /// the card of a held install either: it's installed from its taf's card, and the version going live answers it
+    /// (`installed`, from `answerCoachInstall`).
+    func offersApproveOnce(_ call: HeldCall, installed: Bool = false) -> Bool {
         call.canApproveOnce && call.accountingVersion != nil && answerWithKey != nil && !call.fillsInChrome && !call.purchaseUnreadable
-            && !call.partlyRead
+            && !call.partlyRead && (!call.isInstall || installed)
     }
 
     /// Whether this card offers Extra room, as the iPad's: over a total approving once can't pass, for someone who
@@ -474,7 +506,7 @@ final class NeedsYouModel: ObservableObject {
     func offersExtraRoom(_ call: HeldCall, managesCards: Bool) -> Bool {
         // Never on a purchase: its room is the case's, approved once (the purchase approval design, "Extra room is never offered").
         !call.canApproveOnce && managesCards && call.accountingVersion != nil && answerWithKey != nil && !call.fillsInChrome && !call.partlyRead
-            && call.purchase == nil && !call.purchaseUnreadable
+            && call.purchase == nil && !call.purchaseUnreadable && !call.isInstall
     }
 
     static func why(_ error: Error) -> String {
@@ -556,10 +588,16 @@ struct NeedsYouView: View {
                     ProgressView().controlSize(.small)
                 case .unread(let why):
                     Text(words("needs_you.request_not_read", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
-                case .loaded(let calls) where calls.isEmpty && knocked.isEmpty:
+                case .loaded(let calls) where calls.isEmpty && knocked.isEmpty && model.heldUnread == 0:
                     if model.unproven.isEmpty, model.steps.isEmpty, model.coachWaiting().isEmpty, model.signIns.isEmpty { nothing }
                 case .loaded(let calls):
                     ForEach(calls) { card($0) }
+                    // Held calls this Mac couldn't read: how many, and that none goes ahead without the owner.
+                    if model.heldUnread > 0 {
+                        Text(words.count("needs_you.held_unread", model.heldUnread)).font(.system(size: 13)).foregroundColor(Theme.soft)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("needs_you.held_unread")
+                    }
                 }
                 // A knock at a taf's door waits for the owner too, after the held calls, as on the
                 // iPad (NeedsYouView.swift:21, 33): its count is Home's, so the rows show whether
@@ -882,9 +920,20 @@ struct NeedsYouView: View {
     /// line, the next steps, then Refuse, and why the last answer wasn't taken.
     @ViewBuilder private func answers(_ call: HeldCall) -> some View {
         Text(verbatim: call.purchase?.words.nothingUntil ?? words("needs_you.nothing_sent")).font(.system(size: 14)).foregroundColor(Theme.soft)
-        if model.route == .phoneOrPasskey {
+        if call.partlyRead {
+            // Something the owner must see didn't read: it can only be refused, here and on every app, so the card says
+            // that, never to approve it elsewhere.
+            Text(words("needs_you.held_unreadable")).font(.system(size: 13)).foregroundColor(Theme.soft)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("needs_you.held_unreadable")
+        } else if model.route == .phoneOrPasskey {
             Text(words("approval.device_can_not_approve_approve")).font(.system(size: 13)).foregroundColor(Theme.soft)
                 .fixedSize(horizontal: false, vertical: true)
+        } else if call.isInstall {
+            // A held install: the version goes live from its card, then Coach hears (as the phones say it).
+            Text(words("needs_you.install_from_card")).font(.system(size: 13)).foregroundColor(Theme.soft)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("needs_you.install_from_card")
         } else if call.fillsInChrome || call.purchaseUnreadable {
             // A fill in Chrome opens only with the phone's release: Refuse stays here, and allowing is the phone's.
             Text(words("approval.security_key.on_phone")).font(.system(size: 13)).foregroundColor(Theme.soft)

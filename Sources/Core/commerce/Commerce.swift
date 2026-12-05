@@ -8,11 +8,16 @@ enum Commerce {
     /// The contract's version, as `contracts/commerce-v1.json` names it.
     static let version = "commerce.v1"
 
-    /// Minor digits per currency, as the contract lists them. A currency it doesn't list, or one with three digits, is
-    /// refused in v1: its amounts aren't drawn (`Money.written` answers nil).
-    static let minorDigits: [String: Int] = [
-        "EUR": 2, "GBP": 2, "USD": 2, "CHF": 2, "SEK": 2, "PLN": 2, "JPY": 0, "KRW": 0, "AED": 2, "ILS": 2,
-    ]
+    /// A currency's minor digits: ISO 4217's exponent (`Usage.Balance.Raise.decimals`, ISO's list), the unit every amount
+    /// the Mac is sent is counted in (the contract, KIFF's currency package), never the formatter's display digits, which
+    /// differ for HUF, IDR or IQD. Only a code written as ISO 4217's three capitals and known to the platform is drawn, at
+    /// 0 to 3 digits; anything else is refused, never guessed (`Money.written` answers nil).
+    static func minorDigits(_ currency: String) -> Int? {
+        guard currency.count == 3, currency.allSatisfy({ ("A"..."Z").contains($0) }),
+              Locale.isoCurrencyCodes.contains(currency) else { return nil }
+        let digits = Usage.Balance.Raise.decimals(currency)
+        return (0...3).contains(digits) ? digits : nil
+    }
 
     /// An amount in a currency's minor units.
     struct Money: Equatable {
@@ -20,9 +25,10 @@ enum Commerce {
         let currency: String
 
         /// The amount as the person's language writes money, with every minor digit ("€379.00", "¥58,000", "379,00 €"),
-        /// in Latin digits where the language's lines use them (`Words.formatLocale`). Nil for a currency v1 doesn't list.
+        /// in Latin digits where the language's lines use them (`Words.formatLocale`). Nil for a currency the platform
+        /// doesn't know.
         func written(_ words: Words) -> String? {
-            guard let digits = Commerce.minorDigits[currency] else { return nil }
+            guard let digits = Commerce.minorDigits(currency) else { return nil }
             var divisor = Decimal(1)
             for _ in 0..<digits { divisor *= 10 }
             let formatter = NumberFormatter()

@@ -32,6 +32,8 @@ final class TafPagesModel: ObservableObject {
     @Published var stoppedWords: String?
     /// Reads the tafs again, after a version brought a Card, so its page shows the new one at once.
     var refreshTafs: (() async -> Void)?
+    /// A version went live here: tafs cloud's id for the taf and the version, for Coach's held install of it to be answered.
+    var installedVersion: ((String, Int) async -> Void)?
     /// Revokes the taf's Cards in KIFF, as the iPad's `revoke`: set by the window; nil draws no Revoke.
     var revokeCards: (([String]) async throws -> Void)?
     /// Whether this Mac's session is view-only (KIFF's `view`): Revoke isn't offered, as on the iPad.
