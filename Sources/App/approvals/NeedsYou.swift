@@ -133,8 +133,8 @@ final class NeedsYouModel: ObservableObject {
     func answerCoachInstall(taf: String, n: Int, coach: String?) async {
         await load()
         guard case .loaded(let calls) = state, let call = HeldCall.coachInstall(in: calls, coach: coach, taf: taf, n: n),
-              offersApproveOnce(call) else { return }
-        await answerOnKey(call, .approveOnce)
+              offersApproveOnce(call, installed: true) else { return }
+        await answerOnKey(call, .approveOnce, installed: true)
     }
 
     func load() async {
@@ -448,9 +448,15 @@ final class NeedsYouModel: ObservableObject {
     /// over a total approving once can't pass. Then as Approve once.
     func extraRoom(_ call: HeldCall) async { await answerOnKey(call, .changeCard) }
 
-    private func answerOnKey(_ call: HeldCall, _ answer: Answer) async {
+    private func answerOnKey(_ call: HeldCall, _ answer: Answer, installed: Bool = false) async {
         // A call partly read is never approved or given room, whichever way the answer came: its card offers neither.
         guard let answerWithKey, answer.grants, answering == nil, !call.partlyRead else { return }
+        // A held install is approved only once its version is live here (`answerCoachInstall`), never from its card: that
+        // would tell Coach "approved" for a version that isn't live, as Android refuses it.
+        guard call.install == nil || installed else {
+            notTaken[call.id] = Words.app("needs_you.install_from_card")
+            return
+        }
         // A fill in Chrome is allowed only with the phone's release: nothing is asked or sent here.
         guard !call.fillsInChrome else {
             notTaken[call.id] = Self.why(ApproveOnPhone())
@@ -487,10 +493,12 @@ final class NeedsYouModel: ObservableObject {
     }
 
     /// Whether this card offers Approve once: KIFF allows it for the call, and this Mac approves with its key.
-    /// Never for a step that fills a field in Chrome: that needs the phone's release, which this Mac can't make.
-    func offersApproveOnce(_ call: HeldCall) -> Bool {
+    /// Never for a step that fills a field in Chrome: that needs the phone's release, which this Mac can't make. Never on
+    /// the card of a held install either: it's installed from its taf's card, and the version going live answers it
+    /// (`installed`, from `answerCoachInstall`).
+    func offersApproveOnce(_ call: HeldCall, installed: Bool = false) -> Bool {
         call.canApproveOnce && call.accountingVersion != nil && answerWithKey != nil && !call.fillsInChrome && !call.purchaseUnreadable
-            && !call.partlyRead
+            && !call.partlyRead && (call.install == nil || installed)
     }
 
     /// Whether this card offers Extra room, as the iPad's: over a total approving once can't pass, for someone who
@@ -498,7 +506,7 @@ final class NeedsYouModel: ObservableObject {
     func offersExtraRoom(_ call: HeldCall, managesCards: Bool) -> Bool {
         // Never on a purchase: its room is the case's, approved once (the purchase approval design, "Extra room is never offered").
         !call.canApproveOnce && managesCards && call.accountingVersion != nil && answerWithKey != nil && !call.fillsInChrome && !call.partlyRead
-            && call.purchase == nil && !call.purchaseUnreadable
+            && call.purchase == nil && !call.purchaseUnreadable && call.install == nil
     }
 
     static func why(_ error: Error) -> String {
@@ -921,6 +929,11 @@ struct NeedsYouView: View {
         } else if model.route == .phoneOrPasskey {
             Text(words("approval.device_can_not_approve_approve")).font(.system(size: 13)).foregroundColor(Theme.soft)
                 .fixedSize(horizontal: false, vertical: true)
+        } else if call.install != nil {
+            // A held install: the version goes live from its card, then Coach hears (as the phones say it).
+            Text(words("needs_you.install_from_card")).font(.system(size: 13)).foregroundColor(Theme.soft)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("needs_you.install_from_card")
         } else if call.fillsInChrome || call.purchaseUnreadable {
             // A fill in Chrome opens only with the phone's release: Refuse stays here, and allowing is the phone's.
             Text(words("approval.security_key.on_phone")).font(.system(size: 13)).foregroundColor(Theme.soft)
