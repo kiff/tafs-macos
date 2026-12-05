@@ -48,6 +48,8 @@ private let notYet = [
     "taf-try-cardless.json": "a version tried with no Card of its own (door-only Try), with the Mac's door-only Try, which reads it once kiff/tafs's cardless trial words are in",
     "commerce-v1.json": "the commerce contract (shopping with a taf), with the Mac's commerce screens; its fixtures are in commerce-v1-fixtures",
     "coach-result-fields.json": "the taf fields tafs cloud reads from a Coach result: tafs cloud's contract with its runtime, which no Mac screen reads",
+    "buying-places.json": "what Settings › Buying offers to choose from (where documents go), with the Mac's Settings once it has Buying",
+    "pay-ended.json": "the steps a hosted-browser pay that bought nothing may end at: planque's contract with tafs cloud, which no Mac screen reads",
     "tafs.json": "its schedule and time-zone words, with the screens that show them; the tafs list is home.json",
     "tafs-paused.json": "its schedule and time-zone words, with the screens that show them; the tafs list is home.json",
     "setup-start.json": "Coach's first start, with the Coach screens",
