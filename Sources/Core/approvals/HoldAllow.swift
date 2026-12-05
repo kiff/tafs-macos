@@ -9,9 +9,10 @@ enum HoldAllow {
     static let liftable: Set<String> = ["per_action_exceeded", "limit_reached", "resource_not_on_card"]
 
     /// A hold (not Coach's install, which a confirm answers on its own) whose every breach a Card change can lift. Never a
-    /// fill in Chrome: allowing it from now on would allow it without the phone's release, as Approve once would.
+    /// fill in Chrome: allowing it from now on would allow it without the phone's release, as Approve once would. Never
+    /// a hold partly read (`HeldCall.partlyRead`): it can only be refused.
     static func allowable(_ call: HeldCall) -> Bool {
-        guard !call.fillsInChrome, call.action != "version_install", call.kind != "card_unit",
+        guard !call.fillsInChrome, !call.partlyRead, call.action != "version_install", call.kind != "card_unit",
               let outcomes = call.breachOutcomes, !outcomes.isEmpty else {
             return false
         }

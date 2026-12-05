@@ -56,6 +56,12 @@ struct HeldCall: Decodable, Identifiable, Equatable {
     let purchaseUnreadable: Bool
     /// The case the hold's purchase binds, read on its own: what any answer to it signs, Refuse included.
     let purchaseBinding: Purchase.Binding?
+    /// KIFF sent something the owner must see before saying yes, and it didn't read: its `summary`, `reason_text`, a
+    /// `breaches` entry, its `amount_text`, a `details` line, its `mail`, or `details` itself when `arguments` came
+    /// without them. Such a call is listed and can be refused, never approved or allowed from now on, as on every app.
+    /// Only KIFF's own fields count: the taf's words (`taf_about`, `taf_reason`) never do. KIFF saying the arguments
+    /// can't be shown (`arguments_unavailable`), or arguments this Mac can't write out (`withArguments`), count too.
+    var partlyRead: Bool
 
     /// The held list with each call's arguments set apart (an object left empty in their place, so `hasArguments` reads
     /// the same): the decoder reads numbers through `Double` and refuses the whole list for one it can't hold (`1e400`),
@@ -64,8 +70,14 @@ struct HeldCall: Decodable, Identifiable, Equatable {
     static func argumentsApart(_ body: Data) -> Data {
         guard case .object(var top)? = HeldArguments.parse(body), case .list(let sent)? = top["exceptions"] else { return body }
         top["exceptions"] = .list(sent.map { one in
-            guard case .object(var fields) = one, let arguments = fields["arguments"], arguments != .null else { return one }
-            fields["arguments"] = .object([:])
+            guard case .object(var fields) = one else { return one }
+            if let arguments = fields["arguments"], arguments != .null { fields["arguments"] = .object([:]) }
+            // An amount the decoder can't hold as a whole number (`1e400`, `12.5`) would refuse the whole list: it's set
+            // apart as text, so only that call reads as partly read (`partlyRead`), never the others.
+            if case .object(let parameters)? = fields["parameters"],
+               parameters.values.contains(where: { if case .number(let n) = $0 { return Int64(n) == nil } else { return false } }) {
+                fields["parameters"] = .text("unreadable")
+            }
             return .object(fields)
         })
         return Data(HeldArguments.json(.object(top)).utf8)
@@ -73,16 +85,27 @@ struct HeldCall: Decodable, Identifiable, Equatable {
 
     /// Each call's Details lines, from the same answer's bytes read as sent (`HeldArguments.parse`): the
     /// decoder reads numbers as `Double`, which would show digits the taf never sent.
-    static func withArguments(_ calls: [HeldCall], from body: Data) -> [HeldCall] {
-        guard case .object(let top)? = HeldArguments.parse(body), case .list(let sent)? = top["exceptions"],
-              sent.count == calls.count else { return calls }
-        var out = calls
-        for (i, one) in sent.enumerated() {
-            if case .object(let fields) = one, case .object(let arguments)? = fields["arguments"] {
-                out[i].argumentLines = HeldArguments.lines(arguments)
-            }
+    /// Read call by call, a call that didn't read (nil) keeps its place, so each Details stays its own call's, and is
+    /// then left out.
+    static func withArguments(_ calls: [HeldCall?], from body: Data) -> [HeldCall] {
+        // Arguments sent that this Mac can't write out would leave the card with no Details: such a call can only be
+        // refused, whether the list can't be matched back or its arguments aren't an object.
+        func unshown(_ call: HeldCall) -> HeldCall {
+            var call = call
+            if call.hasArguments { call.partlyRead = true }
+            return call
         }
-        return out
+        guard case .object(let top)? = HeldArguments.parse(body), case .list(let sent)? = top["exceptions"],
+              sent.count == calls.count else { return calls.compactMap { $0 }.map(unshown) }
+        return zip(calls, sent).compactMap { call, one in
+            guard var call else { return nil }
+            if case .object(let fields) = one, case .object(let arguments)? = fields["arguments"] {
+                call.argumentLines = HeldArguments.lines(arguments)
+            } else {
+                call = unshown(call)
+            }
+            return call
+        }
     }
 
     /// The calls KIFF holds, by proposal id (else the hold's own id), as the iPad reads them for the
@@ -108,6 +131,7 @@ struct HeldCall: Decodable, Identifiable, Equatable {
         case parameters, parameterUnits = "parameter_units"
         case entityID = "entity_id", arguments
         case proposalID = "proposal_id", kind, breaches, browser, purchase
+        case summary, amountText = "amount_text", details, mail, argumentsUnavailable = "arguments_unavailable"
     }
 
     init(from decoder: Decoder) throws {
@@ -151,6 +175,19 @@ struct HeldCall: Decodable, Identifiable, Equatable {
         } else {
             fillsInChrome = false
         }
+        // What the owner must see before saying yes, sent but not read: the call can only be refused.
+        func sent(_ key: CodingKeys) -> Bool { c.contains(key) && !((try? c.decodeNil(forKey: key)) ?? false) }
+        func unread<T: Decodable>(_ key: CodingKeys, as type: T.Type) -> Bool { sent(key) && (try? c.decode(T.self, forKey: key)) == nil }
+        // The amount's parts: a value that isn't a whole number, or a unit without its scale, would leave the card with no
+        // amount, so it's refused only.
+        struct AmountUnit: Decodable { let unit: String; let scale: Int }
+        partlyRead = unread(.summary, as: String.self) || unread(.reasonText, as: String.self)
+            || (sent(.breaches) && breachOutcomes == nil) || unread(.amountText, as: String.self)
+            || unread(.details, as: [String].self) || unread(.mail, as: [String: JSONValue].self)
+            || (hasArguments && !sent(.details))
+            || unread(.parameters, as: [String: Int64].self) || unread(.parameterUnits, as: [String: AmountUnit].self)
+            // Sent and not plainly `false` (a true, or a value that isn't a Boolean): fail closed, as Windows does.
+            || (sent(.argumentsUnavailable) && (try? c.decode(Bool.self, forKey: .argumentsUnavailable)) != false)
         if c.contains(.purchase), !((try? c.decodeNil(forKey: .purchase)) ?? false) {
             purchase = try? c.decode(Purchase.self, forKey: .purchase)
             purchaseBinding = purchase?.binding ?? (try? c.decode(Purchase.Binding.self, forKey: .purchase))
@@ -223,12 +260,23 @@ enum ApprovalRoute: Equatable {
 }
 
 extension AccountClient {
-    /// The calls waiting for the person's answer.
+    /// The calls waiting for the person's answer. Each is read on its own, as the iPad's `heldRead`: one of a shape this
+    /// Mac doesn't read is left out, never the others, so Needs you never loses every call KIFF holds to one. Only a body
+    /// that isn't KIFF's list throws.
     func heldCalls() async throws -> [HeldCall] {
-        struct Answer: Decodable { let exceptions: [HeldCall] }
-        let body = try await send("GET", "/v1/me/card-exceptions?status=held")
+        try heldRead(try await send("GET", "/v1/me/card-exceptions?status=held")).calls
+    }
+
+    /// KIFF's held list, and how many of its calls didn't read (`unread`), so a call left out can be counted.
+    func heldRead(_ body: Data) throws -> (calls: [HeldCall], unread: Int) {
+        struct One: Decodable {
+            let call: HeldCall?
+            init(from decoder: Decoder) throws { call = try? HeldCall(from: decoder) }
+        }
+        struct Answer: Decodable { let exceptions: [One] }
         let answer: Answer = try read(HeldCall.argumentsApart(body))
-        return HeldCall.withArguments(answer.exceptions, from: body)
+        let calls = HeldCall.withArguments(answer.exceptions.map(\.call), from: body)
+        return (calls, answer.exceptions.count - calls.count)
     }
 
     /// Refuses a held call, signed by the device key over the hold as the person saw it.

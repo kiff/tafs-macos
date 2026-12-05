@@ -49,6 +49,8 @@ enum Apps {
         let app: String?
         /// Every route to the app, the chosen one first (`routes`); empty from a tafs cloud before it.
         var routes: [Route]
+        /// Its connections, grouped by taf as tafs cloud sends them (`connections`); empty from a tafs cloud before it.
+        var connections: [Connection]
 
         var id: String { entry }
         /// The key a row is one of per list: the app's, else its entry's.
@@ -63,7 +65,7 @@ enum Apps {
 
         enum CodingKeys: String, CodingKey {
             case entry, name, title, subtitle, state, line, words, whose, method, how, logo, grant, usedBy = "used_by", usedByWords = "used_by_words", neededBy = "needed_by", misplaced
-            case way, wayWords = "way_words", chromeName = "chrome_name", app, routes
+            case way, wayWords = "way_words", chromeName = "chrome_name", app, routes, connections
         }
         private struct User: Decodable { let name: String? }
         private struct LenientUser: Decodable {
@@ -110,6 +112,9 @@ enum Apps {
             // Each route read on its own: one that doesn't read is left out, never the row.
             struct LenientRoute: Decodable { let route: Route?; init(from decoder: Decoder) throws { route = try? Route(from: decoder) } }
             routes = (((try? c.decodeIfPresent([LenientRoute].self, forKey: .routes)) ?? nil) ?? []).compactMap(\.route)
+            // Each connection read on its own: one that doesn't read is left out, never the row.
+            struct LenientConnection: Decodable { let connection: Connection?; init(from decoder: Decoder) throws { connection = try? Connection(from: decoder) } }
+            connections = (((try? c.decodeIfPresent([LenientConnection].self, forKey: .connections)) ?? nil) ?? []).compactMap(\.connection)
         }
 
         /// The grey line under the status: tafs cloud's `used_by_words` when sent (nothing when it's ""), else nil, and the
@@ -146,7 +151,15 @@ enum Apps {
         var kind = ""
         var state = "available"
         var grant: String?
-        enum CodingKeys: String, CodingKey { case entry, kind, state, grant }
+        /// How it connects (`oauth` or `key`), as tafs cloud says; "" from one before it.
+        var how = ""
+        /// Who holds the sign-in, in tafs cloud's words ("Composio", "GitHub"); nil when it doesn't say.
+        var holder: String?
+        /// The connector's own disclaimer, drawn under the route as sent; nil when it has none.
+        var disclaimer: String?
+        /// Who keeps its sign-in or key, in the person's language ("Composio holds it", "tafs keeps it encrypted").
+        var holderWords: String?
+        enum CodingKeys: String, CodingKey { case entry, kind, state, grant, how, holder, disclaimer, holderWords = "holder_words" }
         init(entry: String, kind: String = "", state: String = "available", grant: String? = nil) {
             self.entry = entry; self.kind = kind; self.state = state; self.grant = grant
         }
@@ -156,6 +169,122 @@ enum Apps {
             kind = ((try? c.decodeIfPresent(String.self, forKey: .kind)) ?? nil) ?? ""
             state = ((try? c.decodeIfPresent(String.self, forKey: .state)) ?? nil) ?? "available"
             grant = ((try? c.decodeIfPresent(String.self, forKey: .grant)) ?? nil).flatMap { $0.isEmpty ? nil : $0 }
+            how = ((try? c.decodeIfPresent(String.self, forKey: .how)) ?? nil) ?? ""
+            func words(_ k: CodingKeys) -> String? {
+                ((try? c.decodeIfPresent(String.self, forKey: k)) ?? nil).map { CallNames.visible($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .flatMap { $0.isEmpty ? nil : $0 }
+            }
+            holder = words(.holder)
+            disclaimer = words(.disclaimer)
+            holderWords = words(.holderWords)
+        }
+    }
+
+    /// One connection of an app, as tafs cloud's one connection model gives it (`connections[]`): the taf it was made for,
+    /// the account, the route it came by, its health, since when and last used, and a browser connection's sites. Every
+    /// word is tafs cloud's; the app works nothing out.
+    struct Connection: Decodable, Equatable, Identifiable {
+        struct Route: Decodable, Equatable {
+            let entry: String
+            var how = ""
+            var holder: String?
+            /// Who keeps it, in the person's language ("Composio holds it").
+            var holderWords: String?
+            enum CodingKeys: String, CodingKey { case entry, how, holder, holderWords = "holder_words" }
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                entry = try c.decode(String.self, forKey: .entry)
+                how = ((try? c.decodeIfPresent(String.self, forKey: .how)) ?? nil) ?? ""
+                func words(_ k: CodingKeys) -> String? {
+                    ((try? c.decodeIfPresent(String.self, forKey: k)) ?? nil).map { CallNames.visible($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+                        .flatMap { $0.isEmpty ? nil : $0 }
+                }
+                holder = words(.holder)
+                holderWords = words(.holderWords)
+            }
+        }
+        /// Its health: tafs cloud's status (`working`, `needs_reconnect`, …) and its words for it.
+        struct Health: Decodable, Equatable {
+            let status: String
+            var words: String?
+            enum CodingKeys: String, CodingKey { case status, words }
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                status = try c.decode(String.self, forKey: .status)
+                words = ((try? c.decodeIfPresent(String.self, forKey: .words)) ?? nil).map { CallNames.visible($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .flatMap { $0.isEmpty ? nil : $0 }
+            }
+        }
+        /// A browser connection's site access: `limited` with its list, or `full`.
+        struct Sites: Decodable, Equatable {
+            let access: String
+            var list: [String] = []
+            var full: Bool { access == "full" }
+            enum CodingKeys: String, CodingKey { case access, list }
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                access = try c.decode(String.self, forKey: .access)
+                guard access == "limited" || access == "full" else {
+                    throw DecodingError.dataCorruptedError(forKey: .access, in: c, debugDescription: "an access this app doesn't know")
+                }
+                list = (((try? c.decodeIfPresent([String].self, forKey: .list)) ?? nil) ?? []).map(CallNames.visible)
+            }
+        }
+        /// The taf it was made for, by tafs cloud's id and name.
+        struct Taf: Decodable, Equatable {
+            let id: String
+            let name: String
+            enum CodingKeys: String, CodingKey { case id, name }
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                id = try c.decode(String.self, forKey: .id)
+                name = CallNames.visible(try c.decode(String.self, forKey: .name))
+            }
+        }
+        let grant: String
+        let taf: Taf
+        var account: String?
+        var route: Route?
+        /// Who keeps a key route's key, in tafs cloud's words; nil when tafs's own vault does (or it isn't a key).
+        var keyKeptBy: String?
+        var health: Health?
+        /// The day it was made, `YYYY-MM-DD`, for the app to word.
+        var since: String?
+        var lastUsed: String?
+        var sites: Sites?
+        var id: String { grant }
+
+        /// The connection's one line under its name, in tafs cloud's words only: the account, who keeps its sign-in or
+        /// key ("Composio holds it") and its health. Nil with nothing said. `since` is a day (`YYYY-MM-DD`) for the app to
+        /// word with its own "since {date}" line, which comes with the shared Connect apps words; it isn't drawn raw.
+        var line: String? {
+            let parts = [account, route?.holderWords, health?.words].compactMap { $0 }
+            return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        }
+
+        /// The taf tafs cloud placed it under, or nil while it isn't placed yet: an unanswered request (`pending`), a kept
+        /// sign-in (`listed`) or one `ending` stays under the taf this Mac knows it by.
+        var placedTaf: String? {
+            ["pending", "listed", "ending"].contains(health?.status ?? "") ? nil : taf.name
+        }
+        enum CodingKeys: String, CodingKey { case grant, taf, account, route, health, since, sites, keyKeptBy = "key_kept_by", lastUsed = "last_used" }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            grant = try c.decode(String.self, forKey: .grant)
+            taf = try c.decode(Taf.self, forKey: .taf)
+            func words(_ k: CodingKeys) -> String? {
+                ((try? c.decodeIfPresent(String.self, forKey: k)) ?? nil).map { CallNames.visible($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .flatMap { $0.isEmpty ? nil : $0 }
+            }
+            account = words(.account)
+            route = (try? c.decodeIfPresent(Route.self, forKey: .route)) ?? nil
+            keyKeptBy = words(.keyKeptBy)
+            // Health that doesn't read is none said, never the connection.
+            health = (try? c.decodeIfPresent(Health.self, forKey: .health)) ?? nil
+            since = words(.since)
+            lastUsed = words(.lastUsed)
+            // Sites that don't read are none said: the row shows no site access, never a guess.
+            sites = (try? c.decodeIfPresent(Sites.self, forKey: .sites)) ?? nil
         }
     }
 
@@ -278,6 +407,47 @@ enum Apps {
         let key = path.utf8.dropFirst(prefix.utf8.count)
         guard key.count == 32, key.allSatisfy({ (0x30...0x39).contains($0) || (0x61...0x66).contains($0) }) else { return nil }
         return path
+    }
+
+    /// One way to connect an app on the Connect screen, as the iPhone's `ConnectWays.Way`.
+    struct Way: Equatable {
+        let entry: String
+        /// A key, by `how`; from a tafs cloud before `how`, the app's own route when the app takes a key.
+        let key: Bool
+        /// The app's own server (`kind` "own"), never a connection provider's.
+        let own: Bool
+        var holderWords: String?
+
+        /// Its line, as the connection rows say it: how it connects, then who keeps it ("Sign-in · Composio holds it").
+        func line(_ words: (String) -> String) -> String {
+            [words(key ? "connect.v2.key" : "connect.custom.sign_in"), holderWords].compactMap { $0 }.joined(separator: " · ")
+        }
+        /// An other way's name: the app's key, its own server, or a sign-in to it through a connection provider.
+        var titleKey: String { key ? "connect.v2.app_key" : own ? "connect.v2.app_server" : "connect.v2.sign_in_to" }
+        /// An other way's button: Use a key for a key, else Connect.
+        var buttonKey: String { key ? "connect.v2.use_key" : "connect.apps.connect" }
+        /// The leading way's heading: Key on a key route, else Sign in.
+        var leadHeadingKey: String { key ? "connect.v2.key" : "connect.how.sign_in" }
+        /// The leading way's button: Use a key on a key route, else Sign in to {app}.
+        var leadButtonKey: String { key ? "connect.v2.use_key" : "connect.v2.sign_in_to" }
+    }
+
+    /// The Connect screen's ways, as the iPhone's `ConnectWays.of`: tafs cloud's chosen route leads (it ranks a sign-in
+    /// before a key), then the other ways in its order, nothing reordered. A route not set up for anyone yet is left
+    /// out, and an app from a tafs cloud before `routes` has its own entry as its one way.
+    static func connectWays(_ app: App) -> (lead: Way?, others: [Way]) {
+        let takesKey = app.howKey == "connect.how.key"
+        let ways: [Way]
+        if app.routes.isEmpty {
+            ways = app.needsSetup ? [] : [Way(entry: app.entry, key: takesKey, own: !app.entry.hasPrefix("connector:"))]
+        } else {
+            ways = app.routes.filter { $0.state != "needs_setup" }.map { r in
+                // A route from a tafs cloud before `how` says nothing of it: the row's own how stands for its own route.
+                Way(entry: r.entry, key: r.how.isEmpty ? (r.entry == app.entry && takesKey) : r.how == "key",
+                    own: r.kind == "own", holderWords: r.holderWords)
+            }
+        }
+        return (ways.first, Array(ways.dropFirst()))
     }
 
     /// Whom a Discover row's button connects for, as the iPad's `ConnectRow.ConnectFor`.

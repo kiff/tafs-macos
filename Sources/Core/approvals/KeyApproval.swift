@@ -267,6 +267,8 @@ extension PasskeySession {
         // asked, whatever drew the answer ("never an allowing answer without its release", the Chrome contract).
         guard !call.fillsInChrome else { throw ApproveOnPhone() }
         guard let version = call.accountingVersion else { throw KIFFError.refused(status: 0, code: "no_accounting_version") }
+        // Something the owner must see didn't read: it can be refused, never approved, whatever drew the answer.
+        guard !call.partlyRead else { throw KIFFError.refused(status: 0, code: "partly_read") }
         // A purchase is approved once, never with extra room, and only for the case as read: one this app can't read is
         // refused before the key is asked.
         guard !call.purchaseUnreadable, call.purchase == nil || answer == .approveOnce else {
