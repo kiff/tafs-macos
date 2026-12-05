@@ -699,8 +699,8 @@ enum Thread {
 
         /// Whether an Agree on this card stands under rules the person read here, as tafs cloud judges it at Agree: the card
         /// names a notice (`agrees`), and the **newest** `notice` with that id above the card (Coach reuses ids, and tafs
-        /// cloud counts the newest) carries a `rules` list with at least one rule, and its `text` has at least as many
-        /// non-empty rows (split on line breaks) as it has rules. A notice with fewer rows than rules didn't show them all,
+        /// cloud counts the newest) carries a `rules` list, and its `text` has at least as many non-empty rows (split on
+        /// line breaks) as it has rules, and at least one (`rules: []`, a taf with no tools, needs one row). A notice with fewer rows than rules didn't show them all,
         /// so nothing is agreed blind. An older one with words never stands in for a newer one.
         func mayAgree(_ card: Card) -> Bool {
             guard let notice = card.agrees else { return false }
@@ -714,9 +714,11 @@ enum Thread {
                 guard case .card(let shown, _) = item, shown.id == notice, shown.type == "notice" else { continue }
                 newest = shown
             }
-            guard let newest, let text = newest.text, let rules = newest.ruleCount, rules > 0 else { return false }
-            let rows = text.split(whereSeparator: \.isNewline).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-            return rows.count >= rules
+            guard let newest, let text = newest.text, let rules = newest.ruleCount else { return false }
+            // Rows split on "\n", as tafs cloud splits them, so both count the same.
+            let rows = text.split(separator: "\n", omittingEmptySubsequences: false).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+            // A taf with no tools sends `rules: []`: one row that reads is enough, as tafs cloud allows it.
+            return rows.count >= max(rules, 1)
         }
 
         /// The options to draw on a card: an Agree (value `agree`) only where `mayAgree` holds, whether or not the card

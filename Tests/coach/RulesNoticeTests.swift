@@ -38,8 +38,11 @@ let rulesNoticeTests: [Test] = [
         try expectEqual(try drawn(with(text: #""Buys: asks you each time\nSends mail: asks you each time""#, rules: two) + "," + confirm), ["agree", "change"])
         // Blank rows don't count as rules.
         try expectEqual(try drawn(with(text: #""Buys: asks you each time\n \n\n""#, rules: two) + "," + confirm), ["change"])
-        // No rules list, an empty one, or one that isn't a list: no Agree.
-        for rules in [nil, "[]", #""two""#, "{}"] as [String?] {
+        // A taf with no tools (`rules: []`): one row that reads is enough; none isn't.
+        try expectEqual(try drawn(with(text: #""It uses no tools.""#, rules: "[]") + "," + confirm), ["agree", "change"])
+        try expectEqual(try drawn(with(text: #"" \n""#, rules: "[]") + "," + confirm), ["change"])
+        // No rules list, or one that isn't a list: no Agree.
+        for rules in [nil, #""two""#, "{}"] as [String?] {
             try expectEqual(try drawn(with(text: #""Buys: asks you each time""#, rules: rules) + "," + confirm), ["change"])
         }
     },
