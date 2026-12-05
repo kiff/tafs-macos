@@ -261,6 +261,12 @@ enum Apps {
             let parts = [account, route?.holderWords, health?.words].compactMap { $0 }
             return parts.isEmpty ? nil : parts.joined(separator: " · ")
         }
+
+        /// The taf tafs cloud placed it under, or nil while it isn't placed yet: an unanswered request (`pending`), a kept
+        /// sign-in (`listed`) or one `ending` stays under the taf this Mac knows it by.
+        var placedTaf: String? {
+            ["pending", "listed", "ending"].contains(health?.status ?? "") ? nil : taf.name
+        }
         enum CodingKeys: String, CodingKey { case grant, taf, account, route, health, since, sites, keyKeptBy = "key_kept_by", lastUsed = "last_used" }
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)

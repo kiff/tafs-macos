@@ -56,7 +56,8 @@ struct AppConnectionsView: View {
         // Each connection under its taf: tafs cloud's name for it when it sends the connection model, else this Mac's.
         let app = self.app
         let parts = AppConnections.groups(AppConnections.connections(of: app, in: model.grants),
-                                          taf: { g in app.connections.first { $0.grant == g.id }?.taf.name ?? AppConnections.taf(of: g, in: tafs) },
+                                          placed: { g in app.connections.first { $0.grant == g.id }?.placedTaf },
+                                          taf: { AppConnections.taf(of: $0, in: tafs) },
                                           removed: Set(model.removedTafs.map(\.agent)))
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {

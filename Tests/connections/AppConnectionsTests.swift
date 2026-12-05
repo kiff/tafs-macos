@@ -164,6 +164,13 @@ let appConnectionsTests: [Test] = [
         let calm = AppConnections.groups(mine.filter { $0.id != "g2" },
                                          taf: { $0.agent == "a_refunds" ? "Refunds" : $0.agent == "a_gone" ? "Accounts" : nil })
         try expectEqual(calm.tafs.map(\.taf), ["Accounts", "Refunds"])
+        // A taf is never split, and tafs cloud's name heads it: an unplaced grant (here g1) takes the name tafs cloud
+        // placed another of its taf's grants under (g8), even coming first, and even where this app can't name the taf.
+        let placed = AppConnections.groups(mine, placed: { $0.id == "g8" ? "Refunds (cloud)" : nil }, taf: { AppConnections.taf(of: $0, in: tafs) })
+        try expectEqual(placed.tafs.first { $0.id == "a_refunds" }?.taf, "Refunds (cloud)")
+        try expectEqual(placed.tafs.first { $0.id == "a_refunds" }?.grants.map(\.id), ["g1", "g8"])
+        let unknown = AppConnections.groups(mine, placed: { $0.agent == "a_refunds" && $0.id == "g8" ? "Refunds" : nil }, taf: { _ in nil })
+        try expectEqual(unknown.tafs.map { $0.grants.map(\.id) }, [["g1", "g8"]])
     }),
     Test("the removed tafs' connections: what tafs cloud lists, Clear only for those no live taf's Card uses, and who keeps one") {
         let page = try AccountClient.decoder.decode(Apps.Page.self, from: Data(#"""

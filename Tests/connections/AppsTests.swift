@@ -38,6 +38,13 @@ let connectionsAppsTests: [Test] = [
         // A connection that doesn't read is left out, never the row.
         try expectEqual(app.connections.map(\.grant), ["g1", "g2", "g3"])
         try expectEqual(app.connections.map(\.taf.name), ["Release watch", "Shopping", "Research"])
+        try expectEqual(app.connections.map(\.placedTaf), ["Release watch", "Shopping", "Research"])
+        for status in ["pending", "listed", "ending"] {
+            let c = try AccountClient.decoder.decode(Apps.Connection.self, from: Data(#"{"grant":"g","taf":{"id":"t","name":"Rae"},"health":{"status":"\#(status)"}}"#.utf8))
+            try expect(c.placedTaf == nil, "\(status) isn't placed yet: it stays under this Mac's taf")
+        }
+        let approved = try AccountClient.decoder.decode(Apps.Connection.self, from: Data(#"{"grant":"g","taf":{"id":"t","name":"Rae"},"health":{"status":"approved"}}"#.utf8))
+        try expectEqual(approved.placedTaf, "Rae")
         try expectEqual(app.connections[0].route?.holder, "Composio")
         try expectEqual(app.connections[0].route?.holderWords, "Composio holds it")
         try expectEqual(app.connections[0].health?.status, "working")
