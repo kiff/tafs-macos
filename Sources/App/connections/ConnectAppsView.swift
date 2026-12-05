@@ -8,7 +8,11 @@ final class ConnectAppsModel: ObservableObject {
         case unread(why: String)
     }
 
+    /// The page's two tabs, as every app draws them: the apps a taf can use, and where a taf browses.
+    enum Tab: CaseIterable { case apps, browsers }
+
     @Published private(set) var state: State = .loading
+    @Published var tab: Tab = .apps
     @Published private(set) var apps: [Apps.App] = []
     @Published private(set) var canContinue = false
     /// tafs cloud's read stopped early: an app that isn't listed isn't absent.
@@ -318,16 +322,11 @@ struct ConnectAppsView: View {
                 HStack(alignment: .top) {
                     ScreenTitle(title: words("connect.apps.title"), size: 34, rounded: false)
                     Spacer()
-                    // Search sits at the top right, as on the iPad.
-                    HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass").font(.system(size: 14)).foregroundColor(Theme.soft)
-                        TextField(words("connect.apps.search"), text: $model.search).textFieldStyle(.plain).font(.system(size: 14))
-                            .onSubmit { Task { await model.load() } }
-                    }
-                    .padding(.horizontal, 14).frame(width: 240, height: 36)
-                    .background(Capsule().fill(Theme.panel)).overlay(Capsule().stroke(Theme.line))
+                    // Search sits at the top right, as on the iPad, for the apps only.
+                    if model.tab == .apps { search }
                 }
                 .padding(.top, 40)
+                tabs
                 switch model.state {
                 case .loading:
                     ProgressView().controlSize(.small)
@@ -335,60 +334,10 @@ struct ConnectAppsView: View {
                     Text(words("home.couldnt_load_from_kiff")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.no)
                     Text(verbatim: why).font(.system(size: 13)).foregroundColor(Theme.soft)
                     Button(words("common.try_again")) { Task { await model.load() } }
+                case .loaded where model.tab == .browsers:
+                    browsers
                 case .loaded:
-                    if model.apps.isEmpty, !model.partial {
-                        Text(words("connect.apps.none")).font(.system(size: 14)).foregroundColor(Theme.soft)
-                    }
-                    // How the account's tafs use websites: the cloud browser and the owner's Chrome, each in tafs cloud's
-                    // words, before any browser connection exists too.
-                    if !model.ways.isEmpty {
-                        HStack(alignment: .top, spacing: 14) {
-                            // No Chrome paired, where Chromes are offered: the Chrome card's Pair a Chrome opens Account › Chrome.
-                            ForEach(model.ways) { way in
-                                WayCard(way: way, pair: way.unpairedChrome && chromes != nil ? { pairingChrome = true } : nil)
-                            }
-                        }
-                        .padding(.top, 8)
-                    }
-                    if !model.yours.isEmpty {
-                        heading(words("connect.apps.yours"))
-                        panel {
-                            columns
-                            ForEach(model.yours) { app in
-                                Rectangle().fill(Theme.line).frame(height: 1)
-                                row(app, yours: true)
-                                // A cloud browser connection's saved sign-ins, each with its health in tafs cloud's words.
-                                let signIns = model.savedSignIns(of: app)
-                                if !signIns.isEmpty { SavedSignIns(signIns: signIns, model: model) }
-                            }
-                        }
-                    }
-                    if !model.discover.isEmpty {
-                        heading(words("connect.apps.discover"))
-                        panel {
-                            // Connecting needs a taf: said over the apps to connect, never over Yours.
-                            if Apps.saysMakeATaf(discover: model.discover, forTaf: false, connectable: connectable) {
-                                Text(words("connect.apps_connect_taf_make_one")).font(.system(size: 13)).foregroundColor(Theme.dim)
-                                    .fixedSize(horizontal: false, vertical: true).padding(.top, 12)
-                            }
-                            // The headings sit over Discover when there is no Yours above it.
-                            if model.yours.isEmpty { columns }
-                            ForEach(model.discover) { app in
-                                // A line between rows, and under the headings when they are here.
-                                if model.yours.isEmpty || app.id != model.discover.first?.id { Rectangle().fill(Theme.line).frame(height: 1) }
-                                row(app, yours: false)
-                            }
-                        }
-                    }
-                    if model.canContinue {
-                        Button(words("connect.apps.more")) { Task { await model.more() } }
-                            .buttonStyle(.plain).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.amberText)
-                    }
-                    // Only when Coach can connect an app that isn't listed, as on the iPad.
-                    if model.byKey {
-                        Button(words("connect.apps.not_listed"), action: openCoach)
-                            .buttonStyle(.plain).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.amberText)
-                    }
+                    appsTab
                 }
             }
             .padding(.horizontal, Look.inset)
@@ -416,6 +365,89 @@ struct ConnectAppsView: View {
         // Touch ID may have changed while away (a finger added, Touch ID locked): the route again.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.refreshRoute() }
     }
+
+    private var search: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").font(.system(size: 14)).foregroundColor(Theme.soft)
+            TextField(words("connect.apps.search"), text: $model.search).textFieldStyle(.plain).font(.system(size: 14))
+                .onSubmit { Task { await model.load() } }
+        }
+        .padding(.horizontal, 14).frame(width: 240, height: 36)
+        .background(Capsule().fill(Theme.panel)).overlay(Capsule().stroke(Theme.line))
+    }
+
+    /// Apps and Browsers, each with its line under it.
+    private var tabs: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Picker("", selection: $model.tab) {
+                Text(words("connect.v2.apps")).tag(ConnectAppsModel.Tab.apps)
+                Text(words("connect.v2.browsers")).tag(ConnectAppsModel.Tab.browsers)
+            }
+            .pickerStyle(.segmented).labelsHidden().frame(width: 260)
+            Text(words(model.tab == .apps ? "connect.v2.apps_subtitle" : "connect.v2.browsers_subtitle"))
+                .font(.system(size: 13)).foregroundColor(Theme.soft)
+        }
+    }
+
+    /// Where the account's tafs browse: the cloud browser and the owner's Chrome, each in tafs cloud's words, before
+    /// any browser connection exists too.
+    @ViewBuilder private var browsers: some View {
+        if !model.ways.isEmpty {
+            HStack(alignment: .top, spacing: 14) {
+                // No Chrome paired, where Chromes are offered: the Chrome card's Pair a Chrome opens Account › Chrome.
+                ForEach(model.ways) { way in
+                    WayCard(way: way, pair: way.unpairedChrome && chromes != nil ? { pairingChrome = true } : nil)
+                }
+            }
+            .padding(.top, 8)
+        }
+    }
+
+    @ViewBuilder private var appsTab: some View {
+        if model.apps.isEmpty, !model.partial {
+            Text(words("connect.apps.none")).font(.system(size: 14)).foregroundColor(Theme.soft)
+        }
+        if !model.yours.isEmpty {
+            heading(words("connect.apps.yours"))
+            panel {
+                columns
+                ForEach(model.yours) { app in
+                    Rectangle().fill(Theme.line).frame(height: 1)
+                    row(app, yours: true)
+                    // A cloud browser connection's saved sign-ins, each with its health in tafs cloud's words.
+                    let signIns = model.savedSignIns(of: app)
+                    if !signIns.isEmpty { SavedSignIns(signIns: signIns, model: model) }
+                }
+            }
+        }
+        if !model.discover.isEmpty {
+            heading(words("connect.apps.discover"))
+            panel {
+                // Connecting needs a taf: said over the apps to connect, never over Yours.
+                if Apps.saysMakeATaf(discover: model.discover, forTaf: false, connectable: connectable) {
+                    Text(words("connect.apps_connect_taf_make_one")).font(.system(size: 13)).foregroundColor(Theme.dim)
+                        .fixedSize(horizontal: false, vertical: true).padding(.top, 12)
+                }
+                // The headings sit over Discover when there is no Yours above it.
+                if model.yours.isEmpty { columns }
+                ForEach(model.discover) { app in
+                    // A line between rows, and under the headings when they are here.
+                    if model.yours.isEmpty || app.id != model.discover.first?.id { Rectangle().fill(Theme.line).frame(height: 1) }
+                    row(app, yours: false)
+                }
+            }
+        }
+        if model.canContinue {
+            Button(words("connect.apps.more")) { Task { await model.more() } }
+                .buttonStyle(.plain).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.amberText)
+        }
+        // Only when Coach can connect an app that isn't listed, as on the iPad.
+        if model.byKey {
+            Button(words("connect.apps.not_listed"), action: openCoach)
+                .buttonStyle(.plain).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.amberText)
+        }
+    }
+
 
     private func heading(_ text: String) -> some View {
         Text(text).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.soft).padding(.top, 10).padding(.leading, 18)
