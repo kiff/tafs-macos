@@ -428,3 +428,12 @@ extension Knob {
         return String(decoding: bytes, as: UTF8.self)
     }
 }
+
+extension Thread.Card.AppEvent {
+    /// The app event card's stop, only while its version is the live dial's, as the iPad's `AppEventCard.stop`: a newer
+    /// dial, a stop that isn't on it, or one that isn't an app event, is none.
+    func stop(on knob: Knob) -> Knob.Item? {
+        guard knob.version == version else { return nil }
+        return knob.wakes.first { $0.id == trigger && $0.kind == "app_event" }
+    }
+}

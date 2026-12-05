@@ -232,6 +232,15 @@ let coachApprovalTests: [Test] = [
         let confirm = try card(#"{"key":"s1#c","component":{"id":"c","type":"confirm","title":"Go on?","waits":"owner"}}"#)
         try expectEqual(confirm.drawsAsChoice, true)
     }),
+    Test("an app event card's only answer here is Not now, sent as declined: approving it is the phone's", awaiting: {
+        let transport = CannedTransport([(200, "{}")])
+        let client = CloudClient(transport: transport, session: session)
+        let event = try card(#"{"key":"s1#ae","session":"s1","component":{"id":"ae","type":"app_event","taf_id":"taf-1","version":2,"trigger":"trg_event_1"}}"#)
+        try expect(event.appEvent != nil, "read as an app event")
+        try expectEqual(event.grants, false)
+        try await client.decline(event, in: "taf-coach")
+        try expectEqual(try JSONDecoder().decode([String: String].self, from: transport.sent[0].body), ["answer": "declined", "session": "s1"])
+    }),
     Test("KIFF's own Card lines and the Card's label are drawn through visible: a direction override can't reorder a cap", awaiting: {
         let d = try draft(#"{"id":"d","agent_id":"a","status":"draft","version":"1","label":"Refunds\u202e","cards":[{"lines":["Refund up to \u202e05€ each"],"grants":[{"action":"x"}]}]}"#)
         try expectEqual(d.lines(words), ["Refund up to 05€ each"])

@@ -178,6 +178,9 @@ enum Thread {
         /// `approved`, `already approved`, `connected`, `declined` or `failed: <why>`, as the iPad's
         /// `CardAnswer.answer`. Nil from a tafs cloud that doesn't send it.
         var stored: String? = nil
+        /// An app event card's dial version and stop (`version`, `trigger`), with its taf (`taf_id`, read as `doorTaf`).
+        var eventVersion: Int? = nil
+        var eventTrigger: String? = nil
 
         /// tafs cloud's mark on an approval (`signs`), read leniently as the iPad's
         /// `SetupComponent.Signs`: a field of another shape is none, never the card unread.
@@ -274,6 +277,17 @@ enum Thread {
         /// writes into Coach's box on that taf. Nil for any other card, or one with no words.
         var askCoach: String? { type == "ask_coach" ? text : nil }
         /// A door Coach drafted (`taf_door_api`) with its taf and draft, as the iPad's `case .door`: nil otherwise.
+        /// An app event card (`app_event`): the taf, the live dial's version it was shown for and the stop it names, as the
+        /// iPad's `AppEventCard`. Nil for any other card, or one missing any of them.
+        var appEvent: AppEvent? {
+            guard type == "app_event", let doorTaf, let eventVersion, let eventTrigger else { return nil }
+            return AppEvent(taf: doorTaf, version: eventVersion, trigger: eventTrigger)
+        }
+        struct AppEvent: Hashable {
+            let taf: String
+            let version: Int
+            let trigger: String
+        }
         var door: (taf: String, draft: String)? {
             guard type == "taf_door_api", let doorTaf, let doorDraftID else { return nil }
             return (doorTaf, doorDraftID)
@@ -380,7 +394,7 @@ enum Thread {
         /// A card item is `{key, session, answer?, component: {…}}`: what the agent showed is
         /// under `component`, what tafs cloud keeps about it beside it.
         enum CardKeys: String, CodingKey { case key, session, answer, component, at }
-        enum ComponentKeys: String, CodingKey { case id, type, title, text, options, waits, steps, line, tone, taf, tools, connection, service, note, yes, no, questions, wider, grant, draft, signs, agrees, rules, tafID = "taf_id", draftID = "draft_id" }
+        enum ComponentKeys: String, CodingKey { case id, type, title, text, options, waits, steps, line, tone, taf, tools, connection, service, note, yes, no, questions, wider, grant, draft, signs, agrees, rules, version, trigger, tafID = "taf_id", draftID = "draft_id" }
         enum PlanKeys: String, CodingKey { case label, status }
         enum TafKeys: String, CodingKey { case name, agent, improves, note }
         enum OutcomeKeys: String, CodingKey { case tafID = "taf_id", version, failed, planNeeded = "plan_needed" }
@@ -546,6 +560,8 @@ enum Thread {
                     made.draft = text(.draft)
                     made.doorTaf = text(.tafID)
                     made.doorDraftID = text(.draftID)
+                    made.eventVersion = (try? shown.decodeIfPresent(Int.self, forKey: .version)) ?? nil
+                    made.eventTrigger = text(.trigger)
                     // As the iPad's `SetupComponent.Signs`: lenient, a field of another shape is none.
                     if let signs = try? shown.nestedContainer(keyedBy: SignsKeys.self, forKey: .signs) {
                         made.signs = Card.Signs(card: (try? signs.decodeIfPresent(Bool.self, forKey: .card)) ?? nil,
@@ -826,6 +842,7 @@ extension CloudClient {
         switch card.type {
         case "approval": word = "declined"
         case "sign_in": word = "not now"
+        case "app_event": word = "declined"
         default: throw CloudRefusal(status: 0, body: Data(#"{"error":"not_this_cards_answer"}"#.utf8))
         }
         var fields = ["answer": word]
