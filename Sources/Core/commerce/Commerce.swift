@@ -8,14 +8,12 @@ enum Commerce {
     /// The contract's version, as `contracts/commerce-v1.json` names it.
     static let version = "commerce.v1"
 
-    /// A currency's minor digits: ISO 4217's exponent (`Usage.Balance.Raise.decimals`, ISO's list), the unit every amount
-    /// the Mac is sent is counted in (the contract, KIFF's currency package), never the formatter's display digits, which
-    /// differ for HUF, IDR or IQD. Only a code written as ISO 4217's three capitals and known to the platform is drawn, at
-    /// 0 to 3 digits; anything else is refused, never guessed (`Money.written` answers nil).
+    /// A currency's minor digits: ISO 4217's exponent from the shared table (`CurrencyDigits`), the unit every amount the
+    /// Mac is sent is counted in (the contract, KIFF's currency package), never the formatter's display digits, which differ
+    /// for HUF, IDR or IQD. A code the table gives no digits, or doesn't list, is refused, and so is one of 4 (CLF, UYW),
+    /// more than this app draws: never guessed (`Money.written` answers nil).
     static func minorDigits(_ currency: String) -> Int? {
-        guard currency.count == 3, currency.allSatisfy({ ("A"..."Z").contains($0) }),
-              Locale.isoCurrencyCodes.contains(currency) else { return nil }
-        let digits = Usage.Balance.Raise.decimals(currency)
+        guard let digits = CurrencyDigits.of(currency) else { return nil }
         return (0...3).contains(digits) ? digits : nil
     }
 
@@ -25,8 +23,8 @@ enum Commerce {
         let currency: String
 
         /// The amount as the person's language writes money, with every minor digit ("€379.00", "¥58,000", "379,00 €"),
-        /// in Latin digits where the language's lines use them (`Words.formatLocale`). Nil for a currency the platform
-        /// doesn't know.
+        /// in Latin digits where the language's lines use them (`Words.formatLocale`). Nil for a currency ISO 4217's table
+        /// gives no digits, or doesn't list (`Commerce.minorDigits`).
         func written(_ words: Words) -> String? {
             guard let digits = Commerce.minorDigits(currency) else { return nil }
             var divisor = Decimal(1)
