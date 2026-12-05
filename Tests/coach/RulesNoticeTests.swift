@@ -23,6 +23,31 @@ private let confirm = #"{"type":"card","card":{"key":"s1:agree-1","session":"s1"
 private let emptyAgain = #"{"type":"card","card":{"key":"s1:rules-1b","session":"s1","component":{"id":"rules-1","type":"notice","title":"Its rules"}}}"#
 
 let rulesNoticeTests: [Test] = [
+    Test("Agree stands only when the notice has a row for each of its rules, as tafs cloud checks at Agree") {
+        func with(text: String, rules: String?) -> String {
+            let rulesPart = rules.map { #","rules":"# + $0 } ?? ""
+            return #"{"type":"card","card":{"key":"s1:rules-1","session":"s1","component":{"id":"rules-1","type":"notice","title":"Its rules","text":"# + text + rulesPart + "}}}"
+        }
+        let two = #"[{"tool":"browse_pay","over":"ask"},{"tool":"door_send","over":"ask"}]"#
+        // The owner's notice: one row, two rules. Agree is held back, and the line says the rules didn't come through.
+        let owner = with(text: #""Its rules are below.""#, rules: two)
+        try expectEqual(try drawn(owner + "," + confirm), ["change"])
+        let page1 = try page(owner + "," + confirm)
+        try expect(page1.holdsBackAgree(try must(cards(page1).last, "the confirm")), "held back")
+        // A row for each rule: Agree.
+        try expectEqual(try drawn(with(text: #""Buys: asks you each time\nSends mail: asks you each time""#, rules: two) + "," + confirm), ["agree", "change"])
+        // Rows written with "\r\n" count as tafs cloud counts them.
+        try expectEqual(try drawn(with(text: #""Buys: asks you each time\r\nSends mail: asks you each time""#, rules: two) + "," + confirm), ["agree", "change"])
+        // Blank rows don't count as rules.
+        try expectEqual(try drawn(with(text: #""Buys: asks you each time\n \n\n""#, rules: two) + "," + confirm), ["change"])
+        // A taf with no tools (`rules: []`): one row that reads is enough; none isn't.
+        try expectEqual(try drawn(with(text: #""It uses no tools.""#, rules: "[]") + "," + confirm), ["agree", "change"])
+        try expectEqual(try drawn(with(text: #"" \n""#, rules: "[]") + "," + confirm), ["change"])
+        // No rules list, or one that isn't a list: no Agree.
+        for rules in [nil, #""two""#, "{}"] as [String?] {
+            try expectEqual(try drawn(with(text: #""Buys: asks you each time""#, rules: rules) + "," + confirm), ["change"])
+        }
+    },
     Test("a rules notice is drawn by its text, which holds every rule with its ending") {
         let rules = try must(cards(try page(notice)).first, "the notice")
         try expectEqual(rules.text, "Buys: asks you each time\nAt most 3 purchases a day (in its instructions)")
