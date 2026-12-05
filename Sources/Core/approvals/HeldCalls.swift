@@ -70,8 +70,14 @@ struct HeldCall: Decodable, Identifiable, Equatable {
     static func argumentsApart(_ body: Data) -> Data {
         guard case .object(var top)? = HeldArguments.parse(body), case .list(let sent)? = top["exceptions"] else { return body }
         top["exceptions"] = .list(sent.map { one in
-            guard case .object(var fields) = one, let arguments = fields["arguments"], arguments != .null else { return one }
-            fields["arguments"] = .object([:])
+            guard case .object(var fields) = one else { return one }
+            if let arguments = fields["arguments"], arguments != .null { fields["arguments"] = .object([:]) }
+            // An amount the decoder can't hold as a whole number (`1e400`, `12.5`) would refuse the whole list: it's set
+            // apart as text, so only that call reads as partly read (`partlyRead`), never the others.
+            if case .object(let parameters)? = fields["parameters"],
+               parameters.values.contains(where: { if case .number(let n) = $0 { return Int64(n) == nil } else { return false } }) {
+                fields["parameters"] = .text("unreadable")
+            }
             return .object(fields)
         })
         return Data(HeldArguments.json(.object(top)).utf8)
@@ -172,10 +178,14 @@ struct HeldCall: Decodable, Identifiable, Equatable {
         // What the owner must see before saying yes, sent but not read: the call can only be refused.
         func sent(_ key: CodingKeys) -> Bool { c.contains(key) && !((try? c.decodeNil(forKey: key)) ?? false) }
         func unread<T: Decodable>(_ key: CodingKeys, as type: T.Type) -> Bool { sent(key) && (try? c.decode(T.self, forKey: key)) == nil }
+        // The amount's parts: a value that isn't a whole number, or a unit without its scale, would leave the card with no
+        // amount, so it's refused only.
+        struct AmountUnit: Decodable { let unit: String; let scale: Int }
         partlyRead = unread(.summary, as: String.self) || unread(.reasonText, as: String.self)
             || (sent(.breaches) && breachOutcomes == nil) || unread(.amountText, as: String.self)
             || unread(.details, as: [String].self) || unread(.mail, as: [String: JSONValue].self)
             || (hasArguments && !sent(.details))
+            || unread(.parameters, as: [String: Int64].self) || unread(.parameterUnits, as: [String: AmountUnit].self)
             // Sent and not plainly `false` (a true, or a value that isn't a Boolean): fail closed, as Windows does.
             || (sent(.argumentsUnavailable) && (try? c.decode(Bool.self, forKey: .argumentsUnavailable)) != false)
         if c.contains(.purchase), !((try? c.decodeNil(forKey: .purchase)) ?? false) {

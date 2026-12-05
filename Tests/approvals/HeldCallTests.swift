@@ -62,6 +62,13 @@ let approvalsHeldTests: [Test] = [
             try expect(try one(#","arguments_unavailable":\#(value)"#).partlyRead, "arguments_unavailable \(value)")
         }
         try expect(!(try one(#","arguments_unavailable":null"#).partlyRead), "null is not sent")
+        // An amount that doesn't read leaves the card with none: refuse only.
+        try expect(try one(#","parameters":{"amount":"12.50"},"parameter_units":{"amount":{"unit":"EUR","scale":2}}"#).partlyRead, "a string amount")
+        try expect(try one(#","parameters":{"amount":1250},"parameter_units":{"amount":{"unit":"EUR"}}"#).partlyRead, "a unit with no scale")
+        try expect(!(try one(#","parameters":{"amount":1250},"parameter_units":{"amount":{"unit":"EUR","scale":2}}"#).partlyRead), "a whole amount")
+        // A number too big for the decoder is that call's alone: it's refuse only, and the list still reads.
+        try expect(try one(#","parameters":{"amount":1e400},"parameter_units":{"amount":{"unit":"EUR","scale":2}}"#).partlyRead, "1e400")
+        try expect(try one(#","parameters":{"amount":12.5}"#).partlyRead, "not a whole number")
         // The taf's own words never count either way.
         try expect(!(try one(#","taf_about":7,"taf_reason":{"x":1}"#).partlyRead), "the taf's words don't count")
     },
