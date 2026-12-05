@@ -5,6 +5,7 @@ import SwiftUI
 
 private let session = Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: "dev_1")
 private let one = #"{"exceptions":[{"id":"exc_1","subject":"a","action":"stripe.refund","title":"Refund a payment","reason_text":"€640 is over its €500 limit.","taf_about":"Dispute #4825","taf_reason":"The customer was charged twice.","created_at":"2026-11-14T18:00:00Z","expires_at":"2026-11-14T18:42:00Z","accounting_version":3,"parameters":{"amount":64000},"parameter_units":{"amount":{"unit":"EUR","scale":2}}}]}"#
+private let install = #"{"exceptions":[{"id":"exc_i","subject":"agent_coach","action":"version_install","created_at":"2026-12-05T17:00:00Z","accounting_version":1,"arguments":{"taf":"taf_1","n":3,"tafs_op":"op"},"details":["taf: taf_1"]}]}"#
 private let none = #"{"exceptions":[]}"#
 
 @MainActor
@@ -488,5 +489,31 @@ let approvalsScreenTests: [Test] = [
         try expect(r6, "confirmed")
         try expectEqual(signed, [.confirmDraft(id: "dr_9", version: "v7")])
         try expectEqual(answered, [])
+    }),
+    Test("A held install offers no Approve once on its card, and its card's answer is refused; the version going live answers it", awaiting: { @MainActor in
+        let (model, _) = model([(200, install), (200, install), (200, none), (200, none), (200, none)], route: .passkey)
+        var approved: [String] = []
+        model.answerWithKey = { call, answer in approved.append(call.id + " " + answer.rawValue) }
+        await model.load()
+        guard case .loaded(let calls) = model.state, let call = calls.first else { throw Failure(description: "not loaded") }
+        try expect(call.install != nil, "read as a held install")
+        try expect(!model.offersApproveOnce(call), "no Approve once on the card")
+        try expect(!model.offersExtraRoom(call, managesCards: true), "nor Extra room")
+        await model.approveOnce(call)
+        try expectEqual(approved, [])
+        try expectEqual(model.notTaken[call.id], Words.app("needs_you.install_from_card"))
+        await model.answerCoachInstall(taf: "taf_1", n: 3, coach: "agent_coach")
+        try expectEqual(approved, ["exc_i approve-once"])
+    }),
+    Test("A held install whose arguments don't read (no taf, n of 0, 2.5 or \"2\") still offers no Approve once or Extra room", awaiting: { @MainActor in
+        for arguments in [#"{"n":3}"#, #"{"taf":"taf_1","n":0}"#, #"{"taf":"taf_1","n":2.5}"#, #"{"taf":"taf_1","n":"2"}"#] {
+            let body = #"{"exceptions":[{"id":"exc_u","subject":"agent_coach","action":"version_install","created_at":"2026-12-05T17:00:00Z","accounting_version":1,"arguments":\#(arguments),"details":["taf: taf_1"]}]}"#
+            let (model, _) = model([(200, body)], route: .passkey)
+            model.answerWithKey = { _, _ in }
+            await model.load()
+            guard case .loaded(let calls) = model.state, let call = calls.first else { throw Failure(description: "not loaded") }
+            try expect(call.install == nil && call.isInstall, "unread, still an install: \(arguments)")
+            try expect(!model.offersApproveOnce(call) && !model.offersExtraRoom(call, managesCards: true), "nothing to approve on its card: \(arguments)")
+        }
     }),
 ]
