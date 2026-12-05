@@ -176,7 +176,8 @@ struct HeldCall: Decodable, Identifiable, Equatable {
             || (sent(.breaches) && breachOutcomes == nil) || unread(.amountText, as: String.self)
             || unread(.details, as: [String].self) || unread(.mail, as: [String: JSONValue].self)
             || (hasArguments && !sent(.details))
-            || ((try? c.decodeIfPresent(Bool.self, forKey: .argumentsUnavailable)) ?? nil) == true
+            // Sent and not plainly `false` (a true, or a value that isn't a Boolean): fail closed, as Windows does.
+            || (sent(.argumentsUnavailable) && (try? c.decode(Bool.self, forKey: .argumentsUnavailable)) != false)
         if c.contains(.purchase), !((try? c.decodeNil(forKey: .purchase)) ?? false) {
             purchase = try? c.decode(Purchase.self, forKey: .purchase)
             purchaseBinding = purchase?.binding ?? (try? c.decode(Purchase.Binding.self, forKey: .purchase))

@@ -57,6 +57,11 @@ let approvalsHeldTests: [Test] = [
         // KIFF saying the arguments can't be shown counts; saying they can doesn't.
         try expect(try one(#","arguments_unavailable":true"#).partlyRead, "arguments_unavailable")
         try expect(!(try one(#","arguments_unavailable":false"#).partlyRead), "arguments_unavailable false")
+        // A value that isn't a Boolean isn't taken as "available": it counts, as on Windows.
+        for value in [#""yes""#, "1", "{}"] {
+            try expect(try one(#","arguments_unavailable":\#(value)"#).partlyRead, "arguments_unavailable \(value)")
+        }
+        try expect(!(try one(#","arguments_unavailable":null"#).partlyRead), "null is not sent")
         // The taf's own words never count either way.
         try expect(!(try one(#","taf_about":7,"taf_reason":{"x":1}"#).partlyRead), "the taf's words don't count")
     },
