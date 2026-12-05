@@ -39,7 +39,7 @@ let approvalsHeldTests: [Test] = [
         let whole = try one(#","summary":"Send a reply","reason_text":"Over 5 a day.","amount_text":"€5","arguments":{"to":"a@example.com"},"details":["To: a@example.com"],"mail":{"to":["a@example.com"]},"expires_at":"2026-12-05T11:10:00Z""#)
         try expect(!whole.partlyRead, "whole")
         try expect(HoldAllow.allowable(whole), "a whole hold can be allowed")
-        // The recipient missing: arguments with no details, the generic form of qa-kiff's fixture.
+        // The recipient missing: arguments with no details, written generically, with no tool's own field.
         let noDetails = try one(#","arguments":{"to":"a@example.com"}"#)
         try expect(noDetails.partlyRead, "arguments without details")
         try expect(!HoldAllow.allowable(noDetails), "never allowed from now on")
