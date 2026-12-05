@@ -44,12 +44,26 @@ enum Apps {
         let wayWords: BrowserWays.WayWords?
         /// A `chrome` connection's paired Chrome, by the name planque keeps.
         let chromeName: String?
+        /// The app's key (`app`, "notion"): one row per app, whichever route it's reached by (the API contract's "One row per app").
+        /// nil from a tafs cloud before it, and the row is then its entry's alone.
+        let app: String?
+        /// Every route to the app, the chosen one first (`routes`); empty from a tafs cloud before it.
+        var routes: [Route]
 
         var id: String { entry }
+        /// The key a row is one of per list: the app's, else its entry's.
+        var rowKey: String { app ?? entry }
+        /// Every connection to the app, through any route: the row's own and each route's, once each.
+        var grants: [String] {
+            var seen = Set<String>()
+            return ([grant] + routes.map(\.grant)).compactMap { $0 }.filter { !$0.isEmpty && seen.insert($0).inserted }
+        }
+        /// Every entry the app is reached by: the row's own and each route's.
+        var entries: Set<String> { Set([entry] + routes.map(\.entry)) }
 
         enum CodingKeys: String, CodingKey {
             case entry, name, title, subtitle, state, line, words, whose, method, how, logo, grant, usedBy = "used_by", usedByWords = "used_by_words", neededBy = "needed_by", misplaced
-            case way, wayWords = "way_words", chromeName = "chrome_name"
+            case way, wayWords = "way_words", chromeName = "chrome_name", app, routes
         }
         private struct User: Decodable { let name: String? }
         private struct LenientUser: Decodable {
@@ -92,6 +106,10 @@ enum Apps {
             way = sentWay == "cloud" || sentWay == "chrome" ? sentWay : nil
             wayWords = way == nil ? nil : (try? c.decodeIfPresent(BrowserWays.WayWords.self, forKey: .wayWords)) ?? nil
             chromeName = way == "chrome" ? text(.chromeName).flatMap(BrowserWays.shown) : nil
+            app = text(.app)
+            // Each route read on its own: one that doesn't read is left out, never the row.
+            struct LenientRoute: Decodable { let route: Route?; init(from decoder: Decoder) throws { route = try? Route(from: decoder) } }
+            routes = (((try? c.decodeIfPresent([LenientRoute].self, forKey: .routes)) ?? nil) ?? []).compactMap(\.route)
         }
 
         /// The grey line under the status: tafs cloud's `used_by_words` when sent (nothing when it's ""), else nil, and the
@@ -120,6 +138,45 @@ enum Apps {
 
         /// The icon's address on tafs cloud, when it sent one.
         var logoURL: URL? { logo.flatMap { URL(string: CloudClient.base + $0) } }
+    }
+
+    /// One route to an app (`routes[]`): our own registered app (`own`) or the managed sign-in (`managed`), as tafs cloud lists it.
+    struct Route: Decodable, Equatable {
+        let entry: String
+        var kind = ""
+        var state = "available"
+        var grant: String?
+        enum CodingKeys: String, CodingKey { case entry, kind, state, grant }
+        init(entry: String, kind: String = "", state: String = "available", grant: String? = nil) {
+            self.entry = entry; self.kind = kind; self.state = state; self.grant = grant
+        }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            entry = try c.decode(String.self, forKey: .entry)
+            kind = ((try? c.decodeIfPresent(String.self, forKey: .kind)) ?? nil) ?? ""
+            state = ((try? c.decodeIfPresent(String.self, forKey: .state)) ?? nil) ?? "available"
+            grant = ((try? c.decodeIfPresent(String.self, forKey: .grant)) ?? nil).flatMap { $0.isEmpty ? nil : $0 }
+        }
+    }
+
+    /// A further page's apps added to those shown, as the iPhone's `ConnectApps.merged`: one row per app (`rowKey`), in the
+    /// earlier row's spot. A later page can list an app by another route only, so a connection already made keeps its row:
+    /// the earlier row stays when it's the person's own and the later one isn't, else the later read takes the spot. Either
+    /// way the row keeps every route both pages listed, so each connection stays reachable.
+    static func merged(_ shown: [App], _ page: [App]) -> [App] {
+        var rows = shown
+        for app in page {
+            guard let at = rows.firstIndex(where: { $0.rowKey == app.rowKey }) else { rows.append(app); continue }
+            let earlier = rows[at]
+            var row = earlier.isYours && !app.isYours ? earlier : app
+            let other = row.entry == earlier.entry && row.grant == earlier.grant ? app : earlier
+            var seen = Set(row.routes.map(\.entry))
+            if row.routes.isEmpty { row.routes = [Route(entry: row.entry, state: row.state, grant: row.grant)]; seen = [row.entry] }
+            let others = other.routes.isEmpty ? [Route(entry: other.entry, state: other.state, grant: other.grant)] : other.routes
+            row.routes += others.filter { seen.insert($0.entry).inserted }
+            rows[at] = row
+        }
+        return rows
     }
 
     /// A taf as tafs cloud names it beside an app (`needed_by`, a removed taf's connection's

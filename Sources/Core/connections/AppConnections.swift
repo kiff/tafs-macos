@@ -225,7 +225,9 @@ enum AppConnections {
     /// The account's live connections to an app, as the iPad's `connections(of:in:)`
     /// (`AppModel.swift:7031-7033`): by its entry, or the grant tafs cloud named for it.
     static func connections(of app: Apps.App, in grants: [Grant]) -> [Grant] {
-        grants.filter { ($0.entry == app.entry || (app.grant != nil && $0.id == app.grant)) && !["disconnected", "failed"].contains($0.status) }
+        // Through any of the app's routes (one row per app): its entries and every route's grant.
+        let entries = app.entries, ids = Set(app.grants)
+        return grants.filter { (($0.entry.map(entries.contains) ?? false) || ids.contains($0.id)) && !["disconnected", "failed"].contains($0.status) }
     }
 
     /// Whether an app's row opens its connections, as the iPad's `opensConnections`

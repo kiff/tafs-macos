@@ -35,6 +35,17 @@ private let page = #"""
 """#
 
 let connectionsBrowserWaysTests: [Test] = [
+    Test("the ways say when the cloud browser isn't offered and when no Chrome is paired; unsaid, as before") {
+        func way(_ json: String) throws -> BrowserWays.Way { try JSONDecoder().decode(BrowserWays.Way.self, from: Data(json.utf8)) }
+        try expectEqual(try way(#"{"way":"cloud","available":false,"words":{"title":"Cloud browser","line":"L","reason":"Not offered on this account"}}"#).notOffered, "Not offered on this account")
+        try expectEqual(try way(#"{"way":"cloud","available":true,"words":{"title":"Cloud browser","line":"L","reason":"R"}}"#).notOffered, nil)
+        try expectEqual(try way(#"{"way":"cloud","words":{"title":"Cloud browser","line":"L","reason":"R"}}"#).notOffered, nil)
+        try expectEqual(try way(#"{"way":"cloud","available":false,"words":{"title":"Cloud browser","line":"L","reason":"  "}}"#).notOffered, nil)
+        try expectEqual(try way(#"{"way":"cloud","available":"no","words":{"title":"Cloud browser","line":"L","reason":"R"}}"#).notOffered, nil)
+        try expect(try way(#"{"way":"chrome","paired":false,"words":{"title":"Your Chrome","line":"L"}}"#).unpairedChrome, "none paired")
+        try expect(!(try way(#"{"way":"chrome","paired":true,"words":{"title":"Your Chrome","line":"L"}}"#).unpairedChrome), "paired")
+        try expect(!(try way(#"{"way":"chrome","words":{"title":"Your Chrome","line":"L"}}"#).unpairedChrome), "unsaid: the grants unread")
+    },
     Test("a route a site refused shows tafs cloud's words, never a switch to the owner's Chrome; one without a refusal is as before") {
         func browsing(_ extra: String) throws -> BrowserWays.Browsing {
             try JSONDecoder().decode(BrowserWays.Browsing.self, from: Data(#"{"sites":["shop.example"],"way":"cloud","way_words":{"title":"Cloud browser","line":"Runs on its own"}\#(extra)}"#.utf8))
