@@ -41,7 +41,6 @@ private let notYet = [
     "needs-you-sign-in-later.json": "Later on a sign-in that needs the owner, with the Mac's Needs you",
     "taf-setup-sign-in-health.json": "each site's saved sign-in health in a taf's Setup, with the Mac's taf Setup screen",
     "taf-setup-unused.json": "a connection no version uses, offered to disconnect, with the Mac's taf Setup screen",
-    "tax-ids.json": "a company's tax id by its country, with the Brand kit's VAT field (BrandCheck): its shape checked from this data, in the region batch",
     "disconnect-check.json": "the check before disconnecting an unused connection, with the Mac's taf Setup screen",
     "disconnect-check-in-use.json": "the check before disconnecting, refused as in use, with the Mac's taf Setup screen",
     "sign-in-view.json": "the sign-in view's states, with the Mac's sign-in screens",
