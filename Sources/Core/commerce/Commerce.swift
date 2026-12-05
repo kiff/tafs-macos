@@ -8,25 +8,15 @@ enum Commerce {
     /// The contract's version, as `contracts/commerce-v1.json` names it.
     static let version = "commerce.v1"
 
-    /// A currency's minor digits, from the platform's ISO 4217 data (Foundation's currency formatter, ICU's): 2 for EUR,
-    /// 0 for JPY, 3 for KWD, so an amount in any of the countries KIFF sells in is drawn. A code the platform doesn't know,
-    /// or one not written as ISO 4217's three capitals, is refused, never guessed: its amounts aren't drawn
-    /// (`Money.written` answers nil).
-    ///
-    /// Off Apple's platforms (core's Linux build), swift-corelibs-foundation's currency formatter gives every currency two
-    /// digits ("¥580.00" for ¥58,000), so its answer isn't ISO 4217's: every code is refused there, never drawn wrong.
+    /// A currency's minor digits: ISO 4217's exponent (`Usage.Balance.Raise.decimals`, ISO's list), the unit every amount
+    /// the Mac is sent is counted in (the contract, KIFF's currency package), never the formatter's display digits, which
+    /// differ for HUF, IDR or IQD. Only a code written as ISO 4217's three capitals and known to the platform is drawn, at
+    /// 0 to 3 digits; anything else is refused, never guessed (`Money.written` answers nil).
     static func minorDigits(_ currency: String) -> Int? {
         guard currency.count == 3, currency.allSatisfy({ ("A"..."Z").contains($0) }),
               Locale.isoCurrencyCodes.contains(currency) else { return nil }
-        #if canImport(Darwin)
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .currency
-        formatter.currencyCode = currency
-        let digits = formatter.maximumFractionDigits
+        let digits = Usage.Balance.Raise.decimals(currency)
         return (0...3).contains(digits) ? digits : nil
-        #else
-        return nil
-        #endif
     }
 
     /// An amount in a currency's minor units.
