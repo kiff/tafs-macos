@@ -453,7 +453,7 @@ final class NeedsYouModel: ObservableObject {
         guard let answerWithKey, answer.grants, answering == nil, !call.partlyRead else { return }
         // A held install is approved only once its version is live here (`answerCoachInstall`), never from its card: that
         // would tell Coach "approved" for a version that isn't live, as Android refuses it.
-        guard call.install == nil || installed else {
+        guard !call.isInstall || installed else {
             notTaken[call.id] = Words.app("needs_you.install_from_card")
             return
         }
@@ -498,7 +498,7 @@ final class NeedsYouModel: ObservableObject {
     /// (`installed`, from `answerCoachInstall`).
     func offersApproveOnce(_ call: HeldCall, installed: Bool = false) -> Bool {
         call.canApproveOnce && call.accountingVersion != nil && answerWithKey != nil && !call.fillsInChrome && !call.purchaseUnreadable
-            && !call.partlyRead && (call.install == nil || installed)
+            && !call.partlyRead && (!call.isInstall || installed)
     }
 
     /// Whether this card offers Extra room, as the iPad's: over a total approving once can't pass, for someone who
@@ -506,7 +506,7 @@ final class NeedsYouModel: ObservableObject {
     func offersExtraRoom(_ call: HeldCall, managesCards: Bool) -> Bool {
         // Never on a purchase: its room is the case's, approved once (the purchase approval design, "Extra room is never offered").
         !call.canApproveOnce && managesCards && call.accountingVersion != nil && answerWithKey != nil && !call.fillsInChrome && !call.partlyRead
-            && call.purchase == nil && !call.purchaseUnreadable && call.install == nil
+            && call.purchase == nil && !call.purchaseUnreadable && !call.isInstall
     }
 
     static func why(_ error: Error) -> String {
@@ -929,7 +929,7 @@ struct NeedsYouView: View {
         } else if model.route == .phoneOrPasskey {
             Text(words("approval.device_can_not_approve_approve")).font(.system(size: 13)).foregroundColor(Theme.soft)
                 .fixedSize(horizontal: false, vertical: true)
-        } else if call.install != nil {
+        } else if call.isInstall {
             // A held install: the version goes live from its card, then Coach hears (as the phones say it).
             Text(words("needs_you.install_from_card")).font(.system(size: 13)).foregroundColor(Theme.soft)
                 .fixedSize(horizontal: false, vertical: true)

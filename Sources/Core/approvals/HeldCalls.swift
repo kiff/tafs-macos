@@ -40,6 +40,9 @@ struct HeldCall: Decodable, Identifiable, Equatable {
     /// any other call, or one whose arguments don't name both. Whether it's Coach's is checked against Coach's agent.
     var install: Install?
     struct Install: Equatable { let taf: String; let n: Int }
+    /// A held `version_install`, whatever its arguments: never approved from its card, even one whose arguments don't read
+    /// (no taf, an `n` that isn't a whole number), since approving one says "installed" for a version that isn't live.
+    var isInstall: Bool { action == "version_install" }
     /// KIFF's id for the call the hold is of (`proposal_id`): what the Record's line is matched by.
     let proposalID: String?
     /// What KIFF holds it as (`kind`): a Card unit request ("card_unit") isn't a held call.
