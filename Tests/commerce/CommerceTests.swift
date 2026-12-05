@@ -63,7 +63,9 @@ let commerceTests: [Test] = [
             try expect(product.url.hasPrefix("https://"), product.url)
             try expectEqual(URL(string: product.url)?.host?.hasSuffix(product.shop.domain), true)
             try expect(!product.thumbRef.isEmpty && !product.thumbRef.contains("/"), "a ref, never an address: \(product.thumbRef)")
+            #if canImport(Darwin)
             try expect(product.price.written(try words("en")) != nil, product.currency)
+            #endif
         }
     },
     Test("screen 3: a late, lower price comes as its own card with what it beats, in the same currency") {
@@ -135,6 +137,11 @@ let commerceTests: [Test] = [
             for product in products { try expectEqual(product.currency, search.currency) }
         }
         let english = try words("en")
+        #if !canImport(Darwin)
+        // Off Apple's platforms the formatter's minor digits aren't ISO 4217's, so every currency is refused, never drawn wrong.
+        try expectEqual(Commerce.minorDigits("JPY"), nil)
+        try expectEqual(Commerce.Money(minor: 58000, currency: "JPY").written(english), nil)
+        #else
         try expectEqual(Commerce.Money(minor: 58000, currency: "JPY").written(english), "¥58,000")
         let arabic = try words("ar")
         let aed = try Commerce.Money(minor: 129900, currency: "AED").written(arabic).unwrap("AED")
@@ -149,6 +156,7 @@ let commerceTests: [Test] = [
         }
         try expect(try Commerce.Money(minor: 1250, currency: "KWD").written(english).unwrap("KWD").contains("1.250"), "KWD keeps 3 digits")
         // Not ISO 4217's three capitals, or unknown to the platform: refused, never guessed.
+        #endif
         for code in ["eur", "EU", "EURO", "XYZ", "€", ""] { try expect(Commerce.minorDigits(code) == nil, code) }
     },
 ]

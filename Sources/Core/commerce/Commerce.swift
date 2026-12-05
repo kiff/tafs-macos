@@ -12,14 +12,21 @@ enum Commerce {
     /// 0 for JPY, 3 for KWD, so an amount in any of the countries KIFF sells in is drawn. A code the platform doesn't know,
     /// or one not written as ISO 4217's three capitals, is refused, never guessed: its amounts aren't drawn
     /// (`Money.written` answers nil).
+    ///
+    /// Off Apple's platforms (core's Linux build), swift-corelibs-foundation's currency formatter gives every currency two
+    /// digits ("¥580.00" for ¥58,000), so its answer isn't ISO 4217's: every code is refused there, never drawn wrong.
     static func minorDigits(_ currency: String) -> Int? {
         guard currency.count == 3, currency.allSatisfy({ ("A"..."Z").contains($0) }),
               Locale.isoCurrencyCodes.contains(currency) else { return nil }
+        #if canImport(Darwin)
         let formatter = NumberFormatter()
         formatter.numberStyle = .currency
         formatter.currencyCode = currency
         let digits = formatter.maximumFractionDigits
         return (0...3).contains(digits) ? digits : nil
+        #else
+        return nil
+        #endif
     }
 
     /// An amount in a currency's minor units.
