@@ -130,6 +130,9 @@ enum Thread {
         /// The rules notice a `confirm` agrees to (`agrees`: the notice's id, docs/coach.md): its Agree only counts after
         /// the person read those rules, so its Agree is drawn only under that notice (`Page.mayAgree`).
         var agrees: String?
+        /// How many rules a rules `notice` carries (`rules`, tafs cloud's, never drawn): nil when it carries none, or none
+        /// that reads as a list. Its Agree stands only when its text has a row for each (`Page.mayAgree`).
+        var ruleCount: Int?
         /// What changed, in the owner's language (`taf.note`), on an improvement.
         var tafNote: String?
         /// What came of a hand-over, once tafs cloud answered it.
@@ -377,7 +380,7 @@ enum Thread {
         /// A card item is `{key, session, answer?, component: {…}}`: what the agent showed is
         /// under `component`, what tafs cloud keeps about it beside it.
         enum CardKeys: String, CodingKey { case key, session, answer, component, at }
-        enum ComponentKeys: String, CodingKey { case id, type, title, text, options, waits, steps, line, tone, taf, tools, connection, service, note, yes, no, questions, wider, grant, draft, signs, agrees, tafID = "taf_id", draftID = "draft_id" }
+        enum ComponentKeys: String, CodingKey { case id, type, title, text, options, waits, steps, line, tone, taf, tools, connection, service, note, yes, no, questions, wider, grant, draft, signs, agrees, rules, tafID = "taf_id", draftID = "draft_id" }
         enum PlanKeys: String, CodingKey { case label, status }
         enum TafKeys: String, CodingKey { case name, agent, improves, note }
         enum OutcomeKeys: String, CodingKey { case tafID = "taf_id", version, failed, planNeeded = "plan_needed" }
@@ -505,6 +508,8 @@ enum Thread {
                     made.note = text(.note)
                     made.yes = text(.yes)
                     made.agrees = text(.agrees)
+                    // Only the count is read: a rule's content is tafs cloud's, and what the person reads is the text.
+                    made.ruleCount = (try? shown.decode([JSONValue].self, forKey: .rules))?.count
                     made.no = text(.no)
                     if let taf = try? shown.nestedContainer(keyedBy: TafKeys.self, forKey: .taf) {
                         func named(_ key: TafKeys) -> String? { ((try? taf.decodeIfPresent(String.self, forKey: key)) ?? nil).flatMap { $0.isEmpty ? nil : $0 } }
@@ -692,10 +697,11 @@ enum Thread {
             return items.contains { if case .card(let shown, _) = $0 { return shown.id == a.id && shown.type == a.type } else { return false } }
         }
 
-        /// Whether an Agree on this card stands under rules the person read here, as tafs cloud judges it: the card names
-        /// a notice (`agrees`), and the **newest** `notice` with that id above the card (Coach reuses ids, and tafs cloud
-        /// counts the newest) has its `text` (every rule, the words to draw; its `lines` are the same words as data and
-        /// its `rules` tafs cloud's, never drawn). An older one with words never stands in for a newer empty one.
+        /// Whether an Agree on this card stands under rules the person read here, as tafs cloud judges it at Agree: the card
+        /// names a notice (`agrees`), and the **newest** `notice` with that id above the card (Coach reuses ids, and tafs
+        /// cloud counts the newest) carries a `rules` list with at least one rule, and its `text` has at least as many
+        /// non-empty rows (split on line breaks) as it has rules. A notice with fewer rows than rules didn't show them all,
+        /// so nothing is agreed blind. An older one with words never stands in for a newer one.
         func mayAgree(_ card: Card) -> Bool {
             guard let notice = card.agrees else { return false }
             // This showing of the card: a card shown again keeps its key, so it's found as itself (its time and answer
@@ -708,7 +714,9 @@ enum Thread {
                 guard case .card(let shown, _) = item, shown.id == notice, shown.type == "notice" else { continue }
                 newest = shown
             }
-            return newest?.text != nil
+            guard let newest, let text = newest.text, let rules = newest.ruleCount, rules > 0 else { return false }
+            let rows = text.split(whereSeparator: \.isNewline).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+            return rows.count >= rules
         }
 
         /// The options to draw on a card: an Agree (value `agree`) only where `mayAgree` holds, whether or not the card
