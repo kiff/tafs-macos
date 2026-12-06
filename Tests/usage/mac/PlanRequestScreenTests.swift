@@ -20,8 +20,8 @@ private func model(_ kiff: [(Int, String)], signed: Bool = true,
 
 let usageRequestScreenTests: [Test] = [
     Test("Raise the limit asks the owner first, every time; closed, nothing is built or sent; then a signed PUT and the balance read again", awaiting: { @MainActor in
-        let offered = #"{"balance":{"state":"ok","words":"820 credits left","raise":{"words":"Raise the spend limit to €2,000","from_cents":100000}}}"#
-        let raised = #"{"balance":{"state":"ok","words":"1,820 credits left","raise":{"words":"Raise the spend limit to €3,000","from_cents":200000}}}"#
+        let offered = #"{"balance":{"state":"ok","words":"820 credits left","raise":{"words":"Raise the spend limit to €2,000","from_cents":100000,"currency":"EUR"}}}"#
+        let raised = #"{"balance":{"state":"ok","words":"1,820 credits left","raise":{"words":"Raise the spend limit to €3,000","from_cents":200000,"currency":"EUR"}}}"#
         let cloud = CannedTransport([(200, offered), (200, creditsAnswer), (200, raised), (200, creditsAnswer), (200, raised), (200, creditsAnswer)])
         let kiff = CannedTransport([(200, teamUsage), (200, "{}"), (200, teamUsage), (200, teamUsage)])
         var asked: [String] = []
@@ -53,7 +53,7 @@ let usageRequestScreenTests: [Test] = [
         try expectEqual(now.raise?.fromCents, 200000)
     }),
     Test("a raise KIFF refuses as changed reads the balance again and says so; at the ceiling it says to contact KIFF", awaiting: { @MainActor in
-        let offered = #"{"balance":{"state":"ok","words":"820 credits left","raise":{"words":"Raise the spend limit to €2,000","from_cents":100000}}}"#
+        let offered = #"{"balance":{"state":"ok","words":"820 credits left","raise":{"words":"Raise the spend limit to €2,000","from_cents":100000,"currency":"EUR"}}}"#
         let cloud = CannedTransport([(200, offered), (200, creditsAnswer), (200, offered), (200, creditsAnswer)])
         let kiff = CannedTransport([(200, teamUsage), (409, #"{"error":"limit_changed"}"#), (200, teamUsage), (409, #"{"error":"limit_ceiling"}"#)])
         let account = AccountClient(transport: kiff, session: session, sign: { _ in "t=x,v1=SIG" })

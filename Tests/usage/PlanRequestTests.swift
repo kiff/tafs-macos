@@ -45,10 +45,18 @@ let usageRequestTests: [Test] = [
             try expectEqual(r?.currency, nil)
             try expectEqual(r?.fromCents, 150000)
         }
+        // Raise is offered only with the limit now drawn: no currency, a bad one, or one ISO gives no digits is no Raise.
+        try expect(eur?.drawn == true, "EUR is drawn")
+        try expect(try raise(#","currency":"JPY""#)?.drawn == true, "JPY is drawn, at 0 digits")
+        try expect(try raise("")?.drawn == false, "no currency, no Raise")
+        try expect(try raise(#","currency":"XAU""#)?.drawn == false, "no digits, no Raise")
+        try expect(try raise(#","currency":"ZZZ""#)?.drawn == false, "unlisted, no Raise")
         // Drawn above Raise the limit, as the iPad's, and the confirm step is unchanged (sources).
         let view = try String(contentsOf: URL(fileURLWithPath: "Sources/App/usage/UsageView.swift"), encoding: .utf8)
         try expect(view.contains("if let from = raise.fromLine(words) {"), "the line is drawn")
         try expect(view.contains(#"Words.app("usage.raise_limit.prompt") + ": " + raise.words) }"#), "the prompt is as before")
+        try expect(view.contains("let raise = balance.raise, raise.drawn else {"), "nothing is signed without the line")
+        try expect(view.contains("return balance.raise?.drawn == true"), "a request's Raise needs the line too")
     },
     Test("Raise the limit is KIFF's PUT from the limit seen, signed by the device key; the balance reads tafs cloud's offer", awaiting: {
         let (client, transport) = account([(200, "{}")])

@@ -60,6 +60,10 @@ enum Usage {
                 return words("usage.raise_limit.from", ["amount": amount])
             }
 
+            /// The limit now can be drawn: a currency ISO 4217 gives digits for. Only then is Raise offered, and signed, as
+            /// Windows and Linux: the signature covers `from_cents`, so it's never signed without the line that shows it.
+            var drawn: Bool { currency.flatMap(Self.decimals) != nil }
+
             /// A currency's decimals as ISO 4217's list has them (its minor unit), from the shared table (`CurrencyDigits`),
             /// never the system's, so a Mac and the Linux tests write the same figure. Nil for a code with none, or not listed.
             static func decimals(_ currency: String) -> Int? { CurrencyDigits.of(currency) }
