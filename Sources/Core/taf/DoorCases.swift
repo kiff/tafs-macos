@@ -60,11 +60,18 @@ struct DoorCase: Decodable, Equatable, Identifiable {
     /// The actions this build can take: anything tafs cloud offers later isn't drawn, never guessed at (as Android).
     static let actionsKnown: Set<String> = ["send", "edit", "reply_myself", "close", "archive", "keep", "undo", "pair", "do_it", "connect_app"]
 
+    /// The signed actions this Mac has a signed act for (`KeyAct.caseAction`).
+    static let signable: Set<String> = ["send", "reply_myself"]
+
     /// The buttons this case draws, in tafs cloud's order: only ones this build can take, each with a label; a signed one
     /// only with tafs cloud's prompt words (nothing is signed under the app's own); Edit only beside Send (as Android).
     var drawnActions: [Action] {
         let blank = { (s: String?) in (s ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-        let shown = actions.filter { Self.actionsKnown.contains($0.id) && !blank($0.label) && (!$0.isSigned || !blank($0.prompt)) }
+        // A signed action is drawn only where this Mac has its signed act (Send, Reply myself): any other one tafs cloud marks
+        // signed would be a button that sends nothing, so it isn't drawn.
+        let shown = actions.filter {
+            Self.actionsKnown.contains($0.id) && !blank($0.label) && (!$0.isSigned || (!blank($0.prompt) && Self.signable.contains($0.id)))
+        }
         return shown.filter { $0.id != "edit" || shown.contains { $0.id == "send" } }
     }
 

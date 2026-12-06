@@ -344,7 +344,11 @@ final class DoorsModel: ObservableObject {
             guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
             signedAct = .caseAction(taf: taf, case: view.id, action: "reply_myself", text: text, textSHA256: Self.textSHA256(text))
         default:
-            break
+            // A signed action this build has no signed act for: refused here, never sent on the plain path.
+            if action.isSigned {
+                error = Words.app("chat.not_sent_short")
+                return false
+            }
         }
         var assertion: String?
         if let act = signedAct {
@@ -368,8 +372,10 @@ final class DoorsModel: ObservableObject {
             await loadCases()
             return true
         } catch {
-            self.error = (error as? CloudRefusal)?.words ?? NeedsYouModel.why(error)
+            // Read again first, then say why: the re-read clears the error, so the refusal's words are set after it.
+            let why = (error as? CloudRefusal)?.words ?? NeedsYouModel.why(error)
             await open(case: view.id)
+            self.error = why
             return false
         }
     }
