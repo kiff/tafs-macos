@@ -68,6 +68,9 @@ enum KeyAct: Equatable {
     /// Answers a writer the taf couldn't help, in the owner's own words (tafs cloud's `unanswered`): the same route as a
     /// held reply, `{action: "send", text, text_sha256}`, the SHA-256 of the text exactly as typed, so only that text goes.
     case sendOwnReply(taf: String, run: String, text: String, textSHA256: String)
+    /// A case's signed action (`send` or `reply_myself`, docs/doors.md "Cases"): `{action, text?, text_sha256}`, the SHA-256
+    /// of the exact text sent, the draft as drawn (no text) or the owner's own words.
+    case caseAction(taf: String, case: String, action: String, text: String?, textSHA256: String)
     /// Sharing a taf's KIFF agent with a group or one person (the iPad's `KIFFClient.share(agent:with:)`):
     /// `POST /v1/agents/{agent}/grants` with the share, and stopping (`unshare(agent:from:)`): `DELETE` with the group
     /// or the subject in the query and `{}`. KIFF takes each as an approval (`PhoneApprovalRules`), so each is the key's,
@@ -100,7 +103,7 @@ enum KeyAct: Equatable {
         case .installVersion: return "POST"
         case .discardSettingUp: return "POST"
         case .reopenAPIDoor: return "PATCH"
-        case .newAPIDoorKey, .addDraftedAPIDoor, .sendHeldReply, .sendOwnReply: return "POST"
+        case .newAPIDoorKey, .addDraftedAPIDoor, .sendHeldReply, .sendOwnReply, .caseAction: return "POST"
         case .revokeAPIDoorKey, .removeAPIDoor: return "DELETE"
         case .share: return "POST"
         case .unshare: return "DELETE"
@@ -124,6 +127,7 @@ enum KeyAct: Equatable {
             return "/v1/tafs/\(CloudClient.escaped(taf))/doors/\(CloudClient.escaped(door))"
         case .addDraftedAPIDoor(let taf, _): return "/v1/tafs/\(CloudClient.escaped(taf))/doors"
         case .sendHeldReply(let taf, let run, _), .sendOwnReply(let taf, let run, _, _): return "/v1/tafs/\(CloudClient.escaped(taf))/doors/replies/\(CloudClient.escaped(run))"
+        case .caseAction(let taf, let id, _, _, _): return "/v1/tafs/\(CloudClient.escaped(taf))/cases/\(CloudClient.escaped(id))/actions"
         case .newAPIDoorKey(let taf, let door, _):
             return "/v1/tafs/\(CloudClient.escaped(taf))/doors/\(CloudClient.escaped(door))/keys"
         case .revokeAPIDoorKey(let taf, let door, let key):
@@ -171,6 +175,14 @@ enum KeyAct: Equatable {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
             return (try? encoder.encode(["action": "send", "text": text, "text_sha256": hash])) ?? Data()
+        // `{"action":…,"text":…,"text_sha256":…}`, sorted keys, the text only when the owner's words go: the exact bytes
+        // that are signed and sent.
+        case .caseAction(_, _, let action, let text, let hash):
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+            var body = ["action": action, "text_sha256": hash]
+            if let text { body["text"] = text }
+            return (try? encoder.encode(body)) ?? Data()
         // `{"name":…}`, as the iPad's `newKeyBody`: the exact bytes that are signed and sent.
         case .newAPIDoorKey(_, _, let name):
             let encoder = JSONEncoder()
@@ -226,7 +238,7 @@ enum KeyAct: Equatable {
         // The change in the person's words, the line Touch ID asked with ("Add {name} to {group}"), in `device`'s place.
         case .setMember: return device
         // tafs cloud's own prompt for it ("Send this reply to Ben"), in `device`'s place.
-        case .sendHeldReply, .sendOwnReply: return device
+        case .sendHeldReply, .sendOwnReply, .caseAction: return device
         // tafs cloud's prompt from the check this Mac rebuilt, naming the sender and every host signed.
         case .signBrand(let check): return check.prompt
         }
