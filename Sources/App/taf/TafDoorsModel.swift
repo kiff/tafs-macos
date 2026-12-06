@@ -34,7 +34,11 @@ final class DoorsModel: ObservableObject {
         self.taf = taf
     }
 
-    var openKnocks: [TafDoors.Knock] { knocks.filter { $0.state == "open" } }
+    /// The open knocks to draw: one on a drawn case is on that case's thread instead (the chat, the door and Activity alike).
+    var openKnocks: [TafDoors.Knock] { knocks.filter { $0.state == "open" && !isCovered($0.caseID) } }
+    /// The held replies and the writers it couldn't answer to draw: one on a drawn case is on that case's thread instead.
+    var shownReplies: [TafDoors.HeldReply] { replies.filter { !isCovered($0.caseID) } }
+    var shownUnanswered: [TafDoors.Unanswered] { unanswered.filter { !isCovered($0.caseID) } }
 
     /// The apps that can still be turned on: one door of each per taf.
     var addable: [TafDoors.App] {
@@ -293,6 +297,20 @@ final class DoorsModel: ObservableObject {
 
     /// Reads the threads, on Activity after the doors: none where tafs cloud keeps none (404 reads as no cases, as
     /// Android); a failed read keeps the last. A read a change from this Mac overtook is dropped, as the doors' read is.
+    /// Whether an item (a knock, a held reply, a writer the taf couldn't answer) is on a case drawn from the cases list: it's
+    /// drawn on that case's thread only, never twice, on every screen. The lists stay whole and are filtered when drawn, so an
+    /// item whose case leaves the list shows again at once.
+    func isCovered(_ caseID: String?) -> Bool {
+        guard let caseID else { return false }
+        return cases.contains { $0.id == caseID }
+    }
+
+    /// The doors, then the cases with them, so every screen leaves the same covered items out from the first draw.
+    func loadWithCases() async {
+        await load()
+        await loadCases()
+    }
+
     func loadCases() async {
         let begun = changes
         do {

@@ -132,7 +132,26 @@ private let readBegunBeforeARefusedChange: Test = Test("a read begun before a re
 })
 
 /// Each read-race test is its own value: in one array literal with the rest, Swift 5.7 takes too long to type-check it.
-let tafDoorsMacTests: [Test] = [readBegunBeforeAChange, readBegunDuringAChange, readBegunBeforeARefusedChange] + [
+private let coveredItemsLeftOut = Test("a knock, held reply or writer on a drawn case is drawn only on its thread, on every screen; the lists stay whole, and one on a case not drawn stays", awaiting: { @MainActor in
+    let rw = ##""words":{"line":"Rae wrote a reply to Ben.","send":"Send","discard":"Don't send","prompt":"Send this reply to Ben","changed":"Changed."}"##
+    let uw = ##""words":{"line":"Rae can't do what Ben asked.","reply":"Answer them yourself","ignore":"Ignore","prompt":"Send your answer to Ben","changed":"Nothing was sent."}"##
+    let page = ##"{"doors":[],"apps":[],"knocks":[{"id":"k1","door":"email","app":"email","from":"ana@northwind.example","proof":"pass","text":"Hi","at":"2026-12-06T10:00:00Z","state":"open","case":"c-ana"},{"id":"k2","door":"email","app":"email","from":"bo@example.com","proof":"pass","text":"Hi","at":"2026-12-06T10:01:00Z","state":"open","case":"c-not-listed"}],"replies":[{"run":"run2","door":"email","to":"Ben","subject":"Order 4471","text":"Hi","text_sha256":"h",\##(rw),"case":"c-ben"}],"unanswered":[{"run":"run4","door":"email","to":"Ben","cant_do":"no_app",\##(uw),"case":"c-ben-2"},{"run":"run5","door":"email","to":"Cy","cant_do":"no_app",\##(uw)}]}"##
+    let row = { (id: String) in #"{"id":"\#(id)","door":"email","from":"a@b.example","status":"waiting_on_you","at":"2026-12-06T10:00:00.000Z","messages":1,"actions":[]}"# }
+    let list = #"{"cases":["# + [row("c-ana"), row("c-ben"), row("c-ben-2")].joined(separator: ",") + "]}"
+    let one = #"{"cases":["# + row("c-ben") + "]}"
+    let (model, _) = doors([(200, page), (200, list), (200, one)])
+    // The cases with the doors: every screen leaves the covered items out from the first draw, the lists whole.
+    await model.loadWithCases()
+    try expectEqual(model.knocks.map(\.id), ["k1", "k2"])
+    try expectEqual(model.openKnocks.map(\.id), ["k2"])
+    try expectEqual(model.shownReplies.map(\.run), [])
+    try expectEqual(model.shownUnanswered.map(\.run), ["run5"])
+    // A case that leaves the list: its knock shows again at the next draw.
+    await model.loadCases()
+    try expectEqual(model.openKnocks.map(\.id), ["k1", "k2"])
+})
+
+let tafDoorsMacTests: [Test] = [readBegunBeforeAChange, readBegunDuringAChange, readBegunBeforeARefusedChange, coveredItemsLeftOut] + [
     Test("the doors are read again quietly when a read fails; only one that keeps failing says so", awaiting: { @MainActor in
         let (flaky, transport) = doors([(503, ""), (200, doorPage)])
         await flaky.load()
