@@ -20,6 +20,19 @@ private func cloud(_ answers: [(Int, String)]) -> (CloudClient, CannedTransport)
 }
 
 let overviewHomeTests: [Test] = [
+    Test("Home's look: the mascot's motion read leniently, none when Home sends no look, still under Reduce Motion, sizes by the drawn face") {
+        func page(_ look: String) throws -> Home.Page {
+            try JSONDecoder().decode(Home.Page.self, from: Data(#"{"tafs":[]\#(look)}"#.utf8))
+        }
+        try expectEqual(try page("").mascotMotion, nil as MascotMotion?)
+        try expectEqual(try page(#","look":{"mascot_motion":" STILL "}"#).mascotMotion, .still as MascotMotion?)
+        try expectEqual(try page(#","look":{"mascot_motion":"fancy"}"#).mascotMotion, .simple as MascotMotion?)
+        try expectEqual(try page(#","look":"rich""#).mascotMotion, .simple as MascotMotion?)
+        for served in [MascotMotion.simple, .rich, .still] { try expectEqual(served.shown(reduceMotion: true), .still) }
+        try expectEqual(MascotMotion.rich.shown(reduceMotion: false), .simple)
+        try expect(abs(MascotTiming.floatPoints(MascotTiming.buttonFace) - 3) < 0.001 && abs(MascotTiming.floatPoints(MascotTiming.callFace) - 8) < 0.001, "3 at 46, 8 at 200")
+        try expect(abs(MascotTiming.bouncePoints(MascotTiming.callFace) - 14) < 0.001 && abs(MascotTiming.dotPoints(MascotTiming.callFace) - 6) < 0.001, "the call's bounce and dots")
+    },
     Test("a taf's status is tafs cloud's, active when it isn't sent, as the iPad's CloudTaf.status") {
         func taf(_ fields: String) throws -> Home.Taf {
             try AccountClient.decoder.decode(Home.Taf.self, from: Data((#"{"kiff_agent":"a1","name":"Refunds","#  + fields + "}").utf8))
