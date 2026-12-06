@@ -158,6 +158,20 @@ let tafDoorsMacTests: [Test] = [readBegunBeforeAChange, readBegunDuringAChange, 
         await model.answer(knock, "ignore")
         try expectEqual(model.error, "That's a lot of messages in a few minutes. Wait a little, then send it again: nothing was sent.")
     }),
+    Test("a case action tafs cloud refuses reads the case again and keeps the refusal's words; a signed action with no signed act here sends nothing", awaiting: { @MainActor in
+        let lean = #"{"id":"c1","door":"email","from":"a@b.example","status":"handled","at":"2026-12-06T01:00:00.000Z","actions":[{"id":"archive","label":"Archive"},{"id":"later","label":"Later","signed":true,"prompt":"p"}]}"#
+        let (model, transport) = doors([(409, #"{"error":"action_not_offered","words":"That can't be done on this thread now."}"#), (200, lean)])
+        let view = try AccountClient.decoder.decode(DoorCase.self, from: Data(lean.utf8))
+        let taken = await model.act(view, view.actions[0], text: nil)
+        try expect(!taken, "refused")
+        try expectEqual(transport.sent.map { $0.method + " " + $0.path }, ["POST /v1/tafs/taf-1/cases/c1/actions", "GET /v1/tafs/taf-1/cases/c1"])
+        try expectEqual(model.openCase?.id, "c1")
+        try expectEqual(model.error, "That can't be done on this thread now.")
+        let before = transport.sent.count
+        let signedTaken = await model.act(view, view.actions[1], text: nil)
+        try expect(!signedTaken, "a signed action this build can't sign")
+        try expectEqual(transport.sent.count, before)
+    }),
     Test("a Slack door with its channel's subscription isn't removed from this Mac, which has no planque connection to stop it", awaiting: { @MainActor in
         let slack = ##"{"doors":[{"id":"s1","app":"slack","kind":"slack","label":"Slack","open":true,"address":"#support","proof":"proven","how":"h","keys":[],"today":0,"limit":20,"resting":false,"grant":"g1","channel":"C1","trigger":"t1"}],"apps":[],"knocks":[]}"##
         let (model, transport) = doors([(200, slack)])
