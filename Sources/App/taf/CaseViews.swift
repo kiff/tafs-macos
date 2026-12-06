@@ -100,6 +100,7 @@ struct CaseThreadView: View {
     @ViewBuilder private func actionButton(_ action: DoorCase.Action) -> some View {
         let enabled = !doors.busy && (action.id != "reply_myself" || !replying || !blank(own))
             && (action.id != "do_it" || !asking || !blank(say))
+            && (action.id != "send" || !editing || !blank(edited))
         if action.isSigned {
             Button { tap(action) } label: {
                 HStack(spacing: 8) {

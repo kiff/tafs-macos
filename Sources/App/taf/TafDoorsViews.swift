@@ -691,7 +691,8 @@ struct TafKnocksPanel: View {
                     ForEach(paired) { KnockCard(knock: $0, taf: taf, doors: doors, compact: true) }
                 }
             }
-            if !open.isEmpty || !doors.replies.isEmpty || !doors.unanswered.isEmpty, let error = doors.error {
+            // A failed read or action says so wherever there's something it was about: threads included.
+            if !open.isEmpty || !doors.replies.isEmpty || !doors.unanswered.isEmpty || !doors.cases.isEmpty, let error = doors.error {
                 Text(verbatim: error).font(.system(size: 13)).foregroundColor(Theme.no)
             }
         }

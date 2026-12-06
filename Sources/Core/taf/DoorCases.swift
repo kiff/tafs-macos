@@ -45,7 +45,17 @@ struct DoorCase: Decodable, Equatable, Identifiable {
     }
 
     /// Who wrote, as the screen names them: their name, else how the door has them.
-    var who: String { name.flatMap { $0.isEmpty ? nil : $0 } ?? from }
+    var who: String { name.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 } ?? from }
+
+    /// Send's signed act: the draft as drawn (its hash only), or the owner's edit of it (the text and its own hash). Nil unless
+    /// this Mac's hash of the draft drawn is tafs cloud's (`drawnAsServed`), so nothing is signed for a draft that changed.
+    func sendAct(taf: String, edited: String?, hash: (String) -> String) -> KeyAct? {
+        guard let draft = proposal?.draft, draft.drawnAsServed(hash) else { return nil }
+        if let edited, edited != draft.text {
+            return .caseAction(taf: taf, case: id, action: "send", text: edited, textSHA256: hash(edited))
+        }
+        return .caseAction(taf: taf, case: id, action: "send", text: nil, textSHA256: draft.textSHA256)
+    }
 
     /// The actions this build can take: anything tafs cloud offers later isn't drawn, never guessed at (as Android).
     static let actionsKnown: Set<String> = ["send", "edit", "reply_myself", "close", "archive", "keep", "undo", "pair", "do_it", "connect_app"]
@@ -176,7 +186,7 @@ struct DoorCaseRow: Decodable, Equatable, Identifiable {
         actions = try c.decodeIfPresent([DoorCase.Action].self, forKey: .actions) ?? []
     }
 
-    var who: String { name.flatMap { $0.isEmpty ? nil : $0 } ?? from }
+    var who: String { name.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 } ?? from }
 }
 
 /// The list, read whole: a row that doesn't read fails the read, so the screen keeps its last list and says it wasn't read,
@@ -188,6 +198,9 @@ struct DoorCaseList: Decodable, Equatable {
         cases = try decoder.container(keyedBy: CodingKeys.self).decodeIfPresent([DoorCaseRow].self, forKey: .cases) ?? []
     }
 }
+
+/// A signed action (Send, Reply myself) asked of the unsigned path: refused here, before anything is sent.
+struct CaseActionUnsigned: Error, Equatable {}
 
 extension CloudClient {
     func casesPath(_ taf: String) -> String { "/v1/tafs/\(Self.escaped(taf))/cases" }
@@ -206,6 +219,8 @@ extension CloudClient {
     /// One of the case's unsigned actions (Close, Archive, Keep, Undo, Pair, Do it with what to do). A signed one goes
     /// through `KeyAct.caseAction` and `signedDoorChange`, never here. An action the case doesn't offer now is 409.
     func caseAction(_ taf: String, case id: String, action: String, say: String? = nil) async throws {
+        // A send never goes unsigned: Send and Reply myself only through `KeyAct.caseAction` and the key.
+        guard !DoorCase.Action(id: action, label: "").isSigned else { throw CaseActionUnsigned() }
         var body = ["action": action]
         if let say { body["say"] = say }
         _ = try await doorChange("POST", casesPath(taf) + "/\(Self.escaped(id))/actions", body: body)

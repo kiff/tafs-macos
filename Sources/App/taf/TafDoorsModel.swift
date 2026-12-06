@@ -336,13 +336,10 @@ final class DoorsModel: ObservableObject {
         var signedAct: KeyAct?
         switch action.id {
         case "send":
-            guard let draft = view.proposal?.draft else { return false }
-            guard draft.drawnAsServed(Self.textSHA256) else { await open(case: view.id); return false }
-            if let text, text != draft.text {
-                signedAct = .caseAction(taf: taf, case: view.id, action: "send", text: text, textSHA256: Self.textSHA256(text))
-            } else {
-                signedAct = .caseAction(taf: taf, case: view.id, action: "send", text: nil, textSHA256: draft.textSHA256)
-            }
+            // An edit cleared to nothing sends nothing.
+            if let text, text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return false }
+            guard let act = view.sendAct(taf: taf, edited: text, hash: Self.textSHA256) else { await open(case: view.id); return false }
+            signedAct = act
         case "reply_myself":
             guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
             signedAct = .caseAction(taf: taf, case: view.id, action: "reply_myself", text: text, textSHA256: Self.textSHA256(text))
