@@ -294,7 +294,7 @@ struct TafView: View {
             // What the chat places among its messages, as the iPad's `chatItems`: the Record's outcomes (the taf's
             // Activity) and the door's knocks, read here when the page hasn't read them yet.
             if let pages, case .loading = pages.activity { await pages.loadActivity() }
-            if let doors, doorsOffered, !doors.loaded { await doors.load() }
+            if let doors, doorsOffered, !doors.loaded { await doors.loadWithCases() }
         }
         .onReceive(Self.changes(pages, doors, needsYou)) { _ in extrasRead &+= 1 }
     }

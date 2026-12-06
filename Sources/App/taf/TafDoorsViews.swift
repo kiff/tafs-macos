@@ -99,7 +99,7 @@ struct DoorsListPanel: View {
             .buttonStyle(.plain)
             .disabled(!doors.loaded || doors.addable.isEmpty)
         }
-        .task { await doors.load() }
+        .task { await doors.loadWithCases() }
         .sheet(item: $editing) { door in
             DoorScreen(taf: taf, doors: doors, doorID: door.id, myEmail: myEmail, close: { editing = nil })
                 .environment(\.words, words)
@@ -138,7 +138,7 @@ struct DoorScreen: View {
         }
         .frame(width: 480, height: 620)
         .background(Theme.background)
-        .task { await doors.load() }
+        .task { await doors.loadWithCases() }
         .sheet(item: $pairing) { PairSheet(door: $0, doors: doors, close: { pairing = nil }).environment(\.words, words) }
         .alert(words("door.remove_title", ["door": confirmRemove?.label.lowercased() ?? ""]),
                isPresented: Binding(get: { confirmRemove != nil }, set: { if !$0 { confirmRemove = nil } })) {
@@ -676,9 +676,9 @@ struct TafKnocksPanel: View {
             }
             ForEach(doors.cases) { row in CaseRowCard(row: row) { Task { await doors.open(case: row.id) } } }
             // Replies waiting for the owner to send them, before the knocks, as on Android.
-            ForEach(doors.replies) { HeldReplyCard(reply: $0, doors: doors) }
+            ForEach(doors.shownReplies) { HeldReplyCard(reply: $0, doors: doors) }
             // Then the writers it couldn't help, each waiting for the owner's own answer.
-            ForEach(doors.unanswered) { UnansweredCard(item: $0, doors: doors, openConnect: openConnect, askCoach: askCoach) }
+            ForEach(doors.shownUnanswered) { UnansweredCard(item: $0, doors: doors, openConnect: openConnect, askCoach: askCoach) }
             if !waiting.isEmpty {
                 DoorPanel(stroke: Theme.amber.opacity(0.45)) {
                     Eyebrow(text: words("door.knocks_waiting"), color: Theme.amber)
@@ -692,10 +692,10 @@ struct TafKnocksPanel: View {
                 }
             }
             // A failed read or action says so wherever there's something it was about: threads included.
-            if !open.isEmpty || !doors.replies.isEmpty || !doors.unanswered.isEmpty || !doors.cases.isEmpty, let error = doors.error {
+            if !open.isEmpty || !doors.shownReplies.isEmpty || !doors.shownUnanswered.isEmpty || !doors.cases.isEmpty, let error = doors.error {
                 Text(verbatim: error).font(.system(size: 13)).foregroundColor(Theme.no)
             }
         }
-        .task(id: taf.id) { if offered { await doors.load(); await doors.loadCases() } }
+        .task(id: taf.id) { if offered { await doors.loadWithCases() } }
     }
 }

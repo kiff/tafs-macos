@@ -117,8 +117,10 @@ enum TafDoors {
         var dropped: Int = 0
         /// Its sender was paired from it; the message still waits.
         var paired = false
+        /// The case this knock is on, when tafs cloud keeps cases (`case`): a Mac that draws that case leaves the knock out.
+        var caseID: String? = nil
 
-        enum CodingKeys: String, CodingKey { case id, door, app, from, name, proof, subject, text, attachments, at, state, rest, dropped, paired }
+        enum CodingKeys: String, CodingKey { case id, door, app, from, name, proof, subject, text, attachments, at, state, rest, dropped, paired, caseID = "case" }
 
         var isLine: Bool { rest != nil }
         init(from decoder: Decoder) throws {
@@ -137,6 +139,7 @@ enum TafDoors {
             rest = try? c.decodeIfPresent(String.self, forKey: .rest)
             dropped = (try? c.decode(Int.self, forKey: .dropped)) ?? 0
             paired = (try? c.decode(Bool.self, forKey: .paired)) ?? false
+            caseID = try? c.decodeIfPresent(String.self, forKey: .caseID)
         }
 
         /// Who wrote, as the owner reads it.
@@ -191,6 +194,8 @@ enum TafDoors {
         /// `no_app` (the app it needs isn't connected), `other`, or `unfinished` (its run stopped before an answer).
         let cantDo: String
         let words: Words
+        /// The case this writer is on, when tafs cloud keeps cases (`case`): a Mac that draws that case leaves it out.
+        var caseID: String? = nil
 
         var id: String { run }
 
@@ -225,7 +230,7 @@ enum TafDoors {
             return (button, text)
         }
 
-        enum CodingKeys: String, CodingKey { case run, door, to, subject, cantDo = "cant_do", words }
+        enum CodingKeys: String, CodingKey { case run, door, to, subject, cantDo = "cant_do", words, caseID = "case" }
 
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -234,6 +239,7 @@ enum TafDoors {
             to = try c.decode(String.self, forKey: .to)
             subject = try c.decodeIfPresent(String.self, forKey: .subject)
             cantDo = try c.decode(String.self, forKey: .cantDo)
+            caseID = try? c.decodeIfPresent(String.self, forKey: .caseID)
             // Without its words it isn't drawn: it would have to be worded here.
             words = try c.decode(Words.self, forKey: .words)
             guard !run.isEmpty else {
@@ -271,7 +277,9 @@ enum TafDoors {
             let changed: String
         }
 
-        enum CodingKeys: String, CodingKey { case run, door, to, subject, text, textSHA256 = "text_sha256", words, concerns }
+        /// The case this reply is on, when tafs cloud keeps cases (`case`): a Mac that draws that case leaves the reply out.
+        var caseID: String? = nil
+        enum CodingKeys: String, CodingKey { case run, door, to, subject, text, textSHA256 = "text_sha256", words, concerns, caseID = "case" }
         /// One entry of `concerns`, read leniently: a line, or something that isn't one.
         private struct Concern: Decodable {
             let line: String?
@@ -286,6 +294,7 @@ enum TafDoors {
             subject = try c.decodeIfPresent(String.self, forKey: .subject)
             text = try c.decode(String.self, forKey: .text)
             textSHA256 = try c.decode(String.self, forKey: .textSHA256)
+            caseID = try? c.decodeIfPresent(String.self, forKey: .caseID)
             // A reply without its words isn't drawn: it would have to be worded here.
             words = try c.decode(Words.self, forKey: .words)
             if c.contains(.concerns), (try? c.decodeNil(forKey: .concerns)) != true {
