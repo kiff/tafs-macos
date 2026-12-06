@@ -1,0 +1,198 @@
+import Foundation
+
+/// A door's cases (kiff/tafs `docs/doors.md`, "Cases"), as the iPad's `TafsCloud.DoorCase`: one per mail thread, served the
+/// same way to every app. The Mac draws what tafs cloud sends and decides nothing itself: the case's status, its messages,
+/// the taf's proposal and its reason, and the only buttons it may draw (`actions`), each in tafs cloud's words. Kept only
+/// where tafs cloud keeps cases; elsewhere the list is empty and the held replies and knocks work as before.
+struct DoorCase: Decodable, Equatable, Identifiable {
+    let id: String
+    let door: String
+    var app: String? = nil
+    var label: String? = nil
+    let from: String
+    var name: String? = nil
+    var subject: String? = nil
+    /// `waiting_on_you`, `working`, `handled`, `waiting_on_them` or `closed`: tafs cloud's, never worked out here.
+    let status: String
+    var proposal: Proposal? = nil
+    var closed: Closed? = nil
+    let at: String
+    var messages: [Message] = []
+    var actions: [Action] = []
+
+    enum CodingKeys: String, CodingKey { case id, door, app, label, from, name, subject, status, proposal, closed, at, messages, actions }
+
+    init(id: String, door: String, from: String, status: String, at: String) {
+        self.id = id; self.door = door; self.from = from; self.status = status; self.at = at
+    }
+
+    /// As tafs cloud serves one case: a key it leaves out is an empty list, never a failed read.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        door = try c.decode(String.self, forKey: .door)
+        app = try c.decodeIfPresent(String.self, forKey: .app)
+        label = try c.decodeIfPresent(String.self, forKey: .label)
+        from = try c.decode(String.self, forKey: .from)
+        name = try c.decodeIfPresent(String.self, forKey: .name)
+        subject = try c.decodeIfPresent(String.self, forKey: .subject)
+        status = try c.decode(String.self, forKey: .status)
+        proposal = try c.decodeIfPresent(Proposal.self, forKey: .proposal)
+        closed = try c.decodeIfPresent(Closed.self, forKey: .closed)
+        at = try c.decode(String.self, forKey: .at)
+        messages = try c.decodeIfPresent([Message].self, forKey: .messages) ?? []
+        actions = try c.decodeIfPresent([Action].self, forKey: .actions) ?? []
+    }
+
+    /// Who wrote, as the screen names them: their name, else how the door has them.
+    var who: String { name.flatMap { $0.isEmpty ? nil : $0 } ?? from }
+
+    /// How the case was closed (`close` or `archive`), when, and until when Undo brings it back.
+    struct Closed: Decodable, Equatable {
+        let at: String
+        let how: String
+        var undoUntil: String? = nil
+        enum CodingKeys: String, CodingKey { case at, how, undoUntil = "undo_until" }
+    }
+
+    struct Proposal: Decodable, Equatable {
+        /// `draft`, `needs_you` or `archive`.
+        let kind: String
+        var reason: Reason? = nil
+        var draft: Draft? = nil
+        /// Why the taf couldn't answer (`no_app`, …), in tafs cloud's word, and what it needs.
+        var cantDo: String? = nil
+        var needs: [String]? = nil
+        enum CodingKeys: String, CodingKey { case kind, reason, draft, cantDo = "cant_do", needs }
+    }
+
+    /// The taf's one line for the owner, labelled as the taf's. It decides nothing, and is drawn as given.
+    struct Reason: Decodable, Equatable {
+        var by: String? = nil
+        let label: String
+        let text: String
+        enum CodingKeys: String, CodingKey { case by, label, text }
+        /// Drawn only as the taf's, with a label and a text that aren't blank, as every app draws it.
+        var shown: Bool {
+            by == "taf" && !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+    }
+
+    /// The taf's held reply: to the thread's sender only, with tafs cloud's hash of its exact text.
+    struct Draft: Decodable, Equatable {
+        let to: String
+        var name: String? = nil
+        let subject: String
+        let text: String
+        let textSHA256: String
+        enum CodingKeys: String, CodingKey { case to, name, subject, text, textSHA256 = "text_sha256" }
+        /// The text drawn here is the text tafs cloud holds: `hash` of it (this Mac's SHA-256, hex, of its UTF-8) equals
+        /// `text_sha256`. Only then is Send of the draft as drawn offered and signed, as the other apps.
+        func drawnAsServed(_ hash: (String) -> String) -> Bool { hash(text) == textSHA256 }
+    }
+
+    /// One message on the thread. A message in has its own id; a reply sent has none, so the screen keys them by place.
+    struct Message: Decodable, Equatable {
+        var id: String? = nil
+        /// `in` (the writer's) or `out` (a reply sent).
+        let dir: String
+        let from: String
+        var name: String? = nil
+        var to: String? = nil
+        var subject: String? = nil
+        var text: String? = nil
+        var attachments: Int? = nil
+        var proof: String? = nil
+        /// A reply's sender: `taf` (sent on its own) or `owner`.
+        var by: String? = nil
+        let at: String
+        var run: String? = nil
+        enum CodingKeys: String, CodingKey { case id, dir, from, name, to, subject, text, attachments, proof, by, at, run }
+    }
+
+    /// One button: what's sent, its words, and for the signed ones the words the security key's sheet shows.
+    struct Action: Decodable, Equatable, Identifiable {
+        let id: String
+        let label: String
+        var signed: Bool? = nil
+        var prompt: String? = nil
+        enum CodingKeys: String, CodingKey { case id, label, signed, prompt }
+        /// Signed when tafs cloud marks it, and always for Send and Reply myself, so a send never goes unsigned.
+        var isSigned: Bool { signed == true || id == "send" || id == "reply_myself" }
+    }
+}
+
+/// One row of the list, as tafs cloud serves it: the case's head, with its proposal's kind only and its messages counted.
+/// Its thread is read by `doorCase`.
+struct DoorCaseRow: Decodable, Equatable, Identifiable {
+    let id: String
+    let door: String
+    var app: String? = nil
+    var label: String? = nil
+    let from: String
+    var name: String? = nil
+    var subject: String? = nil
+    let status: String
+    /// The proposal's kind: `draft`, `needs_you` or `archive`.
+    var proposal: String? = nil
+    var closed: DoorCase.Closed? = nil
+    let at: String
+    /// How many messages the thread has.
+    var messages: Int = 0
+    var actions: [DoorCase.Action] = []
+
+    enum CodingKeys: String, CodingKey { case id, door, app, label, from, name, subject, status, proposal, closed, at, messages, actions }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        door = try c.decode(String.self, forKey: .door)
+        app = try c.decodeIfPresent(String.self, forKey: .app)
+        label = try c.decodeIfPresent(String.self, forKey: .label)
+        from = try c.decode(String.self, forKey: .from)
+        name = try c.decodeIfPresent(String.self, forKey: .name)
+        subject = try c.decodeIfPresent(String.self, forKey: .subject)
+        status = try c.decode(String.self, forKey: .status)
+        proposal = try c.decodeIfPresent(String.self, forKey: .proposal)
+        closed = try c.decodeIfPresent(DoorCase.Closed.self, forKey: .closed)
+        at = try c.decode(String.self, forKey: .at)
+        messages = try c.decodeIfPresent(Int.self, forKey: .messages) ?? 0
+        actions = try c.decodeIfPresent([DoorCase.Action].self, forKey: .actions) ?? []
+    }
+
+    var who: String { name.flatMap { $0.isEmpty ? nil : $0 } ?? from }
+}
+
+/// The list, read whole: a row that doesn't read fails the read, so the screen keeps its last list and says it wasn't read,
+/// never drops a case waiting on the owner without a sign.
+struct DoorCaseList: Decodable, Equatable {
+    var cases: [DoorCaseRow] = []
+    enum CodingKeys: String, CodingKey { case cases }
+    init(from decoder: Decoder) throws {
+        cases = try decoder.container(keyedBy: CodingKeys.self).decodeIfPresent([DoorCaseRow].self, forKey: .cases) ?? []
+    }
+}
+
+extension CloudClient {
+    func casesPath(_ taf: String) -> String { "/v1/tafs/\(Self.escaped(taf))/cases" }
+
+    /// The taf's cases, waiting on the owner first, as tafs cloud orders them.
+    func cases(_ taf: String) async throws -> [DoorCaseRow] {
+        let list: DoorCaseList = try await get(casesPath(taf), saying: true)
+        return list.cases
+    }
+
+    /// One case, served bare, with its messages and the taf's proposal.
+    func doorCase(_ taf: String, case id: String) async throws -> DoorCase {
+        try await get(casesPath(taf) + "/\(Self.escaped(id))", saying: true)
+    }
+
+    /// One of the case's unsigned actions (Close, Archive, Keep, Undo, Pair, Do it with what to do). A signed one goes
+    /// through `KeyAct.caseAction` and `signedDoorChange`, never here. An action the case doesn't offer now is 409.
+    func caseAction(_ taf: String, case id: String, action: String, say: String? = nil) async throws {
+        var body = ["action": action]
+        if let say { body["say"] = say }
+        _ = try await doorChange("POST", casesPath(taf) + "/\(Self.escaped(id))/actions", body: body)
+    }
+}
