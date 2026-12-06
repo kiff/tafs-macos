@@ -117,7 +117,7 @@ struct VersionCardSheet: View {
                         Text(words.line(draft.retires?.isEmpty == false ? "version.card_note.removes" : "version.card_note.issues"))
                             .font(.system(size: 12)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
                     } else if draft != nil || unread != nil {
-                        Text(verbatim: unread ?? words("version.card_unreadable")).font(.system(size: 13)).foregroundColor(Theme.no)
+                        Text(verbatim: unread ?? words.line("version.card_unreadable")).font(.system(size: 13)).foregroundColor(Theme.no)
                             .fixedSize(horizontal: false, vertical: true)
                     } else {
                         ProgressView().controlSize(.small)

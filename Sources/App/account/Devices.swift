@@ -238,7 +238,7 @@ struct DevicesView: View {
         HStack(spacing: 12) {
             Button { chosen = device } label: {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(device.name ?? words("settings.devices.unnamed")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
+                    Text(device.name ?? words.line("settings.devices.unnamed")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                     Text(lastUsed(device.lastUsed)).font(.system(size: 13)).foregroundColor(Theme.dim)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -279,7 +279,7 @@ struct DevicesView: View {
     /// else the shared line that it takes a device that can approve.
     func deviceSheet(_ device: Device) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(device.name ?? words("settings.devices.unnamed")).font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.ink)
+            Text(device.name ?? words.line("settings.devices.unnamed")).font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.ink)
             Text(lastUsed(device.lastUsed)).font(.system(size: 13)).foregroundColor(Theme.dim)
             if device.thisDevice {
                 Text(words.line("settings.devices.this_device_title")).font(.system(size: 13)).foregroundColor(Theme.dim)
@@ -373,7 +373,7 @@ struct DevicesPasskeys: View {
     private func row(_ passkey: Passkey) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(passkey.name ?? words("settings.devices.unnamed")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
+                Text(passkey.name ?? words.line("settings.devices.unnamed")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                 if !passkey.removable {
                     Text(words.line("settings.devices.passkey_with_computer")).font(.system(size: 13)).foregroundColor(Theme.dim)
                 }

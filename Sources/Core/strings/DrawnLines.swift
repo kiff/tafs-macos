@@ -30,16 +30,33 @@ extension Words {
         }
     }
 
-    /// [line] as drawn in a layout that runs right to left or not: in a right-to-left layout, each paragraph (a newline
-    /// starts one) that has a right-to-left letter starts with exactly one U+200F, and any mark already at its start is
-    /// taken off first, so none is doubled. A paragraph with no such letter (an English fallback, a name alone) is left as
-    /// it is, so its own direction stands. In a left-to-right layout nothing changes.
+    /// The characters that end a paragraph, as the bidi algorithm has them (class B): a newline, a carriage return, U+001C to
+    /// U+001E, U+0085 and U+2029. The same set as Linux's `ends_paragraph`.
+    static let paragraphEnds: Set<UInt32> = [0x0A, 0x0D, 0x1C, 0x1D, 0x1E, 0x85, 0x2029]
+
+    /// [line] as drawn in a layout that runs right to left or not: in a right-to-left layout, each paragraph (any of
+    /// `paragraphEnds` starts one) that has a right-to-left letter starts with exactly one U+200F, and any mark already at
+    /// its start is taken off first, so none is doubled. A paragraph with no such letter (an English fallback, a name alone)
+    /// is left as it is, so its own direction stands. In a left-to-right layout nothing changes.
     static func drawn(_ line: String, rightToLeft: Bool) -> String {
         guard rightToLeft, hasRightToLeftLetter(line) else { return line }
-        return line.split(separator: "\n", omittingEmptySubsequences: false).map { paragraph -> String in
-            let bare = String(paragraph.drop { $0 == "\u{200F}" || $0 == "\u{200E}" })
-            return hasRightToLeftLetter(bare) ? "\u{200F}" + bare : bare
-        }.joined(separator: "\n")
+        var out = String.UnicodeScalarView()
+        var paragraph = String.UnicodeScalarView()
+        func end() {
+            let bare = String(String.UnicodeScalarView(paragraph.drop { $0 == "\u{200F}" || $0 == "\u{200E}" }))
+            out.append(contentsOf: (hasRightToLeftLetter(bare) ? "\u{200F}" + bare : bare).unicodeScalars)
+            paragraph = String.UnicodeScalarView()
+        }
+        for scalar in line.unicodeScalars {
+            if paragraphEnds.contains(scalar.value) {
+                end()
+                out.append(scalar)
+            } else {
+                paragraph.append(scalar)
+            }
+        }
+        end()
+        return String(out)
     }
 
     /// One of tafs cloud's lines drawn as the app's (Home's headline, a step, a card's title, a refusal's words): stripped

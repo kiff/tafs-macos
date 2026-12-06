@@ -16,7 +16,7 @@ struct RunsPanel: View {
             if taf.unscheduled {
                 // Its tools can't find its work by themselves: no schedule.
                 // tafs cloud's line when it sends one (a door taf: "Works from its doors and its chat"), else the app's own.
-                Text(verbatim: taf.workLine.map(CallNames.visible) ?? words("taf.works_from_chat")).font(.system(size: 15)).foregroundColor(Theme.ink)
+                Text(verbatim: taf.workLine.map(CallNames.visible) ?? words.line("taf.works_from_chat")).font(.system(size: 15)).foregroundColor(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 // tafs cloud's words, with the day when it isn't today; the app's own only when it sends none.

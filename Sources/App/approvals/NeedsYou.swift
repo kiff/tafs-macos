@@ -784,7 +784,7 @@ struct NeedsYouView: View {
                         .overlay(Text(verbatim: String(taf.name.prefix(1)).uppercased()).font(.system(size: 16, weight: .bold, design: .rounded)).foregroundColor(.white))
                         .accessibilityHidden(true)
                 }
-                Text(verbatim: taf?.name ?? words("needs_you.a_taf")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink)
+                Text(verbatim: taf?.name ?? words.line("needs_you.a_taf")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink)
                 Spacer()
                 if let expires = call.expiresAt {
                     if let now {
@@ -886,7 +886,7 @@ struct NeedsYouView: View {
             } label: {
                 HStack(spacing: 4) {
                     // KIFF's word for it; the chevron says whether it's open (no shared "Show less" word yet).
-                    Text(verbatim: p.words.showMore ?? words("common.show_the_list"))
+                    Text(verbatim: p.words.showMore ?? words.line("common.show_the_list"))
                     Image(systemName: open ? "chevron.up" : "chevron.down").font(.system(size: 11, weight: .semibold)).accessibilityHidden(true)
                 }
                 .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.amberText)
@@ -919,7 +919,7 @@ struct NeedsYouView: View {
     /// The card's answers, as the iPad's `answers(refuseOnly:)`: what's sent, Approve once on the key, the over-total
     /// line, the next steps, then Refuse, and why the last answer wasn't taken.
     @ViewBuilder private func answers(_ call: HeldCall) -> some View {
-        Text(verbatim: call.purchase?.words.nothingUntil ?? words("needs_you.nothing_sent")).font(.system(size: 14)).foregroundColor(Theme.soft)
+        Text(verbatim: call.purchase?.words.nothingUntil ?? words.line("needs_you.nothing_sent")).font(.system(size: 14)).foregroundColor(Theme.soft)
         if call.partlyRead {
             // Something the owner must see didn't read: it can only be refused, here and on every app, so the card says
             // that, never to approve it elsewhere.

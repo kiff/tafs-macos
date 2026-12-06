@@ -184,7 +184,7 @@ struct SignInView: View {
     }
 
     private func title(_ text: String, size: CGFloat = 28) -> some View {
-        Text(text).font(Theme.display(size)).foregroundColor(Theme.ink).multilineTextAlignment(.center)
+        Text(words.drawn(text)).font(Theme.display(size)).foregroundColor(Theme.ink).multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
     }
 

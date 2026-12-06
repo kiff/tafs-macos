@@ -34,7 +34,7 @@ struct DriveAsk: View {
     private func line(_ symbol: String, _ color: Color, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: symbol).font(.system(size: 14)).foregroundColor(color).accessibilityHidden(true)
-            Text(verbatim: text).font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: words.drawn(text)).font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 12).padding(.vertical, 10)

@@ -338,7 +338,7 @@ private struct GroupNameSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(group.map { words("people.rename_group_title", ["group": $0.shownName(words)]) } ?? words("people.new_group"))
+            Text(group.map { words.line("people.rename_group_title", ["group": $0.shownName(words)]) } ?? words.line("people.new_group"))
                 .font(.system(size: 20, weight: .bold)).foregroundColor(Theme.ink)
             TextField(words.line("people.group_name_hint"), text: $name).textFieldStyle(.roundedBorder)
             Text(words.line(group == nil ? "people.new_group_hint" : "people.rename_hint")).font(.system(size: 12)).foregroundColor(Theme.dim)

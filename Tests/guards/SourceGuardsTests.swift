@@ -280,11 +280,20 @@ let guardsTextTests: [Test] = [
         // title or a titled component would lay an Urdu line that starts with "Coach" or "tafs" out left to right
         // (`Words.drawn`, docs/languages.md); a line that leaves the screen keeps the bare lookup.
         let bare = try NSRegularExpression(pattern: #"(Text\((verbatim:)?|Button\(|Label\(|Toggle\(|Picker\(|Menu\(|TextField\(|Link\(|\.help\(|\.confirmationDialog\(|\.alert\(|\btitle: |\btext: |\blabel: |AccountRow\.\w+\()\s*words(\.count)?\("#)
+        // A lookup as one side of a choice in a `Text` (`a ? words(…) : …`, `x ?? words(…)`) is drawn as the screen's line too.
+        // One that's a value inside another line's values (`["taf": name ?? words(…)]`) stays bare, as does a line drawn
+        // whole through `words.drawn`.
+        let choice = try NSRegularExpression(pattern: #"Text\((verbatim:\s*)?[^\n]*?(\?\?| \?| :)\s*words(\.count)?\("#)
         var found: [String] = []
         for (path, text) in try sources() where path.contains("Sources/App/") {
-            for (n, line) in text.components(separatedBy: "\n").enumerated()
-            where bare.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil {
-                found.append("\(path):\(n + 1)")
+            for (n, line) in text.components(separatedBy: "\n").enumerated() {
+                let range = NSRange(line.startIndex..., in: line)
+                if bare.firstMatch(in: line, range: range) != nil { found.append("\(path):\(n + 1)") }
+                if let m = choice.firstMatch(in: line, range: range), !line.contains("words.drawn("),
+                   let upTo = Range(m.range, in: line),
+                   line[..<upTo.upperBound].filter({ $0 == "[" }).count <= line[..<upTo.upperBound].filter({ $0 == "]" }).count {
+                    found.append("\(path):\(n + 1) (a choice)")
+                }
             }
         }
         try expectEqual(found, [])

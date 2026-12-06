@@ -411,7 +411,7 @@ struct RecordView: View {
             Button(words.line("common.try_again")) { Task { await model.load() } }
         case .loaded:
             if model.shown.isEmpty {
-                Text(model.noneWords ?? words("common.nothing_yet")).font(.system(size: 14)).foregroundColor(Theme.soft)
+                Text(model.noneWords ?? words.line("common.nothing_yet")).font(.system(size: 14)).foregroundColor(Theme.soft)
             }
             // By day in the account's calendar, newest first, each titled as the iPad's
             // `dayTitle`: "TODAY · NOV 15", in 11 medium monospaced capitals. Under All, a day's
@@ -447,7 +447,7 @@ struct RecordView: View {
         }
         if !day.reads.isEmpty {
             Button { model.toggleReads(day.start) } label: {
-                Text(verbatim: "· " + words.count("record.reads", day.reads.count) + " · " + (open ? words("record.hide") : words("record.show")))
+                Text(verbatim: words.drawn("· " + words.count("record.reads", day.reads.count) + " · " + (open ? words("record.hide") : words("record.show"))))
                     .font(.system(size: 13)).foregroundColor(Theme.ok).padding(.horizontal, 4)
             }
             .buttonStyle(.plain)

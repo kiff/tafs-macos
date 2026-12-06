@@ -90,7 +90,7 @@ struct ExportReceiptsRow: View {
     private var label: some View {
         HStack(spacing: 8) {
             if model.preparing { ProgressView().controlSize(.small) }
-            Text(model.preparing ? words("record.export_preparing") : words("record.export_receipts"))
+            Text(model.preparing ? words.line("record.export_preparing") : words.line("record.export_receipts"))
                 .font(.system(size: 15, weight: .semibold)).foregroundColor(model.preparing ? Theme.dim : Theme.amberText)
         }
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())

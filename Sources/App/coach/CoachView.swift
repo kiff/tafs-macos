@@ -1794,7 +1794,7 @@ struct CoachView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text(verbatim: live.line ?? words("chat.thinking")).font(.system(size: 13)).foregroundColor(Theme.dim)
+                Text(verbatim: live.line ?? words.line("chat.thinking")).font(.system(size: 13)).foregroundColor(Theme.dim)
             }
             if !live.rows.isEmpty { steps(live.rows) }
             if !live.text.isEmpty { SteadyText(text: live.text) { rich($0, live: true) } }
@@ -1910,7 +1910,7 @@ struct CoachView: View {
             if !pending.files.isEmpty { MessageFiles(model: model, files: pending.files).opacity(0.7) }
             if let why = pending.failed {
                 HStack(spacing: 8) {
-                    Text(why.isEmpty ? words("chat.not_sent_short") : words("coach.answer.failed_why", ["value": why]))
+                    Text(why.isEmpty ? words.line("chat.not_sent_short") : words.line("coach.answer.failed_why", ["value": why]))
                         .font(.system(size: 12)).foregroundColor(Theme.no)
                     Button(words.line("chat.retry")) { Task { await model.retry() } }
                         .buttonStyle(.plain).font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.coach)
@@ -2024,7 +2024,7 @@ struct CoachView: View {
 
     private func startChoice(_ title: String, selected: Bool, _ action: @escaping () -> Void) -> some View {
         Button { if !selected { action() } } label: {
-            Text(verbatim: title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+            Text(verbatim: words.drawn(title)).font(.system(size: 14, weight: .semibold)).lineLimit(1)
                 .foregroundColor(selected ? Theme.onFill : Theme.coach)
                 .padding(.horizontal, 14).padding(.vertical, 8)
                 .background(selected ? Theme.coach : Color.clear)
@@ -2302,7 +2302,7 @@ struct CoachView: View {
                 }
                 if card.tafAgent.map(listed.contains) == true {
                     Button { openTaf(card.tafAgent) } label: {
-                        Text(verbatim: card.yes ?? words("coach.result.see_it", ["taf": name])).font(.system(size: 16, weight: .semibold)).foregroundColor(.white)
+                        Text(verbatim: card.yes ?? words.line("coach.result.see_it", ["taf": name])).font(.system(size: 16, weight: .semibold)).foregroundColor(.white)
                             .frame(maxWidth: .infinity, minHeight: 54)
                             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.brand)).contentShape(Rectangle())
                     }
@@ -2337,7 +2337,7 @@ struct CoachView: View {
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 Eyebrow(text: words.line("coach.sign_in.eyebrow"), color: Theme.amberText)
-                Text(card.service.map { words("coach.sign_in.at", ["vendor": $0]) } ?? words("coach.sign_in.at_vendor"))
+                Text(card.service.map { words.line("coach.sign_in.at", ["vendor": $0]) } ?? words.line("coach.sign_in.at_vendor"))
                     .font(.system(size: 20, weight: .bold, design: .rounded)).foregroundColor(Theme.ink)
                 if let note = card.note ?? card.text { Text(verbatim: note).font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true) }
                 // A sign-in that asks for more than the job, said above the button, in tafs cloud's words.
@@ -2347,7 +2347,7 @@ struct CoachView: View {
                     Text(words.line("coach.answering")).font(.system(size: 13)).foregroundColor(Theme.soft)
                 } else {
                     Button { Task { await model.decline(card) } } label: {
-                        Text(verbatim: card.no ?? words("common.not_now")).font(.system(size: 14)).foregroundColor(Theme.dim)
+                        Text(verbatim: card.no ?? words.line("common.not_now")).font(.system(size: 14)).foregroundColor(Theme.dim)
                     }
                     .buttonStyle(.plain)
                     .disabled(model.answering != nil)

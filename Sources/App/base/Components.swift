@@ -81,12 +81,13 @@ struct Chip: View {
 /// with no tracking (`Script.ideographic`): the monospaced face's wide spaces split Hangul, and
 /// tracking cuts Arabic's joined letters apart.
 struct Eyebrow: View {
+    @Environment(\.words) private var words
     let text: String
     var color: Color = Theme.dim
 
     var body: some View {
         let plain = Script.ideographic(text)
-        Text(verbatim: text.uppercased()).tracking(plain ? 0 : 0.7)
+        Text(verbatim: words.drawn(text.uppercased())).tracking(plain ? 0 : 0.7)
             .font(.system(size: 12, design: plain ? .default : .monospaced)).foregroundColor(color)
     }
 }

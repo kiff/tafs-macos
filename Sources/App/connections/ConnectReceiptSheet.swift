@@ -44,7 +44,7 @@ struct ConnectReceiptSheet: View {
             if receipt.showsLine {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Image(systemName: "checkmark.circle.fill").foregroundColor(Theme.ok).accessibilityHidden(true)
-                    Text(verbatim: receipt.line ?? words("connect.status.connected"))
+                    Text(verbatim: receipt.line ?? words.line("connect.status.connected"))
                         .font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                 }

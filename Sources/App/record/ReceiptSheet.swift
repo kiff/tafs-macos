@@ -231,8 +231,8 @@ struct ReceiptSheet: View {
         panel(stroke: Theme.no) {
             Label(words.line("record.kiff_receipt_does_not_check"), systemImage: "xmark.seal.fill")
                 .font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.no)
-            Text(what).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
-            if let why { Text(why).font(.system(size: 13)).foregroundColor(Theme.soft) }
+            Text(words.drawn(what)).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
+            if let why { Text(words.drawn(why)).font(.system(size: 13)).foregroundColor(Theme.soft) }
             receiptFacts
             fullReceipt(signer: nil)
             copyButton

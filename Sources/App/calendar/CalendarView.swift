@@ -456,7 +456,7 @@ struct CalendarView: View {
             if let page {
                 if model.days.allSatisfy({ page.events(on: $0).isEmpty }) {
                     // tafs cloud's own line for the range; the app's when it sent none.
-                    Text(verbatim: page.words.isEmpty ? words("calendar.nothing_these_days") : page.words)
+                    Text(verbatim: page.words.isEmpty ? words.line("calendar.nothing_these_days") : page.words)
                         .font(.system(size: 13)).foregroundColor(Theme.dim).padding(.vertical, 6)
                 }
                 ForEach(model.days.filter { !page.events(on: $0).isEmpty }, id: \.self) { day in

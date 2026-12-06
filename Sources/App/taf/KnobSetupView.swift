@@ -251,7 +251,7 @@ struct StartsWhenView: View {
             // tafs cloud's record of the taf: its answer to a change, until Home's next read.
             let cloud = shown
             if let next = cloud.nextRun, !cloud.paused {
-                Text(verbatim: (cloud.nextRunWords ?? words("taf.next_run_at", ["time": AccountTime(timeZone).zonedShortTime(next)])) + " · " + (timeZone ?? "UTC"))
+                Text(verbatim: words.drawn((cloud.nextRunWords ?? words("taf.next_run_at", ["time": AccountTime(timeZone).zonedShortTime(next)])) + " · " + (timeZone ?? "UTC")))
                     .font(.system(size: 13)).foregroundColor(Theme.dim)
             }
             if !schedules.isEmpty {

@@ -265,6 +265,12 @@ let wordsTests: [Test] = [
         // Each paragraph on its own: the second starts with "taf", so it gets its own mark.
         try expectEqual(Words.drawn("لا شيء يحتاجك.\ntaf واحد يعمل.", rightToLeft: true), rlm + "لا شيء يحتاجك.\n" + rlm + "taf واحد يعمل.")
         try expectEqual(Words.drawn("لا شيء يحتاجك.\nWho's in?", rightToLeft: true), rlm + "لا شيء يحتاجك.\nWho's in?")
+        // Any of the bidi paragraph ends starts a paragraph, as on Linux: U+2029, a carriage return (alone or before a
+        // newline), U+0085, U+001C to U+001E.
+        for end in ["\u{2029}", "\r", "\r\n", "\u{85}", "\u{1C}", "\u{1E}"] {
+            try expect(Words.drawn("لا شيء يحتاجك.\(end)taf واحد يعمل.", rightToLeft: true) == rlm + "لا شيء يحتاجك.\(end)" + rlm + "taf واحد يعمل.",
+                       "after \(end.unicodeScalars.map { String($0.value, radix: 16) })")
+        }
         // Hebrew and Urdu too; a left-to-right layout never gets a mark.
         try expectEqual(Words.drawn("1 taf ממתין לך.", rightToLeft: true), rlm + "1 taf ממתין לך.")
         try expectEqual(Words.drawn("tafs مائیکروفون", rightToLeft: true), rlm + "tafs مائیکروفون")

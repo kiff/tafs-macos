@@ -95,7 +95,7 @@ struct TafCreditsView: View {
             if !mine.items.isEmpty { runs(mine) }
         } else if model.read {
             panel {
-                Text(verbatim: model.error ?? words("usage.runs_could_not_read_pull")).font(.system(size: 14)).foregroundColor(Theme.soft)
+                Text(verbatim: model.error ?? words.line("usage.runs_could_not_read_pull")).font(.system(size: 14)).foregroundColor(Theme.soft)
                     .fixedSize(horizontal: false, vertical: true)
             }
         } else {

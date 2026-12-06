@@ -104,7 +104,7 @@ struct TafCardTab: View {
                                     try await revoke(taf.cards.map(\.id))
                                     revokeFailed = nil
                                 } catch {
-                                    revokeFailed = words("card.revoke_failed", ["why": NeedsYouModel.why(error)])
+                                    revokeFailed = words.line("card.revoke_failed", ["why": NeedsYouModel.why(error)])
                                 }
                             }
                         }

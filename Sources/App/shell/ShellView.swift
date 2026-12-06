@@ -207,7 +207,7 @@ struct ShellView: View {
                 Image(systemName: screen.symbol)
                     .font(.system(size: 17)).foregroundColor(Theme.ink)
                     .frame(width: 24, alignment: .leading)
-                Text(verbatim: screen == .needsYou ? needsYouTitle ?? words(screen.titleKey) : words(screen.titleKey)).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
+                Text(verbatim: screen == .needsYou ? needsYouTitle ?? words.line(screen.titleKey) : words.line(screen.titleKey)).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                 Spacer(minLength: 0)
                 if screen == .needsYou, needsYou > 0 {
                     // The count as the iPad shows it: a plain number at the row's end.

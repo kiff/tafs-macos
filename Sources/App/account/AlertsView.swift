@@ -351,8 +351,8 @@ struct AlertsView: View {
                 .background(RoundedRectangle(cornerRadius: Look.panelRadius).fill(Theme.panel))
                 if model.pushes {
                     // With tafs closed too (`PUSH=1`), as the iPad's footer: who alerts go to, else what this Mac does.
-                    Text(model.canAnswerHolds == false ? words("alert.foot.cant_answer_holds")
-                         : words("alert.foot.tells_you_device", ["device": words("device.mac")]))
+                    Text(model.canAnswerHolds == false ? words.line("alert.foot.cant_answer_holds")
+                         : words.line("alert.foot.tells_you_device", ["device": words("device.mac")]))
                         .font(.system(size: 13)).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true)
                     DeviceAlertsSection(model: model)
                 }

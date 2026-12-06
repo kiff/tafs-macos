@@ -47,7 +47,7 @@ final class HaltModel: ObservableObject {
             return false
         } catch {
             let why = NeedsYouModel.why(error)
-            notHalted = name.map { words("taf.halt.kiff_not_resumed", ["taf": $0, "why": why]) } ?? words("taf.halt.kiff_not_resumed_all", ["why": why])
+            notHalted = name.map { words.line("taf.halt.kiff_not_resumed", ["taf": $0, "why": why]) } ?? words.line("taf.halt.kiff_not_resumed_all", ["why": why])
             return false
         }
         do {
@@ -55,7 +55,7 @@ final class HaltModel: ObservableObject {
             return true
         } catch {
             let why = NeedsYouModel.why(error)
-            notHalted = name.map { words("taf.halt.cloud_not_resumed", ["taf": $0, "why": why]) } ?? words("taf.halt.cloud_not_resumed_all", ["why": why])
+            notHalted = name.map { words.line("taf.halt.cloud_not_resumed", ["taf": $0, "why": why]) } ?? words.line("taf.halt.cloud_not_resumed_all", ["why": why])
             return false
         }
     }
@@ -120,7 +120,7 @@ struct HaltRow: View {
                     .font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.no)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(words.line(model.taf == nil ? "taf.halt.title_all" : "taf.halt.title")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
-                    Text(model.halt.state == .running ? words("halt.row_running") : model.halt.headline(words))
+                    Text(model.halt.state == .running ? words.line("halt.row_running") : model.halt.headline(words))
                         .font(.system(size: 13)).foregroundColor(model.halt.state == .running ? Theme.dim : Theme.no)
                 }
                 Spacer()
@@ -240,7 +240,7 @@ struct HaltView: View {
     private func hold(_ text: String, _ held: Bool) -> some View {
         HStack(spacing: 10) {
             Image(systemName: held ? "checkmark.circle.fill" : "circle.dotted").foregroundColor(held ? Theme.ok : Theme.dim)
-            Text(text).font(.system(size: 15)).foregroundColor(Theme.ink)
+            Text(words.drawn(text)).font(.system(size: 15)).foregroundColor(Theme.ink)
             Spacer()
             Text(words.line(held ? "taf.halt.part_held" : "taf.halt.part_waiting")).font(.system(size: 13)).foregroundColor(Theme.dim)
         }

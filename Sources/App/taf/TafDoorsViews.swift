@@ -84,7 +84,7 @@ struct DoorsListPanel: View {
                     DoorBadge(app: door.app, open: door.open, size: 30)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: door.label).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
-                        Text(verbatim: door.words?.state ?? (door.open ? words("setup.open") : words("door.status.closed")))
+                        Text(verbatim: door.words?.state ?? (door.open ? words.line("setup.open") : words.line("door.status.closed")))
                             .font(.system(size: 13)).foregroundColor(Theme.soft)
                     }
                     Spacer()
@@ -127,7 +127,7 @@ struct DoorScreen: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(verbatim: door.map { words("door.named", ["door": $0.label]) } ?? words("door.title_plain"))
+                Text(verbatim: door.map { words.line("door.named", ["door": $0.label]) } ?? words.line("door.title_plain"))
                     .font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
@@ -150,8 +150,8 @@ struct DoorScreen: View {
             Button(words.line("common.cancel"), role: .cancel) {}
         } message: {
             // An API door's keys stop working with it, in its own words; any other door's line otherwise.
-            Text(confirmRemove?.kind == "api" ? words("door.api.remove_body", ["app": confirmRemove?.label ?? "", "taf": taf.name])
-                 : words("door.remove_body", ["taf": taf.name]))
+            Text(confirmRemove?.kind == "api" ? words.line("door.api.remove_body", ["app": confirmRemove?.label ?? "", "taf": taf.name])
+                 : words.line("door.remove_body", ["taf": taf.name]))
         }
     }
 
@@ -196,7 +196,7 @@ struct DoorScreen: View {
                     DoorBadge(app: door.app, open: door.open, size: 34)
                     VStack(alignment: .leading, spacing: 2) {
                         Eyebrow(text: words.line("door.named", ["door": door.label]))
-                        Text(verbatim: door.words?.state ?? (door.open ? (door.resting ? words("door.status.resting") : words("door.status.open")) : words("door.status.closed")))
+                        Text(verbatim: door.words?.state ?? (door.open ? (door.resting ? words.line("door.status.resting") : words.line("door.status.open")) : words.line("door.status.closed")))
                             .font(.system(size: 13, weight: .medium)).foregroundColor(Theme.soft)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -215,8 +215,8 @@ struct DoorScreen: View {
                     .buttonStyle(OutlineButtonStyle())
                 }
                 Meter(fraction: Double(door.today) / Double(max(door.limit, 1)), color: door.resting ? Theme.dim : Theme.tafColor(taf.color))
-                Text(door.resting ? words("door.paired_senders_today_more_dropped", ["limit": String(door.limit), "limit_2": String(door.limit)])
-                     : words("door.paired_senders_today_text_only", ["today": String(door.today), "limit": String(door.limit)]))
+                Text(door.resting ? words.line("door.paired_senders_today_more_dropped", ["limit": String(door.limit), "limit_2": String(door.limit)])
+                     : words.line("door.paired_senders_today_text_only", ["today": String(door.today), "limit": String(door.limit)]))
                     .font(.system(size: 12)).foregroundColor(Theme.dim)
                 if let others = door.othersToday, let cap = door.othersLimit {
                     Text(words.line("door.anyone_else_today", ["others": String(others), "cap": String(cap)]))
@@ -284,7 +284,7 @@ struct AddDoorSheet: View {
                     section(words("door.proven_section"), doors.addable.filter { $0.proof == "proven" && matches($0) })
                     section(words("door.unproven_section"), doors.addable.filter { $0.proof != "proven" && matches($0) })
                     if doors.addable.filter(matches).isEmpty {
-                        Text(query.isEmpty ? words("door.no_more") : words("door.no_app_called", ["query": query]))
+                        Text(query.isEmpty ? words.line("door.no_more") : words.line("door.no_app_called", ["query": query]))
                             .font(.system(size: 13)).foregroundColor(Theme.dim)
                     }
                     Text(words.line("door.replies_only")).font(.system(size: 12)).foregroundColor(Theme.dim).padding(.top, 6)
@@ -521,18 +521,18 @@ struct KnockCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(verbatim: (knock.paired ? words("door.knock.paired_by", ["app": TafDoors.label(knock.app).uppercased()]) : words("door.knock.by", ["app": TafDoors.label(knock.app).uppercased()]))
-                 + (knock.proof == "fail" ? " · " + words("door.knock.didnt_check_out") : ""))
+            Text(verbatim: words.drawn((knock.paired ? words("door.knock.paired_by", ["app": TafDoors.label(knock.app).uppercased()]) : words("door.knock.by", ["app": TafDoors.label(knock.app).uppercased()]))
+                 + (knock.proof == "fail" ? " · " + words("door.knock.didnt_check_out") : "")))
                 .font(.system(size: 10, weight: .semibold, design: .monospaced)).foregroundColor(knock.paired ? Theme.soft : Theme.amberText)
             if knock.paired {
                 Text(words.line("door.knock.paired_line")).font(.system(size: 12)).foregroundColor(Theme.dim)
             }
             if let rest = knock.rest {
-                Text(rest == "keys" ? words.count("door.knock.rest_keys", knock.dropped) : words.count("door.knock.rest_others", knock.dropped))
+                Text(rest == "keys" ? words.lineCount("door.knock.rest_keys", knock.dropped) : words.lineCount("door.knock.rest_others", knock.dropped))
                     .font(.system(size: 14)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 Button(words.line("common.ok")) { Task { await doors.answer(knock, "ignore") } }.buttonStyle(OutlineButtonStyle())
             } else {
-                Text(knock.subject.map { words("door.knock.wrote_about", ["who": knock.who, "subject": $0]) } ?? words("door.knock.wrote", ["who": knock.who]))
+                Text(knock.subject.map { words.line("door.knock.wrote_about", ["who": knock.who, "subject": $0]) } ?? words.line("door.knock.wrote", ["who": knock.who]))
                     .font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 Text(verbatim: knock.text).font(.system(size: 14)).foregroundColor(Theme.soft).lineLimit(compact ? 3 : 8).textSelection(.enabled)
                 if knock.attachments > 0 {
@@ -552,7 +552,7 @@ struct KnockCard: View {
                     }
                     if knock.proof == "pass", !knock.paired {
                         Button { Task { await doors.answer(knock, "pair") } } label: {
-                            Text(verbatim: knock.name?.components(separatedBy: " ").first.map { words("door.knock.pair", ["name": $0]) } ?? words("door.knock.pair_them"))
+                            Text(verbatim: knock.name?.components(separatedBy: " ").first.map { words.line("door.knock.pair", ["name": $0]) } ?? words.line("door.knock.pair_them"))
                                 .font(.system(size: 14, weight: .medium)).foregroundColor(Theme.ink)
                                 .padding(.horizontal, 12).padding(.vertical, 8)
                                 .overlay(Capsule().stroke(Theme.ink.opacity(0.2)))

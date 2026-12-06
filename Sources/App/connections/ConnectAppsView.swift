@@ -548,7 +548,7 @@ struct ConnectAppsView: View {
         } else if app.isSignedIn {
             // Where it stands and what's next, in the shared words, with who uses it under it (`used_by_words`). From a tafs
             // cloud before that: its line without how it connects, which is its own column here, so "Sign in" shows once.
-            Text(verbatim: app.usedByWords != nil ? words("connect.signed_in_row") : Self.statusLine(app.line) ?? words("connect.signed_in_row"))
+            Text(verbatim: app.usedByWords != nil ? words.line("connect.signed_in_row") : Self.statusLine(app.line) ?? words.line("connect.signed_in_row"))
                 .font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.amberText)
                 .fixedSize(horizontal: false, vertical: true)
         } else if app.isYours {

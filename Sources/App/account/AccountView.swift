@@ -409,6 +409,6 @@ struct AccountView: View {
     private func link(_ title: String, _ action: @escaping () -> Void) -> some View { AccountRow.link(title, action) }
 
     private func action(_ title: String, color: Color, _ action: @escaping () -> Void) -> some View {
-        AccountRow.action(title, color: color, action)
+        AccountRow.action(words.drawn(title), color: color, action)
     }
 }

@@ -400,7 +400,7 @@ struct OverviewView: View {
                 // Not read yet, or a tafs cloud from before the line: the app's own.
                 Text(words.line("home.no_tafs")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                 // Setting one up is Coach's: someone who may not use it reads where shared tafs show.
-                Text(mayUseCoach ? words("home.empty.coach") : words("home.empty.shared")).font(.system(size: 14)).foregroundColor(Theme.soft)
+                Text(mayUseCoach ? words.line("home.empty.coach") : words.line("home.empty.shared")).font(.system(size: 14)).foregroundColor(Theme.soft)
             }
         }
         .padding(16)
@@ -567,7 +567,7 @@ struct SettingUpRow: View {
 
     private func button(_ shown: SettingUp.Discard.Words) -> some View {
         Button { confirming = true } label: {
-            Text(verbatim: discarding ? words("common.loading") : shown.button).padding(.horizontal, 16)
+            Text(verbatim: discarding ? words.line("common.loading") : shown.button).padding(.horizontal, 16)
         }
         .buttonStyle(OutlineButtonStyle(color: Theme.soft))
         .fixedSize()
