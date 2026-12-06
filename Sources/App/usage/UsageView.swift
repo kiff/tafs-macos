@@ -200,7 +200,7 @@ final class UsageModel: ObservableObject {
     /// says so; one at the ceiling says to contact KIFF.
     func raiseLimit(managesBilling: Bool) async {
         raiseWhy = nil
-        guard managesBilling, let account, case .loaded(let balance) = balance, let raise = balance.raise else {
+        guard managesBilling, let account, case .loaded(let balance) = balance, let raise = balance.raise, raise.drawn else {
             raiseWhy = Words.app("card.limit_can_not_raised_right")
             return
         }
@@ -240,9 +240,9 @@ final class UsageModel: ObservableObject {
         await readAfterRaise()
     }
 
-    /// tafs cloud offers a raise now (`balance.raise`).
+    /// tafs cloud offers a raise now (`balance.raise`), with the limit now drawn.
     var offersRaise: Bool {
-        if case .loaded(let balance) = balance { return balance.raise != nil }
+        if case .loaded(let balance) = balance { return balance.raise?.drawn == true }
         return false
     }
 
@@ -454,27 +454,39 @@ struct UsageView: View {
         if !open.isEmpty {
             panel(stroke: Theme.amber.opacity(0.5)) {
                 Eyebrow(text: words("usage.requests.title"), color: Theme.amber)
-                ForEach(open) { r in
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(verbatim: Self.requestLine(r, in: u, words: words)).font(.system(size: 15)).foregroundColor(Theme.ink)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if !r.reason.isEmpty {
-                            Text(verbatim: r.reason).font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
-                        }
-                        HStack(spacing: 10) {
-                            // A member's raise request is answered by raising: one raise answers every open one, only
-                            // where tafs cloud offers it, as the iPad's `answerRaise`.
-                            if r.kind == "raise", model.offersRaise, !model.balanceStale {
-                                Button(words("usage.raise_limit_button")) { Task { await model.raiseLimit(managesBilling: managesBilling) } }
-                                    .buttonStyle(PrimaryButtonStyle())
-                                    .disabled(model.raising)
-                            }
-                            Button(words("usage.requests.decline")) { declining = r }.buttonStyle(OutlineButtonStyle())
-                        }
-                    }
-                }
+                ForEach(open) { r in requestRow(r, in: u) }
             }
         }
+    }
+
+    /// One member's request: its line and reason, for a raise the limit now (or that it can't be raised here), and the buttons.
+    @ViewBuilder private func requestRow(_ r: PackRequest, in u: KIFFUsage) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(verbatim: Self.requestLine(r, in: u, words: words)).font(.system(size: 15)).foregroundColor(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            if !r.reason.isEmpty {
+                Text(verbatim: r.reason).font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
+            }
+            if r.kind == "raise", let line = raiseRequestLine {
+                Text(verbatim: line).font(.system(size: 13)).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: 10) {
+                // A member's raise request is answered by raising: one raise answers every open one, only
+                // where tafs cloud offers it, as the iPad's `answerRaise`.
+                if r.kind == "raise", model.offersRaise, !model.balanceStale {
+                    Button(words("usage.raise_limit_button")) { Task { await model.raiseLimit(managesBilling: managesBilling) } }
+                        .buttonStyle(PrimaryButtonStyle())
+                        .disabled(model.raising)
+                }
+                Button(words("usage.requests.decline")) { declining = r }.buttonStyle(OutlineButtonStyle())
+            }
+        }
+    }
+
+    /// Beside a member's raise request: the limit now, or, when it can't be drawn, that it can't be raised here (as Android).
+    private var raiseRequestLine: String? {
+        guard !model.balanceStale, case .loaded(let balance) = model.balance, let raise = balance.raise else { return nil }
+        return raise.fromLine(words) ?? words("card.limit_can_not_raised_right")
     }
 
     private var balanceWaiting: Bool {
@@ -508,9 +520,13 @@ struct UsageView: View {
             Button(words("usage.read_again")) { Task { await model.readAfterRaise() } }
                 .buttonStyle(OutlineButtonStyle())
                 .accessibilityIdentifier("balance-read-again")
+        } else if managesBilling, let raise = balance.raise, !raise.drawn {
+            // The limit now can't be drawn (no currency, or one ISO gives no digits): no Raise, as Windows and Linux,
+            // since the raise signs a `from_cents` the owner wouldn't see.
+            Text(words("card.limit_can_not_raised_right")).font(.system(size: 13)).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true)
         } else if managesBilling, let raise = balance.raise {
             // The limit now, before the click, beside the offer's words for the new one, as the iPad's: from the signed
-            // `from_cents` in the account's currency, once tafs cloud sends it.
+            // `from_cents` in the account's currency.
             if let from = raise.fromLine(words) {
                 Text(verbatim: from).font(.system(size: 13)).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true)
             }
