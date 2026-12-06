@@ -72,7 +72,9 @@ struct DoorCase: Decodable, Equatable, Identifiable {
         let shown = actions.filter {
             Self.actionsKnown.contains($0.id) && !blank($0.label) && (!$0.isSigned || (!blank($0.prompt) && Self.signable.contains($0.id)))
         }
-        return shown.filter { $0.id != "edit" || shown.contains { $0.id == "send" } }
+        // Send isn't drawn while a held draft's reasons can't all be read: one click would send what they name.
+        let sendable = shown.filter { $0.id != "send" || proposal?.concernsUnread != true }
+        return sendable.filter { $0.id != "edit" || sendable.contains { $0.id == "send" } }
     }
 
     /// How the case was closed (`close` or `archive`), when, and until when Undo brings it back.
@@ -91,7 +93,39 @@ struct DoorCase: Decodable, Equatable, Identifiable {
         /// Why the taf couldn't answer (`no_app`, …), in tafs cloud's word, and what it needs.
         var cantDo: String? = nil
         var needs: [String]? = nil
-        enum CodingKeys: String, CodingKey { case kind, reason, draft, cantDo = "cant_do", needs }
+        /// Why a held draft was held (a link off the door's list, another address, an app named), in tafs cloud's words, read
+        /// as a held reply's are: each line cleaned of direction marks; any entry that isn't a line with words leaves Send
+        /// undrawn (`concernsUnread`).
+        var concerns: [String] = []
+        var concernsUnread = false
+        enum CodingKeys: String, CodingKey { case kind, reason, draft, cantDo = "cant_do", needs, concerns }
+
+        private struct Concern: Decodable {
+            let line: String?
+            init(from decoder: Decoder) throws { line = try? decoder.singleValueContainer().decode(String.self) }
+        }
+
+        init(kind: String, reason: Reason? = nil, draft: Draft? = nil) {
+            self.kind = kind; self.reason = reason; self.draft = draft
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            kind = try c.decode(String.self, forKey: .kind)
+            reason = try c.decodeIfPresent(Reason.self, forKey: .reason)
+            draft = try c.decodeIfPresent(Draft.self, forKey: .draft)
+            cantDo = try c.decodeIfPresent(String.self, forKey: .cantDo)
+            needs = try c.decodeIfPresent([String].self, forKey: .needs)
+            if c.contains(.concerns), (try? c.decodeNil(forKey: .concerns)) != true {
+                if let entries = try? c.decode([Concern].self, forKey: .concerns) {
+                    let cleaned = entries.map { $0.line.map(CallNames.visible) }
+                    concerns = cleaned.compactMap { $0 }.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+                    concernsUnread = cleaned.contains { ($0?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "").isEmpty }
+                } else {
+                    concernsUnread = true
+                }
+            }
+        }
     }
 
     /// The taf's one line for the owner, labelled as the taf's. It decides nothing, and is drawn as given.

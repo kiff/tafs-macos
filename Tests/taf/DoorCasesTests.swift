@@ -120,6 +120,21 @@ let tafDoorCasesTests: [Test] = [
         named.name = "   "
         try expectEqual(named.who, "a@b.example")
     }),
+    Test("a held draft's reasons come above Send; one that can't be read holds Send back") {
+        func view(_ concerns: String) throws -> DoorCase {
+            let json = #"{"id":"c1","door":"email","from":"ben@partner.example","status":"waiting_on_you","at":"2026-12-06T10:00:00.000Z","proposal":{"kind":"draft","draft":{"to":"ben@partner.example","subject":"Re: Order 4471","text":"Hi","text_sha256":"h"}"# + concerns + #"},"actions":[{"id":"send","label":"Send","signed":true,"prompt":"Send to Ben?"},{"id":"close","label":"Close"}]}"#
+            return try AccountClient.decoder.decode(DoorCase.self, from: Data(json.utf8))
+        }
+        let read = try view(#","concerns":["It links a site this door doesn't allow (kiff-login.example)."]"#)
+        try expectEqual(read.proposal?.concerns, ["It links a site this door doesn't allow (kiff-login.example)."])
+        try expectEqual(read.drawnActions.map(\.id), ["send", "close"])
+        for bad in [#","concerns":"a link""#, #","concerns":["ok"," "]"#, #","concerns":[7]"#] {
+            let held = try view(bad)
+            try expect(held.proposal?.concernsUnread == true, bad)
+            try expectEqual(held.drawnActions.map(\.id), ["close"])
+        }
+        try expectEqual(try view("").drawnActions.map(\.id), ["send", "close"])
+    },
     Test("the reason is drawn only as the taf's, with a label and a text; every served reason is one plain line") {
         try expect(DoorCase.Reason(by: "taf", label: "Note from Refunds", text: "Charged twice.").shown, "the taf's")
         try expect(!DoorCase.Reason(by: "someone", label: "Note", text: "Hi").shown, "not the taf's")

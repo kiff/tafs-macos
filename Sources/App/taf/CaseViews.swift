@@ -54,6 +54,7 @@ struct CaseThreadView: View {
                 }
                 .accessibilityIdentifier("case.reason")
             }
+            concernLines
             if let draft = view.proposal?.draft { draftPanel(draft) }
             if replying { box($own, id: "case.own_reply") }
             if asking {
@@ -68,6 +69,21 @@ struct CaseThreadView: View {
         }
         .accessibilityIdentifier("case.thread")
         .onAppear { edited = view.proposal?.draft?.text ?? "" }
+    }
+
+    /// Why the draft was held, in tafs cloud's words, before the draft and Send: one click would send what they name. Any that
+    /// can't be read says so, and Send isn't drawn.
+    @ViewBuilder private var concernLines: some View {
+        ForEach(Array((view.proposal?.concerns ?? []).enumerated()), id: \.offset) { _, concern in
+            Text(verbatim: concern).font(.system(size: 13)).foregroundColor(Theme.amberText)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("case.concern")
+        }
+        if view.proposal?.concernsUnread == true {
+            Text(verbatim: words("door.held_reason_unread")).font(.system(size: 13)).foregroundColor(Theme.amberText)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("case.concern_unread")
+        }
     }
 
     @ViewBuilder private func draftPanel(_ draft: DoorCase.Draft) -> some View {

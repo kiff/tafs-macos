@@ -354,6 +354,8 @@ final class DoorsModel: ObservableObject {
         var signedAct: KeyAct?
         switch action.id {
         case "send":
+            // Never sent while its reasons can't all be read.
+            if view.proposal?.concernsUnread == true { return false }
             // An edit cleared to nothing sends nothing.
             if let text, text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return false }
             guard let act = view.sendAct(taf: taf, edited: text, hash: Self.textSHA256) else { await open(case: view.id); return false }
