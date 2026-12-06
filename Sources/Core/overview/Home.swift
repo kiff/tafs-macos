@@ -221,14 +221,18 @@ enum Home {
         let settingUp: [SettingUp]
         /// The saved sign-ins that need the owner (`sign_ins`): soon, or stopped and holding a run.
         let signIns: [SignInNeed]
+        /// How the mascot moves (`look.mascot_motion`), the same for every account: `simple` when absent or of another shape.
+        let mascotMotion: MascotMotion
 
         enum CodingKeys: String, CodingKey {
             case settingUp = "setting_up", signIns = "sign_ins"
             case tafs, headline, needsYou = "needs_you", doorsOffered = "doors_offered", yourSteps = "your_steps", labels
             case labelsWords = "labels_words"
             case coachWaiting = "coach_waiting", coachWaitingClear = "coach_waiting_clear", cardUnits = "card_unit_exceptions"
+            case look
         }
         enum WordsKeys: String, CodingKey { case words, count }
+        enum LookKeys: String, CodingKey { case mascotMotion = "mascot_motion" }
 
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -250,6 +254,9 @@ enum Home {
             cardUnits = (((try? c.decodeIfPresent([Unit].self, forKey: .cardUnits)) ?? nil) ?? []).compactMap(\.unit).count
             settingUp = SettingUp.listed(c, .settingUp)
             signIns = SignInNeed.listed(c, .signIns)
+            // Read leniently: a look of another shape is no look, never an unread Home.
+            let look = try? c.nestedContainer(keyedBy: LookKeys.self, forKey: .look)
+            mascotMotion = MascotMotion(served: look.flatMap { (try? $0.decodeIfPresent(String.self, forKey: .mascotMotion)) ?? nil })
         }
     }
 }
