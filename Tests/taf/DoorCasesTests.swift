@@ -30,11 +30,35 @@ let tafDoorCasesTests: [Test] = [
         try expect(DoorCase.Action(id: "reply_myself", label: "Reply myself", signed: false).isSigned, "a send is signed whatever the mark")
         try expect(!DoorCase.Action(id: "close", label: "Close").isSigned, "Close isn't")
     },
-    Test("one case reads bare, and the list reads whole: a case that doesn't read fails it, never vanishes") {
+    Test("one case reads bare, and the list reads whole: a row that doesn't read fails it, never vanishes") {
         let bare = #"{"id":"c1","door":"email","from":"a@b.example","status":"handled","at":"2026-10-24T09:00:00.000Z","messages":[],"actions":[]}"#
         try expectEqual(try AccountClient.decoder.decode(DoorCase.self, from: Data(bare.utf8)).id, "c1")
-        try expect((try? AccountClient.decoder.decode(DoorCaseList.self, from: Data(#"{"cases":[\#(bare),{"id":"bad"}]}"#.utf8))) == nil, "one unreadable case fails the list")
+        let row = #"{"id":"c1","door":"email","from":"a@b.example","status":"handled","at":"2026-10-24T09:00:00.000Z","messages":2,"actions":[]}"#
+        try expect((try? AccountClient.decoder.decode(DoorCaseList.self, from: Data(#"{"cases":[\#(row),{"id":"bad"}]}"#.utf8))) == nil, "one unreadable row fails the list")
         try expectEqual(try AccountClient.decoder.decode(DoorCaseList.self, from: Data(#"{"cases":[]}"#.utf8)).cases, [])
+    },
+    Test("the list's rows and a case read as tafs cloud's cases.ts serves them: the row's proposal a kind and its messages a count, closed a record, a reply sent with no id, lists left out empty") {
+        // A row (rowOf): the proposal's kind, the messages counted, closed as {at, how, undo_until}.
+        let list = #"{"cases":[{"id":"c1","door":"email","app":"gmail","label":"Gmail","from":"ben@example.com","name":"Ben","status":"waiting_on_you","proposal":"draft","at":"2026-12-06T01:00:00.000Z","messages":3,"actions":[{"id":"send","label":"Send","signed":true,"prompt":"Send to Ben?"},{"id":"close","label":"Close"}]},{"id":"c2","door":"email","app":"gmail","label":"Gmail","from":"ann@example.com","status":"closed","closed":{"at":"2026-12-05T10:00:00.000Z","how":"archive","undo_until":"2027-01-04T10:00:00.000Z"},"at":"2026-12-05T09:00:00.000Z","messages":1,"actions":[{"id":"undo","label":"Undo"}]}]}"#
+        let rows = try AccountClient.decoder.decode(DoorCaseList.self, from: Data(list.utf8)).cases
+        try expectEqual(rows.map(\.id), ["c1", "c2"])
+        try expectEqual(rows[0].proposal, "draft")
+        try expectEqual(rows[0].messages, 3)
+        try expectEqual(rows[0].who, "Ben")
+        try expectEqual(rows[1].closed, DoorCase.Closed(at: "2026-12-05T10:00:00.000Z", how: "archive", undoUntil: "2027-01-04T10:00:00.000Z"))
+        // One case (doorCaseView): a reply sent has no id; a writer the taf couldn't answer names why in a word.
+        let one = #"{"id":"c3","door":"email","app":"gmail","from":"cy@example.com","status":"waiting_on_you","proposal":{"kind":"needs_you","cant_do":"no_app","needs":["calendar"]},"closed":{"at":"2026-12-05T10:00:00.000Z","how":"close"},"at":"2026-12-06T01:00:00.000Z","messages":[{"id":"m1","dir":"in","from":"cy@example.com","to":"desk@example.com","attachments":0,"proof":"pass","at":"2026-12-06T00:00:00.000Z"},{"dir":"out","from":"desk@example.com","to":"cy@example.com","text":"On it.","attachments":0,"by":"owner","at":"2026-12-06T00:30:00.000Z"}],"actions":[{"id":"connect_app","label":"Connect"}]}"#
+        let c = try AccountClient.decoder.decode(DoorCase.self, from: Data(one.utf8))
+        try expectEqual(c.messages.map(\.id), ["m1", nil])
+        try expectEqual(c.messages.last?.by, "owner")
+        try expectEqual(c.proposal?.cantDo, "no_app")
+        try expectEqual(c.proposal?.needs, ["calendar"])
+        try expectEqual(c.closed?.how, "close")
+        // Lists tafs cloud leaves out are empty, never a failed read.
+        let lean = try AccountClient.decoder.decode(DoorCase.self, from: Data(#"{"id":"c4","door":"email","from":"a@b.example","status":"working","at":"2026-12-06T01:00:00.000Z"}"#.utf8))
+        try expectEqual(lean.messages, [])
+        try expectEqual(lean.actions, [])
+        try expectEqual(try AccountClient.decoder.decode(DoorCaseList.self, from: Data("{}".utf8)).cases, [])
     },
     Test("the reason is drawn only as the taf's, with a label and a text; every served reason is one plain line") {
         try expect(DoorCase.Reason(by: "taf", label: "Note from Refunds", text: "Charged twice.").shown, "the taf's")
