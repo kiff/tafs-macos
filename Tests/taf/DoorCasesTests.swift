@@ -192,6 +192,21 @@ let tafDoorCasesTests: [Test] = [
             try expect(cases.contains(id), "the writer's case is listed")
         }
     },
+    Test("tafs cloud's held draft with its reasons (contracts/door-case-concerns.json), in French and English: each reason read exactly as worded, and Send drawn with them") {
+        let file = try Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/door-case-concerns.json"))
+        let answer = try ((JSONSerialization.jsonObject(with: file) as? [String: Any])?["answer"] as? [String: Any]).unwrap("the answer")
+        try expectEqual(Set(answer.keys), ["fr", "en"])
+        for (lang, value) in answer {
+            // The contract keeps the proposal and actions; a case's own fields are filled in to read it as one.
+            let body = try (value as? [String: Any]).unwrap(lang).merging(["id": "c1", "door": "email", "from": "ben@partner.example", "status": "waiting_on_you", "at": "2026-12-06T10:00:00.000Z"]) { kept, _ in kept }
+            let read = try AccountClient.decoder.decode(DoorCase.self, from: JSONSerialization.data(withJSONObject: body))
+            let concerns = try ((body["proposal"] as? [String: Any])?["concerns"] as? [String]).unwrap("\(lang)'s concerns")
+            try expect(!concerns.isEmpty, "the contract has reasons in \(lang)")
+            try expectEqual(read.proposal?.concerns, concerns)
+            try expect(read.proposal?.concernsUnread == false, "\(lang)'s reasons read")
+            try expect(read.drawnActions.contains { $0.id == "send" }, "Send is drawn with its reasons in \(lang)")
+        }
+    },
 ]
 
 private extension Optional {
