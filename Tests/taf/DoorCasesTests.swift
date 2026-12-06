@@ -81,6 +81,18 @@ let tafDoorCasesTests: [Test] = [
         try expectEqual(lean.actions, [])
         try expectEqual(try AccountClient.decoder.decode(DoorCaseList.self, from: Data("{}".utf8)).cases, [])
     },
+    Test("only the offered buttons this build takes are drawn: a signed one with tafs cloud's prompt, Edit beside Send; attachments by name") {
+        typealias A = DoorCase.Action
+        var c = DoorCase(id: "c1", door: "email", from: "a@b.example", status: "waiting_on_you", at: "2026-12-06T01:00:00.000Z")
+        c.actions = [A(id: "send", label: "Send", signed: true, prompt: "Send to A?"), A(id: "edit", label: "Edit"),
+                     A(id: "reply_myself", label: "Reply myself", signed: true), A(id: "later", label: "Later"),
+                     A(id: "close", label: " "), A(id: "archive", label: "Archive")]
+        try expectEqual(c.drawnActions.map(\.id), ["send", "edit", "archive"])
+        c.actions = [A(id: "edit", label: "Edit"), A(id: "close", label: "Close")]
+        try expectEqual(c.drawnActions.map(\.id), ["close"])
+        let m = try AccountClient.decoder.decode(DoorCase.Message.self, from: Data(#"{"dir":"in","from":"a@b.example","attachments":2,"attachment_names":["invoice.pdf","photo.jpg"],"at":"2026-12-06T00:00:00.000Z"}"#.utf8))
+        try expectEqual(m.attachmentNames, ["invoice.pdf", "photo.jpg"])
+    },
     Test("the reason is drawn only as the taf's, with a label and a text; every served reason is one plain line") {
         try expect(DoorCase.Reason(by: "taf", label: "Note from Refunds", text: "Charged twice.").shown, "the taf's")
         try expect(!DoorCase.Reason(by: "someone", label: "Note", text: "Hi").shown, "not the taf's")

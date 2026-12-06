@@ -47,6 +47,17 @@ struct DoorCase: Decodable, Equatable, Identifiable {
     /// Who wrote, as the screen names them: their name, else how the door has them.
     var who: String { name.flatMap { $0.isEmpty ? nil : $0 } ?? from }
 
+    /// The actions this build can take: anything tafs cloud offers later isn't drawn, never guessed at (as Android).
+    static let actionsKnown: Set<String> = ["send", "edit", "reply_myself", "close", "archive", "keep", "undo", "pair", "do_it", "connect_app"]
+
+    /// The buttons this case draws, in tafs cloud's order: only ones this build can take, each with a label; a signed one
+    /// only with tafs cloud's prompt words (nothing is signed under the app's own); Edit only beside Send (as Android).
+    var drawnActions: [Action] {
+        let blank = { (s: String?) in (s ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        let shown = actions.filter { Self.actionsKnown.contains($0.id) && !blank($0.label) && (!$0.isSigned || !blank($0.prompt)) }
+        return shown.filter { $0.id != "edit" || shown.contains { $0.id == "send" } }
+    }
+
     /// How the case was closed (`close` or `archive`), when, and until when Undo brings it back.
     struct Closed: Decodable, Equatable {
         let at: String
@@ -103,12 +114,16 @@ struct DoorCase: Decodable, Equatable, Identifiable {
         var subject: String? = nil
         var text: String? = nil
         var attachments: Int? = nil
+        /// The attachments by name only, as tafs cloud keeps them; none means only the count is drawn.
+        var attachmentNames: [String]? = nil
         var proof: String? = nil
         /// A reply's sender: `taf` (sent on its own) or `owner`.
         var by: String? = nil
         let at: String
         var run: String? = nil
-        enum CodingKeys: String, CodingKey { case id, dir, from, name, to, subject, text, attachments, proof, by, at, run }
+        enum CodingKeys: String, CodingKey {
+            case id, dir, from, name, to, subject, text, attachments, attachmentNames = "attachment_names", proof, by, at, run
+        }
     }
 
     /// One button: what's sent, its words, and for the signed ones the words the security key's sheet shows.

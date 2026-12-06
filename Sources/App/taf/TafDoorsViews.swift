@@ -655,7 +655,26 @@ struct TafKnocksPanel: View {
     var body: some View {
         let open = doors.openKnocks.filter { !$0.isLine }
         let waiting = open.filter { !$0.paired }, paired = open.filter(\.paired)
+        if let thread = doors.openCase {
+            // A thread open, drawn whole, as on the iPad and Android: only it, with Back to the list.
+            VStack(alignment: .leading, spacing: 14) {
+                Button(words("common.back")) { doors.closeCase() }.buttonStyle(OutlineButtonStyle())
+                    .accessibilityIdentifier("case.back")
+                CaseThreadView(view: thread, doors: doors, openConnect: openConnect).id(thread.id)
+            }
+        } else {
+            list(open: open, waiting: waiting, paired: paired)
+        }
+    }
+
+    @ViewBuilder private func list(open: [TafDoors.Knock], waiting: [TafDoors.Knock], paired: [TafDoors.Knock]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
+            // The door's mail threads first, as tafs cloud lists them (waiting on the owner first). tafs cloud leaves out of
+            // the lists below whatever a case covers, so nothing shows twice. A failed read keeps the last list and says so.
+            if let why = doors.casesError {
+                Text(verbatim: why).font(.system(size: 13)).foregroundColor(Theme.no).accessibilityIdentifier("cases.error")
+            }
+            ForEach(doors.cases) { row in CaseRowCard(row: row) { Task { await doors.open(case: row.id) } } }
             // Replies waiting for the owner to send them, before the knocks, as on Android.
             ForEach(doors.replies) { HeldReplyCard(reply: $0, doors: doors) }
             // Then the writers it couldn't help, each waiting for the owner's own answer.
@@ -676,6 +695,6 @@ struct TafKnocksPanel: View {
                 Text(verbatim: error).font(.system(size: 13)).foregroundColor(Theme.no)
             }
         }
-        .task(id: taf.id) { if offered { await doors.load() } }
+        .task(id: taf.id) { if offered { await doors.load(); await doors.loadCases() } }
     }
 }
