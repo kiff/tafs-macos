@@ -221,8 +221,9 @@ enum Home {
         let settingUp: [SettingUp]
         /// The saved sign-ins that need the owner (`sign_ins`): soon, or stopped and holding a run.
         let signIns: [SignInNeed]
-        /// How the mascot moves (`look.mascot_motion`), the same for every account: `simple` when absent or of another shape.
-        let mascotMotion: MascotMotion
+        /// How the mascot moves (`look.mascot_motion`), the same for every account. Nil when Home sends no look, so the app
+        /// keeps the last value it read (`simple` before the first); a look of another shape reads as `simple`.
+        let mascotMotion: MascotMotion?
 
         enum CodingKeys: String, CodingKey {
             case settingUp = "setting_up", signIns = "sign_ins"
@@ -255,8 +256,12 @@ enum Home {
             settingUp = SettingUp.listed(c, .settingUp)
             signIns = SignInNeed.listed(c, .signIns)
             // Read leniently: a look of another shape is no look, never an unread Home.
-            let look = try? c.nestedContainer(keyedBy: LookKeys.self, forKey: .look)
-            mascotMotion = MascotMotion(served: look.flatMap { (try? $0.decodeIfPresent(String.self, forKey: .mascotMotion)) ?? nil })
+            if c.contains(.look) {
+                let look = try? c.nestedContainer(keyedBy: LookKeys.self, forKey: .look)
+                mascotMotion = MascotMotion(served: look.flatMap { (try? $0.decodeIfPresent(String.self, forKey: .mascotMotion)) ?? nil })
+            } else {
+                mascotMotion = nil
+            }
         }
     }
 }
