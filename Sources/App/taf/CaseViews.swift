@@ -72,7 +72,7 @@ struct CaseThreadView: View {
     }
 
     /// Why the draft was held, in tafs cloud's words, before the draft and Send: one click would send what they name. Any that
-    /// can't be read says so, and Send isn't drawn.
+    /// can't be read says so, right above Send, which stays.
     @ViewBuilder private var concernLines: some View {
         ForEach(Array((view.proposal?.concerns ?? []).enumerated()), id: \.offset) { _, concern in
             Text(verbatim: concern).font(.system(size: 13)).foregroundColor(Theme.amberText)

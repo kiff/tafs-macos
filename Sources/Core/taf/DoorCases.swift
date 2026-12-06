@@ -72,9 +72,7 @@ struct DoorCase: Decodable, Equatable, Identifiable {
         let shown = actions.filter {
             Self.actionsKnown.contains($0.id) && !blank($0.label) && (!$0.isSigned || (!blank($0.prompt) && Self.signable.contains($0.id)))
         }
-        // Send isn't drawn while a held draft's reasons can't all be read: one click would send what they name.
-        let sendable = shown.filter { $0.id != "send" || proposal?.concernsUnread != true }
-        return sendable.filter { $0.id != "edit" || sendable.contains { $0.id == "send" } }
+        return shown.filter { $0.id != "edit" || shown.contains { $0.id == "send" } }
     }
 
     /// How the case was closed (`close` or `archive`), when, and until when Undo brings it back.
@@ -94,8 +92,8 @@ struct DoorCase: Decodable, Equatable, Identifiable {
         var cantDo: String? = nil
         var needs: [String]? = nil
         /// Why a held draft was held (a link off the door's list, another address, an app named), in tafs cloud's words, read
-        /// as a held reply's are: each line cleaned of direction marks; any entry that isn't a line with words leaves Send
-        /// undrawn (`concernsUnread`).
+        /// as a held reply's are: each line cleaned of direction marks; any entry that isn't a line with words is drawn as
+        /// the unread line above Send, which stays (`concernsUnread`), as on the held-reply cards and the other apps.
         var concerns: [String] = []
         var concernsUnread = false
         enum CodingKeys: String, CodingKey { case kind, reason, draft, cantDo = "cant_do", needs, concerns }
