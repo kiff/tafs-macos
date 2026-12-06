@@ -90,6 +90,9 @@ let tafDoorCasesTests: [Test] = [
         try expectEqual(c.drawnActions.map(\.id), ["send", "edit", "archive"])
         c.actions = [A(id: "edit", label: "Edit"), A(id: "close", label: "Close")]
         try expectEqual(c.drawnActions.map(\.id), ["close"])
+        // A known action tafs cloud marks signed, with no signed act here, isn't drawn: never a button that sends nothing.
+        c.actions = [A(id: "close", label: "Close", signed: true, prompt: "Close it?"), A(id: "archive", label: "Archive")]
+        try expectEqual(c.drawnActions.map(\.id), ["archive"])
         let m = try AccountClient.decoder.decode(DoorCase.Message.self, from: Data(#"{"dir":"in","from":"a@b.example","attachments":2,"attachment_names":["invoice.pdf","photo.jpg"],"at":"2026-12-06T00:00:00.000Z"}"#.utf8))
         try expectEqual(m.attachmentNames, ["invoice.pdf", "photo.jpg"])
     },

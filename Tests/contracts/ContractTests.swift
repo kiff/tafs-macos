@@ -28,6 +28,8 @@ private let read = ["door-case.json", "door-cases.json", "door-case-reason.json"
                          // KIFF's can_buy.tiers as tafs cloud's balance.buy.tiers, read by the usage part's PlansTests.
                          "tafs-balance-buy-tiers.json"]
 private let notYet = [
+    "voice-call.json": "a voice call's start and its refusals, for the Talk button's call screen: the Mac's voice call, after the iPhone's",
+    "voice-call-socket.json": "a voice call's socket, for the Talk button's call screen: the Mac's voice call, after the iPhone's",
     "tax-ids.json": "a company's tax id by its country, with the Brand kit's VAT field (BrandCheck): its shape checked from this data, in the region batch",
     "kiff-offering-apple.json": "KIFF's offering for app 1.2's plan screens: the iPhone and iPad's (App Store channel); the Mac's Buy goes through kiff.dev's /upgrade",
     "kiff-offering-apple-billed-elsewhere.json": "KIFF's offering for app 1.2's plan screens: the iPhone and iPad's (App Store channel)",
