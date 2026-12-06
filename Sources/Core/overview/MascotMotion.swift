@@ -39,7 +39,12 @@ enum MascotTiming {
     static let buttonFrame = 56.0, buttonFace = 46.0, callFrame = 220.0, callFace = 200.0
 
     /// The float's height for a face `drawn` points wide: 3 at 46, 8 at 200, in proportion between.
-    static func floatPoints(_ drawn: Double) -> Double { 3 + (drawn - buttonFace) * (8 - 3) / (callFace - buttonFace) }
+    /// Below 46 it's in proportion to 3 at 46, and above 200 to 8 at 200.
+    static func floatPoints(_ drawn: Double) -> Double {
+        if drawn < buttonFace { return 3 * drawn / buttonFace }
+        if drawn > callFace { return 8 * drawn / callFace }
+        return 3 + (drawn - buttonFace) * (8 - 3) / (callFace - buttonFace)
+    }
     /// The bounce's height: 14 at the call's 200-point face, in proportion.
     static func bouncePoints(_ drawn: Double) -> Double { 14 * drawn / callFace }
     /// A dot's size: 6 at the call's face, in proportion, never under 2.
