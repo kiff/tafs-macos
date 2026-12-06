@@ -5,7 +5,7 @@ private let folder = URL(fileURLWithPath: ".shared/contracts")
 
 /// The fixtures this app reads today, and the ones whose screens haven't arrived, each with
 /// the pull request that will read it. A fixture in neither list fails the test below.
-private let read = ["door-case.json", "door-cases.json", "door-case-reason.json", "ai-consent.json", "home.json", "home-paused.json", "recipes-home.json", "taf-runs.json", "taf-run-report.json", "taf-run-report-running.json", "taf-run-report-terminated.json", "taf-activity.json", "taf-setup.json", "taf-setup-connected.json", "taf-setup-reconnect.json", "coach-wider.json",
+private let read = ["doors-covered.json", "door-case.json", "door-cases.json", "door-case-reason.json", "ai-consent.json", "home.json", "home-paused.json", "recipes-home.json", "taf-runs.json", "taf-run-report.json", "taf-run-report-running.json", "taf-run-report-terminated.json", "taf-activity.json", "taf-setup.json", "taf-setup-connected.json", "taf-setup-reconnect.json", "coach-wider.json",
                          // KIFF's "Allow this from now on" draft: its keys and its change, read by the approvals part's HoldAllowTests.
                          "kiff-agent-draft-from-hold.json",
                          // A held call's arguments under Details, read by the approvals part's HeldCallTests.
@@ -28,7 +28,6 @@ private let read = ["door-case.json", "door-cases.json", "door-case-reason.json"
                          // KIFF's can_buy.tiers as tafs cloud's balance.buy.tiers, read by the usage part's PlansTests.
                          "tafs-balance-buy-tiers.json"]
 private let notYet = [
-    "doors-covered.json": "a knock, held reply or writer on a case drawn on its thread, and left out of the other lists: the Mac's covered items, in the doors batch after this pin",
     "door-case-concerns.json": "a held draft's reasons above Send on its thread, and Send not drawn while one can't be read: the Mac's case concerns, after the covered items",
     "voice-call.json": "a voice call's start and its refusals, for the Talk button's call screen: the Mac's voice call, after the iPhone's",
     "voice-call-socket.json": "a voice call's socket, for the Talk button's call screen: the Mac's voice call, after the iPhone's",

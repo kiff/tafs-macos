@@ -150,6 +150,33 @@ let tafDoorCasesTests: [Test] = [
         try expectEqual(String(decoding: transport.sent[0].body ?? Data(), as: UTF8.self), #"{"action":"do_it","say":"Refund it"}"#)
         try expect(transport.sent[0].headers[Passkeys.headerName] == nil, "no assertion: nothing is approved")
     }),
+    Test("tafs cloud's covered items (contracts/doors-covered.json): a knock, held reply and writer each read with its case, every one a case the list names") {
+        let file = try Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/doors-covered.json"))
+        let answer = try ((JSONSerialization.jsonObject(with: file) as? [String: Any])?["answer"] as? [String: Any]).unwrap("the answer")
+        let cases = try (answer["cases"] as? [String]).unwrap("the cases' ids")
+        // The contract keeps each item's case and a few words; the fields an item always has are filled in to read it as one.
+        func items<T: Decodable>(_ key: String, _ type: T.Type, _ fill: [String: Any]) throws -> [(T, String)] {
+            let rows = try (answer[key] as? [[String: Any]]).unwrap(key)
+            try expect(!rows.isEmpty, "the contract has a \(key) item")
+            return try rows.map { row in
+                let body = row.merging(fill) { kept, _ in kept }
+                let read = try AccountClient.decoder.decode(T.self, from: JSONSerialization.data(withJSONObject: body))
+                return (read, try (row["case"] as? String).unwrap("\(key)'s case"))
+            }
+        }
+        for (knock, id) in try items("knocks", TafDoors.Knock.self, ["id": "k1", "door": "email", "app": "email", "at": "2026-12-06T10:00:00Z", "state": "open"]) {
+            try expectEqual(knock.caseID, id)
+            try expect(cases.contains(id), "the knock's case is listed")
+        }
+        for (reply, id) in try items("replies", TafDoors.HeldReply.self, ["door": "email", "text": "Hi", "text_sha256": "3639efcd08abb273b1619e82e78c29a7df02c1051b1820e99fc395dcaa3326b8", "words": ["line": "Rae wrote a reply to Ben.", "send": "Send", "discard": "Don't send", "prompt": "Send this reply to Ben", "changed": "Changed."]]) {
+            try expectEqual(reply.caseID, id)
+            try expect(cases.contains(id), "the reply's case is listed")
+        }
+        for (writer, id) in try items("unanswered", TafDoors.Unanswered.self, ["door": "email", "words": ["line": "Rae can't do what Ben asked.", "reply": "Answer them yourself", "ignore": "Ignore", "prompt": "Send your answer to Ben", "changed": "Nothing was sent."]]) {
+            try expectEqual(writer.caseID, id)
+            try expect(cases.contains(id), "the writer's case is listed")
+        }
+    },
 ]
 
 private extension Optional {
