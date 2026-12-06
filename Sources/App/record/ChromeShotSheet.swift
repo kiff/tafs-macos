@@ -34,7 +34,7 @@ struct ChromeShotSheet: View {
             HStack {
                 Text(words.line("chrome.shot_title")).font(Theme.display(22)).foregroundColor(Theme.ink)
                 Spacer()
-                Button(words("common.done"), action: close).keyboardShortcut(.cancelAction)
+                Button(words.line("common.done"), action: close).keyboardShortcut(.cancelAction)
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {

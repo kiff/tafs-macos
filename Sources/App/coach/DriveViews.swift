@@ -18,7 +18,7 @@ struct DriveAsk: View {
             line("checkmark.circle.fill", Theme.ok, words("drive.coach_drove_app", ["task": task]))
         case .asking:
             VStack(alignment: .leading, spacing: 8) {
-                Eyebrow(text: words("drive.needs_you_let_coach_drive"), color: Theme.amberText)
+                Eyebrow(text: words.line("drive.needs_you_let_coach_drive"), color: Theme.amberText)
                 Text(verbatim: task).font(.system(size: 18, weight: .bold, design: .rounded)).foregroundColor(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(words.line("approval.security_key.on_phone")).font(.system(size: 13)).foregroundColor(Theme.soft)
@@ -50,7 +50,7 @@ struct DriveRecap: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Eyebrow(text: words("drive.what_i_did"), color: Theme.amberText)
+            Eyebrow(text: words.line("drive.what_i_did"), color: Theme.amberText)
             Text(verbatim: drive.task).font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
             if drive.steps.isEmpty {
@@ -59,10 +59,10 @@ struct DriveRecap: View {
             ForEach(Array(drive.steps.enumerated()), id: \.offset) { _, step in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(systemName: "circle.fill").font(.system(size: 5)).foregroundColor(Theme.dim).accessibilityHidden(true)
-                    Text(verbatim: step.shown).font(.system(size: 14)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                    Text(verbatim: words.served(step.shown)).font(.system(size: 14)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Text(verbatim: drive.ended(words)).font(.system(size: 13)).foregroundColor(Theme.soft)
+            Text(verbatim: words.drawn(drive.ended(words))).font(.system(size: 13)).foregroundColor(Theme.soft)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)

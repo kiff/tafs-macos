@@ -84,7 +84,7 @@ struct ShellView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(words(Screen.overview.titleKey))
+            .accessibilityLabel(words.line(Screen.overview.titleKey))
             .padding(.top, 34).padding(.bottom, 22)
 
             ForEach(Screen.list) { item($0) }
@@ -212,7 +212,7 @@ struct ShellView: View {
                 if screen == .needsYou, needsYou > 0 {
                     // The count as the iPad shows it: a plain number at the row's end.
                     Text(words.number(needsYou)).font(.system(size: 15)).foregroundColor(Theme.soft)
-                        .accessibilityLabel(words.count("needs_you.count", needsYou))
+                        .accessibilityLabel(words.lineCount("needs_you.count", needsYou))
                 }
             }
             .frame(height: 46)
@@ -269,12 +269,12 @@ struct ShellView: View {
         VStack(alignment: .leading, spacing: 8) {
             // A new taf, as the iPad's + New (`HomeSplitView.startNewTaf`, HomeSplitView.swift:434-438):
             // the gallery where tafs cloud sends it, else a new conversation in Coach.
-            footButton(words("home.start_new_taf"), symbol: "plus", fill: AnyShapeStyle(Theme.brand)) { if let newTaf { newTaf() } else { startNewTaf() } }
+            footButton(words.line("home.start_new_taf"), symbol: "plus", fill: AnyShapeStyle(Theme.brand)) { if let newTaf { newTaf() } else { startNewTaf() } }
             // As the iPad's footer (HomeSplitView.swift:551-555): KIFF out of reach, then the plan, each only when it says something.
             if let unreachable { unreachableLine(unreachable) }
             if let line = balance?.homeLine { planLine(line, tone: balance?.planTone ?? "ok") }
             // Coach opens over the screen, as the iPad's `openCoach`; it closes from its own Back.
-            footButton(words(Screen.coach.titleKey), symbol: "sparkle", fill: AnyShapeStyle(Theme.ink), text: Theme.onFill, selected: coachOpen) { openCoach() }
+            footButton(words.line(Screen.coach.titleKey), symbol: "sparkle", fill: AnyShapeStyle(Theme.ink), text: Theme.onFill, selected: coachOpen) { openCoach() }
             Button { selection = .account } label: {
                 HStack(spacing: 10) {
                     // As the iPad's: soft, and filled amber while Account is chosen.
@@ -304,7 +304,7 @@ struct ShellView: View {
             Circle().fill(Theme.amber).frame(width: 7, height: 7).accessibilityHidden(true)
             Text(verbatim: Unreachable.line(said, retrying: retrying, words)).font(.system(size: 12)).foregroundColor(Theme.dim)
                 .fixedSize(horizontal: false, vertical: true)
-            Link(words("home.status"), destination: Unreachable.statusPage).font(.system(size: 12, weight: .semibold))
+            Link(words.line("home.status"), destination: Unreachable.statusPage).font(.system(size: 12, weight: .semibold))
                 .foregroundColor(Theme.amberText)
         }
         .padding(.horizontal, 12)

@@ -353,7 +353,7 @@ struct RecordView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                ScreenTitle(title: words("record.title"), lead: words("record.lead"), size: 34).padding(.top, 56)
+                ScreenTitle(title: words.line("record.title"), lead: words("record.lead"), size: 34).padding(.top, 56)
                 // The search box, across the screen, with tafs cloud's own hint in it.
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").font(.system(size: 15)).foregroundColor(Theme.soft)
@@ -408,7 +408,7 @@ struct RecordView: View {
         case .unread(let why):
             Text(words.line("home.couldnt_load_from_kiff")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.no)
             Text(verbatim: why).font(.system(size: 13)).foregroundColor(Theme.soft)
-            Button(words("common.try_again")) { Task { await model.load() } }
+            Button(words.line("common.try_again")) { Task { await model.load() } }
         case .loaded:
             if model.shown.isEmpty {
                 Text(model.noneWords ?? words("common.nothing_yet")).font(.system(size: 14)).foregroundColor(Theme.soft)
@@ -476,7 +476,7 @@ struct RecordView: View {
         if found.loading {
             ProgressView().controlSize(.small).frame(maxWidth: .infinity)
         } else if found.nextCursor != nil {
-            Button(words("common.more")) { Task { await model.find(found.q, more: true) } }
+            Button(words.line("common.more")) { Task { await model.find(found.q, more: true) } }
                 .buttonStyle(OutlineButtonStyle())
         } else if let end = found.pages.last?.endWords {
             Text(verbatim: end).font(.system(size: 13)).foregroundColor(Theme.dim)
@@ -506,7 +506,7 @@ struct RecordView: View {
     @ViewBuilder private var chips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                Chip(title: words("record.all_tafs"), chosen: model.taf == nil) { model.taf = nil }
+                Chip(title: words.line("record.all_tafs"), chosen: model.taf == nil) { model.taf = nil }
                 ForEach(tafs.filter { $0.tafID != nil }) { taf in
                     Chip(title: taf.name, chosen: model.taf == taf.tafID, dot: Theme.tafColor(taf.color)) { model.taf = taf.tafID }
                 }
@@ -514,7 +514,7 @@ struct RecordView: View {
         }
         HStack(spacing: 8) {
             ForEach(Record.Filter.allCases) { filter in
-                Chip(title: words(filter.titleKey), chosen: model.filter == filter) { model.filter = filter }
+                Chip(title: words.line(filter.titleKey), chosen: model.filter == filter) { model.filter = filter }
             }
         }
     }
@@ -527,7 +527,7 @@ struct RecordView: View {
         if Record.opensSheet(entry) {
             Button { Task { await model.openReceipt(entry) } } label: { rowFace(entry).contentShape(Rectangle()) }
                 .buttonStyle(.plain)
-                .help(words("record.shows_receipt"))
+                .help(words.line("record.shows_receipt"))
         } else {
             rowFace(entry)
         }
@@ -549,7 +549,7 @@ struct RecordView: View {
                 Text(verbatim: entry.line(words, waiting: model.isWaiting(entry))).font(.system(size: 13)).foregroundColor(Theme.soft)
                 // KIFF says it's signed; the seal is for the sheet's own check, as the iPad's row.
                 if entry.receipt?.status == "signed" {
-                    Label(words("receipt.kiff_receipt"), systemImage: "doc.text").font(.system(size: 12)).foregroundColor(Theme.ok)
+                    Label(words.line("receipt.kiff_receipt"), systemImage: "doc.text").font(.system(size: 12)).foregroundColor(Theme.ok)
                 }
             }
         }
@@ -568,7 +568,7 @@ struct RecordView: View {
             HStack {
                 Text(verbatim: model.caseAbout ?? "").font(Theme.display(24)).foregroundColor(Theme.ink)
                 Spacer()
-                Button(words("common.done")) { model.closeCase() }.keyboardShortcut(.cancelAction)
+                Button(words.line("common.done")) { model.closeCase() }.keyboardShortcut(.cancelAction)
             }
             if let failed = model.openCase?.failed?.words, !failed.trimmingCharacters(in: .whitespaces).isEmpty {
                 Text(verbatim: failed).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.no)

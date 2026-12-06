@@ -156,7 +156,7 @@ struct HaltView: View {
             HStack {
                 Text(words.line(model.taf == nil ? "taf.halt.title_all" : "taf.halt.title")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                 Spacer()
-                Button(words("common.done"), action: close).keyboardShortcut(.cancelAction)
+                Button(words.line("common.done"), action: close).keyboardShortcut(.cancelAction)
             }
             // Board 4, every taf halted (docs/window.md › Illustrations): Halt all, once it holds.
             if board == .allHalted { Illustration.allHalted.frame(height: Self.artHeight).frame(maxWidth: .infinity) }
@@ -168,7 +168,7 @@ struct HaltView: View {
             }
             if h.state != .running {
                 panel {
-                    Eyebrow(text: words("taf.halt.who_holds"))
+                    Eyebrow(text: words.line("taf.halt.who_holds"))
                     hold(words("taf.halt.no_run_starts"), h.runtime)
                     hold(words("taf.halt.kiff_refuses"), h.kiff)
                     hold(words("taf.halt.connection_sends_nothing"), h.planque)
@@ -190,12 +190,12 @@ struct HaltView: View {
                     Text(words.line("taf.halt.halting_wait")).font(.system(size: 14)).foregroundColor(Theme.dim)
                 }
                 // Halt again: a part that didn't take it the first time is asked again.
-                Button(words("halt.again")) { Task { if await model.halt(words: words, halted: halted) { await model.follow() } } }
+                Button(words.line("halt.again")) { Task { if await model.halt(words: words, halted: halted) { await model.follow() } } }
                     .buttonStyle(OutlineButtonStyle(color: Theme.no))
                     .disabled(model.busy)
             case .halted where model.approveWithKey != nil && !(h.account && model.taf != nil):
                 // Resuming gives authority back: this Mac's security key approves it (kiff/cloud#96).
-                Button(words(model.taf == nil ? "taf.halt.resume_all_prompt" : "taf.halt.resume_prompt", ["taf": model.name ?? ""])) {
+                Button(words.line(model.taf == nil ? "taf.halt.resume_all_prompt" : "taf.halt.resume_prompt", ["taf": model.name ?? ""])) {
                     Task { await model.resume(words: words) }
                 }
                 .buttonStyle(PrimaryButtonStyle())

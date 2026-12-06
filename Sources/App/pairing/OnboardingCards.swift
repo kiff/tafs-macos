@@ -79,7 +79,7 @@ struct OnboardingCards: View {
         VStack(alignment: .leading, spacing: 24) {
             HStack {
                 Spacer()
-                Button(words("onboarding.skip")) { steps.skip() }
+                Button(words.line("onboarding.skip")) { steps.skip() }
                     .buttonStyle(.plain)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundColor(Theme.soft)
@@ -174,7 +174,7 @@ struct OnboardingPicture: View {
                 .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.amber))
                 .frame(maxWidth: .infinity, alignment: .trailing)
             VStack(alignment: .leading, spacing: 6) {
-                Eyebrow(text: words("coach.title"))
+                Eyebrow(text: words.line("coach.title"))
                 Text(words.line("sample.coach.connect_first")).font(.system(size: 15)).foregroundColor(Theme.ink)
                 Text(words.line("sample.coach.plan_line")).font(.system(size: 13)).foregroundColor(Theme.dim)
             }
@@ -229,10 +229,10 @@ struct OnboardingPicture: View {
     /// A held call under the Card, as Needs you draws it: the sample's Deploys asks, nothing is sent until you approve.
     private var held: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Eyebrow(text: words("sample.deploys.name"))
+            Eyebrow(text: words.line("sample.deploys.name"))
             Text(words.line("sample.deploys.deploy_api")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
             Text(words.line("needs_you.nothing_sent")).font(.system(size: 13)).foregroundColor(Theme.dim)
-            Button(words("needs_you.approve_once")) {}.buttonStyle(PrimaryButtonStyle())
+            Button(words.line("needs_you.approve_once")) {}.buttonStyle(PrimaryButtonStyle())
         }
         .padding(16)
         .background(RoundedRectangle(cornerRadius: Look.panelRadius).fill(Theme.panel))
@@ -293,7 +293,7 @@ struct HowTafsWorksView: View {
                 HStack {
                     Text(words.line("onboarding.how_it_works")).font(Theme.display(24)).foregroundColor(Theme.ink).accessibilityAddTraits(.isHeader)
                     Spacer()
-                    Button(words("common.done"), action: close).keyboardShortcut(.cancelAction)
+                    Button(words.line("common.done"), action: close).keyboardShortcut(.cancelAction)
                 }
                 VStack(spacing: 0) {
                     ForEach(OnboardingPage.allCases) { page in

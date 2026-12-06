@@ -46,12 +46,12 @@ struct ConnectSheet: View {
                             Text(verbatim: way.line { words($0) }).font(.system(size: 12)).foregroundColor(Theme.dim)
                         }
                         Spacer()
-                        Button(words(way.buttonKey)) { go(way) }
+                        Button(words.line(way.buttonKey)) { go(way) }
                             .buttonStyle(OutlineButtonStyle()).fixedSize().disabled(picked == nil)
                     }
                 }
             }
-            HStack { Spacer(); Button(words("common.cancel"), action: cancel).keyboardShortcut(.cancelAction) }
+            HStack { Spacer(); Button(words.line("common.cancel"), action: cancel).keyboardShortcut(.cancelAction) }
         }
         .padding(24)
         .frame(width: 440)

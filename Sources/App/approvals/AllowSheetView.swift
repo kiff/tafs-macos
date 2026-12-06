@@ -15,7 +15,7 @@ struct AllowSheetView: View {
                     Text(words.line("needs_you.allow_title")).font(Theme.display(22)).foregroundColor(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer()
-                    Button(words("common.cancel")) { model.allow = nil }.keyboardShortcut(.cancelAction)
+                    Button(words.line("common.cancel")) { model.allow = nil }.keyboardShortcut(.cancelAction)
                 }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
@@ -89,7 +89,7 @@ struct AllowSheetView: View {
                 Text(words.line("needs_you.allow_switch_off")).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
             }
             if !open.rounded, let figure = offer.round?.words, !figure.isEmpty {
-                Button(words("needs_you.allow_round_up", ["amount": CallNames.visible(figure)])) { model.roundAllow() }
+                Button(words.line("needs_you.allow_round_up", ["amount": CallNames.visible(figure)])) { model.roundAllow() }
                     .buttonStyle(OutlineButtonStyle())
                     .disabled(open.busy)
                     .accessibilityIdentifier("allow.round")

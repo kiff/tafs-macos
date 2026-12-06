@@ -70,7 +70,7 @@ struct TafCreditsView: View {
             HStack {
                 Text(verbatim: name).font(Theme.display(22)).foregroundColor(Theme.ink)
                 Spacer()
-                Button(words("common.done"), action: close).keyboardShortcut(.cancelAction)
+                Button(words.line("common.done"), action: close).keyboardShortcut(.cancelAction)
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) { content }
@@ -107,7 +107,7 @@ struct TafCreditsView: View {
         panel {
             ForEach(mine.items) { run($0) }
             if mine.next != nil {
-                Button(words("usage.more_runs")) { Task { await model.load(more: true) } }
+                Button(words.line("usage.more_runs")) { Task { await model.load(more: true) } }
                     .buttonStyle(OutlineButtonStyle())
             }
             if let why = model.error {

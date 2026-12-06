@@ -11,7 +11,7 @@ struct SetupShapePanel: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Eyebrow(text: words("coach.shape.taking_shape"))
+                    Eyebrow(text: words.line("coach.shape.taking_shape"))
                     if let heading = shape.name ?? shape.title {
                         Text(verbatim: heading).font(.system(size: 26, weight: .bold, design: .rounded)).foregroundColor(Theme.ink)
                             .fixedSize(horizontal: false, vertical: true)
@@ -39,7 +39,7 @@ struct SetupShapePanel: View {
                 HStack(alignment: .top, spacing: 10) {
                     StepMark(status: step.mark).padding(.top, 1)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: step.label)
+                        Text(verbatim: words.served(step.label))
                             .strikethrough(step.state == .skipped)
                             .font(.system(size: 14, weight: step.state == .needsYou || step.state == .now ? .semibold : .regular))
                             .foregroundColor(step.state == .toDo || step.state == .skipped ? Theme.dim : Theme.ink)
@@ -56,7 +56,7 @@ struct SetupShapePanel: View {
 
     private var tools: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Eyebrow(text: words("coach.tools_eyebrow"))
+            Eyebrow(text: words.line("coach.tools_eyebrow"))
             ForEach(shape.tools) { tool in ShapeTool(tool: tool) }
             Text(words.line("connect.sign_ins_kept_sealed_no")).font(.system(size: 12)).foregroundColor(Theme.dim)
                 .fixedSize(horizontal: false, vertical: true)
@@ -99,9 +99,9 @@ private struct ShapeCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Eyebrow(text: words(card.confirmed ? "card.card_confirmed_kiff" : "card.card_draft_kiff"))
+            Eyebrow(text: words.line(card.confirmed ? "card.card_confirmed_kiff" : "card.card_draft_kiff"))
             VStack(alignment: .leading, spacing: 6) {
-                Text(verbatim: card.title).font(.system(size: 13, weight: .semibold, design: .monospaced))
+                Text(verbatim: words.served(card.title)).font(.system(size: 13, weight: .semibold, design: .monospaced))
                 ForEach(Array(card.lines.enumerated()), id: \.offset) { _, line in
                     Text(verbatim: line).font(.system(size: 12, design: .monospaced)).fixedSize(horizontal: false, vertical: true)
                 }
@@ -143,7 +143,7 @@ struct StepMark: View {
             }
         }
         .frame(width: 18, height: 18)
-        .accessibilityLabel(words(Self.key(status)))
+        .accessibilityLabel(words.line(Self.key(status)))
     }
 
     static func key(_ status: String) -> String {

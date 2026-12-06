@@ -216,7 +216,7 @@ struct PINSheet: View {
                 if let tries = model.triesLine {
                     Text(verbatim: tries).font(.system(size: 13)).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true)
                 }
-                Eyebrow(text: words("approval.security_key.pin"))
+                Eyebrow(text: words.line("approval.security_key.pin"))
                 SecurePINField(reader: model.reader, placeholder: words("approval.security_key.pin"))
                     .frame(height: 24)
                     .disabled(model.phase == .touching || model.locked)
@@ -250,23 +250,23 @@ struct PINSheet: View {
         HStack {
             // Wherever this Mac can't approve now (a key locked, or none plugged in), and for any act on the key.
             if model.act != nil {
-                Button(words("approval.security_key.on_phone")) { model.onPhone() }
+                Button(words.line("approval.security_key.on_phone")) { model.onPhone() }
             }
             Spacer()
             if model.purpose == .addKey {
                 // Adding a key is optional: "Use my phone" is the default until a key is plugged in. Then Add key is, so
                 // Return after the PIN adds the key; Escape still uses the phone.
                 if model.returnTakesAction {
-                    Button(words(model.purpose.closeKey)) { model.cancel() }.keyboardShortcut(.cancelAction)
-                    Button(words(model.purpose.actionKey)) { Task { await model.approve() } }
+                    Button(words.line(model.purpose.closeKey)) { model.cancel() }.keyboardShortcut(.cancelAction)
+                    Button(words.line(model.purpose.actionKey)) { Task { await model.approve() } }
                         .keyboardShortcut(.defaultAction)
                         .disabled(model.phase == .touching || model.locked)
                 } else {
-                    Button(words(model.purpose.closeKey)) { model.cancel() }.keyboardShortcut(.defaultAction)
+                    Button(words.line(model.purpose.closeKey)) { model.cancel() }.keyboardShortcut(.defaultAction)
                 }
             } else {
-                Button(words(model.purpose.closeKey)) { model.cancel() }.keyboardShortcut(.cancelAction)
-                Button(words(model.purpose.actionKey)) { Task { await model.approve() } }
+                Button(words.line(model.purpose.closeKey)) { model.cancel() }.keyboardShortcut(.cancelAction)
+                Button(words.line(model.purpose.actionKey)) { Task { await model.approve() } }
                     .keyboardShortcut(.defaultAction)
                     .disabled(model.phase == .touching || model.locked)
             }

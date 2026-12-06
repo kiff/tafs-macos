@@ -69,8 +69,8 @@ struct ReportAnswerSheet: View {
             }
             HStack {
                 Spacer()
-                Button(words("common.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(words("common.send")) { send() }
+                Button(words.line("common.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(words.line("common.send")) { send() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(reason == nil || sending || note.count > AnswerReport.noteLimit)
             }
@@ -84,7 +84,7 @@ struct ReportAnswerSheet: View {
             Text(words.line(outcome == .already ? "report.already" : "report.thanks"))
                 .font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.ink)
                 .multilineTextAlignment(.center)
-            Button(words("common.done")) { dismiss() }.keyboardShortcut(.defaultAction)
+            Button(words.line("common.done")) { dismiss() }.keyboardShortcut(.defaultAction)
         }
         .frame(maxWidth: .infinity)
         .padding(24)

@@ -12,7 +12,7 @@ struct RunsPanel: View {
     var body: some View {
         let inFlight = runTapped || model.runInFlight
         VStack(alignment: .leading, spacing: 10) {
-            Eyebrow(text: words("taf.runs"))
+            Eyebrow(text: words.line("taf.runs"))
             if taf.unscheduled {
                 // Its tools can't find its work by themselves: no schedule.
                 // tafs cloud's line when it sends one (a door taf: "Works from its doors and its chat"), else the app's own.
@@ -101,7 +101,7 @@ struct RetainedRuns: View {
                 HStack {
                     Text(verbatim: title).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                     Spacer()
-                    Button(words("common.done")) { showAll = false }.keyboardShortcut(.defaultAction)
+                    Button(words.line("common.done")) { showAll = false }.keyboardShortcut(.defaultAction)
                 }
                 .padding(16)
                 ScrollView { RetainedRuns(model: model, all: true, manages: manages, askCoach: askCoach).padding(16) }
@@ -148,7 +148,7 @@ struct RetainedRuns: View {
         }
         if let error = cache.error {
             Text(verbatim: error).font(.system(size: 13)).foregroundColor(Theme.no)
-            Button(words("common.try_again")) { Task { await model.loadRunPage(all: all) } }
+            Button(words.line("common.try_again")) { Task { await model.loadRunPage(all: all) } }
         }
         if all, let cursor = cache.pages.last?.nextCursor, cache.error == nil {
             ProgressView().controlSize(.small).task(id: cursor) { await model.loadRunPage(all: true, more: true) }

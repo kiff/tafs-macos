@@ -206,11 +206,11 @@ struct DevicesView: View {
         .sheet(item: $chosen) { device in deviceSheet(device) }
         .alert(signingOut.map { words("settings.devices.sign_out_named", ["device": $0.name ?? words("settings.devices.unnamed")]) } ?? "",
                isPresented: Binding(get: { signingOut != nil }, set: { if !$0 { signingOut = nil } })) {
-            Button(words("settings.devices.sign_out"), role: .destructive) {
+            Button(words.line("settings.devices.sign_out"), role: .destructive) {
                 if let device = signingOut { Task { await model.remove(device) } }
                 signingOut = nil
             }
-            Button(words("common.cancel"), role: .cancel) { signingOut = nil }
+            Button(words.line("common.cancel"), role: .cancel) { signingOut = nil }
         }
     }
 
@@ -250,7 +250,7 @@ struct DevicesView: View {
             } else {
                 // Drawn on every other device, as on the iPad; a Mac that can't approve says why
                 // when it's clicked, and sends nothing.
-                Button(words("settings.devices.sign_out")) { if model.signOutClicked(device) { signingOut = device } }
+                Button(words.line("settings.devices.sign_out")) { if model.signOutClicked(device) { signingOut = device } }
                     .buttonStyle(.plain).font(.system(size: 15)).foregroundColor(Theme.no)
             }
         }
@@ -283,10 +283,10 @@ struct DevicesView: View {
             Text(lastUsed(device.lastUsed)).font(.system(size: 13)).foregroundColor(Theme.dim)
             if device.thisDevice {
                 Text(words.line("settings.devices.this_device_title")).font(.system(size: 13)).foregroundColor(Theme.dim)
-                Button(words("settings.sign_out")) { confirmingSignOut = true }
+                Button(words.line("settings.sign_out")) { confirmingSignOut = true }
                     .buttonStyle(.plain).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.no)
             } else if model.mayRemoveOthers {
-                Button(words("settings.devices.sign_out")) { removing = device }
+                Button(words.line("settings.devices.sign_out")) { removing = device }
                     .buttonStyle(.plain).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.no)
             } else {
                 Text(words.line("settings.devices.signout_needs_approver")).font(.system(size: 13)).foregroundColor(Theme.soft)
@@ -294,7 +294,7 @@ struct DevicesView: View {
             }
             HStack {
                 Spacer()
-                Button(words("common.done")) { chosen = nil }.keyboardShortcut(.defaultAction)
+                Button(words.line("common.done")) { chosen = nil }.keyboardShortcut(.defaultAction)
             }
         }
         .padding(24)
@@ -302,17 +302,17 @@ struct DevicesView: View {
         .background(Theme.background)
         .alert(removing.map { words("settings.devices.sign_out_named", ["device": $0.name ?? words("settings.devices.unnamed")]) } ?? "",
                isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
-            Button(words("settings.devices.sign_out"), role: .destructive) {
+            Button(words.line("settings.devices.sign_out"), role: .destructive) {
                 if let device = removing { Task { await model.remove(device) } }
                 removing = nil
                 chosen = nil
             }
-            Button(words("common.cancel"), role: .cancel) { removing = nil }
+            Button(words.line("common.cancel"), role: .cancel) { removing = nil }
         }
         // Confirmed on the sheet itself, so a stray click never ends the session.
-        .alert(words("settings.sign_out_of_kiff.title"), isPresented: $confirmingSignOut) {
-            Button(words("settings.sign_out"), role: .destructive) { chosen = nil; signOutThisMac() }
-            Button(words("common.cancel"), role: .cancel) {}
+        .alert(words.line("settings.sign_out_of_kiff.title"), isPresented: $confirmingSignOut) {
+            Button(words.line("settings.sign_out"), role: .destructive) { chosen = nil; signOutThisMac() }
+            Button(words.line("common.cancel"), role: .cancel) {}
         } message: {
             Text(words.line("settings.sign_out_of_kiff.body_device", ["device": words("device.mac")]))
         }
@@ -382,7 +382,7 @@ struct DevicesPasskeys: View {
             .accessibilityElement(children: .combine)
             if model.offersRemove(passkey) {
                 if model.removingPasskey == passkey.passkeyID { ProgressView().controlSize(.small) }
-                Button(words("settings.devices.passkey_remove")) { confirming = passkey }
+                Button(words.line("settings.devices.passkey_remove")) { confirming = passkey }
                     .buttonStyle(.plain).font(.system(size: 15)).foregroundColor(Theme.no)
                     .disabled(model.removingPasskey != nil)
                     .accessibilityIdentifier("devices.passkey.remove")
@@ -391,11 +391,11 @@ struct DevicesPasskeys: View {
         .padding(.horizontal, 16).padding(.vertical, 12)
         .alert(confirming.map { words("settings.devices.passkey_remove_named", ["name": $0.name ?? words("settings.devices.unnamed")]) } ?? "",
                isPresented: Binding(get: { confirming?.isSamePasskey(as: passkey) == true }, set: { if !$0 { confirming = nil } })) {
-            Button(words("settings.devices.passkey_remove"), role: .destructive) {
+            Button(words.line("settings.devices.passkey_remove"), role: .destructive) {
                 Task { await model.removePasskey(passkey) }
                 confirming = nil
             }
-            Button(words("common.cancel"), role: .cancel) { confirming = nil }
+            Button(words.line("common.cancel"), role: .cancel) { confirming = nil }
         } message: {
             // The last passkey says so before it goes, as the iPad's.
             if Passkey.removesLast(passkey, among: model.passkeys) { Text(words.line("settings.devices.passkey_remove_last")) }

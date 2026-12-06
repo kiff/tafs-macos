@@ -23,7 +23,7 @@ struct OnboardingConsent: View {
                         .foregroundColor(model.tick.agreed ? Theme.amber : Theme.dim)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(words("onboarding.consent_tick", ["kiff_terms": words("onboarding.kiff_terms"),
+                .accessibilityLabel(words.line("onboarding.consent_tick", ["kiff_terms": words("onboarding.kiff_terms"),
                                                                       "tafs_terms": words("onboarding.tafs_terms")]))
                 .accessibilityAddTraits(model.tick.agreed ? .isSelected : [])
                 Text(Linked.line(words("onboarding.consent_tick", ["kiff_terms": "\u{1}", "tafs_terms": "\u{2}"]),

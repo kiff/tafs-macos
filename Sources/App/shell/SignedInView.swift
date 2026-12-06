@@ -679,11 +679,11 @@ struct SignedInView: View {
         })
         // tafs cloud couldn't stop alerting this Mac (PUSH=1 builds): sign-out stopped before KIFF was asked, so the
         // session is still here. Try again, or sign out anyway.
-        .alert(words("alert.still_on_after_sign_out.title", ["device": words("device.mac")]),
+        .alert(words.line("alert.still_on_after_sign_out.title", ["device": words("device.mac")]),
                isPresented: Binding(get: { alertsLeftOn != nil }, set: { if !$0 { alertsLeftOn = nil } })) {
-            Button(words("common.try_again")) { Task { await signOut() } }
-            Button(words("alert.sign_out_anyway"), role: .destructive) { Task { await signOut(anyway: true) } }
-            Button(words("common.cancel"), role: .cancel) {}
+            Button(words.line("common.try_again")) { Task { await signOut() } }
+            Button(words.line("alert.sign_out_anyway"), role: .destructive) { Task { await signOut(anyway: true) } }
+            Button(words.line("common.cancel"), role: .cancel) {}
         } message: {
             Text(words.line("alert.still_on_after_sign_out.body", ["why": alertsLeftOn ?? ""]))
         }

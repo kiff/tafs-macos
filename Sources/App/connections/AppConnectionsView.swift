@@ -62,7 +62,7 @@ struct AppConnectionsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 backButton
-                ScreenTitle(title: words("connect.apps.your_connections", ["app": app.name]), size: 34, rounded: false)
+                ScreenTitle(title: words.line("connect.apps.your_connections", ["app": app.name]), size: 34, rounded: false)
                 // This Mac didn't read its connections: it says so, rather than an empty list.
                 if !model.readsConnections {
                     Text(words.line("connect.start_connected_tools_first", ["device": "Mac"])).font(.system(size: 15)).foregroundColor(Theme.soft)
@@ -79,7 +79,7 @@ struct AppConnectionsView: View {
                     Text(verbatim: note).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
                 }
                 if !parts.others.isEmpty {
-                    ConnectionsSection(title: words("connect.other_connections")) { rows(parts.others, taf: nil) }
+                    ConnectionsSection(title: words.line("connect.other_connections")) { rows(parts.others, taf: nil) }
                 }
                 // Said only to whoever manages Cards, and only when a connection here is a taf's.
                 if managesCards, !parts.tafs.isEmpty {
@@ -128,7 +128,7 @@ struct AppConnectionsView: View {
     private func removedSection(_ removed: [AppConnections.Grant]) -> some View {
         let listed = AppConnections.removedListed(model.removedTafs)
         let clearable = AppConnections.clearable(removed, listed: listed)
-        return ConnectionsSection(title: words("connect.from_removed")) {
+        return ConnectionsSection(title: words.line("connect.from_removed")) {
             ForEach(removed) { g in
                 if g.id != removed.first?.id { Rectangle().fill(Theme.line).frame(height: 1) }
                 RemovedConnectionRow(grant: g, app: app, usedBy: listed[g.id]?.usedBy.map(\.name))
@@ -136,8 +136,8 @@ struct AppConnectionsView: View {
             if managesCards, !clearable.isEmpty {
                 Rectangle().fill(Theme.line).frame(height: 1)
                 // Asked first, as the iPad's: how many it clears, and that one a Card uses is kept.
-                GatedAction(title: words("connect.clear_removed.button"), id: "clear", gated: $gated,
-                            ask: GateQuestion(title: words.count("connect.clear_removed.title", clearable.count),
+                GatedAction(title: words.line("connect.clear_removed.button"), id: "clear", gated: $gated,
+                            ask: GateQuestion(title: words.lineCount("connect.clear_removed.title", clearable.count),
                                               message: words("connect.clear_removed.body"), confirm: words("connect.clear_removed.clear"),
                                               cancel: words("common.cancel")),
                             route: model.endRoute, busy: model.ending.contains("clear"), note: model.notes["clear"],
@@ -288,7 +288,7 @@ private struct ConnectionRow: View {
                 let id = grant.id + "|end"
                 let asked = endQuestion
                 // Remove access, Cancel the request, Cancel the sign-in: ended here with Touch ID.
-                GatedAction(title: words(AppConnections.endKey(grant)), id: id, gated: $gated, ask: asked,
+                GatedAction(title: words.line(AppConnections.endKey(grant)), id: id, gated: $gated, ask: asked,
                             route: model.endRoute, busy: model.ending.contains(id), note: model.notes[id],
                             perform: { [model, grant] in await model.disconnect(grant.id, prompt: asked.title, id: id) })
                     .fixedSize(horizontal: false, vertical: true)
@@ -350,7 +350,7 @@ private struct ConnectionRow: View {
                 .fixedSize(horizontal: false, vertical: true)
         } else if !grant.cancellable {
             // It grants access: never done here, on any Mac.
-            GatedAction(title: words(grant.takesKey ? "connect.replace_key" : "connect.sign_in_again"), id: grant.id + "|fix", color: Theme.amberText, gated: $gated)
+            GatedAction(title: words.line(grant.takesKey ? "connect.replace_key" : "connect.sign_in_again"), id: grant.id + "|fix", color: Theme.amberText, gated: $gated)
                 .padding(.top, 4)
         }
     }

@@ -14,7 +14,7 @@ struct NewKeySheet: View {
             Text(words.line("door.api.new_key")).font(Theme.display(22)).foregroundColor(Theme.ink).accessibilityAddTraits(.isHeader)
             Text(words.line("door.api.two_keys")).font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
             Text(words.line("door.api.key_name")).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.soft)
-            TextField(words("door.api.key_name_hint"), text: $name)
+            TextField(words.line("door.api.key_name_hint"), text: $name)
                 .textFieldStyle(.roundedBorder).disableAutocorrection(true)
                 // tafs cloud takes at most 80; 60, as the iPad and Android, so a name never comes back refused.
                 .onChange(of: name) { typed in
@@ -24,9 +24,9 @@ struct NewKeySheet: View {
                 Text(verbatim: error).font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
             }
             HStack {
-                Button(words("common.cancel"), action: close).keyboardShortcut(.cancelAction)
+                Button(words.line("common.cancel"), action: close).keyboardShortcut(.cancelAction)
                 Spacer()
-                Button(words("door.api.new_key")) {
+                Button(words.line("door.api.new_key")) {
                     Task { if await doors.newKey(door, name: name) { close() } }
                 }
                 .buttonStyle(PrimaryButtonStyle()).disabled(doors.busy)
@@ -63,22 +63,22 @@ struct IssuedKeySheet: View {
                     .background(RoundedRectangle(cornerRadius: 12).fill(Theme.raised))
                     .environment(\.layoutDirection, .leftToRight)
                     .accessibilityIdentifier("door.api.key")
-                Button(words(copied ? "door.api.copied" : "door.api.copy_key")) {
+                Button(words.line(copied ? "door.api.copied" : "door.api.copy_key")) {
                     SecretClipboard.copy(key.key)
                     copied = true
                 }
                 .buttonStyle(PrimaryButtonStyle())
                 .accessibilityIdentifier("door.api.copy_key")
-                Eyebrow(text: words("door.api.where"))
+                Eyebrow(text: words.line("door.api.where"))
                 Text(verbatim: endpoint).font(.system(size: 13, design: .monospaced)).foregroundColor(Theme.ink).textSelection(.enabled)
-                Eyebrow(text: words("door.api.example"))
+                Eyebrow(text: words.line("door.api.example"))
                 ScrollView(.horizontal) {
                     Text(verbatim: APIInstructions.example(endpoint: endpoint)).font(.system(size: 12, design: .monospaced))
                         .foregroundColor(Theme.ink).textSelection(.enabled).padding(12)
                 }
                 .background(RoundedRectangle(cornerRadius: 12).fill(Theme.raised))
                 .environment(\.layoutDirection, .leftToRight)
-                Button(words("common.done"), action: done).buttonStyle(OutlineButtonStyle()).keyboardShortcut(.defaultAction)
+                Button(words.line("common.done"), action: done).buttonStyle(OutlineButtonStyle()).keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("door.api.key_done")
             }
             .padding(24)

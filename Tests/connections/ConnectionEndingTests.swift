@@ -317,7 +317,7 @@ let connectionEndingTests: [Test] = [
     },
     Test("only an ending is done here: Sign in again and Replace the key stay on the phone") {
         let view = try String(contentsOf: URL(fileURLWithPath: "Sources/App/connections/AppConnectionsView.swift"), encoding: .utf8)
-        guard let fix = view.range(of: #"GatedAction(title: words(grant.takesKey ? "connect.replace_key" : "connect.sign_in_again")"#) else {
+        guard let fix = view.range(of: #"GatedAction(title: words.line(grant.takesKey ? "connect.replace_key" : "connect.sign_in_again")"#) else {
             throw Failure(description: "Sign in again's action")
         }
         let line = view[fix.lowerBound...].prefix { $0 != "\n" }

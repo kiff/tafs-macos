@@ -325,7 +325,7 @@ struct ConnectAppsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top) {
-                    ScreenTitle(title: words("connect.apps.title"), size: 34, rounded: false)
+                    ScreenTitle(title: words.line("connect.apps.title"), size: 34, rounded: false)
                     Spacer()
                     // Search sits at the top right, as on the iPad, for the apps only.
                     if model.tab == .apps { search }
@@ -338,7 +338,7 @@ struct ConnectAppsView: View {
                 case .unread(let why):
                     Text(words.line("home.couldnt_load_from_kiff")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.no)
                     Text(verbatim: why).font(.system(size: 13)).foregroundColor(Theme.soft)
-                    Button(words("common.try_again")) { Task { await model.load() } }
+                    Button(words.line("common.try_again")) { Task { await model.load() } }
                 case .loaded where model.tab == .browsers:
                     browsers
                 case .loaded:
@@ -355,7 +355,7 @@ struct ConnectAppsView: View {
         .sheet(isPresented: $pairingChrome) {
             if let chromes {
                 VStack(spacing: 0) {
-                    HStack { Spacer(); Button(words("common.done")) { pairingChrome = false }.keyboardShortcut(.cancelAction) }.padding(12)
+                    HStack { Spacer(); Button(words.line("common.done")) { pairingChrome = false }.keyboardShortcut(.cancelAction) }.padding(12)
                     ChromesView(model: chromes)
                 }
                 .frame(minWidth: 520, minHeight: 420)
@@ -383,7 +383,7 @@ struct ConnectAppsView: View {
     private var search: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").font(.system(size: 14)).foregroundColor(Theme.soft)
-            TextField(words("connect.apps.search"), text: $model.search).textFieldStyle(.plain).font(.system(size: 14))
+            TextField(words.line("connect.apps.search"), text: $model.search).textFieldStyle(.plain).font(.system(size: 14))
                 .onSubmit { Task { await model.load() } }
         }
         .padding(.horizontal, 14).frame(width: 240, height: 36)
@@ -452,12 +452,12 @@ struct ConnectAppsView: View {
             }
         }
         if model.canContinue {
-            Button(words("connect.apps.more")) { Task { await model.more() } }
+            Button(words.line("connect.apps.more")) { Task { await model.more() } }
                 .buttonStyle(.plain).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.amberText)
         }
         // Only when Coach can connect an app that isn't listed, as on the iPad.
         if model.byKey {
-            Button(words("connect.apps.not_listed"), action: openCoach)
+            Button(words.line("connect.apps.not_listed"), action: openCoach)
                 .buttonStyle(.plain).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.amberText)
         }
     }
@@ -593,7 +593,7 @@ struct ConnectAppsView: View {
             EmptyView()
         } else if app.isConnected {
             Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ok)
-                .accessibilityLabel(words("connect.status.connected"))
+                .accessibilityLabel(words.line("connect.status.connected"))
         } else {
             // A taf to pick: the Connect sheet. No taf needs it: Coach sets one up, as before.
             Button { Apps.route(app, connectable: connectable) == .ask ? (connecting = app) : openCoach() } label: {
@@ -615,7 +615,7 @@ struct ConnectAppsView: View {
                     .frame(width: Self.chevron, height: 24).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(words("connect.apps.your_connections", ["app": app.name]))
+            .accessibilityLabel(words.line("connect.apps.your_connections", ["app": app.name]))
         } else {
             Color.clear.frame(width: Self.chevron, height: 1)
         }
@@ -661,7 +661,7 @@ struct WayCard: View {
                         .accessibilityIdentifier("connect.way.reason." + way.way)
                 }
                 if let pair {
-                    Button(words("chrome.pair"), action: pair).buttonStyle(OutlineButtonStyle()).padding(.top, 6)
+                    Button(words.line("chrome.pair"), action: pair).buttonStyle(OutlineButtonStyle()).padding(.top, 6)
                         .accessibilityIdentifier("connect.way.pair-chrome")
                 }
             }

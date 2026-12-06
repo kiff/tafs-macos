@@ -63,7 +63,7 @@ struct TafCardTab: View {
                 // How KIFF counts each of its tools, as the owner approved it: its own sheet.
                 if !shown.counted.isEmpty {
                     PanelLink(action: { counting = shown }) {
-                        Label(words("card.how_counted"), systemImage: "list.bullet.rectangle")
+                        Label(words.line("card.how_counted"), systemImage: "list.bullet.rectangle")
                             .font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.amberText)
                     }
                     .accessibilityIdentifier("card-counted")
@@ -84,7 +84,7 @@ struct TafCardTab: View {
             VersionsLink(model: pages) { versionsOpen = true }
             // Its credits this period, and its runs, as the iPad's Usage row.
             PanelLink(action: { usageOpen = true }) {
-                Label(words("usage.label"), systemImage: "chart.bar")
+                Label(words.line("usage.label"), systemImage: "chart.bar")
                     .font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.amberText)
             }
         }
@@ -95,10 +95,10 @@ struct TafCardTab: View {
                     .fixedSize(horizontal: false, vertical: true)
             } else if let revoke = pages?.revokeCards {
                 // A plain session call, as the iPad's: it only takes authority away, so no key is asked.
-                Button(words("taf.revoke")) { confirmRevoke = true }
+                Button(words.line("taf.revoke")) { confirmRevoke = true }
                     .buttonStyle(OutlineButtonStyle(color: Theme.no))
-                    .alert(words("taf.revoke_title", ["taf": taf.name]), isPresented: $confirmRevoke) {
-                        Button(words("taf.revoke_and_stop"), role: .destructive) {
+                    .alert(words.line("taf.revoke_title", ["taf": taf.name]), isPresented: $confirmRevoke) {
+                        Button(words.line("taf.revoke_and_stop"), role: .destructive) {
                             Task {
                                 do {
                                     try await revoke(taf.cards.map(\.id))
@@ -108,7 +108,7 @@ struct TafCardTab: View {
                                 }
                             }
                         }
-                        Button(words("common.cancel"), role: .cancel) {}
+                        Button(words.line("common.cancel"), role: .cancel) {}
                     } message: { Text(words.line("taf.revoke_body")) }
                 if let why = revokeFailed {
                     Text(verbatim: why).font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
@@ -261,7 +261,7 @@ struct CountedView: View {
             HStack {
                 Text(words.line("card.how_counted")).font(Theme.display(22)).foregroundColor(Theme.ink)
                 Spacer()
-                Button(words("common.done"), action: close).keyboardShortcut(.cancelAction)
+                Button(words.line("common.done"), action: close).keyboardShortcut(.cancelAction)
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -309,7 +309,7 @@ struct CardStateLines: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: unit).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
                 if let reconnect {
-                    Button(words("connect.reconnect_in_coach"), action: reconnect)
+                    Button(words.line("connect.reconnect_in_coach"), action: reconnect)
                         .buttonStyle(.plain).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.amberText)
                 }
             }

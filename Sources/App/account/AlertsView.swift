@@ -398,7 +398,7 @@ struct DeviceAlertsSection: View {
         let alerts = model.deviceAlerts
         if !(alerts?.kinds ?? []).isEmpty || alerts?.answering != nil || model.deviceAlertsError != nil {
             VStack(alignment: .leading, spacing: 0) {
-                Eyebrow(text: words("alert.what_alerts")).padding(.vertical, 12)
+                Eyebrow(text: words.line("alert.what_alerts")).padding(.vertical, 12)
                 ForEach(alerts?.kinds ?? []) { choice in
                     EndSwitch(isOn: Binding(get: { choice.enabled }, set: { on in Task { await model.setKind(choice.id, enabled: on) } })) {
                         VStack(alignment: .leading, spacing: 2) {

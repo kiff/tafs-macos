@@ -1487,9 +1487,9 @@ struct CoachView: View {
                isPresented: Binding(get: { linkAsked != nil }, set: { if !$0 { linkAsked = nil } }), presenting: linkAsked) { asked in
             // Open only for a clean https address, and it opens exactly that address in the system browser.
             if case .open(let url, _) = asked.ask {
-                Button(words("chat.link_confirm_open")) { systemOpen(url) }
+                Button(words.line("chat.link_confirm_open")) { systemOpen(url) }
             }
-            Button(words("common.cancel"), role: .cancel) {}
+            Button(words.line("common.cancel"), role: .cancel) {}
         } message: { asked in
             Text(verbatim: ChatLink.confirm(asked.ask, taf: model.tafName, live: asked.live, words: words).message)
         }
@@ -1525,7 +1525,7 @@ struct CoachView: View {
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut(.cancelAction)
-                .accessibilityLabel(words("common.back"))
+                .accessibilityLabel(words.line("common.back"))
             }
             Spacer(minLength: 0)
             // New conversation, as the iPad's `newConversation`: an empty chat is already one.
@@ -1533,16 +1533,16 @@ struct CoachView: View {
                 Image(systemName: "square.and.pencil").font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.soft)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(words("coach.new_conversation"))
+            .accessibilityLabel(words.line("coach.new_conversation"))
             Menu {
-                Button(words("coach.chats.previous")) { showingChats = true }
+                Button(words.line("coach.chats.previous")) { showingChats = true }
             } label: {
                 Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.soft)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
-            .accessibilityLabel(words("coach.conversations"))
+            .accessibilityLabel(words.line("coach.conversations"))
         }
         .padding(.horizontal, Look.inset)
         .frame(maxWidth: .infinity)
@@ -1564,7 +1564,7 @@ struct CoachView: View {
                 .frame(width: 24, height: 24).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(words(full.wrappedValue ? "coach.back_width" : "coach.full_screen"))
+        .accessibilityLabel(words.line(full.wrappedValue ? "coach.back_width" : "coach.full_screen"))
     }
 
     /// A new version's card, with See version opening that taf's Versions here.
@@ -1601,7 +1601,7 @@ struct CoachView: View {
                     EmptyView()
                 case .unread(let why):
                     Text(words.line("coach.conversation_not_loaded", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
-                    Button(words("common.try_again")) { Task { await model.load() } }
+                    Button(words.line("common.try_again")) { Task { await model.load() } }
                 case .loaded(_, let page):
                     // A taf's chat places its Record outcomes and its door's knocks among the thread's items by time,
                     // as the iPad's `chatItems`; Coach's own chat has none.
@@ -1634,7 +1634,7 @@ struct CoachView: View {
                     if let why = model.notReopened, let chat = model.chat {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(words.line("coach.conversation_not_loaded", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
-                            Button(words("common.try_again")) { Task { await model.open(chat: chat) } }
+                            Button(words.line("common.try_again")) { Task { await model.open(chat: chat) } }
                         }
                     }
                 }
@@ -1681,8 +1681,8 @@ struct CoachView: View {
                         }
                 }
                 .buttonStyle(.plain)
-                .help(words(follow.unseen ? "chat.jump_latest_something_new" : "chat.jump_to_latest"))
-                .accessibilityLabel(words(follow.unseen ? "chat.jump_latest_something_new" : "chat.jump_to_latest"))
+                .help(words.line(follow.unseen ? "chat.jump_latest_something_new" : "chat.jump_to_latest"))
+                .accessibilityLabel(words.line(follow.unseen ? "chat.jump_latest_something_new" : "chat.jump_to_latest"))
                 .accessibilityIdentifier("chat.jump_to_latest")
                 .padding(.bottom, 10)
             }
@@ -1710,10 +1710,10 @@ struct CoachView: View {
             Text(verbatim: needed).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
-                Button(words("usage.choose_plan")) { model.dismissPlanPrompt(); openUsage() }
+                Button(words.line("usage.choose_plan")) { model.dismissPlanPrompt(); openUsage() }
                     .buttonStyle(PrimaryButtonStyle())
                     .accessibilityIdentifier("coach.plan-prompt.choose")
-                Button(words("common.not_now")) { model.dismissPlanPrompt() }
+                Button(words.line("common.not_now")) { model.dismissPlanPrompt() }
                     .buttonStyle(OutlineButtonStyle())
             }
         }
@@ -1761,7 +1761,7 @@ struct CoachView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(!model.canSend)
-                    .accessibilityLabel(words(model.files.sendKey(working: model.working, improving: model.improving != nil)))
+                    .accessibilityLabel(words.line(model.files.sendKey(working: model.working, improving: model.improving != nil)))
                 }
                 .padding(.horizontal, 8).padding(.bottom, 8)
             }
@@ -1809,7 +1809,7 @@ struct CoachView: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Image(systemName: row.status == .error ? "exclamationmark.circle" : row.status == .notMade ? "arrow.uturn.left" : "checkmark")
                         .font(.system(size: 11)).foregroundColor(row.status == .error ? Theme.no : Theme.dim).frame(width: 14)
-                    Text(verbatim: row.words.hasSuffix("…") ? String(row.words.dropLast()) : row.words)
+                    Text(verbatim: words.served(row.words.hasSuffix("…") ? String(row.words.dropLast()) : row.words))
                         .font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
                     if row.status == .notMade {
                         Text(words.line("chat.work.not_made_read_first")).font(.system(size: 12)).foregroundColor(Theme.dim)
@@ -1912,7 +1912,7 @@ struct CoachView: View {
                 HStack(spacing: 8) {
                     Text(why.isEmpty ? words("chat.not_sent_short") : words("coach.answer.failed_why", ["value": why]))
                         .font(.system(size: 12)).foregroundColor(Theme.no)
-                    Button(words("chat.retry")) { Task { await model.retry() } }
+                    Button(words.line("chat.retry")) { Task { await model.retry() } }
                         .buttonStyle(.plain).font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.coach)
                 }
             } else {
@@ -1924,7 +1924,7 @@ struct CoachView: View {
     /// The AI-data consent, in tafs cloud's words: what is sent to the AI, Allow and Not now.
     private func consentSheet(_ consent: TafsCloud.AIConsent) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(verbatim: consent.words.title).font(Theme.display(20)).foregroundColor(Theme.ink)
+            Text(verbatim: words.served(consent.words.title)).font(Theme.display(20)).foregroundColor(Theme.ink)
             ForEach(Array(consent.words.lines.enumerated()), id: \.offset) { _, line in
                 Text(verbatim: line).font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
             }
@@ -1973,7 +1973,7 @@ struct CoachView: View {
             Text(verbatim: why).font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
         }
         if let start {
-            Button(words(model.startingSetup ? "common.starting" : "coach.start")) { Task { await start() } }
+            Button(words.line(model.startingSetup ? "common.starting" : "coach.start")) { Task { await start() } }
                 .buttonStyle(PrimaryButtonStyle())
                 .disabled(model.startingSetup)
         } else {
@@ -1997,7 +1997,7 @@ struct CoachView: View {
             .overlay(Capsule().stroke(Theme.line))
             .clipShape(Capsule())
             .accessibilityElement(children: .contain)
-            .accessibilityLabel(words("coach.what_conversation_about"))
+            .accessibilityLabel(words.line("coach.what_conversation_about"))
             Text(words.line("coach.improve_taf", ["taf": taf.name])).font(.system(size: 26, weight: .bold, design: .rounded)).foregroundColor(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
@@ -2117,7 +2117,7 @@ struct CoachView: View {
                     .contextMenu {
                         if AnswerReport.can(message) {
                             Button { reporting = ReportedAnswer(message: message) } label: {
-                                Label(words("report.menu"), systemImage: "flag")
+                                Label(words.line("report.menu"), systemImage: "flag")
                             }
                         }
                     }
@@ -2199,7 +2199,7 @@ struct CoachView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(words(planOpen ? "coach.plan.fold" : "coach.plan.show"))
+            .accessibilityLabel(words.line(planOpen ? "coach.plan.fold" : "coach.plan.show"))
             if planOpen {
                 ForEach(Array(card.plan.enumerated()), id: \.offset) { _, step in
                     HStack(spacing: 10) {
@@ -2285,7 +2285,7 @@ struct CoachView: View {
     private func handOver(_ card: Thread.Card) -> some View {
         let name = card.tafName ?? ""
         return VStack(alignment: .leading, spacing: 10) {
-            Eyebrow(text: words("coach.result.set_up", ["taf": name]), color: Theme.ok)
+            Eyebrow(text: words.line("coach.result.set_up", ["taf": name]), color: Theme.ok)
             if let text = card.text { Text(verbatim: text).font(.system(size: 15)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true) }
             if !card.tools.isEmpty {
                 // In words, as the iPad's (`KIFFMapping.toolWords`), never a tool's own name.
@@ -2336,7 +2336,7 @@ struct CoachView: View {
             if let answered = card.answered { outcomeLine("checkmark.circle.fill", Theme.ok, [answered, card.service].compactMap { $0 }.joined(separator: " · ")) }
         } else {
             VStack(alignment: .leading, spacing: 10) {
-                Eyebrow(text: words("coach.sign_in.eyebrow"), color: Theme.amberText)
+                Eyebrow(text: words.line("coach.sign_in.eyebrow"), color: Theme.amberText)
                 Text(card.service.map { words("coach.sign_in.at", ["vendor": $0]) } ?? words("coach.sign_in.at_vendor"))
                     .font(.system(size: 20, weight: .bold, design: .rounded)).foregroundColor(Theme.ink)
                 if let note = card.note ?? card.text { Text(verbatim: note).font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true) }
@@ -2459,7 +2459,7 @@ struct CoachView: View {
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
                             Text(words.line("coach.rules_not_shown")).font(.system(size: 13)).foregroundColor(Theme.amberText)
                                 .fixedSize(horizontal: false, vertical: true)
-                            Button(words("common.try_again")) { Task { await model.load() } }.buttonStyle(.link).font(.system(size: 13))
+                            Button(words.line("common.try_again")) { Task { await model.load() } }.buttonStyle(.link).font(.system(size: 13))
                         }
                     }
                     WrapRow(count: options.count) { index in
@@ -2603,7 +2603,7 @@ struct AskCoachCard: View {
             Text(verbatim: text).font(.system(size: 15)).foregroundColor(Theme.ink)
                 .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
             if let ask {
-                Button(words("coach.ask"), action: ask).buttonStyle(OutlineButtonStyle())
+                Button(words.line("coach.ask"), action: ask).buttonStyle(OutlineButtonStyle())
             }
         }
         .padding(16)
@@ -2641,7 +2641,7 @@ struct DoorDraftCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Eyebrow(text: words("door.api.draft_kind"))
+            Eyebrow(text: words.line("door.api.draft_kind"))
             if let d = read { drawn(d) }
             if let failed {
                 Text(verbatim: failed).font(.system(size: 13)).foregroundColor(used ? Theme.ok : Theme.no)
@@ -2666,7 +2666,7 @@ struct DoorDraftCard: View {
         Text(words.line("door.api.draft_will", ["taf": tafName, "job": d.job])).font(.system(size: 15)).foregroundColor(Theme.ink)
             .fixedSize(horizontal: false, vertical: true)
         if !d.fields.isEmpty {
-            Eyebrow(text: words("door.api.draft_sends"))
+            Eyebrow(text: words.line("door.api.draft_sends"))
             ForEach(Array(d.fields.enumerated()), id: \.offset) { _, field in
                 Text(verbatim: DoorDraft.line(field)).font(.system(size: 13, design: .monospaced)).foregroundColor(Theme.ink)
             }
@@ -2682,11 +2682,11 @@ struct DoorDraftCard: View {
             Text(words.line("door.status.open")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ok)
         } else if manages, model.signWithKey != nil {
             // On this Mac's security key, as the iPad's Approve: the door opens, and its first key is shown once.
-            Button(words(approving ? "common.confirming" : "approval.approve")) { approve(d) }
+            Button(words.line(approving ? "common.confirming" : "approval.approve")) { approve(d) }
                 .buttonStyle(PrimaryButtonStyle()).disabled(approving)
                 .accessibilityIdentifier("door.draft.approve")
         } else if manages {
-            GatedAction(title: words("approval.approve"), id: "door-draft|" + d.id, color: Theme.amberText, gated: $gated)
+            GatedAction(title: words.line("approval.approve"), id: "door-draft|" + d.id, color: Theme.amberText, gated: $gated)
                 .accessibilityIdentifier("door.draft.approve")
         }
     }

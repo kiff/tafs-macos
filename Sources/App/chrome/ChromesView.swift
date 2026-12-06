@@ -52,7 +52,7 @@ struct ChromesView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                ScreenTitle(title: words("chrome.title"), size: 28, rounded: false).padding(.top, 24)
+                ScreenTitle(title: words.line("chrome.title"), size: 28, rounded: false).padding(.top, 24)
                 if let error = model.error {
                     Text(verbatim: error).font(.system(size: 14)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
                 }
@@ -66,7 +66,7 @@ struct ChromesView: View {
                 .background(RoundedRectangle(cornerRadius: Look.panelRadius, style: .continuous).fill(Theme.panel))
                 Text(words.line("chrome.footer")).font(.system(size: 12)).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true)
                 // Pairing binds the phone's approval key, which the extension trusts: it stays the phone's.
-                Button(words("chrome.pair")) { pairAsked = true }.buttonStyle(OutlineButtonStyle()).frame(maxWidth: 260)
+                Button(words.line("chrome.pair")) { pairAsked = true }.buttonStyle(OutlineButtonStyle()).frame(maxWidth: 260)
                     .accessibilityIdentifier("chrome.pair")
                 if pairAsked {
                     Text(words.line("approval.device_can_not_approve_approve")).font(.system(size: 13)).foregroundColor(Theme.soft)
@@ -82,8 +82,8 @@ struct ChromesView: View {
         .confirmationDialog(removing.map { words("chrome.remove_named", ["name": CallNames.visible($0.name)]) } ?? "",
                             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible,
                             presenting: removing) { chrome in
-            Button(words("chrome.remove"), role: .destructive) { Task { await model.remove(chrome) } }
-            Button(words("common.cancel"), role: .cancel) {}
+            Button(words.line("chrome.remove"), role: .destructive) { Task { await model.remove(chrome) } }
+            Button(words.line("common.cancel"), role: .cancel) {}
         } message: { chrome in
             // What unpairing ends ("Your Chrome" 3): the connections run in it, which come back only by connecting again.
             if !chrome.sites.isEmpty { Text(words.line("chrome.unpair_ends", ["sites": chrome.sites])) }
@@ -106,7 +106,7 @@ struct ChromesView: View {
                 }
             }
             Spacer()
-            Button(words("chrome.remove")) { removing = chrome }
+            Button(words.line("chrome.remove")) { removing = chrome }
                 .buttonStyle(.plain).font(.system(size: 14, weight: .medium)).foregroundColor(Theme.no)
                 .disabled(model.unpairing != nil)
         }

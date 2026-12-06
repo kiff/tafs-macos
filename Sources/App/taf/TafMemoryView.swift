@@ -66,7 +66,7 @@ struct TafMemoryView: View {
             HStack {
                 Text(words.line("taf.memory.title")).font(Theme.display(22)).foregroundColor(Theme.ink)
                 Spacer()
-                Button(words("common.done"), action: close).keyboardShortcut(.cancelAction)
+                Button(words.line("common.done"), action: close).keyboardShortcut(.cancelAction)
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) { content }
@@ -79,17 +79,17 @@ struct TafMemoryView: View {
         .frame(width: 520, height: 520)
         .background(Theme.background)
         .task { await model.loadAll() }
-        .confirmationDialog(words("taf.memory.forget_title"), isPresented: Binding(get: { forgetting != nil }, set: { if !$0 { forgetting = nil } }),
+        .confirmationDialog(words.line("taf.memory.forget_title"), isPresented: Binding(get: { forgetting != nil }, set: { if !$0 { forgetting = nil } }),
                             titleVisibility: .visible, presenting: forgetting) { note in
-            Button(words("taf.memory.forget"), role: .destructive) { Task { await model.forget(note) } }
-            Button(words("common.cancel"), role: .cancel) {}
+            Button(words.line("taf.memory.forget"), role: .destructive) { Task { await model.forget(note) } }
+            Button(words.line("common.cancel"), role: .cancel) {}
         } message: { note in
             Text(words.line("taf.memory.forget_body", ["note": note.content]))
         }
     }
 
     @ViewBuilder private var content: some View {
-        Eyebrow(text: words("taf.memory.title"))
+        Eyebrow(text: words.line("taf.memory.title"))
         if let notes = model.notes {
             if notes.isEmpty {
                 Text(words.line("taf.memory.empty")).font(.system(size: 14)).foregroundColor(Theme.soft)
@@ -115,11 +115,11 @@ struct TafMemoryView: View {
                     .font(.system(size: 12)).foregroundColor(Theme.soft)
             }
             Spacer(minLength: 0)
-            Button(words("taf.memory.forget")) { forgetting = note }
+            Button(words.line("taf.memory.forget")) { forgetting = note }
                 .buttonStyle(.plain)
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundColor(Theme.soft)
-                .accessibilityLabel(words("taf.memory.forget_label", ["note": note.content]))
+                .accessibilityLabel(words.line("taf.memory.forget_label", ["note": note.content]))
         }
     }
 }

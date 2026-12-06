@@ -91,13 +91,13 @@ struct SetupApprovalCard: View {
             } else if ApprovalLines.declinable(card, state, replaced: replaced, grant: grant) {
                 // Saying no grants nothing, so it's never signed: any Mac may, as the iPad's Decline,
                 // on a failed card already answered too.
-                OutlineAction(title: words("coach.approval.decline")) { Task { await model.decline(card) } }
+                OutlineAction(title: words.line("coach.approval.decline")) { Task { await model.decline(card) } }
                     .disabled(model.answering != nil)
             }
             if model.cardStepOffered(card), model.answering != card.key {
                 // The Card's step, on this Mac's security key (`SetupApproval`): its connection is made, and the Card is
                 // what's left to approve. The connection's own approval stays the phone's.
-                Button(words("approval.approve")) { Task { await model.approveCard(card) } }
+                Button(words.line("approval.approve")) { Task { await model.approveCard(card) } }
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(model.answering != nil)
                     .accessibilityIdentifier("approval.card-step.approve")
@@ -142,7 +142,7 @@ struct ApprovalDraft: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(words.line("coach.card_draft_not_read", ["why": why])).font(.system(size: 13)).foregroundColor(Theme.no)
                             .fixedSize(horizontal: false, vertical: true)
-                        Button(words("common.try_again")) { Task { await model.read(draft: id) } }
+                        Button(words.line("common.try_again")) { Task { await model.read(draft: id) } }
                             .font(.system(size: 13, weight: .semibold))
                             .accessibilityIdentifier("approval.draft-try-again")
                     }

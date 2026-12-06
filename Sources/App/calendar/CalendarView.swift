@@ -172,11 +172,11 @@ struct CalendarView: View {
         }
         .buttonStyle(.plain)
         .fixedSize()
-        .accessibilityLabel(words("calendar.date_picker"))
+        .accessibilityLabel(words.line("calendar.date_picker"))
         .accessibilityValue(Days.medium(model.day, language: words.language))
         .accessibilityHint(words("calendar.choose_date"))
         .popover(isPresented: $choosingDate, arrowEdge: .bottom) {
-            DatePicker(words("calendar.date_picker"), selection: chosenDay, displayedComponents: .date)
+            DatePicker(words.line("calendar.date_picker"), selection: chosenDay, displayedComponents: .date)
                 .datePickerStyle(.graphical)
                 .labelsHidden()
                 .environment(\.locale, words.formatLocale)
@@ -227,7 +227,7 @@ struct CalendarView: View {
                 .frame(width: 22, height: 28).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(words(key))
+        .accessibilityLabel(words.line(key))
     }
 
     /// "9 – 15 November 2026", across two months or years too; a day's own date in Day; the
@@ -250,7 +250,7 @@ struct CalendarView: View {
 
     /// Day / Week / Month, segmented and at most 320 wide, as on the iPad.
     private var modes: some View {
-        Picker(words("calendar.view_picker"), selection: Binding(get: { model.mode }, set: { model.show($0) })) {
+        Picker(words.line("calendar.view_picker"), selection: Binding(get: { model.mode }, set: { model.show($0) })) {
             ForEach(CalendarModel.Mode.allCases) { Text(words.line($0.titleKey)).tag($0) }
         }
         .pickerStyle(.segmented)
@@ -269,7 +269,7 @@ struct CalendarView: View {
             }
         case .unread(let why):
             Text(words.line("home.calendar_not_read", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
-            Button(words("common.try_again")) { Task { await model.load() } }
+            Button(words.line("common.try_again")) { Task { await model.load() } }
         case .loaded(let page) where model.mode == .month:
             monthCells(page, large: true)
         case .loaded(let page):
@@ -393,7 +393,7 @@ struct CalendarView: View {
             Image(systemName: symbol).font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.amberText).frame(width: 20, height: 20)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(words(key))
+        .accessibilityLabel(words.line(key))
     }
 
     /// Six weeks under the weekday letters (11 bold, dim), as the iPad's `monthCells`: in the
@@ -452,7 +452,7 @@ struct CalendarView: View {
     /// each event on a panel as the iPad's `eventRow`.
     @ViewBuilder private var agenda: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Eyebrow(text: words("calendar.agenda"))
+            Eyebrow(text: words.line("calendar.agenda"))
             if let page {
                 if model.days.allSatisfy({ page.events(on: $0).isEmpty }) {
                     // tafs cloud's own line for the range; the app's when it sent none.

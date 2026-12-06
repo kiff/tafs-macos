@@ -23,10 +23,10 @@ struct AttachButton: View {
             if CameraSession.offered {
                 Button {
                     if CameraSession.refused { Task { @MainActor in cameraOff() } } else { takingPhoto = true }
-                } label: { Label(words("chat.file.take_photo"), systemImage: "camera") }
+                } label: { Label(words.line("chat.file.take_photo"), systemImage: "camera") }
             }
-            Button { choose(photos: true, room: room) } label: { Label(words("chat.file.choose_photos"), systemImage: "photo.on.rectangle") }
-            Button { choose(photos: false, room: room) } label: { Label(words("chat.file.choose_file"), systemImage: "doc") }
+            Button { choose(photos: true, room: room) } label: { Label(words.line("chat.file.choose_photos"), systemImage: "photo.on.rectangle") }
+            Button { choose(photos: false, room: room) } label: { Label(words.line("chat.file.choose_file"), systemImage: "doc") }
         } label: {
             Image(systemName: "paperclip")
                 .font(.system(size: 17, weight: .semibold))
@@ -152,7 +152,7 @@ struct FileChip: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(words("chat.file.remove", ["name": name]))
+            .accessibilityLabel(words.line("chat.file.remove", ["name": name]))
         }
         .padding(.leading, 6).padding(.trailing, 2).padding(.vertical, 6)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.panel))
@@ -228,7 +228,7 @@ struct MessageFiles: View {
                     .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(words("chat.file.open", ["name": file.name]))
+                .accessibilityLabel(words.line("chat.file.open", ["name": file.name]))
             }
         }
         .quickLookPreview($previewing)

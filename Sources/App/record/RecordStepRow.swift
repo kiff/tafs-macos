@@ -42,7 +42,7 @@ struct RecordStepRow: View {
             if entry.hasActor {
                 Button { Task { await model.openReceipt(entry) } } label: { face }
                     .buttonStyle(.plain)
-                    .help(words("record.shows_receipt"))
+                    .help(words.line("record.shows_receipt"))
             } else {
                 face
             }

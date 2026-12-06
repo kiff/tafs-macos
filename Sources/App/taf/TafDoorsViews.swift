@@ -78,7 +78,7 @@ struct DoorsListPanel: View {
 
     var body: some View {
         DoorPanel {
-            Eyebrow(text: words("setup.doors"))
+            Eyebrow(text: words.line("setup.doors"))
             ForEach(doors.doors) { door in
                 HStack(spacing: 12) {
                     DoorBadge(app: door.app, open: door.open, size: 30)
@@ -88,13 +88,13 @@ struct DoorsListPanel: View {
                             .font(.system(size: 13)).foregroundColor(Theme.soft)
                     }
                     Spacer()
-                    Button(words("setup.edit")) { editing = door }
+                    Button(words.line("setup.edit")) { editing = door }
                         .buttonStyle(.plain)
                         .font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.amberText)
                 }
             }
             Button { adding = true } label: {
-                Label(words("setup.add_door"), systemImage: "plus").font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.amberText)
+                Label(words.line("setup.add_door"), systemImage: "plus").font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.amberText)
             }
             .buttonStyle(.plain)
             .disabled(!doors.loaded || doors.addable.isEmpty)
@@ -131,7 +131,7 @@ struct DoorScreen: View {
                     .font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button(words("common.done"), action: close).keyboardShortcut(.cancelAction)
+                Button(words.line("common.done"), action: close).keyboardShortcut(.cancelAction)
             }
             .padding(16)
             ScrollView { details.padding(.horizontal, 16).padding(.vertical, 12) }
@@ -140,14 +140,14 @@ struct DoorScreen: View {
         .background(Theme.background)
         .task { await doors.loadWithCases() }
         .sheet(item: $pairing) { PairSheet(door: $0, doors: doors, close: { pairing = nil }).environment(\.words, words) }
-        .alert(words("door.remove_title", ["door": confirmRemove?.label.lowercased() ?? ""]),
+        .alert(words.line("door.remove_title", ["door": confirmRemove?.label.lowercased() ?? ""]),
                isPresented: Binding(get: { confirmRemove != nil }, set: { if !$0 { confirmRemove = nil } })) {
-            Button(words("door.remove"), role: .destructive) {
+            Button(words.line("door.remove"), role: .destructive) {
                 if let d = confirmRemove { Task { await doors.remove(d) } }
                 // A Slack door's planque subscription is stopped first, signed by the device key, as the iPad's
                 // `removeSlackDoor` (`DoorsModel.remove`); if it isn't, the door stays and says why.
             }
-            Button(words("common.cancel"), role: .cancel) {}
+            Button(words.line("common.cancel"), role: .cancel) {}
         } message: {
             // An API door's keys stop working with it, in its own words; any other door's line otherwise.
             Text(confirmRemove?.kind == "api" ? words("door.api.remove_body", ["app": confirmRemove?.label ?? "", "taf": taf.name])
@@ -171,13 +171,13 @@ struct DoorScreen: View {
             let waiting = doors.openKnocks.filter { !$0.isLine && !$0.paired }
             if !paired.isEmpty {
                 DoorPanel {
-                    Eyebrow(text: words("door.paired"))
+                    Eyebrow(text: words.line("door.paired"))
                     ForEach(paired) { KnockCard(knock: $0, taf: taf, doors: doors, compact: true) }
                 }
             }
             if !waiting.isEmpty {
                 DoorPanel(stroke: Theme.amber.opacity(0.45)) {
-                    Eyebrow(text: words("door.knocks_waiting"), color: Theme.amber)
+                    Eyebrow(text: words.line("door.knocks_waiting"), color: Theme.amber)
                     ForEach(waiting) { KnockCard(knock: $0, taf: taf, doors: doors, compact: true) }
                 }
             }
@@ -195,13 +195,13 @@ struct DoorScreen: View {
                 HStack(spacing: 12) {
                     DoorBadge(app: door.app, open: door.open, size: 34)
                     VStack(alignment: .leading, spacing: 2) {
-                        Eyebrow(text: words("door.named", ["door": door.label]))
+                        Eyebrow(text: words.line("door.named", ["door": door.label]))
                         Text(verbatim: door.words?.state ?? (door.open ? (door.resting ? words("door.status.resting") : words("door.status.open")) : words("door.status.closed")))
                             .font(.system(size: 13, weight: .medium)).foregroundColor(Theme.soft)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer()
-                    Toggle(words("door.status.open"), isOn: Binding(get: { door.open }, set: { on in Task { await doors.setOpen(door, on) } }))
+                    Toggle(words.line("door.status.open"), isOn: Binding(get: { door.open }, set: { on in Task { await doors.setOpen(door, on) } }))
                         .labelsHidden().toggleStyle(.switch).disabled(doors.busy)
                 }
                 Text(verbatim: door.address).font(.system(size: 15, weight: .medium, design: .monospaced)).foregroundColor(Theme.ink).textSelection(.enabled)
@@ -240,7 +240,7 @@ struct DoorScreen: View {
                             }
                             Spacer()
                             if !key.auto {
-                                Button(words("door.unpair")) { Task { await doors.unpair(door, key) } }
+                                Button(words.line("door.unpair")) { Task { await doors.unpair(door, key) } }
                                     .buttonStyle(.plain)
                                     .font(.system(size: 13, weight: .medium)).foregroundColor(Theme.soft)
                             }
@@ -248,7 +248,7 @@ struct DoorScreen: View {
                     }
                     Text(words.line("door.key.foot", ["how": door.how])).font(.system(size: 12)).foregroundColor(Theme.dim)
                         .fixedSize(horizontal: false, vertical: true)
-                    Button(words("door.pair_someone")) { pairing = door }.buttonStyle(OutlineButtonStyle())
+                    Button(words.line("door.pair_someone")) { pairing = door }.buttonStyle(OutlineButtonStyle())
                 } else {
                     Text(words.line("door.key.none", ["how": door.how, "taf": taf.name]))
                         .font(.system(size: 15)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
@@ -276,9 +276,9 @@ struct AddDoorSheet: View {
             HStack {
                 Text(words.line("door.add_door")).font(.system(size: 24, weight: .bold, design: .rounded)).foregroundColor(Theme.ink)
                 Spacer()
-                Button(words("common.done"), action: close).keyboardShortcut(.cancelAction)
+                Button(words.line("common.done"), action: close).keyboardShortcut(.cancelAction)
             }
-            TextField(words("connect.apps.search"), text: $query).textFieldStyle(.roundedBorder)
+            TextField(words.line("connect.apps.search"), text: $query).textFieldStyle(.roundedBorder)
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     section(words("door.proven_section"), doors.addable.filter { $0.proof == "proven" && matches($0) })
@@ -367,8 +367,8 @@ struct PairSheet: View {
                       : door.kind == "slack" ? words("door.pair_hint.slack") : words("door.pair_hint.other", ["door": door.label]), text: $sender)
                 .textFieldStyle(.roundedBorder)
                 .disableAutocorrection(true)
-            TextField(words("door.name_optional"), text: $name).textFieldStyle(.roundedBorder)
-            Button(words("door.pair")) {
+            TextField(words.line("door.name_optional"), text: $name).textFieldStyle(.roundedBorder)
+            Button(words.line("door.pair")) {
                 Task {
                     await doors.pair(door, sender: sender, name: name)
                     if doors.error == nil { close() }
@@ -377,7 +377,7 @@ struct PairSheet: View {
             .buttonStyle(DoorPrimaryButtonStyle())
             .keyboardShortcut(.defaultAction)
             .disabled(sender.trimmingCharacters(in: .whitespaces).isEmpty || doors.busy)
-            Button(words("common.cancel"), action: close).buttonStyle(.plain).frame(maxWidth: .infinity).keyboardShortcut(.cancelAction)
+            Button(words.line("common.cancel"), action: close).buttonStyle(.plain).frame(maxWidth: .infinity).keyboardShortcut(.cancelAction)
             Spacer()
         }
         .padding(20)
@@ -530,7 +530,7 @@ struct KnockCard: View {
             if let rest = knock.rest {
                 Text(rest == "keys" ? words.count("door.knock.rest_keys", knock.dropped) : words.count("door.knock.rest_others", knock.dropped))
                     .font(.system(size: 14)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                Button(words("common.ok")) { Task { await doors.answer(knock, "ignore") } }.buttonStyle(OutlineButtonStyle())
+                Button(words.line("common.ok")) { Task { await doors.answer(knock, "ignore") } }.buttonStyle(OutlineButtonStyle())
             } else {
                 Text(knock.subject.map { words("door.knock.wrote_about", ["who": knock.who, "subject": $0]) } ?? words("door.knock.wrote", ["who": knock.who]))
                     .font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
@@ -610,7 +610,7 @@ struct DoItSheet: View {
                 .padding(6)
                 .background(Theme.panel)
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line))
-                .accessibilityLabel(words("door.what_do"))
+                .accessibilityLabel(words.line("door.what_do"))
             // Why it wasn't sent, here where the owner is, not on the screen behind the sheet.
             if let error = doors.error {
                 Label(error, systemImage: "exclamationmark.circle.fill")
@@ -625,7 +625,7 @@ struct DoItSheet: View {
             }
             .buttonStyle(DoorPrimaryButtonStyle())
             .disabled(text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || doors.busy)
-            Button(words("common.cancel"), action: close).buttonStyle(.plain).frame(maxWidth: .infinity).keyboardShortcut(.cancelAction)
+            Button(words.line("common.cancel"), action: close).buttonStyle(.plain).frame(maxWidth: .infinity).keyboardShortcut(.cancelAction)
             Spacer()
         }
         .padding(20)
@@ -658,7 +658,7 @@ struct TafKnocksPanel: View {
         if let thread = doors.openCase {
             // A thread open, drawn whole, as on the iPad and Android: only it, with Back to the list.
             VStack(alignment: .leading, spacing: 14) {
-                Button(words("common.back")) { doors.closeCase() }.buttonStyle(OutlineButtonStyle())
+                Button(words.line("common.back")) { doors.closeCase() }.buttonStyle(OutlineButtonStyle())
                     .accessibilityIdentifier("case.back")
                 CaseThreadView(view: thread, doors: doors, openConnect: openConnect).id(thread.id)
             }
@@ -681,13 +681,13 @@ struct TafKnocksPanel: View {
             ForEach(doors.shownUnanswered) { UnansweredCard(item: $0, doors: doors, openConnect: openConnect, askCoach: askCoach) }
             if !waiting.isEmpty {
                 DoorPanel(stroke: Theme.amber.opacity(0.45)) {
-                    Eyebrow(text: words("door.knocks_waiting"), color: Theme.amber)
+                    Eyebrow(text: words.line("door.knocks_waiting"), color: Theme.amber)
                     ForEach(waiting) { KnockCard(knock: $0, taf: taf, doors: doors, compact: true) }
                 }
             }
             if !paired.isEmpty {
                 DoorPanel {
-                    Eyebrow(text: words("door.paired"))
+                    Eyebrow(text: words.line("door.paired"))
                     ForEach(paired) { KnockCard(knock: $0, taf: taf, doors: doors, compact: true) }
                 }
             }

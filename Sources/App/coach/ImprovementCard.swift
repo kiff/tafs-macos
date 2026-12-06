@@ -14,7 +14,7 @@ struct ImprovementCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Eyebrow(text: words("coach.result.new_version", ["taf": card.tafName ?? ""]), color: Theme.ok)
+            Eyebrow(text: words.line("coach.result.new_version", ["taf": card.tafName ?? ""]), color: Theme.ok)
             // What it does now, in tafs cloud's words; none leaves no gap.
             if let text = card.text, !text.isEmpty {
                 Text(verbatim: text).font(.system(size: 15)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)

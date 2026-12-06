@@ -144,12 +144,12 @@ struct BriefScreen<NeedsYouList: View>: View {
     /// The things that need nothing now, in one line: Needs you's list, unchanged, with its own
     /// count whenever it holds more than the brief's decisions.
     @ViewBuilder private func rest(_ brief: Brief) -> some View {
-        let count = beyond > 0 ? words.count("needs_you.count", beyond) : nil
+        let count = beyond > 0 ? words.lineCount("needs_you.count", beyond) : nil
         if brief.rest != nil || count != nil {
             Button { showingList = true } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        if let rest = brief.rest { Text(verbatim: rest.words).font(.system(size: 14)).foregroundColor(Theme.ink) }
+                        if let rest = brief.rest { Text(verbatim: words.served(rest.words)).font(.system(size: 14)).foregroundColor(Theme.ink) }
                         if let count { Text(verbatim: count).font(.system(size: 13, weight: .semibold)).foregroundColor(brief.rest == nil ? Theme.ink : Theme.dim) }
                     }
                     Spacer()

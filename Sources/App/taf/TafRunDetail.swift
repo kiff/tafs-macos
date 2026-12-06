@@ -61,7 +61,7 @@ struct TafRunSheet: View {
             HStack {
                 Text(words.line("knob.request_title")).font(Theme.display(22)).foregroundColor(Theme.ink)
                 Spacer()
-                Button(words("common.done"), action: close).keyboardShortcut(.cancelAction)
+                Button(words.line("common.done"), action: close).keyboardShortcut(.cancelAction)
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) { content }
@@ -90,7 +90,7 @@ struct TafRunSheet: View {
                 .buttonStyle(OutlineButtonStyle()).fixedSize().disabled(model.sending)
             }
             if manages, let askCoach {
-                Button(words("coach.ask")) {
+                Button(words.line("coach.ask")) {
                     close()
                     askCoach()
                 }
@@ -101,7 +101,7 @@ struct TafRunSheet: View {
         }
         if let error = model.error {
             Text(verbatim: error).font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
-            Button(words("common.try_again")) { Task { await model.load() } }.buttonStyle(OutlineButtonStyle()).fixedSize()
+            Button(words.line("common.try_again")) { Task { await model.load() } }.buttonStyle(OutlineButtonStyle()).fixedSize()
         }
     }
 

@@ -27,7 +27,7 @@ struct AppEventCard: View {
                     if stop.approval?.state == "needed", card.answerState == nil, manages {
                         HStack {
                             Spacer()
-                            Button(words("common.not_now")) { Task { await model.decline(card) } }
+                            Button(words.line("common.not_now")) { Task { await model.decline(card) } }
                                 .buttonStyle(OutlineButtonStyle())
                                 .disabled(model.answering != nil)
                                 .accessibilityIdentifier("app_event.not_now")

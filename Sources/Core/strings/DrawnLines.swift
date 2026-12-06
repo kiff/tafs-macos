@@ -9,7 +9,9 @@ import Foundation
 extension Words {
     /// Whether the text has a letter of a script written right to left: the same scripts as tafs cloud's alerts
     /// (`RIGHT_TO_LEFT_LETTER`, kiff/tafs `runtime/src/cloud/push.ts`): Arabic, Hebrew, Syriac, Thaana, N'Ko, Samaritan,
-    /// Mandaic, Adlam and Hanifi Rohingya, by their Unicode blocks.
+    /// Mandaic, Adlam and Hanifi Rohingya, by their Unicode blocks. A block holds that script's digits and punctuation too, so
+    /// a paragraph of Arabic-Indic digits alone counts here, as it does for the alerts; Linux and Android test the bidi class
+    /// (R/AL) instead, and differ only there, which no shipped line hits.
     static func hasRightToLeftLetter(_ text: String) -> Bool {
         text.unicodeScalars.contains { s in
             switch s.value {

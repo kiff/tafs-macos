@@ -120,7 +120,7 @@ struct CommerceResultsView: View {
                 CommerceProductCard(product: product) { open(product) }
             }
             if !all, products.count > Self.cap {
-                Button(words("commerce.show_more", ["count": words.number(products.count - Self.cap)])) { all = true }
+                Button(words.line("commerce.show_more", ["count": words.number(products.count - Self.cap)])) { all = true }
                     .buttonStyle(.link)
             }
             Text(verbatim: readLine).font(.system(size: 12)).foregroundColor(Theme.dim)
@@ -331,8 +331,8 @@ struct CommercePhotoSearchView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Button(words("commerce.photo_choose"), action: choose)
-                Button(words("commerce.photo_paste"), action: paste)
+                Button(words.line("commerce.photo_choose"), action: choose)
+                Button(words.line("commerce.photo_paste"), action: paste)
             }
             if let note = search?.photoNote {
                 Text(verbatim: note).font(.system(size: 12)).foregroundColor(Theme.soft)

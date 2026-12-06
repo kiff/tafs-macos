@@ -151,7 +151,7 @@ struct CoachPanelHost<Screen: View, Panel: View>: View {
                 drag = 0
             })
         .accessibilityElement()
-        .accessibilityLabel(words("coach.coach_mode_width"))
+        .accessibilityLabel(words.line("coach.coach_mode_width"))
         .accessibilityHint(words("coach.drag_make_wider_narrower"))
     }
 }

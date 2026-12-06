@@ -185,7 +185,7 @@ struct TafView: View {
                 VStack(spacing: 0) {
                     HStack {
                         Spacer()
-                        Button(words("common.done")) { filesOpen = false }.keyboardShortcut(.cancelAction)
+                        Button(words.line("common.done")) { filesOpen = false }.keyboardShortcut(.cancelAction)
                     }
                     .padding(.horizontal, 20).padding(.top, 14)
                     FilesView(model: files, taf: id, zone: me?.timeZone.flatMap(TimeZone.init(identifier:)) ?? .current)
@@ -351,7 +351,7 @@ struct TafView: View {
     @ViewBuilder private var cardColumn: some View {
         if !taf.cards.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
-                Eyebrow(text: words.count("card.heading", taf.cards.count))
+                Eyebrow(text: words.lineCount("card.heading", taf.cards.count))
                 CardStack(cards: taf.cards, color: Theme.tafColor(taf.color), issuedBy: issuedBy, front: $frontCard)
                 Button { tab = .card } label: {
                     Text(words.lineCount("card.all_of", taf.cards.count)).font(.system(size: 14)).foregroundColor(Theme.ink)
@@ -438,7 +438,7 @@ struct CardStack: View {
                         .shadow(color: .black.opacity(0.16), radius: 4, y: -2)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(words("taf.show_card", ["title": card.title]))
+                .accessibilityLabel(words.line("taf.show_card", ["title": card.title]))
                 .padding(.top, CGFloat(index) * Self.band)
             }
         }
@@ -513,13 +513,13 @@ struct VersionsView: View {
             HStack {
                 Text(words.line("version.title")).font(Theme.display(22)).foregroundColor(Theme.ink)
                 Spacer()
-                Button(words("common.done"), action: close).keyboardShortcut(.cancelAction)
+                Button(words.line("common.done"), action: close).keyboardShortcut(.cancelAction)
             }
             Text(words.line("taf.try_version_first_you_chat")).font(.system(size: 13)).foregroundColor(Theme.soft)
                 .fixedSize(horizontal: false, vertical: true)
             if let switching = model.switching { switchUnderWay(switching) }
             if let n = model.staleCard, let v = version(n) {
-                Button(words("version.redraft")) { install(v, redraft: true) }.buttonStyle(OutlineButtonStyle()).fixedSize()
+                Button(words.line("version.redraft")) { install(v, redraft: true) }.buttonStyle(OutlineButtonStyle()).fixedSize()
             }
             if let list = model.versionList {
                 if list.isEmpty {
@@ -539,7 +539,7 @@ struct VersionsView: View {
             }
             if let n = model.blockedInstall, let v = version(n) {
                 // One step: what's in the way stops (a held call withdrawn, nothing sent), then the install begins.
-                Button(words("version.stop_and_install")) { install(v, stopBlocking: true) }.buttonStyle(OutlineButtonStyle()).fixedSize()
+                Button(words.line("version.stop_and_install")) { install(v, stopBlocking: true) }.buttonStyle(OutlineButtonStyle()).fixedSize()
             }
             if let stopped = model.stoppedWords {
                 Text(verbatim: stopped).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
@@ -579,7 +579,7 @@ struct VersionsView: View {
                     Button(working ? words("version.installing") : words("version.finish")) { install(v) }
                         .buttonStyle(OutlineButtonStyle()).fixedSize().disabled(working)
                 }
-                Button(words("common.cancel")) { Task { await model.cancelSwitch() } }
+                Button(words.line("common.cancel")) { Task { await model.cancelSwitch() } }
                     .buttonStyle(OutlineButtonStyle(color: Theme.no))
                     .fixedSize()
                     .disabled(working)
@@ -608,11 +608,11 @@ struct VersionsView: View {
             }
             // Trying a version that isn't live, under a Card of its own, on the security key (`Trials`); one trial a taf.
             if !v.live, model.startsTrials, model.trial == nil {
-                Button(words("version.try_it")) { trying = v }.buttonStyle(OutlineButtonStyle()).fixedSize()
+                Button(words.line("version.try_it")) { trying = v }.buttonStyle(OutlineButtonStyle()).fixedSize()
             }
             // The version being tried: back into its trial, as the iPad's Resume the trial.
             if !v.live, model.trial?.n == v.n, let resume {
-                Button(words("version.resume_trial"), action: resume).buttonStyle(OutlineButtonStyle()).fixedSize()
+                Button(words.line("version.resume_trial"), action: resume).buttonStyle(OutlineButtonStyle()).fixedSize()
                     .accessibilityIdentifier("version.resume-trial")
             }
             // Install this version, forward or back. One switch at a time, and none while a trial is open (Install ends it).

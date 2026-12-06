@@ -71,7 +71,7 @@ struct ShareLine: View {
     /// The iPad's Share: the share mark and its word in a capsule, large enough to find.
     private var share: some View {
         Button { if approveWithKey != nil { sharing = true } else { said = true } } label: {
-            Label(words("people.share.action"), systemImage: "square.and.arrow.up")
+            Label(words.line("people.share.action"), systemImage: "square.and.arrow.up")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundColor(Theme.ink)
                 .padding(.horizontal, 12).padding(.vertical, 7)
@@ -172,13 +172,13 @@ struct ShareTafSheet: View {
     private var buttons: some View {
         HStack(spacing: 12) {
             if step == 1 {
-                Button(words("common.cancel")) { close() }.keyboardShortcut(.cancelAction)
+                Button(words.line("common.cancel")) { close() }.keyboardShortcut(.cancelAction)
                 Spacer()
-                Button(words("common.next")) { step = 2 }.keyboardShortcut(.defaultAction).disabled(!loaded || chosen == had)
+                Button(words.line("common.next")) { step = 2 }.keyboardShortcut(.defaultAction).disabled(!loaded || chosen == had)
             } else {
-                Button(words("common.back")) { step = 1 }.disabled(saving)
+                Button(words.line("common.back")) { step = 1 }.disabled(saving)
                 Spacer()
-                Button(words("people.share.action")) { save() }.keyboardShortcut(.defaultAction).disabled(saving)
+                Button(words.line("people.share.action")) { save() }.keyboardShortcut(.defaultAction).disabled(saving)
             }
         }
     }

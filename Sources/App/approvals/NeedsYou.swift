@@ -669,10 +669,10 @@ struct NeedsYouView: View {
                 // The iPad's two answers, No then Yes, on the security key, with what No does under them.
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 10) {
-                        Button(words("record.did_this_happen.no")) { Task { await model.answerHappened(call, happened: false) } }
+                        Button(words.line("record.did_this_happen.no")) { Task { await model.answerHappened(call, happened: false) } }
                             .buttonStyle(OutlineButtonStyle())
                             .accessibilityIdentifier("happened.no")
-                        Button(words("record.did_this_happen.yes")) { Task { await model.answerHappened(call, happened: true) } }
+                        Button(words.line("record.did_this_happen.yes")) { Task { await model.answerHappened(call, happened: true) } }
                             .buttonStyle(PrimaryButtonStyle())
                             .accessibilityIdentifier("happened.yes")
                         if model.answering == NeedsYouModel.happenedKey(call) { ProgressView().controlSize(.small) }
@@ -946,7 +946,7 @@ struct NeedsYouView: View {
         if call.purchase == nil, !call.purchaseUnreadable, let taf = tafs.first(where: { $0.kiffAgent == call.subject })?.tafID,
            model.offersAllow(call, taf: taf, managesCards: managesCards, allowIsLive: allowIsLive) {
             // The third answer, as the iPad's: a Card change, made on the tap, so calls like this go on their own.
-            Button(words("needs_you.allow_from_now_on")) { model.openAllow(call, taf: taf) }
+            Button(words.line("needs_you.allow_from_now_on")) { model.openAllow(call, taf: taf) }
                 .buttonStyle(OutlineButtonStyle())
                 .disabled(model.answering != nil)
                 .accessibilityIdentifier("needs_you.allow")
@@ -1061,7 +1061,7 @@ struct AlertsCard: View {
                 if let why = model.why {
                     Text(verbatim: why).font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
                 }
-                Button(words(model.turningOn ? "needs_you.turning_on" : "needs_you.turn_alerts")) { Task { await model.turnOn(words: words) } }
+                Button(words.line(model.turningOn ? "needs_you.turning_on" : "needs_you.turn_alerts")) { Task { await model.turnOn(words: words) } }
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(model.turningOn)
             }

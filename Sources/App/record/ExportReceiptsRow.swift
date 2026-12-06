@@ -81,7 +81,7 @@ struct ExportReceiptsRow: View {
                 .disabled(model.preparing)
             if model.open && !model.preparing { ranges }
             if model.missing > 0 {
-                Text(verbatim: words.count("record.export_missing", model.missing)).font(.system(size: 13)).foregroundColor(Theme.soft)
+                Text(verbatim: words.lineCount("record.export_missing", model.missing)).font(.system(size: 13)).foregroundColor(Theme.soft)
             }
             if let why = model.why { Text(verbatim: why).font(.system(size: 13)).foregroundColor(Theme.no) }
         }
@@ -99,7 +99,7 @@ struct ExportReceiptsRow: View {
     private var ranges: some View {
         HStack(spacing: 8) {
             ForEach(Record.exportDays, id: \.self) { count in
-                Button(words.count("record.export_last_days", count)) {
+                Button(words.lineCount("record.export_last_days", count)) {
                     let calendar = AccountTime(timeZone).calendar
                     let say = words
                     Task { await model.export(count, calendar: calendar, words: say) }

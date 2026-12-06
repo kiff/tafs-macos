@@ -177,7 +177,7 @@ struct AccountView: View {
     private var page: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                ScreenTitle(title: words("settings.title"), size: 34, rounded: false).padding(.top, 40)
+                ScreenTitle(title: words.line("settings.title"), size: 34, rounded: false).padding(.top, 40)
                 accountGroups
                 settingsGroups
                 aboutGroups
@@ -191,9 +191,9 @@ struct AccountView: View {
             await model.loadIfNeeded()
             await model.loadSettings()
         }
-        .alert(words("settings.sign_out_of_kiff.title"), isPresented: $confirmingSignOut) {
-            Button(words("settings.sign_out"), role: .destructive) { signOut() }
-            Button(words("common.cancel"), role: .cancel) {}
+        .alert(words.line("settings.sign_out_of_kiff.title"), isPresented: $confirmingSignOut) {
+            Button(words.line("settings.sign_out"), role: .destructive) { signOut() }
+            Button(words.line("common.cancel"), role: .cancel) {}
         } message: {
             Text(words.line("settings.sign_out_of_kiff.body_device", ["device": words("device.mac")]))
         }
@@ -208,7 +208,7 @@ struct AccountView: View {
             row(words("settings.mode"), value: words(inSample ? "settings.mode_sample" : "settings.mode_kiff"))
             divider
             // The account's own page: its id, its time zone, Export and Delete account.
-            AccountRow.link(words("settings.kiff_account"), value: model.me?.account ?? "") { pages.append(.kiffAccount) }
+            AccountRow.link(words.line("settings.kiff_account"), value: model.me?.account ?? "") { pages.append(.kiffAccount) }
             // Who signed in, when it isn't the account's own name, as on the iPad.
             if let email = model.me?.signedInAs {
                 divider
@@ -217,7 +217,7 @@ struct AccountView: View {
         }
         // Where this Mac's approvals are signed, under the sign-in it's about: an explanation sits beside its action, and
         // How tafs works stays one entry, under Legal (kiff/tafs `docs/parity.md`, "One layout on every app").
-        AccountRow.footer(words(route.howItWorksKey, ["device": words("device.mac")]))
+        AccountRow.footer(words.line(route.howItWorksKey, ["device": words("device.mac")]))
         if model.me?.viewOnly == true { viewOnly }
         group(words("settings.people_apps")) {
             // People & groups first, as the iPad's list has it.
@@ -304,18 +304,18 @@ struct AccountView: View {
             row(words("settings.language_title"), value: AppInfo.languageName(words.language))
             divider
             // In the accent, as the iPad's (SignInView.swift:364).
-            AccountRow.link(words("settings.change_language"), color: Theme.amberText) { pages.append(.language) }
+            AccountRow.link(words.line("settings.change_language"), color: Theme.amberText) { pages.append(.language) }
         }
         // The AI-data consent: given, with Withdraw; not given, its screen. tafs cloud's words.
         if let consent = model.consent, consent.drawable {
             group(nil) { AIConsentRow(model: model, consent: consent) }
         }
         // The account's time zone, which a Card's day ends by, and its picker.
-        group(nil) { AccountRow.link(words("settings.time_zone_title"), value: model.zone) { pages.append(.timeZone) } }
+        group(nil) { AccountRow.link(words.line("settings.time_zone_title"), value: model.zone) { pages.append(.timeZone) } }
         // Their own copy, for their rights of access and portability, as the iPad's.
         if let exportChats {
             group(nil) { ExportChatsRow(model: exportChats) }
-            AccountRow.footer(words("export.own_chats_each_taf_coach"))
+            AccountRow.footer(words.line("export.own_chats_each_taf_coach"))
         }
     }
 
