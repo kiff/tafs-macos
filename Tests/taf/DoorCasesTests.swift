@@ -17,7 +17,28 @@ private func caseContract() throws -> CaseContract {
     try AccountClient.decoder.decode(CaseContract.self, from: Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/door-case.json")))
 }
 
+/// tafs cloud's list contract (`contracts/door-cases.json`, written by its own tests): the list's rows and each case whole.
+private struct CasesContract: Decodable {
+    struct Answer: Decodable { let list: DoorCaseList; let cases: [DoorCase] }
+    let answer: Answer
+}
+
 let tafDoorCasesTests: [Test] = [
+    Test("tafs cloud's list contract reads: the rows (an open draft, an archived one) and each case (a reply with no id, a no_app draft)") {
+        let c = try AccountClient.decoder.decode(CasesContract.self, from: Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/door-cases.json"))).answer
+        try expectEqual(c.list.cases.count, 2)
+        let open = try c.list.cases.first { $0.status == "waiting_on_you" }.unwrap("the open row")
+        try expectEqual(open.proposal, "draft")
+        try expect(open.messages > 0, "the row counts its messages")
+        let archived = try c.list.cases.first { $0.status == "closed" }.unwrap("the archived row")
+        try expectEqual(archived.closed?.how, "archive")
+        try expect(archived.closed?.undoUntil != nil, "undo until")
+        try expect(c.cases.contains { $0.messages.contains { $0.dir == "out" && $0.id == nil } }, "a reply sent has no id")
+        let noApp = try c.cases.first { $0.proposal?.cantDo == "no_app" }.unwrap("the no_app case")
+        try expect(noApp.proposal?.draft != nil, "the reply the taf drafted")
+        try expect(noApp.actions.contains { $0.id == "connect_app" }, "Connect an app offered")
+        try expectEqual(noApp.actions.filter(\.isSigned).map(\.id), ["send", "reply_myself"])
+    },
     Test("a case reads as tafs cloud serves it, its buttons only from actions, Send and Reply myself always signed") {
         let c = try caseContract().answer.case
         try expectEqual(c.status, "waiting_on_you")
@@ -91,3 +112,10 @@ let tafDoorCasesTests: [Test] = [
         try expect(transport.sent[0].headers[Passkeys.headerName] == nil, "no assertion: nothing is approved")
     }),
 ]
+
+private extension Optional {
+    func unwrap(_ what: String) throws -> Wrapped {
+        guard let value = self else { throw Failure(description: "missing: \(what)") }
+        return value
+    }
+}
