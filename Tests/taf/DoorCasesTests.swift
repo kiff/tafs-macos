@@ -81,6 +81,42 @@ let tafDoorCasesTests: [Test] = [
         try expectEqual(lean.actions, [])
         try expectEqual(try AccountClient.decoder.decode(DoorCaseList.self, from: Data("{}".utf8)).cases, [])
     },
+    Test("only the offered buttons this build takes are drawn: a signed one with tafs cloud's prompt, Edit beside Send; attachments by name") {
+        typealias A = DoorCase.Action
+        var c = DoorCase(id: "c1", door: "email", from: "a@b.example", status: "waiting_on_you", at: "2026-12-06T01:00:00.000Z")
+        c.actions = [A(id: "send", label: "Send", signed: true, prompt: "Send to A?"), A(id: "edit", label: "Edit"),
+                     A(id: "reply_myself", label: "Reply myself", signed: true), A(id: "later", label: "Later"),
+                     A(id: "close", label: " "), A(id: "archive", label: "Archive")]
+        try expectEqual(c.drawnActions.map(\.id), ["send", "edit", "archive"])
+        c.actions = [A(id: "edit", label: "Edit"), A(id: "close", label: "Close")]
+        try expectEqual(c.drawnActions.map(\.id), ["close"])
+        let m = try AccountClient.decoder.decode(DoorCase.Message.self, from: Data(#"{"dir":"in","from":"a@b.example","attachments":2,"attachment_names":["invoice.pdf","photo.jpg"],"at":"2026-12-06T00:00:00.000Z"}"#.utf8))
+        try expectEqual(m.attachmentNames, ["invoice.pdf", "photo.jpg"])
+    },
+    Test("Send's signed act only for a draft drawn as served (one character changed signs nothing); the unsigned path refuses a send; a blank name isn't a name", awaiting: {
+        let text = "Hi Cara, we'll come back to you."
+        let sha = { (s: String) in s == text ? "H" : "E:" + s }
+        var c = DoorCase(id: "c1", door: "email", from: "cara@shop.example", status: "waiting_on_you", at: "2026-12-06T01:00:00.000Z")
+        c.proposal = DoorCase.Proposal(kind: "draft", draft: DoorCase.Draft(to: "cara@shop.example", subject: "Re: Order 88", text: text, textSHA256: "H"))
+        let asDrawn = try c.sendAct(taf: "taf_1", edited: nil, hash: sha).unwrap("Send as drawn")
+        try expectEqual(String(decoding: asDrawn.body, as: UTF8.self), #"{"action":"send","text_sha256":"H"}"#)
+        let edited = try c.sendAct(taf: "taf_1", edited: text + "!", hash: sha).unwrap("Send edited")
+        try expect(String(decoding: edited.body, as: UTF8.self).contains(#""text":"#), "the edit's text goes with its own hash")
+        c.proposal?.draft = DoorCase.Draft(to: "cara@shop.example", subject: "Re: Order 88", text: text + ".", textSHA256: "H")
+        try expect(c.sendAct(taf: "taf_1", edited: nil, hash: sha) == nil, "one character changed: nothing signed")
+        let transport = CannedTransport([(200, "{}")])
+        let session = Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: "dev_1")
+        for signed in ["send", "reply_myself"] {
+            do {
+                try await CloudClient(transport: transport, session: session).caseAction("taf_1", case: "c1", action: signed)
+                try expect(false, "\(signed) went unsigned")
+            } catch is CaseActionUnsigned {}
+        }
+        try expect(transport.sent.isEmpty, "nothing was sent")
+        var named = DoorCase(id: "c2", door: "email", from: "a@b.example", status: "handled", at: "2026-12-06T01:00:00.000Z")
+        named.name = "   "
+        try expectEqual(named.who, "a@b.example")
+    }),
     Test("the reason is drawn only as the taf's, with a label and a text; every served reason is one plain line") {
         try expect(DoorCase.Reason(by: "taf", label: "Note from Refunds", text: "Charged twice.").shown, "the taf's")
         try expect(!DoorCase.Reason(by: "someone", label: "Note", text: "Hi").shown, "not the taf's")
