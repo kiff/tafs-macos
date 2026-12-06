@@ -50,6 +50,30 @@ let approvalsHeldTests: [Test] = [
         try expectEqual(coach.kiffAgent, "setup-acme")
         try expect(try JSONDecoder().decode(Coach.self, from: Data(#"{"id":"t","name":"S"}"#.utf8)).kiffAgent == nil, "older tafs cloud")
     },
+    Test("a held mail reads strictly, as the iPad's: To whole, the subject on one line, the body's breaks kept, each file labelled; one that doesn't read is refused only") {
+        func one(_ mail: String) throws -> HeldCall {
+            let body = #"{"exceptions":[{"id":"h","subject":"a","action":"mail_send","created_at":"2026-12-05T11:00:00Z","accounting_version":1,"mail":"# + mail + "}]}"
+            let read = try client([]).0.heldRead(Data(body.utf8))
+            guard let call = read.calls.first else { throw Failure(description: "\(mail) was left out") }
+            return call
+        }
+        let full = try one(#"{"to":["ben@partner.example","\u202Eann@x.example"],"cc":["c@x.example"],"from":"desk@tafs.example","subject":"Re:\nOrder 88","body":"Hi Ben,\r\nRefunded.\u0007","format":"html","attachments":[{"name":"Invoice","s3key":"files/inv-88.pdf","size":"2048"}],"reply":true,"signature":true}"#)
+        let mail = try full.mail.unwrap("the mail")
+        try expectEqual(mail.to, ["ben@partner.example", "ann@x.example"])
+        try expectEqual(mail.cc, ["c@x.example"])
+        try expectEqual(mail.subject, "Re: Order 88")
+        try expectEqual(mail.body, "Hi Ben,\nRefunded. ")
+        try expect(mail.html && mail.reply && mail.signature && !mail.draft, "the flags as KIFF sends them")
+        try expectEqual(mail.attachments, [HeldMail.Attachment(name: "Invoice", file: "files/inv-88.pdf", size: 2048)])
+        try expect(!full.partlyRead, "a mail that reads")
+        for bad in [#"{"body":"x"}"#, #"{"to":[],"body":"x"}"#, #"{"to":["a@x.example"]}"#, #"{"to":[" "],"body":"x"}"#,
+                    #"{"to":["a@x.example"],"body":"x","attachments":[{"name":"Invoice"}]}"#,
+                    #"{"to":["a@x.example"],"body":"x","attachments":[{"name":"I","s3key":"k","size":-1}]}"#] {
+            let call = try one(bad)
+            try expect(call.mail == nil, bad)
+            try expect(call.partlyRead, "refused only: \(bad)")
+        }
+    },
     Test("a held call partly read is listed and can be refused, never approved or allowed: KIFF's own fields only") {
         func one(_ fields: String) throws -> HeldCall {
             let body = #"{"exceptions":[{"id":"h","subject":"a","action":"door_send","created_at":"2026-12-05T11:00:00Z","accounting_version":1,"breaches":[{"outcome":"limit_reached"}]"# + fields + "}]}"
@@ -58,7 +82,7 @@ let approvalsHeldTests: [Test] = [
             return call
         }
         // Whole: every field KIFF sent reads, and Details came with the arguments.
-        let whole = try one(#","summary":"Send a reply","reason_text":"Over 5 a day.","amount_text":"€5","arguments":{"to":"a@example.com"},"details":["To: a@example.com"],"mail":{"to":["a@example.com"]},"expires_at":"2026-12-05T11:10:00Z""#)
+        let whole = try one(#","summary":"Send a reply","reason_text":"Over 5 a day.","amount_text":"€5","arguments":{"to":"a@example.com"},"details":["To: a@example.com"],"mail":{"to":["a@example.com"],"body":"Hi"},"expires_at":"2026-12-05T11:10:00Z""#)
         try expect(!whole.partlyRead, "whole")
         try expect(HoldAllow.allowable(whole), "a whole hold can be allowed")
         // The recipient missing: arguments with no details, written generically, with no tool's own field.
@@ -495,3 +519,10 @@ let approvalsHeldTests: [Test] = [
         try expectEqual(read, cases.map(\.1))
     }),
 ]
+
+private extension Optional {
+    func unwrap(_ what: String) throws -> Wrapped {
+        guard let value = self else { throw Failure(description: "missing: \(what)") }
+        return value
+    }
+}

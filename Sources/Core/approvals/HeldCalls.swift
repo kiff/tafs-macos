@@ -63,6 +63,9 @@ struct HeldCall: Decodable, Identifiable, Equatable {
     let purchaseUnreadable: Bool
     /// The case the hold's purchase binds, read on its own: what any answer to it signs, Refuse included.
     let purchaseBinding: Purchase.Binding?
+    /// A held mail send's parts (`mail`), read whole or not at all (`HeldMail`): drawn as the mail will leave. One sent that
+    /// doesn't read is none, and the hold is then only refused (`partlyRead`).
+    var mail: HeldMail? = nil
     /// KIFF sent something the owner must see before saying yes, and it didn't read: its `summary`, `reason_text`, a
     /// `breaches` entry, its `amount_text`, a `details` line, its `mail`, or `details` itself when `arguments` came
     /// without them. Such a call is listed and can be refused, never approved or allowed from now on, as on every app.
@@ -202,11 +205,12 @@ struct HeldCall: Decodable, Identifiable, Equatable {
         struct AmountUnit: Decodable { let unit: String; let scale: Int }
         partlyRead = unread(.summary, as: String.self) || unread(.reasonText, as: String.self)
             || (sent(.breaches) && breachOutcomes == nil) || unread(.amountText, as: String.self)
-            || unread(.details, as: [String].self) || unread(.mail, as: [String: JSONValue].self)
+            || unread(.details, as: [String].self) || unread(.mail, as: HeldMail.self)
             || (hasArguments && !sent(.details))
             || unread(.parameters, as: [String: Int64].self) || unread(.parameterUnits, as: [String: AmountUnit].self)
             // Sent and not plainly `false` (a true, or a value that isn't a Boolean): fail closed, as Windows does.
             || (sent(.argumentsUnavailable) && (try? c.decode(Bool.self, forKey: .argumentsUnavailable)) != false)
+        mail = sent(.mail) ? try? c.decode(HeldMail.self, forKey: .mail) : nil
         if c.contains(.purchase), !((try? c.decodeNil(forKey: .purchase)) ?? false) {
             purchase = try? c.decode(Purchase.self, forKey: .purchase)
             purchaseBinding = purchase?.binding ?? (try? c.decode(Purchase.Binding.self, forKey: .purchase))

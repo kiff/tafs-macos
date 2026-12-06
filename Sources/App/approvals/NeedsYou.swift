@@ -839,6 +839,8 @@ struct NeedsYouView: View {
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.soft.opacity(0.08)))
                 .accessibilityElement(children: .combine)
             }
+            // A held mail send, drawn as it will leave, before its arguments.
+            if let mail = call.mail { HeldMailView(mail: mail) }
             if !call.argumentLines.isEmpty { details(call) }
     }
 
