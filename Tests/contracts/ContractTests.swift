@@ -28,6 +28,8 @@ private let read = ["door-case.json", "door-cases.json", "door-case-reason.json"
                          // KIFF's can_buy.tiers as tafs cloud's balance.buy.tiers, read by the usage part's PlansTests.
                          "tafs-balance-buy-tiers.json"]
 private let notYet = [
+    "doors-covered.json": "a knock, held reply or writer on a case drawn on its thread, and left out of the other lists: the Mac's covered items, in the doors batch after this pin",
+    "door-case-concerns.json": "a held draft's reasons above Send on its thread, and Send not drawn while one can't be read: the Mac's case concerns, after the covered items",
     "voice-call.json": "a voice call's start and its refusals, for the Talk button's call screen: the Mac's voice call, after the iPhone's",
     "voice-call-socket.json": "a voice call's socket, for the Talk button's call screen: the Mac's voice call, after the iPhone's",
     "tax-ids.json": "a company's tax id by its country, with the Brand kit's VAT field (BrandCheck): its shape checked from this data, in the region batch",
