@@ -685,7 +685,7 @@ struct SignedInView: View {
             Button(words("alert.sign_out_anyway"), role: .destructive) { Task { await signOut(anyway: true) } }
             Button(words("common.cancel"), role: .cancel) {}
         } message: {
-            Text(words("alert.still_on_after_sign_out.body", ["why": alertsLeftOn ?? ""]))
+            Text(words.line("alert.still_on_after_sign_out.body", ["why": alertsLeftOn ?? ""]))
         }
     }
 

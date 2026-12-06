@@ -131,7 +131,7 @@ struct CommerceResultsView: View {
                 }
             }
             if !stillChecking.isEmpty {
-                Text(words("commerce.still_checking", ["shops": words.list(stillChecking)]))
+                Text(words.line("commerce.still_checking", ["shops": words.list(stillChecking)]))
                     .font(.system(size: 12)).foregroundColor(Theme.dim)
             }
         }
@@ -158,12 +158,12 @@ struct CommerceProductDetail: View {
             HStack(spacing: 8) {
                 Text(verbatim: money(product.priceMinor, product.currency, words)).font(.system(size: 18, weight: .bold))
                 if let was = product.prior30dMinor, was > product.priceMinor {
-                    Text(words("commerce.price_was", ["price": money(was, product.currency, words)]))
+                    Text(words.line("commerce.price_was", ["price": money(was, product.currency, words)]))
                         .font(.system(size: 13)).foregroundColor(Theme.soft)
                 }
             }
             if let unit = product.unitPrice {
-                Text(words("commerce.unit_price", ["price": money(unit.minor, unit.currency, words), "quantity": words.number(unit.per.qty),
+                Text(words.line("commerce.unit_price", ["price": money(unit.minor, unit.currency, words), "quantity": words.number(unit.per.qty),
                                                    "unit": unit.per.unit == "item" ? words("commerce.unit.item") : unit.per.unit]))
                     .font(.system(size: 12)).foregroundColor(Theme.soft)
             }
@@ -194,7 +194,7 @@ struct CommerceSellerLine: View {
                 Text(verbatim: seller.address + " · " + seller.contact).font(.system(size: 12)).foregroundColor(Theme.soft)
             }
         } else {
-            Text(words("commerce.seller_unstated")).font(.system(size: 13)).foregroundColor(Theme.soft)
+            Text(words.line("commerce.seller_unstated")).font(.system(size: 13)).foregroundColor(Theme.soft)
         }
     }
 }
@@ -267,7 +267,7 @@ struct CommerceApproveView: View {
             if offered {
                 Button(labels["prompt"] ?? words("approval.approve"), action: approve).keyboardShortcut(.defaultAction)
             } else {
-                Text(words("commerce.approve_on_your_phone")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.amberText)
+                Text(words.line("commerce.approve_on_your_phone")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.amberText)
             }
         }
     }

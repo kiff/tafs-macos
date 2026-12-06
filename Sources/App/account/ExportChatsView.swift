@@ -55,9 +55,9 @@ struct ExportChatsRow: View {
                 HStack(spacing: 10) {
                     if model.preparing {
                         ProgressView().controlSize(.small)
-                        Text(words("export.preparing")).foregroundColor(Theme.dim)
+                        Text(words.line("export.preparing")).foregroundColor(Theme.dim)
                     } else {
-                        Text(words(model.why == nil ? "export.row" : "common.try_again")).foregroundColor(Theme.amberText)
+                        Text(words.line(model.why == nil ? "export.row" : "common.try_again")).foregroundColor(Theme.amberText)
                     }
                 }
                 .font(.system(size: 17))
@@ -70,7 +70,7 @@ struct ExportChatsRow: View {
                 Text(verbatim: why).font(.system(size: 13)).foregroundColor(Theme.no).padding(.bottom, 10)
             } else if let made = model.made, !model.preparing {
                 Button { model.shareAgain() } label: {
-                    Text(words("export.ready_share_again", ["files": made.map(\.lastPathComponent).joined(separator: ", ")]))
+                    Text(words.line("export.ready_share_again", ["files": made.map(\.lastPathComponent).joined(separator: ", ")]))
                         .font(.system(size: 13)).foregroundColor(Theme.dim)
                 }
                 .buttonStyle(.plain)

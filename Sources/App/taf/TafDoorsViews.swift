@@ -163,7 +163,7 @@ struct DoorScreen: View {
             if let door, door.kind == "api" {
                 APIDoorPanel(door: door, taf: taf, doors: doors, remove: { confirmRemove = door })
             } else if let door { panel(door) } else {
-                Text(words("door.door_removed")).font(.system(size: 15)).foregroundColor(Theme.soft)
+                Text(words.line("door.door_removed")).font(.system(size: 15)).foregroundColor(Theme.soft)
             }
             // Strangers' knocks wait on the owner; a paired sender's message, kept from its knock,
             // waits for Do it or Ignore, apart and calmly.
@@ -184,7 +184,7 @@ struct DoorScreen: View {
             if let error = doors.error {
                 Text(verbatim: error).font(.system(size: 13)).foregroundColor(Theme.no)
             }
-            Text(words("door.footer", ["taf": taf.name])).font(.system(size: 13)).foregroundColor(Theme.dim)
+            Text(words.line("door.footer", ["taf": taf.name])).font(.system(size: 13)).foregroundColor(Theme.dim)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -219,7 +219,7 @@ struct DoorScreen: View {
                      : words("door.paired_senders_today_text_only", ["today": String(door.today), "limit": String(door.limit)]))
                     .font(.system(size: 12)).foregroundColor(Theme.dim)
                 if let others = door.othersToday, let cap = door.othersLimit {
-                    Text(words("door.anyone_else_today", ["others": String(others), "cap": String(cap)]))
+                    Text(words.line("door.anyone_else_today", ["others": String(others), "cap": String(cap)]))
                         .font(.system(size: 12)).foregroundColor(Theme.dim)
                 }
             }
@@ -246,15 +246,15 @@ struct DoorScreen: View {
                             }
                         }
                     }
-                    Text(words("door.key.foot", ["how": door.how])).font(.system(size: 12)).foregroundColor(Theme.dim)
+                    Text(words.line("door.key.foot", ["how": door.how])).font(.system(size: 12)).foregroundColor(Theme.dim)
                         .fixedSize(horizontal: false, vertical: true)
                     Button(words("door.pair_someone")) { pairing = door }.buttonStyle(OutlineButtonStyle())
                 } else {
-                    Text(words("door.key.none", ["how": door.how, "taf": taf.name]))
+                    Text(words.line("door.key.none", ["how": door.how, "taf": taf.name]))
                         .font(.system(size: 15)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 }
                 Button(role: .destructive) { confirmRemove = door } label: {
-                    Text(words("door.remove_door")).font(.system(size: 14, weight: .medium)).foregroundColor(Theme.no)
+                    Text(words.line("door.remove_door")).font(.system(size: 14, weight: .medium)).foregroundColor(Theme.no)
                 }
                 .buttonStyle(.plain)
             }
@@ -274,7 +274,7 @@ struct AddDoorSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text(words("door.add_door")).font(.system(size: 24, weight: .bold, design: .rounded)).foregroundColor(Theme.ink)
+                Text(words.line("door.add_door")).font(.system(size: 24, weight: .bold, design: .rounded)).foregroundColor(Theme.ink)
                 Spacer()
                 Button(words("common.done"), action: close).keyboardShortcut(.cancelAction)
             }
@@ -287,7 +287,7 @@ struct AddDoorSheet: View {
                         Text(query.isEmpty ? words("door.no_more") : words("door.no_app_called", ["query": query]))
                             .font(.system(size: 13)).foregroundColor(Theme.dim)
                     }
-                    Text(words("door.replies_only")).font(.system(size: 12)).foregroundColor(Theme.dim).padding(.top, 6)
+                    Text(words.line("door.replies_only")).font(.system(size: 12)).foregroundColor(Theme.dim).padding(.top, 6)
                         .fixedSize(horizontal: false, vertical: true)
                     // Why the last door didn't go on (WhatsApp's signup that didn't finish, or tafs cloud's refusal).
                     if let why = doors.error {
@@ -360,8 +360,8 @@ struct PairSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(words("door.pair_someone")).font(.system(size: 24, weight: .bold, design: .rounded)).foregroundColor(Theme.ink)
-            Text(words("door.pair_intro", ["door": door.label.lowercased()]))
+            Text(words.line("door.pair_someone")).font(.system(size: 24, weight: .bold, design: .rounded)).foregroundColor(Theme.ink)
+            Text(words.line("door.pair_intro", ["door": door.label.lowercased()]))
                 .font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
             TextField(door.kind == "email" ? words("door.pair_hint.email") : door.kind == "whatsapp" ? words("door.pair_hint.phone")
                       : door.kind == "slack" ? words("door.pair_hint.slack") : words("door.pair_hint.other", ["door": door.label]), text: $sender)
@@ -525,7 +525,7 @@ struct KnockCard: View {
                  + (knock.proof == "fail" ? " · " + words("door.knock.didnt_check_out") : ""))
                 .font(.system(size: 10, weight: .semibold, design: .monospaced)).foregroundColor(knock.paired ? Theme.soft : Theme.amberText)
             if knock.paired {
-                Text(words("door.knock.paired_line")).font(.system(size: 12)).foregroundColor(Theme.dim)
+                Text(words.line("door.knock.paired_line")).font(.system(size: 12)).foregroundColor(Theme.dim)
             }
             if let rest = knock.rest {
                 Text(rest == "keys" ? words.count("door.knock.rest_keys", knock.dropped) : words.count("door.knock.rest_others", knock.dropped))
@@ -536,7 +536,7 @@ struct KnockCard: View {
                     .font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 Text(verbatim: knock.text).font(.system(size: 14)).foregroundColor(Theme.soft).lineLimit(compact ? 3 : 8).textSelection(.enabled)
                 if knock.attachments > 0 {
-                    Text(words.count("door.knock.attachments", knock.attachments)).font(.system(size: 12)).foregroundColor(Theme.dim)
+                    Text(words.lineCount("door.knock.attachments", knock.attachments)).font(.system(size: 12)).foregroundColor(Theme.dim)
                 }
                 if let note = proofNote {
                     Text(note).font(.system(size: 12)).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true)
@@ -544,7 +544,7 @@ struct KnockCard: View {
                 HStack(spacing: 8) {
                     if knock.proof != "fail" {
                         Button { asking = true } label: {
-                            Text(words("door.do_it_button")).font(.system(size: 14, weight: .semibold)).foregroundColor(.white)
+                            Text(words.line("door.do_it_button")).font(.system(size: 14, weight: .semibold)).foregroundColor(.white)
                                 .padding(.horizontal, 14).padding(.vertical, 8)
                                 .background(Theme.amber).clipShape(Capsule())
                         }
@@ -560,7 +560,7 @@ struct KnockCard: View {
                         .buttonStyle(.plain)
                     }
                     Button { Task { await doors.answer(knock, "ignore") } } label: {
-                        Text(words("door.ignore")).font(.system(size: 14, weight: .medium)).foregroundColor(Theme.soft)
+                        Text(words.line("door.ignore")).font(.system(size: 14, weight: .medium)).foregroundColor(Theme.soft)
                             .padding(.horizontal, 12).padding(.vertical, 8)
                     }
                     .buttonStyle(.plain)
@@ -600,9 +600,9 @@ struct DoItSheet: View {
     var body: some View {
         let text = Binding(get: { say ?? words("door.do_it.default") }, set: { say = $0 })
         VStack(alignment: .leading, spacing: 14) {
-            Text(words("door.do_it.title", ["taf": taf?.name ?? words("chat.your_taf")]))
+            Text(words.line("door.do_it.title", ["taf": taf?.name ?? words("chat.your_taf")]))
                 .font(.system(size: 22, weight: .bold, design: .rounded)).foregroundColor(Theme.ink)
-            Text(words("door.do_it.intro", ["who": knock.who, "taf": taf?.name ?? words("chat.it_fallback")]))
+            Text(words.line("door.do_it.intro", ["who": knock.who, "taf": taf?.name ?? words("chat.it_fallback")]))
                 .font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
             TextEditor(text: text)
                 .font(.system(size: 15))

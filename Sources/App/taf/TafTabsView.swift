@@ -407,7 +407,7 @@ struct TafActivityTab: View {
                 case .loading:
                     ProgressView().controlSize(.small)
                 case .unread(let why):
-                    Text(words("home.couldnt_load_from_kiff")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.no)
+                    Text(words.line("home.couldnt_load_from_kiff")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.no)
                     Text(verbatim: why).font(.system(size: 13)).foregroundColor(Theme.soft)
                     Button(words("common.try_again")) { Task { await model.loadActivity() } }
                 case .loaded(let page):

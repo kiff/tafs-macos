@@ -30,7 +30,7 @@ struct RunsPanel: View {
                         runTapped = false
                     }
                 } label: {
-                    Text(words(inFlight ? "taf.starting_run" : "taf.run_now")).padding(.horizontal, 16)
+                    Text(words.line(inFlight ? "taf.starting_run" : "taf.run_now")).padding(.horizontal, 16)
                 }
                 .buttonStyle(OutlineButtonStyle())
                 .fixedSize()

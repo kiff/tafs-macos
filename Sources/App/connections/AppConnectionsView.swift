@@ -65,7 +65,7 @@ struct AppConnectionsView: View {
                 ScreenTitle(title: words("connect.apps.your_connections", ["app": app.name]), size: 34, rounded: false)
                 // This Mac didn't read its connections: it says so, rather than an empty list.
                 if !model.readsConnections {
-                    Text(words("connect.start_connected_tools_first", ["device": "Mac"])).font(.system(size: 15)).foregroundColor(Theme.soft)
+                    Text(words.line("connect.start_connected_tools_first", ["device": "Mac"])).font(.system(size: 15)).foregroundColor(Theme.soft)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 ForEach(parts.tafs) { group in
@@ -83,7 +83,7 @@ struct AppConnectionsView: View {
                 }
                 // Said only to whoever manages Cards, and only when a connection here is a taf's.
                 if managesCards, !parts.tafs.isEmpty {
-                    Text(words("connect.apps.disconnect_why")).font(.system(size: 13)).foregroundColor(Theme.dim)
+                    Text(words.line("connect.apps.disconnect_why")).font(.system(size: 13)).foregroundColor(Theme.dim)
                         .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 18)
                 }
             }
@@ -99,7 +99,7 @@ struct AppConnectionsView: View {
         Button(action: back) {
             HStack(spacing: 4) {
                 Image(systemName: "chevron.backward").font(.system(size: 13, weight: .semibold))
-                Text(words("connect.apps.title")).font(.system(size: 14))
+                Text(words.line("connect.apps.title")).font(.system(size: 14))
             }
             .foregroundColor(Theme.amberText).contentShape(Rectangle())
         }
@@ -213,10 +213,10 @@ struct GatedAction: View {
             }
             if here {
                 // The phone stays offered beside Touch ID, as the owner asked.
-                Text(words("approval.security_key.on_phone")).font(.system(size: 13)).foregroundColor(Theme.dim)
+                Text(words.line("approval.security_key.on_phone")).font(.system(size: 13)).foregroundColor(Theme.dim)
                     .fixedSize(horizontal: false, vertical: true)
             } else if gated == id {
-                Text(words(ConnectionEnding.phoneLine)).font(.system(size: 13)).foregroundColor(Theme.soft)
+                Text(words.line(ConnectionEnding.phoneLine)).font(.system(size: 13)).foregroundColor(Theme.soft)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -318,7 +318,7 @@ private struct ConnectionRow: View {
     /// planque's own row: the tafs that use it and its health, as sent.
     @ViewBuilder private var planqueLines: some View {
         if let used = grant.usedBy, !used.isEmpty {
-            Text(words("connect.apps.used_by", ["tafs": used.joined(separator: ", ")])).font(.system(size: 13)).foregroundColor(Theme.soft)
+            Text(words.line("connect.apps.used_by", ["tafs": used.joined(separator: ", ")])).font(.system(size: 13)).foregroundColor(Theme.soft)
         }
         if let health = grant.health {
             Text(verbatim: health.words).font(.system(size: 13)).foregroundColor(health.ok ? Theme.dim : Theme.amberText)
@@ -331,14 +331,14 @@ private struct ConnectionRow: View {
         if let status = grant.statusWords {
             Text(verbatim: status).font(.system(size: 13)).foregroundColor(Theme.dim)
         } else if grant.waitingSignIn {
-            Text(words("connect.status.waiting_sign_in", ["vendor": grant.vendor])).font(.system(size: 13)).foregroundColor(Theme.dim)
+            Text(words.line("connect.status.waiting_sign_in", ["vendor": grant.vendor])).font(.system(size: 13)).foregroundColor(Theme.dim)
         }
     }
 
     /// Made for a taf that doesn't use the app, as tafs cloud says (`misplaced`).
     @ViewBuilder private var misplaced: some View {
         if let wrong = app.misplaced.first(where: { $0.grant == grant.id }) {
-            Text(words("connect.misplaced", ["taf": wrong.name, "app": app.name])).font(.system(size: 13)).foregroundColor(Theme.amberText)
+            Text(words.line("connect.misplaced", ["taf": wrong.name, "app": app.name])).font(.system(size: 13)).foregroundColor(Theme.amberText)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -346,7 +346,7 @@ private struct ConnectionRow: View {
     /// How it's fixed: a provider's connection says so; else Sign in again, or Replace the key.
     @ViewBuilder private var fix: some View {
         if grant.signsInThroughProvider {
-            Text(words("connect.through_provider", ["vendor": grant.vendor])).font(.system(size: 13)).foregroundColor(Theme.soft)
+            Text(words.line("connect.through_provider", ["vendor": grant.vendor])).font(.system(size: 13)).foregroundColor(Theme.soft)
                 .fixedSize(horizontal: false, vertical: true)
         } else if !grant.cancellable {
             // It grants access: never done here, on any Mac.
@@ -478,7 +478,7 @@ struct ConnectionDetailView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let used = grant.usedBy, !used.isEmpty {
-                Text(words("connect.apps.used_by", ["tafs": used.joined(separator: ", ")])).font(.system(size: 14)).foregroundColor(Theme.soft)
+                Text(words.line("connect.apps.used_by", ["tafs": used.joined(separator: ", ")])).font(.system(size: 14)).foregroundColor(Theme.soft)
             }
             if let lastFailed {
                 Text(verbatim: lastFailed).font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
@@ -498,7 +498,7 @@ struct ConnectionDetailView: View {
         Button(action: back) {
             HStack(spacing: 4) {
                 Image(systemName: "chevron.backward").font(.system(size: 13, weight: .semibold))
-                Text(words("connect.apps.your_connections", ["app": appTitle])).font(.system(size: 14))
+                Text(words.line("connect.apps.your_connections", ["app": appTitle])).font(.system(size: 14))
             }
             .foregroundColor(Theme.amberText).contentShape(Rectangle())
         }

@@ -11,9 +11,9 @@ struct NewKeySheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(words("door.api.new_key")).font(Theme.display(22)).foregroundColor(Theme.ink).accessibilityAddTraits(.isHeader)
-            Text(words("door.api.two_keys")).font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
-            Text(words("door.api.key_name")).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.soft)
+            Text(words.line("door.api.new_key")).font(Theme.display(22)).foregroundColor(Theme.ink).accessibilityAddTraits(.isHeader)
+            Text(words.line("door.api.two_keys")).font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
+            Text(words.line("door.api.key_name")).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.soft)
             TextField(words("door.api.key_name_hint"), text: $name)
                 .textFieldStyle(.roundedBorder).disableAutocorrection(true)
                 // tafs cloud takes at most 80; 60, as the iPad and Android, so a name never comes back refused.
@@ -54,8 +54,8 @@ struct IssuedKeySheet: View {
         let endpoint = APIInstructions.endpoint(door.address)
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text(words("door.api.shown_once")).font(Theme.display(22)).foregroundColor(Theme.ink).accessibilityAddTraits(.isHeader)
-                Text(words("door.api.shown_once_body", ["app": door.label])).font(.system(size: 15)).foregroundColor(Theme.soft)
+                Text(words.line("door.api.shown_once")).font(Theme.display(22)).foregroundColor(Theme.ink).accessibilityAddTraits(.isHeader)
+                Text(words.line("door.api.shown_once_body", ["app": door.label])).font(.system(size: 15)).foregroundColor(Theme.soft)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(verbatim: key.key).font(.system(size: 14, weight: .semibold, design: .monospaced)).foregroundColor(Theme.ink)
                     .textSelection(.enabled)

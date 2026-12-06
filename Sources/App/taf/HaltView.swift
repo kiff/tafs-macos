@@ -119,7 +119,7 @@ struct HaltRow: View {
                 Image(systemName: model.halt.state == .running ? "hand.raised" : "hand.raised.fill")
                     .font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.no)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(words(model.taf == nil ? "taf.halt.title_all" : "taf.halt.title")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
+                    Text(words.line(model.taf == nil ? "taf.halt.title_all" : "taf.halt.title")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                     Text(model.halt.state == .running ? words("halt.row_running") : model.halt.headline(words))
                         .font(.system(size: 13)).foregroundColor(model.halt.state == .running ? Theme.dim : Theme.no)
                 }
@@ -154,7 +154,7 @@ struct HaltView: View {
         let h = model.halt
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text(words(model.taf == nil ? "taf.halt.title_all" : "taf.halt.title")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
+                Text(words.line(model.taf == nil ? "taf.halt.title_all" : "taf.halt.title")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                 Spacer()
                 Button(words("common.done"), action: close).keyboardShortcut(.cancelAction)
             }
@@ -173,7 +173,7 @@ struct HaltView: View {
                     hold(words("taf.halt.kiff_refuses"), h.kiff)
                     hold(words("taf.halt.connection_sends_nothing"), h.planque)
                     if h.account, model.taf != nil {
-                        Text(words("taf.halt.halted_with_all")).font(.system(size: 13)).foregroundColor(Theme.dim)
+                        Text(words.line("taf.halt.halted_with_all")).font(.system(size: 13)).foregroundColor(Theme.dim)
                     }
                 }
             }
@@ -187,7 +187,7 @@ struct HaltView: View {
             case .halting:
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text(words("taf.halt.halting_wait")).font(.system(size: 14)).foregroundColor(Theme.dim)
+                    Text(words.line("taf.halt.halting_wait")).font(.system(size: 14)).foregroundColor(Theme.dim)
                 }
                 // Halt again: a part that didn't take it the first time is asked again.
                 Button(words("halt.again")) { Task { if await model.halt(words: words, halted: halted) { await model.follow() } } }
@@ -204,7 +204,7 @@ struct HaltView: View {
                 // Resuming gives authority back, so it's signed: until this Mac can sign it, the
                 // iPad's line for an approval that can't be made here (`Biometry.short`).
                 if !(h.account && model.taf != nil) {
-                    Text(words("approval.device_can_not_approve_approve")).font(.system(size: 13)).foregroundColor(Theme.dim)
+                    Text(words.line("approval.device_can_not_approve_approve")).font(.system(size: 13)).foregroundColor(Theme.dim)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -242,7 +242,7 @@ struct HaltView: View {
             Image(systemName: held ? "checkmark.circle.fill" : "circle.dotted").foregroundColor(held ? Theme.ok : Theme.dim)
             Text(text).font(.system(size: 15)).foregroundColor(Theme.ink)
             Spacer()
-            Text(words(held ? "taf.halt.part_held" : "taf.halt.part_waiting")).font(.system(size: 13)).foregroundColor(Theme.dim)
+            Text(words.line(held ? "taf.halt.part_held" : "taf.halt.part_waiting")).font(.system(size: 13)).foregroundColor(Theme.dim)
         }
     }
 }

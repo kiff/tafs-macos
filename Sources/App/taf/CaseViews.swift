@@ -174,7 +174,7 @@ struct CaseMessageCard: View {
                     Text(verbatim: name).font(.system(size: 12)).foregroundColor(Theme.soft).lineLimit(1)
                 }
             } else if let count = message.attachments, count > 0 {
-                Text(words.count("door.knock.attachments", count)).font(.system(size: 12)).foregroundColor(Theme.dim)
+                Text(words.lineCount("door.knock.attachments", count)).font(.system(size: 12)).foregroundColor(Theme.dim)
             }
         }
         .accessibilityIdentifier(message.dir == "in" ? "case.message_in" : "case.message_out")

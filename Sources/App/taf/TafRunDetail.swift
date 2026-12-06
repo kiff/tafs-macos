@@ -59,7 +59,7 @@ struct TafRunSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text(words("knob.request_title")).font(Theme.display(22)).foregroundColor(Theme.ink)
+                Text(words.line("knob.request_title")).font(Theme.display(22)).foregroundColor(Theme.ink)
                 Spacer()
                 Button(words("common.done"), action: close).keyboardShortcut(.cancelAction)
             }

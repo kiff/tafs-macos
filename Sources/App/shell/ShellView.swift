@@ -78,7 +78,7 @@ struct ShellView: View {
             Button { selection = .overview } label: {
                 HStack(spacing: 10) {
                     Mascot(size: 30)
-                    Text(words("app.name")).font(Theme.display(22)).foregroundColor(Theme.ink)
+                    Text(words.line("app.name")).font(Theme.display(22)).foregroundColor(Theme.ink)
                     Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())
@@ -283,7 +283,7 @@ struct ShellView: View {
                     Image(systemName: chosen ? "person.crop.circle.fill" : "person.crop.circle")
                         .font(.system(size: 20)).foregroundColor(chosen ? Theme.amberText : Theme.soft)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(words(Screen.account.titleKey)).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink)
+                        Text(words.line(Screen.account.titleKey)).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink)
                         if let accountLine { Text(verbatim: accountLine).font(.system(size: 12)).foregroundColor(Theme.soft).lineLimit(1) }
                     }
                     Spacer(minLength: 0)
@@ -322,7 +322,7 @@ struct ShellView: View {
                 Text(verbatim: line).font(.system(size: 13)).foregroundColor(color).fixedSize(horizontal: false, vertical: true)
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: 4)
-                Text(words(Screen.usage.titleKey)).font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.amberText)
+                Text(words.line(Screen.usage.titleKey)).font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.amberText)
             }
             .padding(.horizontal, 12)
             .contentShape(Rectangle())
@@ -356,7 +356,7 @@ struct ShellView: View {
     private var placeholder: some View {
         VStack(spacing: 14) {
             Mascot(size: 72)
-            Text(words(selection.titleKey)).font(Theme.display(28)).foregroundColor(Theme.ink)
+            Text(words.line(selection.titleKey)).font(Theme.display(28)).foregroundColor(Theme.ink)
         }
     }
 }

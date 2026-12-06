@@ -16,7 +16,7 @@ struct KiffAccountPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                Text(words("settings.kiff_account")).font(.system(size: 34, weight: .bold)).foregroundColor(Theme.ink)
+                Text(words.line("settings.kiff_account")).font(.system(size: 34, weight: .bold)).foregroundColor(Theme.ink)
                     .accessibilityAddTraits(.isHeader)
                 AccountGroup(nil) { names }
                 AccountGroup(nil) { zone }
@@ -69,7 +69,7 @@ struct KiffAccountPage: View {
         AccountGroup(nil) {
             AccountRow.action(words("settings.delete_account.row"), color: Theme.no) { deleteRefused = true }
             if deleteRefused {
-                Text(words("approval.device_can_not_approve_approve")).font(.system(size: 13)).foregroundColor(Theme.no)
+                Text(words.line("approval.device_can_not_approve_approve")).font(.system(size: 13)).foregroundColor(Theme.no)
                     .fixedSize(horizontal: false, vertical: true).padding(.bottom, 10)
             }
         }
@@ -88,7 +88,7 @@ struct TimeZonePicker: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                Text(words("settings.time_zone_title")).font(.system(size: 34, weight: .bold)).foregroundColor(Theme.ink)
+                Text(words.line("settings.time_zone_title")).font(.system(size: 34, weight: .bold)).foregroundColor(Theme.ink)
                     .accessibilityAddTraits(.isHeader)
                 search
                 AccountGroup(nil) { device }

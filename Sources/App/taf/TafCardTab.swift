@@ -91,7 +91,7 @@ struct TafCardTab: View {
         if live {
             if pages?.viewOnly == true {
                 // A view-only session isn't offered Revoke, on every device alike (the iPad's TafDetailView.swift:468-473).
-                Text(words("taf.revoke_needs_approver")).font(.system(size: 13)).foregroundColor(Theme.soft)
+                Text(words.line("taf.revoke_needs_approver")).font(.system(size: 13)).foregroundColor(Theme.soft)
                     .fixedSize(horizontal: false, vertical: true)
             } else if let revoke = pages?.revokeCards {
                 // A plain session call, as the iPad's: it only takes authority away, so no key is asked.
@@ -109,7 +109,7 @@ struct TafCardTab: View {
                             }
                         }
                         Button(words("common.cancel"), role: .cancel) {}
-                    } message: { Text(words("taf.revoke_body")) }
+                    } message: { Text(words.line("taf.revoke_body")) }
                 if let why = revokeFailed {
                     Text(verbatim: why).font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
                 }
@@ -186,9 +186,9 @@ struct ApprovalElsewhereButton: View {
                 .buttonStyle(OutlineButtonStyle(color: Theme.no))
             if said {
                 // This Mac has no security key: what one is, then where to approve (tafs#1718).
-                Text(words("approval.security_key.none_paired")).font(.system(size: 13)).foregroundColor(Theme.soft)
+                Text(words.line("approval.security_key.none_paired")).font(.system(size: 13)).foregroundColor(Theme.soft)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(words("approval.device_can_not_approve_approve")).font(.system(size: 13)).foregroundColor(Theme.soft)
+                Text(words.line("approval.device_can_not_approve_approve")).font(.system(size: 13)).foregroundColor(Theme.soft)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -259,7 +259,7 @@ struct CountedView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(words("card.how_counted")).font(Theme.display(22)).foregroundColor(Theme.ink)
+                Text(words.line("card.how_counted")).font(Theme.display(22)).foregroundColor(Theme.ink)
                 Spacer()
                 Button(words("common.done"), action: close).keyboardShortcut(.cancelAction)
             }

@@ -317,7 +317,7 @@ struct AlertsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text(words("settings.alerts")).font(.system(size: 34, weight: .bold)).foregroundColor(Theme.ink)
+                Text(words.line("settings.alerts")).font(.system(size: 34, weight: .bold)).foregroundColor(Theme.ink)
                 // What an alert looks like: a loud one and a silent one, in the shared words.
                 VStack(spacing: 10) {
                     sample(words("settings.chargebacks_needs_you"), words("settings.dispute_over_limit"), loud: true)
@@ -328,7 +328,7 @@ struct AlertsView: View {
                     EndSwitch(isOn: Binding(
                         get: { model.on },
                         set: { enabled in if enabled { Task { await model.turnOn(words: words) } } else { model.turnOff() } })) {
-                        Text(words("alert.on_this_device", ["device": words("device.mac")])).font(.system(size: 17))
+                        Text(words.line("alert.on_this_device", ["device": words("device.mac")])).font(.system(size: 17))
                     }
                     .disabled(model.turningOn)
                     .padding(.vertical, 12)
@@ -339,8 +339,8 @@ struct AlertsView: View {
                     // No alerts, no sound: off and greyed while alerts are off, its choice kept.
                     EndSwitch(isOn: Binding(get: { model.on && model.prefs.sound }, set: { model.setSound($0) })) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(words("alert.sound")).font(.system(size: 17))
-                            Text(words("alert.sound_words")).font(.system(size: 13)).foregroundColor(Theme.dim)
+                            Text(words.line("alert.sound")).font(.system(size: 17))
+                            Text(words.line("alert.sound_words")).font(.system(size: 13)).foregroundColor(Theme.dim)
                         }
                     }
                     .disabled(!model.on)
@@ -435,9 +435,9 @@ struct AlertingTafs: View {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(answering.tafs) { taf in Text(verbatim: taf.name).font(.system(size: 15)).foregroundColor(Theme.ink) }
                 if answering.tafs.isEmpty {
-                    Text(words("settings.no_taf_alerts_phones_when")).font(.system(size: 15)).foregroundColor(Theme.dim)
+                    Text(words.line("settings.no_taf_alerts_phones_when")).font(.system(size: 15)).foregroundColor(Theme.dim)
                 }
-                Text(words("settings.each_sends_who_answered_through")).font(.system(size: 13)).foregroundColor(Theme.dim)
+                Text(words.line("settings.each_sends_who_answered_through")).font(.system(size: 13)).foregroundColor(Theme.dim)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

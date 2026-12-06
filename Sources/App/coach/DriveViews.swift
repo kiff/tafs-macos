@@ -21,7 +21,7 @@ struct DriveAsk: View {
                 Eyebrow(text: words("drive.needs_you_let_coach_drive"), color: Theme.amberText)
                 Text(verbatim: task).font(.system(size: 18, weight: .bold, design: .rounded)).foregroundColor(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(words("approval.security_key.on_phone")).font(.system(size: 13)).foregroundColor(Theme.soft)
+                Text(words.line("approval.security_key.on_phone")).font(.system(size: 13)).foregroundColor(Theme.soft)
                     .accessibilityIdentifier("coach.drive.on_phone")
             }
             .padding(16)
@@ -54,7 +54,7 @@ struct DriveRecap: View {
             Text(verbatim: drive.task).font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
             if drive.steps.isEmpty {
-                Text(words("drive.no_step_done")).font(.system(size: 14)).foregroundColor(Theme.soft)
+                Text(words.line("drive.no_step_done")).font(.system(size: 14)).foregroundColor(Theme.soft)
             }
             ForEach(Array(drive.steps.enumerated()), id: \.offset) { _, step in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {

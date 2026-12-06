@@ -177,18 +177,18 @@ struct DevicesView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text(words("settings.devices.title")).font(.system(size: 34, weight: .bold)).foregroundColor(Theme.ink)
+                Text(words.line("settings.devices.title")).font(.system(size: 34, weight: .bold)).foregroundColor(Theme.ink)
                 list
                 if model.needsApprover {
-                    Text(words("approval.device_can_not_approve_approve")).font(.system(size: 13)).foregroundColor(Theme.no)
+                    Text(words.line("approval.device_can_not_approve_approve")).font(.system(size: 13)).foregroundColor(Theme.no)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let why = model.notRemoved {
-                    Text(words("sign_in.not_signed_out_device", ["why": why, "device": words("device.mac")]))
+                    Text(words.line("sign_in.not_signed_out_device", ["why": why, "device": words("device.mac")]))
                         .font(.system(size: 13)).foregroundColor(Theme.no)
                 }
                 // The iPad's footer, under the list.
-                Text(words("settings.devices.note_device", ["device": words("device.mac")]))
+                Text(words.line("settings.devices.note_device", ["device": words("device.mac")]))
                     .font(.system(size: 13)).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true)
                 if let addThisMac { addRow(addThisMac) }
                 DevicesPasskeys(model: model)
@@ -219,7 +219,7 @@ struct DevicesView: View {
         case .loading:
             ProgressView().controlSize(.small)
         case .unread(let why):
-            Text(words("settings.devices.not_loaded", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
+            Text(words.line("settings.devices.not_loaded", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
         case .loaded(let devices):
             VStack(spacing: 0) {
                 ForEach(devices) { device in
@@ -246,7 +246,7 @@ struct DevicesView: View {
             }
             .buttonStyle(.plain)
             if device.thisDevice {
-                Text(words("settings.devices.this_device_title")).font(.system(size: 13)).foregroundColor(Theme.dim)
+                Text(words.line("settings.devices.this_device_title")).font(.system(size: 13)).foregroundColor(Theme.dim)
             } else {
                 // Drawn on every other device, as on the iPad; a Mac that can't approve says why
                 // when it's clicked, and sends nothing.
@@ -262,7 +262,7 @@ struct DevicesView: View {
         Button(action: action) {
             HStack(spacing: 10) {
                 Image(systemName: "desktopcomputer").font(.system(size: 15)).accessibilityHidden(true)
-                Text(words("pair.view_only.add", ["device": words("device.mac")])).font(.system(size: 15))
+                Text(words.line("pair.view_only.add", ["device": words("device.mac")])).font(.system(size: 15))
                 Spacer()
             }
             .foregroundColor(Theme.amberText)
@@ -282,14 +282,14 @@ struct DevicesView: View {
             Text(device.name ?? words("settings.devices.unnamed")).font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.ink)
             Text(lastUsed(device.lastUsed)).font(.system(size: 13)).foregroundColor(Theme.dim)
             if device.thisDevice {
-                Text(words("settings.devices.this_device_title")).font(.system(size: 13)).foregroundColor(Theme.dim)
+                Text(words.line("settings.devices.this_device_title")).font(.system(size: 13)).foregroundColor(Theme.dim)
                 Button(words("settings.sign_out")) { confirmingSignOut = true }
                     .buttonStyle(.plain).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.no)
             } else if model.mayRemoveOthers {
                 Button(words("settings.devices.sign_out")) { removing = device }
                     .buttonStyle(.plain).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.no)
             } else {
-                Text(words("settings.devices.signout_needs_approver")).font(.system(size: 13)).foregroundColor(Theme.soft)
+                Text(words.line("settings.devices.signout_needs_approver")).font(.system(size: 13)).foregroundColor(Theme.soft)
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack {
@@ -314,7 +314,7 @@ struct DevicesView: View {
             Button(words("settings.sign_out"), role: .destructive) { chosen = nil; signOutThisMac() }
             Button(words("common.cancel"), role: .cancel) {}
         } message: {
-            Text(words("settings.sign_out_of_kiff.body_device", ["device": words("device.mac")]))
+            Text(words.line("settings.sign_out_of_kiff.body_device", ["device": words("device.mac")]))
         }
     }
 
@@ -345,10 +345,10 @@ struct DevicesPasskeys: View {
 
     private var section: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(words("settings.devices.passkeys_title")).font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.soft)
+            Text(words.line("settings.devices.passkeys_title")).font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.soft)
                 .padding(.top, 10)
             if let why = model.passkeysUnread {
-                Text(words("settings.devices.passkeys_not_loaded", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
+                Text(words.line("settings.devices.passkeys_not_loaded", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let line = model.passkeyNotRemoved {
@@ -375,7 +375,7 @@ struct DevicesPasskeys: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(passkey.name ?? words("settings.devices.unnamed")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                 if !passkey.removable {
-                    Text(words("settings.devices.passkey_with_computer")).font(.system(size: 13)).foregroundColor(Theme.dim)
+                    Text(words.line("settings.devices.passkey_with_computer")).font(.system(size: 13)).foregroundColor(Theme.dim)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -398,7 +398,7 @@ struct DevicesPasskeys: View {
             Button(words("common.cancel"), role: .cancel) { confirming = nil }
         } message: {
             // The last passkey says so before it goes, as the iPad's.
-            if Passkey.removesLast(passkey, among: model.passkeys) { Text(words("settings.devices.passkey_remove_last")) }
+            if Passkey.removesLast(passkey, among: model.passkeys) { Text(words.line("settings.devices.passkey_remove_last")) }
         }
     }
 }

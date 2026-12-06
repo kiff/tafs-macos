@@ -139,7 +139,7 @@ let accountScreenTests: [Test] = [
     Test("Remove's confirm and its last-passkey warning are the iPad's words, and Remove sits on its row (sources)") {
         let source = try String(contentsOf: URL(fileURLWithPath: "Sources/App/account/Devices.swift"), encoding: .utf8)
         try expect(source.contains(#"words("settings.devices.passkey_remove_named""#), "Remove {name}?")
-        try expect(source.contains(#"if Passkey.removesLast(passkey, among: model.passkeys) { Text(words("settings.devices.passkey_remove_last")) }"#), "the last one says so first")
+        try expect(source.contains(#"if Passkey.removesLast(passkey, among: model.passkeys) { Text(words.line("settings.devices.passkey_remove_last")) }"#), "the last one says so first")
         try expect(source.contains("if model.offersRemove(passkey) {"), "only where offered")
         let account = try String(contentsOf: URL(fileURLWithPath: "Sources/App/account/AccountView.swift"), encoding: .utf8)
         try expect(account.contains("managesPasskeys: model.me?.managesPasskeys ?? false"), "KIFF's role")

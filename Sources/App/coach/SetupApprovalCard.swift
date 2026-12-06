@@ -29,7 +29,7 @@ struct SetupApprovalCard: View {
                 Eyebrow(text: eyebrow, color: Self.color(tone))
                 Spacer()
                 if open {
-                    Button(action: fold) { Text(words("coach.plan.fold_short")).font(.system(size: 13)).foregroundColor(Theme.dim) }
+                    Button(action: fold) { Text(words.line("coach.plan.fold_short")).font(.system(size: 13)).foregroundColor(Theme.dim) }
                         .buttonStyle(.plain)
                 }
             }
@@ -72,7 +72,7 @@ struct SetupApprovalCard: View {
     /// Opened again once replaced, where to look; else why it didn't go through.
     @ViewBuilder private var outcome: some View {
         if replaced {
-            Text(words("coach.newer_request_connection_below")).font(.system(size: 13)).foregroundColor(Theme.soft)
+            Text(words.line("coach.newer_request_connection_below")).font(.system(size: 13)).foregroundColor(Theme.soft)
                 .fixedSize(horizontal: false, vertical: true)
         } else if let failed = ApprovalLines.failedLine(card, state, words) {
             Text(verbatim: failed).font(.system(size: 14)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
@@ -83,11 +83,11 @@ struct SetupApprovalCard: View {
     /// says Coach has to change it instead.
     @ViewBuilder private var answers: some View {
         if ApprovalLines.requestRefused(state, grant: grant) {
-            Text(words("coach.coach_mode_has_change_request")).font(.system(size: 13)).foregroundColor(Theme.soft)
+            Text(words.line("coach.coach_mode_has_change_request")).font(.system(size: 13)).foregroundColor(Theme.soft)
                 .fixedSize(horizontal: false, vertical: true)
         } else if state == .needsYou || state.isFailure {
             if model.answering == card.key {
-                Text(words("coach.answering")).font(.system(size: 13)).foregroundColor(Theme.soft)
+                Text(words.line("coach.answering")).font(.system(size: 13)).foregroundColor(Theme.soft)
             } else if ApprovalLines.declinable(card, state, replaced: replaced, grant: grant) {
                 // Saying no grants nothing, so it's never signed: any Mac may, as the iPad's Decline,
                 // on a failed card already answered too.
@@ -103,11 +103,11 @@ struct SetupApprovalCard: View {
                     .accessibilityIdentifier("approval.card-step.approve")
             } else if !canApprove {
                 // No Approve here: this Mac can't sign one. The phone has the same card.
-                Text(words("approval.device_can_not_approve_approve")).font(.system(size: 12)).foregroundColor(Theme.soft)
+                Text(words.line("approval.device_can_not_approve_approve")).font(.system(size: 12)).foregroundColor(Theme.soft)
                     .frame(maxWidth: .infinity)
             }
             if let why = model.notAnswered[card.key] {
-                Text(words("coach.answer.failed_why", ["value": why])).font(.system(size: 12)).foregroundColor(Theme.no)
+                Text(words.line("coach.answer.failed_why", ["value": why])).font(.system(size: 12)).foregroundColor(Theme.no)
             }
         }
     }
@@ -134,20 +134,20 @@ struct ApprovalDraft: View {
             } else if let draft, draft.wordsMissing {
                 // A Card that opens a category without KIFF's lines would read as less than it allows: not drawn, and
                 // its Approve isn't offered (`cardStepOffered`).
-                Text(words("coach.card_draft_not_read", ["why": words("approval.card_words_missing")]))
+                Text(words.line("coach.card_draft_not_read", ["why": words("approval.card_words_missing")]))
                     .font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
             } else if let id = card.draft, draft == nil, !replaced, card.answerState == nil {
                 // The Card isn't read yet: said, never a blank. KIFF's why, with Try again.
                 if case .failed(let why)? = read {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(words("coach.card_draft_not_read", ["why": why])).font(.system(size: 13)).foregroundColor(Theme.no)
+                        Text(words.line("coach.card_draft_not_read", ["why": why])).font(.system(size: 13)).foregroundColor(Theme.no)
                             .fixedSize(horizontal: false, vertical: true)
                         Button(words("common.try_again")) { Task { await model.read(draft: id) } }
                             .font(.system(size: 13, weight: .semibold))
                             .accessibilityIdentifier("approval.draft-try-again")
                     }
                 } else {
-                    Text(words("coach.reading_kiff_words")).font(.system(size: 13)).foregroundColor(Theme.dim)
+                    Text(words.line("coach.reading_kiff_words")).font(.system(size: 13)).foregroundColor(Theme.dim)
                 }
             } else if let next = ApprovalLines.cardNextWords(card, grant: grant) {
                 Text(verbatim: next).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.soft)
@@ -220,7 +220,7 @@ struct GrantWords: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, 6)
             } label: {
-                Text(words("common.details")).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.blue)
+                Text(words.line("common.details")).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.blue)
             }
             .accessibilityIdentifier("approval.grant-terms")
         }
@@ -228,7 +228,7 @@ struct GrantWords: View {
             ProfileWordsView(words: model.shownWords(for: grant), failed: model.profileWordsFailed(for: grant).map { words($0) })
         }
         if grant.digestMatches == false {
-            Text(words("connect.request_does_not_match_what")).font(.system(size: 13)).foregroundColor(Theme.no)
+            Text(words.line("connect.request_does_not_match_what")).font(.system(size: 13)).foregroundColor(Theme.no)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("approval.digest-mismatch")
         }

@@ -261,7 +261,7 @@ struct OverviewView: View {
         VStack(alignment: .leading, spacing: 8) {
             Button(words("sample.play_next"), action: play).buttonStyle(OutlineButtonStyle(color: Theme.soft))
                 .accessibilityIdentifier("sample.play_next")
-            Text(words("home.sample_foot")).font(.system(size: 12)).foregroundColor(Theme.dim)
+            Text(words.line("home.sample_foot")).font(.system(size: 12)).foregroundColor(Theme.dim)
         }
     }
 
@@ -277,7 +277,7 @@ struct OverviewView: View {
                 case .loading:
                     ProgressView().controlSize(.small)
                 case .unread(let why):
-                    Text(words("home.couldnt_load_tafs")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.no)
+                    Text(words.line("home.couldnt_load_tafs")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.no)
                     Text(verbatim: why).font(.system(size: 13)).foregroundColor(Theme.soft)
                     Button(words("common.try_again")) { Task { await model.load() } }
                 case .loaded(let page):
@@ -298,7 +298,7 @@ struct OverviewView: View {
                         }
                     }
                     if openTaf != nil, !page.tafs.isEmpty {
-                        Text(words("home.overview.each_line_opens")).font(.system(size: 12)).foregroundColor(Theme.dim)
+                        Text(words.line("home.overview.each_line_opens")).font(.system(size: 12)).foregroundColor(Theme.dim)
                     }
                     if let playNextSample { sampleFoot(playNextSample) }
                 }
@@ -398,7 +398,7 @@ struct OverviewView: View {
                 Text(verbatim: line).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
             } else {
                 // Not read yet, or a tafs cloud from before the line: the app's own.
-                Text(words("home.no_tafs")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
+                Text(words.line("home.no_tafs")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                 // Setting one up is Coach's: someone who may not use it reads where shared tafs show.
                 Text(mayUseCoach ? words("home.empty.coach") : words("home.empty.shared")).font(.system(size: 14)).foregroundColor(Theme.soft)
             }
@@ -421,7 +421,7 @@ struct OverviewView: View {
             ForEach(held) { row in
                 needsRow(row.taf.map { "\($0) · \(row.asks)" } ?? row.asks) {
                     if let by = row.answerBy {
-                        Text(words("needs_you.answer_by", ["time": clock.string(from: by)])).font(.system(size: 12)).foregroundColor(Theme.soft)
+                        Text(words.line("needs_you.answer_by", ["time": clock.string(from: by)])).font(.system(size: 12)).foregroundColor(Theme.soft)
                     }
                 }
             }
@@ -456,7 +456,7 @@ struct OverviewView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 16) {
                 ForEach(["home.overview.column_taf", "home.overview.column_now", "home.overview.column_card", "home.overview.column_last_result"], id: \.self) { key in
-                    Text(words(key)).font(.system(size: 11, weight: .bold)).foregroundColor(Theme.dim).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(words.line(key)).font(.system(size: 11, weight: .bold)).foregroundColor(Theme.dim).frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             ForEach(tafs) { taf in

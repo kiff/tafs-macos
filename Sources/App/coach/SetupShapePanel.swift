@@ -17,7 +17,7 @@ struct SetupShapePanel: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     if shape.isEmpty {
-                        Text(words("billing.conversation_goes_plan_tools_being")).font(.system(size: 14)).foregroundColor(Theme.soft)
+                        Text(words.line("billing.conversation_goes_plan_tools_being")).font(.system(size: 14)).foregroundColor(Theme.soft)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -45,7 +45,7 @@ struct SetupShapePanel: View {
                             .foregroundColor(step.state == .toDo || step.state == .skipped ? Theme.dim : Theme.ink)
                             .fixedSize(horizontal: false, vertical: true)
                         if step.state == .needsYou {
-                            Text(words("needs_you.title")).font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.amberText)
+                            Text(words.line("needs_you.title")).font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.amberText)
                         }
                     }
                 }
@@ -58,7 +58,7 @@ struct SetupShapePanel: View {
         VStack(alignment: .leading, spacing: 10) {
             Eyebrow(text: words("coach.tools_eyebrow"))
             ForEach(shape.tools) { tool in ShapeTool(tool: tool) }
-            Text(words("connect.sign_ins_kept_sealed_no")).font(.system(size: 12)).foregroundColor(Theme.dim)
+            Text(words.line("connect.sign_ins_kept_sealed_no")).font(.system(size: 12)).foregroundColor(Theme.dim)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -105,7 +105,7 @@ private struct ShapeCard: View {
                 ForEach(Array(card.lines.enumerated()), id: \.offset) { _, line in
                     Text(verbatim: line).font(.system(size: 12, design: .monospaced)).fixedSize(horizontal: false, vertical: true)
                 }
-                if card.lines.isEmpty { Text(words("card.no_actions_short")).font(.system(size: 12, design: .monospaced)) }
+                if card.lines.isEmpty { Text(words.line("card.no_actions_short")).font(.system(size: 12, design: .monospaced)) }
             }
             .foregroundColor(Theme.ink)
             .padding(14)
@@ -114,7 +114,7 @@ private struct ShapeCard: View {
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .stroke(card.confirmed ? Theme.ok : Theme.ink.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: card.confirmed ? [] : [5, 4])))
             if !card.confirmed {
-                Text(words("coach.shape.draft_until_approved")).font(.system(size: 12)).foregroundColor(Theme.dim)
+                Text(words.line("coach.shape.draft_until_approved")).font(.system(size: 12)).foregroundColor(Theme.dim)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

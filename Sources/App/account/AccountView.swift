@@ -195,7 +195,7 @@ struct AccountView: View {
             Button(words("settings.sign_out"), role: .destructive) { signOut() }
             Button(words("common.cancel"), role: .cancel) {}
         } message: {
-            Text(words("settings.sign_out_of_kiff.body_device", ["device": words("device.mac")]))
+            Text(words.line("settings.sign_out_of_kiff.body_device", ["device": words("device.mac")]))
         }
         .sheet(item: Binding(get: { model.consentAsked }, set: { if $0 == nil { model.notNowAI() } })) { consent in
             AIConsentSheet(model: model, consent: consent).environment(\.words, words)
@@ -260,10 +260,10 @@ struct AccountView: View {
             if softwareKey {
                 // The shared line for a computer with a software key, as the phone
                 // says when it pairs one: approvals go to the phone or a passkey.
-                Text(words("settings.devices.pair_software_key")).font(.system(size: 13)).foregroundColor(Theme.soft)
+                Text(words.line("settings.devices.pair_software_key")).font(.system(size: 13)).foregroundColor(Theme.soft)
                     .padding(.vertical, 12).fixedSize(horizontal: false, vertical: true)
             } else {
-                Text(words("pair.view_only.lead", ["device": words("device.mac")])).font(.system(size: 13)).foregroundColor(Theme.soft)
+                Text(words.line("pair.view_only.lead", ["device": words("device.mac")])).font(.system(size: 13)).foregroundColor(Theme.soft)
                     .padding(.vertical, 12).fixedSize(horizontal: false, vertical: true)
                 divider
                 action(words("pair.view_only.add", ["device": words("device.mac")]), color: Theme.amberText, addThisMac)
@@ -278,9 +278,9 @@ struct AccountView: View {
                     if let plan = model.balance?.planLine {
                         Text(verbatim: plan).font(.system(size: 16, weight: .semibold)).foregroundColor(model.planColor)
                             .fixedSize(horizontal: false, vertical: true)
-                        Text(words("usage.title")).font(.system(size: 13)).foregroundColor(Theme.amberText)
+                        Text(words.line("usage.title")).font(.system(size: 13)).foregroundColor(Theme.amberText)
                     } else {
-                        Text(words("usage.title")).font(.system(size: 17)).foregroundColor(Theme.ink)
+                        Text(words.line("usage.title")).font(.system(size: 17)).foregroundColor(Theme.ink)
                     }
                 }
                 Spacer()
@@ -324,7 +324,7 @@ struct AccountView: View {
             ForEach(ThemeChoice.allCases) { choice in
                 let chosen = model.theme == choice
                 Button { model.choose(choice) } label: {
-                    Text(words(choice.titleKey)).font(.system(size: 13, weight: chosen ? .semibold : .regular)).foregroundColor(Theme.ink)
+                    Text(words.line(choice.titleKey)).font(.system(size: 13, weight: chosen ? .semibold : .regular)).foregroundColor(Theme.ink)
                         .frame(maxWidth: .infinity).padding(.vertical, 6)
                         .background(Capsule().fill(chosen ? Theme.panel : Color.clear)).contentShape(Capsule())
                 }
@@ -357,7 +357,7 @@ struct AccountView: View {
         group(words("settings.about")) {
             row(words("settings.version"), value: AppInfo.version(Bundle.main.infoDictionary ?? [:]))
             divider
-            Text(words("home.tagline")).font(.system(size: 17)).foregroundColor(Theme.dim).padding(.vertical, 12)
+            Text(words.line("home.tagline")).font(.system(size: 17)).foregroundColor(Theme.dim).padding(.vertical, 12)
         }
         group(words("settings.account_actions")) {
             if inSample {
@@ -393,7 +393,7 @@ struct AccountView: View {
         return Button { _ = pages.popLast() } label: {
             HStack(spacing: 4) {
                 Image(systemName: "chevron.backward").font(.system(size: 13, weight: .semibold))
-                Text(words(before == .kiffAccount ? "settings.kiff_account" : "settings.title")).font(.system(size: 14))
+                Text(words.line(before == .kiffAccount ? "settings.kiff_account" : "settings.title")).font(.system(size: 14))
             }
             .foregroundColor(Theme.amberText).contentShape(Rectangle())
         }

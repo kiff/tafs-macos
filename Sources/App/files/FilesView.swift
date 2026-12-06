@@ -48,15 +48,15 @@ struct FilesView: View {
                 case .loading:
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity)
                 case .failed:
-                    Text(words("common.could_not_read_why", ["what": words("files.title"), "why": words("error.offline")]))
+                    Text(words.line("common.could_not_read_why", ["what": words("files.title"), "why": words("error.offline")]))
                         .font(.system(size: 14)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
                     Button(words("common.try_again")) { Task { await model.load() } }
                 case .loaded(let all) where all.isEmpty:
-                    Text(words("files.empty")).font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                    Text(words.line("files.empty")).font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
                 case .loaded(let all):
                     if taf == nil { choices(all) }
                     groups
-                    Text(words("files.kept_line")).font(.system(size: 12)).foregroundColor(Theme.dim)
+                    Text(words.line("files.kept_line")).font(.system(size: 12)).foregroundColor(Theme.dim)
                         .fixedSize(horizontal: false, vertical: true).padding(.top, 8)
                 }
             }
@@ -68,7 +68,7 @@ struct FilesView: View {
     private func choices(_ all: [DeliveredFile]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Picker(words("files.title"), selection: $grouping) {
-                ForEach(Grouping.allCases, id: \.self) { Text(words($0.key)).tag($0) }
+                ForEach(Grouping.allCases, id: \.self) { Text(words.line($0.key)).tag($0) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -119,7 +119,7 @@ struct FilesView: View {
         if let file = model.files().first(where: { $0.id == (selected ?? shown.first?.id) }) {
             FileDetailView(model: model, file: file) { selected = nil }.id(file.id)
         } else if case .loaded(let all) = model.state, !all.isEmpty {
-            Text(words("files.pick_one")).font(.system(size: 14)).foregroundColor(Theme.soft)
+            Text(words.line("files.pick_one")).font(.system(size: 14)).foregroundColor(Theme.soft)
         }
     }
 
@@ -224,7 +224,7 @@ struct FileDetailView: View {
             }
             Button(words("common.cancel"), role: .cancel) {}
         } message: {
-            Text(words("files.delete_body"))
+            Text(words.line("files.delete_body"))
         }
     }
 
@@ -240,10 +240,10 @@ struct FileDetailView: View {
             .padding(10)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.panel))
             if start.truncated {
-                Text(words("files.preview_start")).font(.system(size: 12)).foregroundColor(Theme.soft)
+                Text(words.line("files.preview_start")).font(.system(size: 12)).foregroundColor(Theme.soft)
             }
         case .unreachable?:
-            Text(words("common.could_not_read_why", ["what": words("files.title"), "why": words("error.offline")]))
+            Text(words.line("common.could_not_read_why", ["what": words("files.title"), "why": words("error.offline")]))
                 .font(.system(size: 14)).foregroundColor(Theme.no)
         case .copy(let url)?:
             // No text start from tafs cloud: the system draws the file, from its copy on this Mac.
@@ -272,7 +272,7 @@ struct FileDetailView: View {
 
     private func fact(_ key: String, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(words(key)).font(.system(size: 14)).foregroundColor(Theme.soft)
+            Text(words.line(key)).font(.system(size: 14)).foregroundColor(Theme.soft)
             Spacer(minLength: 12)
             Text(verbatim: value).font(.system(size: 14)).foregroundColor(Theme.ink).multilineTextAlignment(.trailing)
         }

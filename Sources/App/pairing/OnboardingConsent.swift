@@ -13,7 +13,7 @@ struct OnboardingConsent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if model.termsChanged {
-                Text(words("onboarding.terms_changed")).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.amberText)
+                Text(words.line("onboarding.terms_changed")).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.amberText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack(alignment: .firstTextBaseline, spacing: 10) {

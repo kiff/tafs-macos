@@ -49,7 +49,7 @@ struct ConnectReceiptSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Button(action: done) { Text(words("common.done")) }
+            Button(action: done) { Text(words.line("common.done")) }
                 .buttonStyle(PrimaryButtonStyle())
                 .keyboardShortcut(.defaultAction)
             if managesCards { disconnect }
@@ -78,11 +78,11 @@ struct ConnectReceiptSheet: View {
     private var disconnect: some View {
         VStack(alignment: .leading, spacing: 6) {
             Button(role: .destructive) { disconnecting = true } label: {
-                Text(words("connect.disconnect_button")).foregroundColor(Theme.no)
+                Text(words.line("connect.disconnect_button")).foregroundColor(Theme.no)
             }
             .buttonStyle(BorderlessButtonStyle())
             if disconnecting {
-                Text(words("approval.device_can_not_approve_approve"))
+                Text(words.line("approval.device_can_not_approve_approve"))
                     .font(.system(size: 13)).foregroundColor(Theme.soft)
                     .fixedSize(horizontal: false, vertical: true)
             }

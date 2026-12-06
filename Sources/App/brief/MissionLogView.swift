@@ -26,7 +26,7 @@ struct MissionLogView: View {
             .padding(20)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(words("mission.read_only")).font(.system(size: 13)).foregroundColor(Theme.dim)
+                    Text(words.line("mission.read_only")).font(.system(size: 13)).foregroundColor(Theme.dim)
                     if let askCoach {
                         Button(action: askCoach) { Label(words("coach.ask"), systemImage: "sparkle") }
                             .buttonStyle(OutlineButtonStyle(color: Theme.coach))
@@ -39,7 +39,7 @@ struct MissionLogView: View {
                             ForEach(day.items) { item in LogRow(item: item, time: AccountTime(zone)) }
                         }
                     } else if read {
-                        Text(words("error.ours")).font(.system(size: 13)).foregroundColor(Theme.soft)
+                        Text(words.line("error.ours")).font(.system(size: 13)).foregroundColor(Theme.soft)
                     } else {
                         ProgressView().controlSize(.small).frame(maxWidth: .infinity)
                     }

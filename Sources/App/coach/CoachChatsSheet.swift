@@ -53,7 +53,7 @@ struct CoachChatsSheet: View {
             Button(words("coach.chats.archive")) { archive(chat.session) }
             Button(words("common.cancel"), role: .cancel) {}
         } message: { _ in
-            Text(words("coach.chats.archive_body"))
+            Text(words.line("coach.chats.archive_body"))
         }
         .background(EmptyView().confirmationDialog(model.deleteWords?.confirmTitle ?? "",
                                                    isPresented: Binding(get: { deleting != nil && model.deleteWords != nil },
@@ -110,7 +110,7 @@ struct CoachChatsSheet: View {
         }
         .overlay {
             if model.chats.isEmpty {
-                Text(words("coach.chats.none")).font(.system(size: 14)).foregroundColor(Theme.dim)
+                Text(words.line("coach.chats.none")).font(.system(size: 14)).foregroundColor(Theme.dim)
             }
         }
     }
@@ -151,7 +151,7 @@ struct CoachChatsSheet: View {
         }
         .overlay {
             if model.archivedChats.isEmpty {
-                Text(words("coach.chats.nothing_archived")).font(.system(size: 14)).foregroundColor(Theme.dim)
+                Text(words.line("coach.chats.nothing_archived")).font(.system(size: 14)).foregroundColor(Theme.dim)
             }
         }
         .task { await model.loadArchivedChats() }
@@ -269,7 +269,7 @@ struct WatchTurnRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Text(words("coach.chats.sent_from_your_watch"))
+                Text(words.line("coach.chats.sent_from_your_watch"))
                 if let at = WatchDays.time(turn.saidAt, locale: words.formatLocale) { Text(verbatim: "· " + at) }
             }
             .font(.system(size: 12)).foregroundColor(Theme.dim)

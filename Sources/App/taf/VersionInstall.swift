@@ -104,7 +104,7 @@ struct VersionCardSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text(words("card.its_card")).font(Theme.display(22)).foregroundColor(Theme.ink)
+                Text(words.line("card.its_card")).font(Theme.display(22)).foregroundColor(Theme.ink)
                 Spacer()
             }
             ScrollView {
@@ -114,7 +114,7 @@ struct VersionCardSheet: View {
                         .font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
                     if let draft, draft.drawable {
                         DraftCardsView(draft: draft)
-                        Text(words(draft.retires?.isEmpty == false ? "version.card_note.removes" : "version.card_note.issues"))
+                        Text(words.line(draft.retires?.isEmpty == false ? "version.card_note.removes" : "version.card_note.issues"))
                             .font(.system(size: 12)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
                     } else if draft != nil || unread != nil {
                         Text(verbatim: unread ?? words("version.card_unreadable")).font(.system(size: 13)).foregroundColor(Theme.no)
@@ -204,7 +204,7 @@ struct DraftCardsView: View {
                         Text(verbatim: line).font(.system(size: 14)).strikethrough().foregroundColor(Theme.soft)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    Text(words("version.cant_any_more")).font(.system(size: 12)).foregroundColor(Theme.dim)
+                    Text(words.line("version.cant_any_more")).font(.system(size: 12)).foregroundColor(Theme.dim)
                 }
             }
         }

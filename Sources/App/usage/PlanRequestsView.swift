@@ -78,9 +78,9 @@ struct AskAdminView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(words("usage.requests.ask_admin")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
+            Text(words.line("usage.requests.ask_admin")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                 .frame(maxWidth: .infinity).accessibilityAddTraits(.isHeader)
-            Text(words(raise == true ? "billing.ask.line_raise" : "billing.ask.line_pack"))
+            Text(words.line(raise == true ? "billing.ask.line_raise" : "billing.ask.line_pack"))
                 .font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
             if raise == false { packs }
             Eyebrow(text: words("usage.requests.why_optional"))

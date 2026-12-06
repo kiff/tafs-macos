@@ -14,7 +14,7 @@ struct PlansView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text(words("usage.choose_plan")).font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.ink)
+                Text(words.line("usage.choose_plan")).font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.ink)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button(words("common.done"), action: close).keyboardShortcut(.defaultAction)
@@ -105,14 +105,14 @@ struct PlansView: View {
             .disabled(model.offeringError != nil)
             .accessibilityIdentifier("plans.buy.\(plan.id)")
         case .current:
-            Text(words("plans.current")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ok)
+            Text(words.line("plans.current")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ok)
                 .accessibilityIdentifier("plans.current.\(plan.id)")
         case .billedElsewhere:
             line(offering.billedElsewhere)
         case .cancelFirst:
             line(offering.cancelFirst)
         case .notPriced, .notAvailable:
-            Text(words("plans.not_available")).font(.system(size: 13)).foregroundColor(Theme.soft)
+            Text(words.line("plans.not_available")).font(.system(size: 13)).foregroundColor(Theme.soft)
                 .accessibilityIdentifier("plans.unavailable.\(plan.id)")
         }
     }

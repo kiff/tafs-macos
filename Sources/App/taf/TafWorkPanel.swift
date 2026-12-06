@@ -64,7 +64,7 @@ struct TafWorkPanel: View {
     private func promiseRow(_ hours: Int?) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
-                Text(words("work.answer_within")).font(.system(size: 15)).foregroundColor(Theme.ink)
+                Text(words.line("work.answer_within")).font(.system(size: 15)).foregroundColor(Theme.ink)
                 Spacer(minLength: 8)
                 Menu {
                     Button(words("work.answer_within_none")) { if hours != nil { Task { await model.setPromise(hours: nil) } } }
@@ -78,7 +78,7 @@ struct TafWorkPanel: View {
                 .fixedSize()
                 .accessibilityIdentifier("work.answer-within")
             }
-            Text(words("work.answer_within_line")).font(.system(size: 12)).foregroundColor(Theme.dim)
+            Text(words.line("work.answer_within_line")).font(.system(size: 12)).foregroundColor(Theme.dim)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }

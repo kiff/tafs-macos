@@ -19,7 +19,7 @@ struct HaltAllItem: View {
                     .frame(width: 24, alignment: .leading)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(words("taf.halt.title_all")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
+                    Text(words.line("taf.halt.title_all")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                     if model.halt.state != .running {
                         Text(model.halt.headline(words)).font(.system(size: 13)).foregroundColor(Theme.no)
                     }

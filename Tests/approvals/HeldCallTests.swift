@@ -362,6 +362,19 @@ let approvalsHeldTests: [Test] = [
         try expectEqual(Announcement(all[1], words: words).body, words("push.open_needs_you"))
         try expectEqual(first.id, "exc_1")
     }),
+    Test("an Arabic notification's lines start with one U+200F as shown; KIFF's marks are taken out; French ones get none", awaiting: {
+        let all = try await calls()
+        let folder = URL(fileURLWithPath: ".shared/app/strings")
+        let arabic = Announcement(all[0], words: try Words(language: "ar", folder: folder))
+        // The title is the app's Arabic line ("taf بانتظارك" starts with a Latin word), marked once as shown.
+        try expectEqual(arabic.shownTitle, "\u{200F}" + Words.withoutDirection(arabic.title))
+        try expect(!arabic.title.hasPrefix("\u{200F}"), "the line itself stays unmarked")
+        // KIFF's words in an Arabic alert: no mark of their own survives, and a line with no Arabic letter gets none.
+        try expect(!arabic.shownBody.unicodeScalars.contains { $0.value == 0x202E || $0.value == 0x2069 }, "no control of KIFF's")
+        let french = Announcement(all[0], words: try Words(language: "fr", folder: folder))
+        try expectEqual(french.shownTitle, french.title)
+        try expectEqual(french.shownBody, french.body)
+    }),
     Test("KIFF's refusal of an answer reaches the person as its code", awaiting: {
         let (account, _) = client([(409, #"{"error":"already_answered"}"#)])
         let call = try await calls()[0]

@@ -122,7 +122,7 @@ struct CalendarView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text(words("calendar.heading")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
+                Text(words.line("calendar.heading")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                     .frame(maxWidth: .infinity).padding(.top, 18)
                     .accessibilityAddTraits(.isHeader)
                 HStack(alignment: .top, spacing: 24) {
@@ -192,7 +192,7 @@ struct CalendarView: View {
     /// is shown, inked when it would move.
     private var todayPill: some View {
         Button { Task { await model.goToToday() } } label: {
-            Text(words("calendar.today")).font(.system(size: 15, weight: .medium)).lineLimit(1).fixedSize()
+            Text(words.line("calendar.today")).font(.system(size: 15, weight: .medium)).lineLimit(1).fixedSize()
                 .foregroundColor(model.showsToday ? Theme.soft : Theme.ink)
                 .padding(.horizontal, 16).frame(minHeight: 40)
                 // Inside the label's bounds: a stroke on the edge is half outside them, and clipped
@@ -251,7 +251,7 @@ struct CalendarView: View {
     /// Day / Week / Month, segmented and at most 320 wide, as on the iPad.
     private var modes: some View {
         Picker(words("calendar.view_picker"), selection: Binding(get: { model.mode }, set: { model.show($0) })) {
-            ForEach(CalendarModel.Mode.allCases) { Text(words($0.titleKey)).tag($0) }
+            ForEach(CalendarModel.Mode.allCases) { Text(words.line($0.titleKey)).tag($0) }
         }
         .pickerStyle(.segmented)
         .labelsHidden()
@@ -265,10 +265,10 @@ struct CalendarView: View {
         case .loading:
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text(words("calendar.reading")).font(.system(size: 14)).foregroundColor(Theme.soft)
+                Text(words.line("calendar.reading")).font(.system(size: 14)).foregroundColor(Theme.soft)
             }
         case .unread(let why):
-            Text(words("home.calendar_not_read", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
+            Text(words.line("home.calendar_not_read", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
             Button(words("common.try_again")) { Task { await model.load() } }
         case .loaded(let page) where model.mode == .month:
             monthCells(page, large: true)
@@ -305,7 +305,7 @@ struct CalendarView: View {
                 .onPreferenceChange(GridWidthKey.self) { gridWidth = $0 }
                 // The app's line for an empty range, centred under the grid as on the iPad.
                 if shown.isEmpty, !page.halted {
-                    Text(words(model.mode == .week ? "calendar.nothing_this_week" : "calendar.nothing_on_day"))
+                    Text(words.line(model.mode == .week ? "calendar.nothing_this_week" : "calendar.nothing_on_day"))
                         .font(.system(size: 13)).foregroundColor(Theme.dim).padding(.top, 12)
                         .frame(maxWidth: .infinity)
                 }
@@ -403,7 +403,7 @@ struct CalendarView: View {
         return VStack(spacing: 4) {
             HStack(spacing: 4) {
                 ForEach(["mon", "tue", "wed", "thu", "fri", "sat", "sun"], id: \.self) { key in
-                    Text(words("calendar.weekday.\(key)")).font(.system(size: 11, weight: .bold)).foregroundColor(Theme.dim).frame(maxWidth: .infinity)
+                    Text(words.line("calendar.weekday.\(key)")).font(.system(size: 11, weight: .bold)).foregroundColor(Theme.dim).frame(maxWidth: .infinity)
                 }
             }
             ForEach(0..<6, id: \.self) { week in

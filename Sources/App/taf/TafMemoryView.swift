@@ -64,7 +64,7 @@ struct TafMemoryView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(words("taf.memory.title")).font(Theme.display(22)).foregroundColor(Theme.ink)
+                Text(words.line("taf.memory.title")).font(Theme.display(22)).foregroundColor(Theme.ink)
                 Spacer()
                 Button(words("common.done"), action: close).keyboardShortcut(.cancelAction)
             }
@@ -84,7 +84,7 @@ struct TafMemoryView: View {
             Button(words("taf.memory.forget"), role: .destructive) { Task { await model.forget(note) } }
             Button(words("common.cancel"), role: .cancel) {}
         } message: { note in
-            Text(words("taf.memory.forget_body", ["note": note.content]))
+            Text(words.line("taf.memory.forget_body", ["note": note.content]))
         }
     }
 
@@ -92,11 +92,11 @@ struct TafMemoryView: View {
         Eyebrow(text: words("taf.memory.title"))
         if let notes = model.notes {
             if notes.isEmpty {
-                Text(words("taf.memory.empty")).font(.system(size: 14)).foregroundColor(Theme.soft)
+                Text(words.line("taf.memory.empty")).font(.system(size: 14)).foregroundColor(Theme.soft)
                     .fixedSize(horizontal: false, vertical: true)
             }
             ForEach(notes) { note($0) }
-            Text(words("taf.memory.explains")).font(.system(size: 12)).foregroundColor(Theme.soft)
+            Text(words.line("taf.memory.explains")).font(.system(size: 12)).foregroundColor(Theme.soft)
                 .fixedSize(horizontal: false, vertical: true)
         } else if model.error == nil {
             ProgressView().controlSize(.small)

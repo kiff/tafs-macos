@@ -220,7 +220,7 @@ struct StartsWhenView: View {
                 changeWithCoach
                 pause(knob)
             } else {
-                Text(words("setup.reading_starts")).font(.system(size: 15)).foregroundColor(Theme.dim)
+                Text(words.line("setup.reading_starts")).font(.system(size: 15)).foregroundColor(Theme.dim)
             }
         }
         .task { await model.load(words: words) }
@@ -233,7 +233,7 @@ struct StartsWhenView: View {
         KnobPanel {
             Eyebrow(text: words("setup.schedule"))
             if schedules.isEmpty {
-                Text(words(taf.unscheduled ? "setup.no_start" : "setup.no_schedule"))
+                Text(words.line(taf.unscheduled ? "setup.no_start" : "setup.no_schedule"))
                     .font(.system(size: 15)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
             }
             ForEach(schedules) { item in
@@ -256,12 +256,12 @@ struct StartsWhenView: View {
             }
             if !schedules.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(words("setup.if_busy")).font(.system(size: 13)).foregroundColor(Theme.soft)
+                    Text(words.line("setup.if_busy")).font(.system(size: 13)).foregroundColor(Theme.soft)
                     Picker(words("setup.if_still_working"), selection: Binding(
                         get: { knob.setting?.busy ?? "skip" },
                         set: { value in change { $0.busy = value } })) {
-                        Text(words("setup.skip_it")).tag("skip")
-                        Text(words("setup.run_after")).tag("latest")
+                        Text(words.line("setup.skip_it")).tag("skip")
+                        Text(words.line("setup.run_after")).tag("latest")
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
@@ -486,7 +486,7 @@ struct ResultsGoToView: View {
                 let actions = knob.results.filter { !Self.builtInPlaces.contains($0.place ?? "") }
                 // The live taf's places: a change's answer while it's the newer, else Home's.
                 let live = Self.liveBuiltIns(model.updated != nil ? model.updated?.results : taf.results, knob: knob)
-                Text(words("setup.at_least_one")).font(.system(size: 13)).foregroundColor(Theme.dim)
+                Text(words.line("setup.at_least_one")).font(.system(size: 13)).foregroundColor(Theme.dim)
                 KnobPendingPanel(knob: knob, manages: manages, dial: model, pages: pages)
                 KnobPanel {
                     Eyebrow(text: words("setup.from_tafs"))
@@ -509,7 +509,7 @@ struct ResultsGoToView: View {
                 // Replies given up on after their tries, as the iPad's `notSent` (TafSetupViews.swift:438-475).
                 if let pages { NotSentPanel(model: pages, manages: manages) }
             } else {
-                Text(words("setup.reading_results")).font(.system(size: 15)).foregroundColor(Theme.dim)
+                Text(words.line("setup.reading_results")).font(.system(size: 15)).foregroundColor(Theme.dim)
             }
         }
         .task { await model.load(words: words) }
@@ -599,14 +599,14 @@ struct AppEventRow: View {
                 // Approving signs planque's trigger for the grant, a route this Mac never signs (`PlanqueRoutesTests`):
                 // here, the filters to read, then the line for an approval made on another device.
                 if let filters = Knob.filtersText(item.approval) {
-                    Text(words("knob.listen_only_events_matching_filters")).font(.system(size: 13)).foregroundColor(Theme.ink)
+                    Text(words.line("knob.listen_only_events_matching_filters")).font(.system(size: 13)).foregroundColor(Theme.ink)
                     Text(verbatim: filters).font(.system(size: 12, design: .monospaced)).foregroundColor(Theme.ink)
                         .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                         .padding(8).frame(maxWidth: .infinity, alignment: .leading)
                         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.raised))
                         .accessibilityIdentifier("event.filters")
                 }
-                Text(words("approval.device_can_not_approve_approve")).font(.system(size: 13)).foregroundColor(Theme.soft)
+                Text(words.line("approval.device_can_not_approve_approve")).font(.system(size: 13)).foregroundColor(Theme.soft)
                     .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -643,7 +643,7 @@ struct KnobPendingPanel: View {
     var body: some View {
         if let pending = knob.pending, manages {
             KnobPanel(stroke: Theme.amber.opacity(0.45)) {
-                Text(words("knob.not_live", ["version": String(pending.version)])).font(.system(size: 10, weight: .semibold, design: .monospaced))
+                Text(words.line("knob.not_live", ["version": String(pending.version)])).font(.system(size: 10, weight: .semibold, design: .monospaced))
                     .foregroundColor(Theme.amberText)
                 ForEach(Array((knob.draft?.words ?? []).enumerated()), id: \.offset) { _, line in
                     Text(verbatim: line).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
@@ -659,7 +659,7 @@ struct KnobPendingPanel: View {
                         Text(verbatim: error).font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
                     }
                 } else {
-                    Text(words("approval.device_can_not_approve_approve")).font(.system(size: 13)).foregroundColor(Theme.soft)
+                    Text(words.line("approval.device_can_not_approve_approve")).font(.system(size: 13)).foregroundColor(Theme.soft)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

@@ -161,7 +161,7 @@ struct PeopleView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Text(words("people.title")).font(.system(size: 34, weight: .bold)).foregroundColor(Theme.ink)
+                    Text(words.line("people.title")).font(.system(size: 34, weight: .bold)).foregroundColor(Theme.ink)
                     Spacer()
                     Button(words("people.new_group")) { naming = Naming(group: nil) }.disabled(model.changing)
                 }
@@ -172,15 +172,15 @@ struct PeopleView: View {
                 case .loading:
                     ProgressView().controlSize(.small)
                 case .unread(let why):
-                    Text(words("people.not_read", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
+                    Text(words.line("people.not_read", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
                 case .loaded(let groups, let people):
                     if let why = model.notRead {
-                        Text(words("people.not_read", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
+                        Text(words.line("people.not_read", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
                     }
                     Text(People.accountLine(account: me?.account, signedInAs: me?.signedInAs, email: me?.email, count: people.count, words: words))
                         .font(.system(size: 14)).foregroundColor(Theme.soft)
                     if model.showsNoGroups {
-                        Text(words("people.no_groups")).font(.system(size: 14)).foregroundColor(Theme.dim)
+                        Text(words.line("people.no_groups")).font(.system(size: 14)).foregroundColor(Theme.dim)
                     }
                     ForEach(groups) { group($0, people: people) }
                 }
@@ -213,7 +213,7 @@ struct PeopleView: View {
             }
             Button(words("common.cancel"), role: .cancel) { deleting = nil }
         } message: {
-            Text(words("people.delete_group_body"))
+            Text(words.line("people.delete_group_body"))
         }
         .task {
             while !Task.isCancelled {
@@ -261,7 +261,7 @@ struct PeopleView: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: label).font(.system(size: 15)).foregroundColor(Theme.ink).lineLimit(1)
-                Text(words(member.isManager ? "people.manager" : "people.member")).font(.system(size: 12))
+                Text(words.line(member.isManager ? "people.manager" : "people.member")).font(.system(size: 12))
                     .foregroundColor(member.isManager ? Theme.amberText : Theme.dim)
             }
             Spacer()
@@ -341,7 +341,7 @@ private struct GroupNameSheet: View {
             Text(group.map { words("people.rename_group_title", ["group": $0.shownName(words)]) } ?? words("people.new_group"))
                 .font(.system(size: 20, weight: .bold)).foregroundColor(Theme.ink)
             TextField(words("people.group_name_hint"), text: $name).textFieldStyle(.roundedBorder)
-            Text(words(group == nil ? "people.new_group_hint" : "people.rename_hint")).font(.system(size: 12)).foregroundColor(Theme.dim)
+            Text(words.line(group == nil ? "people.new_group_hint" : "people.rename_hint")).font(.system(size: 12)).foregroundColor(Theme.dim)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Button(words("common.cancel")) { done(nil) }.keyboardShortcut(.cancelAction)

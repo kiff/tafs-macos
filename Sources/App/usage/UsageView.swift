@@ -311,7 +311,7 @@ struct UsageView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 // The screen's name sits small and centred at the top, as on the iPad.
-                Text(words("usage.title")).font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.ink)
+                Text(words.line("usage.title")).font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.ink)
                     .frame(maxWidth: .infinity).padding(.top, 18).padding(.bottom, 8)
                     .accessibilityAddTraits(.isHeader)
                 panel(stroke: balanceStroke) { balance }
@@ -372,7 +372,7 @@ struct UsageView: View {
             panel {
                 Button { showingPlans = true } label: {
                     HStack {
-                        Text(words(onAPlan ? "usage.change_plan" : "usage.choose_plan"))
+                        Text(words.line(onAPlan ? "usage.change_plan" : "usage.choose_plan"))
                             .font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.forward").font(.system(size: 13)).foregroundColor(Theme.soft)
@@ -398,7 +398,7 @@ struct UsageView: View {
         if let line = u.billingLine {
             panel {
                 HStack {
-                    Text(words(line)).font(.system(size: 15)).foregroundColor(Theme.ink)
+                    Text(words.line(line)).font(.system(size: 15)).foregroundColor(Theme.ink)
                     Spacer()
                     if u.managedByApple {
                         Button(words("usage.manage")) { NSWorkspace.shared.open(KIFFUsage.appleSubscriptions) }
@@ -407,7 +407,7 @@ struct UsageView: View {
                 }
                 if let until = u.soloStillRenews {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(words("usage.company_billed_kiff_solo_bought", ["time": AppDates.formatter(words, date: .long).string(from: until)]))
+                        Text(words.line("usage.company_billed_kiff_solo_bought", ["time": AppDates.formatter(words, date: .long).string(from: until)]))
                             .font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 8)
                         Button(words("usage.cancel_solo")) { NSWorkspace.shared.open(KIFFUsage.appleSubscriptions) }
@@ -426,7 +426,7 @@ struct UsageView: View {
             if let mine = Self.waiting(u, managesBilling: false) {
                 panel {
                     Eyebrow(text: words("usage.requests.waiting"))
-                    Text(words("usage.admin_answers", ["detail": Self.askedLine(mine, words: words)])).font(.system(size: 15)).foregroundColor(Theme.ink)
+                    Text(words.line("usage.admin_answers", ["detail": Self.askedLine(mine, words: words)])).font(.system(size: 15)).foregroundColor(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     Button(words("usage.requests.withdraw")) { Task { await model.withdrawRequest(mine) } }.buttonStyle(OutlineButtonStyle())
                 }
@@ -516,14 +516,14 @@ struct UsageView: View {
     /// raise, until the balance is read again, only Read it again. Each click confirms first (Touch ID or the password).
     @ViewBuilder private func raiseRow(_ balance: Usage.Balance) -> some View {
         if model.balanceStale {
-            Text(words("usage.raised_unread")).font(.system(size: 14)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            Text(words.line("usage.raised_unread")).font(.system(size: 14)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
             Button(words("usage.read_again")) { Task { await model.readAfterRaise() } }
                 .buttonStyle(OutlineButtonStyle())
                 .accessibilityIdentifier("balance-read-again")
         } else if managesBilling, let raise = balance.raise, !raise.drawn {
             // The limit now can't be drawn (no currency, or one ISO gives no digits): no Raise, as Windows and Linux,
             // since the raise signs a `from_cents` the owner wouldn't see.
-            Text(words("card.limit_can_not_raised_right")).font(.system(size: 13)).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true)
+            Text(words.line("card.limit_can_not_raised_right")).font(.system(size: 13)).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true)
         } else if managesBilling, let raise = balance.raise {
             // The limit now, before the click, beside the offer's words for the new one, as the iPad's: from the signed
             // `from_cents` in the account's currency.
@@ -547,7 +547,7 @@ struct UsageView: View {
         case .loading:
             reading
         case .unread(let why):
-            Text(words("usage.balance_not_read", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
+            Text(words.line("usage.balance_not_read", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
         case .loaded(let balance):
             Text(verbatim: balance.words).font(.system(size: 17, weight: .semibold)).foregroundColor(balance.waiting ? Theme.no : Theme.ink)
             if let meter = balance.meter {
@@ -571,10 +571,10 @@ struct UsageView: View {
             if managesBilling, buying.phone {
                 Divider().padding(.vertical, 2)
                 // What credits buy, before where to buy them, as the iPad's Add credits says it (kiff/tafs#2177).
-                Text(words(Usage.creditsBuyKey)).font(.system(size: 14)).foregroundColor(Theme.ink)
+                Text(words.line(Usage.creditsBuyKey)).font(.system(size: 14)).foregroundColor(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("usage.credits_buy")
-                Text(words("billing.buy_on_phone")).font(.system(size: 14)).foregroundColor(Theme.soft)
+                Text(words.line("billing.buy_on_phone")).font(.system(size: 14)).foregroundColor(Theme.soft)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("usage.buy_on_phone")
                 // The credit packs on kiff.dev too, exactly those KIFF says kiff.dev sells this reader (`can_buy.web.packs`).
@@ -617,7 +617,7 @@ struct UsageView: View {
         case .loading:
             reading
         case .unread(let why):
-            Text(words("usage.credits_not_read", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
+            Text(words.line("usage.credits_not_read", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
         case .loaded(let credits):
             Text(verbatim: credits.words).font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.ink)
         }
@@ -669,7 +669,7 @@ struct UsageView: View {
     private var reading: some View {
         HStack(spacing: 8) {
             ProgressView().controlSize(.small)
-            Text(words("usage.reading")).font(.system(size: 14)).foregroundColor(Theme.soft)
+            Text(words.line("usage.reading")).font(.system(size: 14)).foregroundColor(Theme.soft)
         }
     }
 }

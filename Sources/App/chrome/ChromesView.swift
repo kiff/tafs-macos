@@ -58,21 +58,21 @@ struct ChromesView: View {
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     if (model.chromes ?? []).isEmpty {
-                        Text(words("chrome.none")).font(.system(size: 15)).foregroundColor(Theme.dim).padding(.vertical, 12)
+                        Text(words.line("chrome.none")).font(.system(size: 15)).foregroundColor(Theme.dim).padding(.vertical, 12)
                     }
                     ForEach(model.chromes ?? []) { chrome in row(chrome) }
                 }
                 .padding(.horizontal, 16)
                 .background(RoundedRectangle(cornerRadius: Look.panelRadius, style: .continuous).fill(Theme.panel))
-                Text(words("chrome.footer")).font(.system(size: 12)).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                Text(words.line("chrome.footer")).font(.system(size: 12)).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true)
                 // Pairing binds the phone's approval key, which the extension trusts: it stays the phone's.
                 Button(words("chrome.pair")) { pairAsked = true }.buttonStyle(OutlineButtonStyle()).frame(maxWidth: 260)
                     .accessibilityIdentifier("chrome.pair")
                 if pairAsked {
-                    Text(words("approval.device_can_not_approve_approve")).font(.system(size: 13)).foregroundColor(Theme.soft)
+                    Text(words.line("approval.device_can_not_approve_approve")).font(.system(size: 13)).foregroundColor(Theme.soft)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Text(words("chrome.profile_note")).font(.system(size: 12)).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                Text(words.line("chrome.profile_note")).font(.system(size: 12)).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, Look.inset).padding(.bottom, Look.inset)
             .pageColumn(.reading)
@@ -86,7 +86,7 @@ struct ChromesView: View {
             Button(words("common.cancel"), role: .cancel) {}
         } message: { chrome in
             // What unpairing ends ("Your Chrome" 3): the connections run in it, which come back only by connecting again.
-            if !chrome.sites.isEmpty { Text(words("chrome.unpair_ends", ["sites": chrome.sites])) }
+            if !chrome.sites.isEmpty { Text(words.line("chrome.unpair_ends", ["sites": chrome.sites])) }
         }
     }
 
@@ -96,11 +96,11 @@ struct ChromesView: View {
                 // Drawn with no direction character; the name itself stays as sent, since a re-pairing's signature names the Chrome.
                 Text(verbatim: CallNames.visible(chrome.name)).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                 if let browser = chrome.browser, let os = chrome.os {
-                    Text(words("chrome.browser_on", ["browser": browser, "system": os])).font(.system(size: 13)).foregroundColor(Theme.dim)
+                    Text(words.line("chrome.browser_on", ["browser": browser, "system": os])).font(.system(size: 13)).foregroundColor(Theme.dim)
                 }
                 // What it's used for: the sites of the connections planque runs in it.
                 if !chrome.sites.isEmpty {
-                    Text(words("chrome.used_for", ["sites": chrome.sites])).font(.system(size: 13)).foregroundColor(Theme.soft)
+                    Text(words.line("chrome.used_for", ["sites": chrome.sites])).font(.system(size: 13)).foregroundColor(Theme.soft)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("chrome.used-for")
                 }

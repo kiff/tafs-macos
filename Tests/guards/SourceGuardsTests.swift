@@ -202,7 +202,7 @@ let guardsAccountTests: [Test] = [
         let view = try String(contentsOf: URL(fileURLWithPath: "Sources/App/account/KiffAccountView.swift"), encoding: .utf8)
         try expect(view.contains(#"AccountRow.action(words("settings.delete_account.row"), color: Theme.no) { deleteRefused = true }"#),
                    "the row's click only sets what it says")
-        try expect(view.contains(#"words("approval.device_can_not_approve_approve")"#), "it says to approve on another device")
+        try expect(view.contains(#"words.line("approval.device_can_not_approve_approve")"#), "it says to approve on another device")
     },
 ]
 
@@ -274,5 +274,18 @@ let guardsTextTests: [Test] = [
         try expect(found.contains { $0.hasSuffix("Broken.swift: not readable as UTF-8") }, "the unreadable file: \(found)")
         try expect(found.contains("Tests: not there to read"), "the missing folder: \(found)")
         try expectEqual(found.count, 3)
+    },
+    Test("a screen draws a looked-up line through `words.line`, never the bare lookup, so a right-to-left line gets its mark when drawn") {
+        // The bare lookup in a `Text` would lay an Arabic line that starts with a figure or "taf" out left to right
+        // (`Words.drawn`, docs/languages.md); a line that leaves the screen keeps the bare lookup.
+        let bare = try NSRegularExpression(pattern: #"Text\(\s*words(\.count)?\("#)
+        var found: [String] = []
+        for (path, text) in try sources() where path.contains("Sources/App/") {
+            for (n, line) in text.components(separatedBy: "\n").enumerated()
+            where bare.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil {
+                found.append("\(path):\(n + 1)")
+            }
+        }
+        try expectEqual(found, [])
     },
 ]

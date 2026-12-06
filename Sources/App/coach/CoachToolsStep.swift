@@ -73,7 +73,7 @@ struct CoachToolsSheet: View {
             CoachToolsGiven(tools: tools)
             if let ask = tools.step?.ask, !ask.isEmpty { CoachToolsLine(words: ask, size: 15, color: Theme.ink, weight: .semibold).padding(.top, 6) }
             // Give's place: the one confirmation that gives them is the phone's.
-            Text(words("approval.device_can_not_approve_approve")).font(.system(size: 12)).foregroundColor(Theme.soft)
+            Text(words.line("approval.device_can_not_approve_approve")).font(.system(size: 12)).foregroundColor(Theme.soft)
                 .frame(maxWidth: .infinity)
                 .accessibilityIdentifier("coach-tools-give")
         }

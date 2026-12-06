@@ -165,10 +165,10 @@ struct FileChip: View {
         case .uploading:
             HStack(spacing: 4) {
                 ProgressView().controlSize(.mini)
-                Text(words("chat.file.uploading")).font(.system(size: 12)).foregroundColor(Theme.dim)
+                Text(words.line("chat.file.uploading")).font(.system(size: 12)).foregroundColor(Theme.dim)
             }
         case .ready:
-            Text(words("chat.file.ready")).font(.system(size: 12)).foregroundColor(Theme.dim)
+            Text(words.line("chat.file.ready")).font(.system(size: 12)).foregroundColor(Theme.dim)
         case .failed(let why):
             Text(verbatim: why).font(.system(size: 12)).foregroundColor(Theme.no).lineLimit(2)
         }

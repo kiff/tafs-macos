@@ -252,4 +252,49 @@ let wordsTests: [Test] = [
             }
         }
     },
+    Test("a right-to-left line is drawn with one U+200F at the start of each paragraph that has a right-to-left letter, and only there") {
+        let rlm = "\u{200F}"
+        // Home's headline: a figure and "taf" first would lay an Arabic line out left to right.
+        try expectEqual(Words.drawn("1 taf يعمل.", rightToLeft: true), rlm + "1 taf يعمل.")
+        // Drawing twice never doubles it, and a mark already at the start counts as the one.
+        try expectEqual(Words.drawn(Words.drawn("1 taf يعمل.", rightToLeft: true), rightToLeft: true), rlm + "1 taf يعمل.")
+        try expectEqual(Words.drawn("\u{200E}1 taf يعمل.", rightToLeft: true), rlm + "1 taf يعمل.")
+        // A line with no right-to-left letter (an English fallback, a name alone) keeps its own direction.
+        try expectEqual(Words.drawn("Who's in?", rightToLeft: true), "Who's in?")
+        try expectEqual(Words.drawn("Ana Lima", rightToLeft: true), "Ana Lima")
+        // Each paragraph on its own: the second starts with "taf", so it gets its own mark.
+        try expectEqual(Words.drawn("لا شيء يحتاجك.\ntaf واحد يعمل.", rightToLeft: true), rlm + "لا شيء يحتاجك.\n" + rlm + "taf واحد يعمل.")
+        try expectEqual(Words.drawn("لا شيء يحتاجك.\nWho's in?", rightToLeft: true), rlm + "لا شيء يحتاجك.\nWho's in?")
+        // Hebrew and Urdu too; a left-to-right layout never gets a mark.
+        try expectEqual(Words.drawn("1 taf ממתין לך.", rightToLeft: true), rlm + "1 taf ממתין לך.")
+        try expectEqual(Words.drawn("tafs مائیکروفون", rightToLeft: true), rlm + "tafs مائیکروفون")
+        try expectEqual(Words.drawn("1 taf يعمل.", rightToLeft: false), "1 taf يعمل.")
+        try expectEqual(Words.drawn("1 taf working.", rightToLeft: false), "1 taf working.")
+        // Every shipped right-to-left language's lines with a right-to-left letter start with exactly one mark when drawn.
+        for language in try Words.shipped(folder: folder) where Words.rightToLeft.contains(String(language.split(separator: "-").first ?? "")) {
+            for case (let key, .text(let text)) in try words(language).lines where Words.hasRightToLeftLetter(text) {
+                // Each paragraph on its own: one with a right-to-left letter starts with exactly one mark; one without
+                // (a placeholder alone, "«{note}»") gets none.
+                for paragraph in try words(language).drawn(text).split(separator: "\n", omittingEmptySubsequences: false) {
+                    let marked = paragraph.hasPrefix(rlm) && !paragraph.dropFirst().hasPrefix(rlm)
+                    try expect(Words.hasRightToLeftLetter(String(paragraph)) ? marked : !paragraph.hasPrefix(rlm), "\(language) \(key): \(paragraph)")
+                }
+            }
+        }
+        // The lookup itself stays unmarked: what's copied, sent or compared never carries the mark.
+        for case (let key, .text(let text)) in try words("ar").lines {
+            try expect(!text.hasPrefix(rlm), "ar \(key) is unmarked in the lookup")
+        }
+    },
+    Test("a served line is stripped of every direction mark and control first, then marked once; a letterless value is set apart left to right") {
+        let rlm = "\u{200F}"
+        // tafs cloud can't place a mark of its own: U+202E, U+2069 and U+061C are taken out, then exactly one U+200F added.
+        try expectEqual(Words.served("\u{202E}1 taf يعمل\u{2069}.\u{061C}", rightToLeft: true), rlm + "1 taf يعمل.")
+        try expectEqual(Words.served("Version 6 is live.\u{202E}", rightToLeft: true), "Version 6 is live.")
+        try expectEqual(Words.served("Version 6 is live.", rightToLeft: false), "Version 6 is live.")
+        // A phone number, a code or a signed amount drawn alone reads left to right, with its own marks taken out.
+        try expectEqual(Words.leftToRight("+33 6 12 34 56 78"), "\u{2066}+33 6 12 34 56 78\u{2069}")
+        try expectEqual(Words.leftToRight("-12.50\u{200F}"), "\u{2066}-12.50\u{2069}")
+        try expectEqual(Words.leftToRight("123-456"), "\u{2066}123-456\u{2069}")
+    },
 ]

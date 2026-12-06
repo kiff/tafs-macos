@@ -69,8 +69,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     /// One call's alert: its words, with a sound and as an interruption only with Sound on.
     static func request(_ announcement: Announcement, plays: Bool) -> UNNotificationRequest {
         let content = UNMutableNotificationContent()
-        content.title = announcement.title
-        content.body = announcement.body
+        content.title = announcement.shownTitle
+        content.body = announcement.shownBody
         content.sound = plays ? .default : nil
         content.interruptionLevel = interruption(plays: plays)
         return UNNotificationRequest(identifier: announcement.id, content: content, trigger: nil)

@@ -19,7 +19,7 @@ struct QuestionsCard: View {
     var body: some View {
         if chatting {
             HStack(spacing: 8) {
-                Text(words("coach.questions.talking")).font(.system(size: 13)).foregroundColor(Theme.soft)
+                Text(words.line("coach.questions.talking")).font(.system(size: 13)).foregroundColor(Theme.soft)
                 Button(words("coach.questions.show_again")) { chatting = false }
                     .buttonStyle(.plain).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.coach)
             }
@@ -31,7 +31,7 @@ struct QuestionsCard: View {
                 HStack {
                     Eyebrow(text: card.title ?? words("coach.setup_needs"))
                     Spacer()
-                    Text(words("coach.questions.answered_of", ["answered": words.number(answeredCount), "total": words.number(questions.count)]))
+                    Text(words.line("coach.questions.answered_of", ["answered": words.number(answeredCount), "total": words.number(questions.count)]))
                         .font(Theme.mono(12)).foregroundColor(Theme.dim)
                 }
                 ForEach(Array(questions.enumerated()), id: \.element.id) { i, q in
@@ -53,7 +53,7 @@ struct QuestionsCard: View {
     /// Send answers, once every question has one, and Chat about this.
     private var actions: some View {
         HStack(spacing: 12) {
-            Button { send() } label: { Text(words(busy ? "coach.answering" : "coach.questions.send")) }
+            Button { send() } label: { Text(words.line(busy ? "coach.answering" : "coach.questions.send")) }
                 .buttonStyle(PrimaryButtonStyle())
                 .frame(maxWidth: 260)
                 .disabled(answeredCount < questions.count || busy)
