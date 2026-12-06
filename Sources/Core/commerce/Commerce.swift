@@ -8,13 +8,19 @@ enum Commerce {
     /// The contract's version, as `contracts/commerce-v1.json` names it.
     static let version = "commerce.v1"
 
-    /// A currency's minor digits: ISO 4217's exponent from the shared table (`CurrencyDigits`), the unit every amount the
-    /// Mac is sent is counted in (the contract, KIFF's currency package), never the formatter's display digits, which differ
-    /// for HUF, IDR or IQD. A code the table gives no digits, or doesn't list, is refused, and so is one of 4 (CLF, UYW),
-    /// more than this app draws: never guessed (`Money.written` answers nil).
+    /// The currencies the commerce contract draws in v1, with their digits (`commerce-v1.json`'s `money.minor_unit_digits`):
+    /// a 3-digit currency is refused until its reading rule is settled, and one missing is refused, never shown at 2.
+    /// `CommerceTests` holds this to the contract at the pin.
+    static let contractDigits: [String: Int] = [
+        "EUR": 2, "GBP": 2, "USD": 2, "CHF": 2, "SEK": 2, "PLN": 2, "JPY": 0, "KRW": 0, "AED": 2, "ILS": 2,
+    ]
+
+    /// A currency's minor digits on the commerce screens: one of the contract's codes, whose digits ISO 4217's own table
+    /// (`CurrencyDigits`) agrees with, as Android's `Commerce.minorDigits`. Any other code is refused, never guessed
+    /// (`Money.written` answers nil). The spend limit and the Record read the whole ISO table instead.
     static func minorDigits(_ currency: String) -> Int? {
-        guard let digits = CurrencyDigits.of(currency) else { return nil }
-        return (0...3).contains(digits) ? digits : nil
+        guard let digits = contractDigits[currency], CurrencyDigits.of(currency) == digits else { return nil }
+        return digits
     }
 
     /// An amount in a currency's minor units.

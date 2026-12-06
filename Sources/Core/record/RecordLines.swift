@@ -275,10 +275,10 @@ extension Record {
         return order.compactMap { unit in sums[unit].map { Amount(value: written($0.minor, scale: $0.scale), unit: unit) } }
     }
 
-    /// An ISO 4217 code, as the iPad's `money`: three capitals that name a currency.
-    static func isCurrency(_ unit: String) -> Bool {
-        unit.count == 3 && unit == unit.uppercased() && Locale.isoCurrencyCodes.contains(unit)
-    }
+    /// Whether a unit is money: a code ISO 4217's own table gives digits (`CurrencyDigits`), as written, never the
+    /// platform's list, which keeps codes ISO withdrew (HRK) and leaves out ones it lists (VED). A metal or the SDR (XAU,
+    /// XDR), which ISO lists with no digits, isn't summed as money.
+    static func isCurrency(_ unit: String) -> Bool { CurrencyDigits.of(unit) != nil }
 
     /// A plain decimal ("150", "-3.50") as a whole number of its smallest part, and how many
     /// decimals it has.

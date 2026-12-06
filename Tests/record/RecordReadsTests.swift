@@ -93,7 +93,10 @@ let recordReadsTests: [Test] = [
                         [Record.Amount(value: "-2.50", unit: "EUR")])
         // An amount Money moved doesn't keep (tafs cloud wrote no amount text) isn't summed.
         let untitled = try entry(call("x", amount: nil, call: #"{"proposal_id":"p","amount":{"value":"9","unit":"EUR"}}"#))
-        try expectEqual(Record.spent([untitled]), [])
+        try expectEqual(Record.spent([untitled]), [])        // Money is a code ISO 4217's own table gives digits, never the platform's list: a withdrawn HRK and gold (XAU, no
+        // digits) aren't summed, and VED, which some platforms leave out, is.
+        try expectEqual(Record.spent(try [money("v", value: "10", unit: "VED"), money("k", value: "7", unit: "HRK"), money("g2", value: "1", unit: "XAU")].map(entry)),
+                        [Record.Amount(value: "10", unit: "VED")])
     },
     Test("a day's title says what it spent, in the app's language, as the iPad's day heading") {
         let folder = URL(fileURLWithPath: ".shared/app/strings")
