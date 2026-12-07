@@ -312,7 +312,9 @@ let approvalsScreenTests: [Test] = [
         holder = model
         model.showSteps([step])
         model.startAnswer(step, done: true, answersHolds: true)
-        for _ in 0..<200 where !confirmed { await Task.yield() }
+        // Waits for the confirm by the clock, not by a count of yields: a slow Mac (macOS 12) needs more turns than a fast one.
+        let deadline = Date().addingTimeInterval(5)
+        while !confirmed && Date() < deadline { try await Task.sleep(nanoseconds: 10_000_000) }
         for _ in 0..<50 { await Task.yield() }
         try expectEqual(confirmed, true)
         try expectEqual(transport.sent.map(\.method), ["GET"])

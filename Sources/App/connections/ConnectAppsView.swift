@@ -233,7 +233,9 @@ final class ConnectAppsModel: ObservableObject {
             savedSignIns = page.savedSignIns
             show(page)
         } catch {
-            guard mine == asked else { return }
+            // A read the system cancelled (the screen's task ended, or a newer read took its place) failed nothing: what's
+            // drawn stays, and nothing says "Couldn't load".
+            guard mine == asked, !PlanqueEnrolment.cancelled(error) else { return }
             state = .unread(why: NeedsYouModel.why(error))
         }
     }
@@ -251,7 +253,7 @@ final class ConnectAppsModel: ObservableObject {
             apps = Apps.merged(apps, page.apps)
             show(page)
         } catch {
-            guard mine == asked else { return }
+            guard mine == asked, !PlanqueEnrolment.cancelled(error) else { return }
             state = .unread(why: NeedsYouModel.why(error))
         }
     }

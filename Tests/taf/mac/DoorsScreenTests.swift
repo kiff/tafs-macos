@@ -212,12 +212,28 @@ let tafDoorsMacTests: [Test] = [readBegunBeforeAChange, readBegunDuringAChange, 
         // is drawn again until it shows, the run loop turned between: a runner can lay out the
         // scrolled content a turn later than a Mac at a desk.
         let wanted = Palette.tafColor(1)
+        // The taf's colour by its hue and strength, not its exact numbers: a Mac's own display profile (macOS 12's
+        // "Color LCD") shifts each channel by up to about 20 (E51255 is drawn as F8004A), while the hue stays within a degree
+        // or two. A runner's virtual screen keeps the drawn numbers, so either way the hue is the taf's.
+        func hueAndSaturation<N: BinaryInteger>(_ value: N) -> (Double, Double) {
+            let rgb = Int(value)
+            let r = Double((rgb >> 16) & 0xFF) / 255, g = Double((rgb >> 8) & 0xFF) / 255, b = Double(rgb & 0xFF) / 255
+            let high = max(r, g, b), low = min(r, g, b), span = high - low
+            guard span > 0 else { return (0, 0) }
+            var hue: Double
+            if high == r { hue = (g - b) / span } else if high == g { hue = (b - r) / span + 2 } else { hue = (r - g) / span + 4 }
+            hue = (hue * 60).truncatingRemainder(dividingBy: 360)
+            return (hue < 0 ? hue + 360 : hue, span / high)
+        }
+        let (wantedHue, wantedSaturation) = hueAndSaturation(wanted)
         func shows(_ bitmap: NSBitmapImageRep) -> Bool {
             for y in stride(from: 0, to: 900, by: 2) {
                 for x in stride(from: 0, to: 980, by: 2) {
-                    // As stored or as sRGB: a runner's virtual screen keeps the drawn numbers.
-                    for got in Snapshot.hexes(bitmap, x: x, y: y)
-                    where [16, 8, 0].allSatisfy({ abs(Int((got >> $0) & 0xFF) - Int((wanted >> $0) & 0xFF)) <= 6 }) { return true }
+                    for got in Snapshot.hexes(bitmap, x: x, y: y) {
+                        let (hue, saturation) = hueAndSaturation(got)
+                        let apart = abs(hue - wantedHue)
+                        if min(apart, 360 - apart) <= 6, saturation >= wantedSaturation * 0.8 { return true }
+                    }
                 }
             }
             return false
