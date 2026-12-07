@@ -65,3 +65,28 @@ let coachSetupApprovalTests: [Test] = [
         try expectEqual(String(decoding: sent[1].body, as: UTF8.self), #"{"result":"confirmed","session":"s1"}"#)
     }),
 ]
+
+/// The shared approval flow (kiff/tafs contracts/flows/approval.json, at the pin), as a computer runs it: this Mac never
+/// taps. Whatever a card's `takes` or KIFF's `confirm_key`, the one step it signs is the Card's (`cards`), with its
+/// security key and exactly the message it builds itself; every other step (`connect`, `key_and_cards`,
+/// `tools_and_cards`) stays the phone's and is never signed here.
+let coachApprovalFlowTests: [Test] = [
+    Test("contracts/flows/approval.json: this Mac signs only the Card's step, with its security key, never as a tap") {
+        let data = try Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/flows/approval.json"))
+        let flow = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        let rule = flow?["rule"] as? String ?? ""
+        try expect(rule.contains("A computer (macOS, Windows, Linux) never taps"), "the flow's rule for a computer")
+        let cards = flow?["cards"] as? [[String: Any]] ?? []
+        try expect(!cards.isEmpty, "the flow's cards")
+        for card in cards {
+            let id = card["id"] as? String ?? "?"
+            let step = (card["given"] as? [String: Any])?["step"] as? String ?? ""
+            // The message this Mac would build for the step, if it were the Card's.
+            let ask = SetupApproval.Decision.Ask(id: id, step: step, message: SetupApproval.cardsMessage(tenant: "t1", draft: "d1", version: "v7"),
+                                                 reason: "", kiff: .init(draft: "d1", version: "v7"))
+            try expectEqual(SetupApproval.signsHere(ask, draft: "d1", shownDraft: "v7", tenant: "t1"), step == "cards")
+        }
+        try expect(cards.contains { ($0["given"] as? [String: Any])?["step"] as? String == "cards" }, "the flow names the Card's step")
+        try expect(cards.contains { ($0["given"] as? [String: Any])?["step"] as? String != "cards" }, "and steps that stay the phone's")
+    },
+]
