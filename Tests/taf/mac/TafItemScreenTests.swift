@@ -19,18 +19,45 @@ private func itemFixtures() throws -> [[String: Any]] {
 
 /// The generic card for an item, drawn 520 points wide at the height it needs, in `words`' language and direction.
 @MainActor
-private func cardPNG(_ item: TafItem, _ words: Words) throws -> Data {
+private func cardBitmap(_ item: TafItem, _ words: Words) throws -> NSBitmapImageRep {
     let view = TafItemCardView(card: TafItemCard(item)).frame(width: 520).environment(\.words, words)
         .environment(\.layoutDirection, words.isRightToLeft ? .rightToLeft : .leftToRight)
     let size = CGSize(width: 520, height: ceil(NSHostingView(rootView: view).fittingSize.height))
-    guard size.height > 40, let bitmap = Snapshot.bitmap(of: view, size: size), let png = Snapshot.png(bitmap) else {
+    guard size.height > 40, let bitmap = Snapshot.bitmap(of: view, size: size) else {
         throw Failure(description: "\(words.language) \(item.id): nothing drawn")
     }
+    return bitmap
+}
+
+@MainActor
+private func cardPNG(_ item: TafItem, _ words: Words) throws -> Data {
+    guard let png = Snapshot.png(try cardBitmap(item, words)) else { throw Failure(description: "\(item.id): no PNG") }
     return png
 }
 
+/// Whether `quoted` holds the quotation's bar where `plain` holds none: a column of one colour, other than the card's
+/// panel, at least `tall` points high, where `plain` draws only the panel. A glyph's stem in a 13-point line is shorter,
+/// and a value set apart only by its colour or slant draws no such column.
+private func barDrawn(_ quoted: NSBitmapImageRep, besides plain: NSBitmapImageRep, tall: Int = 12) -> Bool {
+    let width = Int(quoted.size.width), height = min(Int(quoted.size.height), Int(plain.size.height))
+    guard let panel = Snapshot.hexes(plain, x: 8, y: height / 2).first else { return false }
+    for x in 0..<width {
+        var run = 0, colour: UInt32?
+        for y in 0..<height {
+            let q = Snapshot.hexes(quoted, x: x, y: y).first, p = Snapshot.hexes(plain, x: x, y: y).first
+            if let q, q != panel, p == panel, colour == nil || colour == q {
+                run += 1; colour = q
+                if run >= tall { return true }
+            } else {
+                run = 0; colour = nil
+            }
+        }
+    }
+    return false
+}
+
 let tafItemMacTests: [Test] = [
-    Test("a value the taf quoted (by them) is drawn as a quotation: the same fact in the taf's own words draws differently", awaiting: { @MainActor in
+    Test("a value the taf quoted (by them) is drawn as a quotation, set apart by its bar: the same fact in the taf's own words draws none", awaiting: { @MainActor in
         let words = Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["en"])
         for served in try itemFixtures() {
             guard let facts = served["facts"] as? [[String: Any]], facts.contains(where: { $0["by"] as? String == "them" }) else { continue }
@@ -39,6 +66,8 @@ let tafItemMacTests: [Test] = [
             own["facts"] = facts.map { fact -> [String: Any] in var f = fact; f["by"] = "taf"; return f }
             let plain = try AccountClient.decoder.decode(TafItem.self, from: JSONSerialization.data(withJSONObject: own))
             try expect(try cardPNG(quoted, words) != cardPNG(plain, words), "\(quoted.id): a quoted fact is set apart")
+            try expect(barDrawn(try cardBitmap(quoted, words), besides: try cardBitmap(plain, words)),
+                       "\(quoted.id): a quoted fact is set apart by the quotation's bar")
             return
         }
         throw Failure(description: "no fixture quotes a fact")
