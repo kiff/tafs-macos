@@ -30,6 +30,19 @@ private func cardPNG(_ item: TafItem, _ words: Words) throws -> Data {
 }
 
 let tafItemMacTests: [Test] = [
+    Test("a value the taf quoted (by them) is drawn as a quotation: the same fact in the taf's own words draws differently", awaiting: { @MainActor in
+        let words = Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["en"])
+        for served in try itemFixtures() {
+            guard let facts = served["facts"] as? [[String: Any]], facts.contains(where: { $0["by"] as? String == "them" }) else { continue }
+            let quoted = try AccountClient.decoder.decode(TafItem.self, from: JSONSerialization.data(withJSONObject: served))
+            var own = served
+            own["facts"] = facts.map { fact -> [String: Any] in var f = fact; f["by"] = "taf"; return f }
+            let plain = try AccountClient.decoder.decode(TafItem.self, from: JSONSerialization.data(withJSONObject: own))
+            try expect(try cardPNG(quoted, words) != cardPNG(plain, words), "\(quoted.id): a quoted fact is set apart")
+            return
+        }
+        throw Failure(description: "no fixture quotes a fact")
+    }),
     Test("every fixture item draws as the generic card, in English and in Arabic, and a renamed kind draws the same pixels", awaiting: { @MainActor in
         let strings = URL(fileURLWithPath: ".shared/app/strings")
         for language in ["en", "ar"] {
