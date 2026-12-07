@@ -40,6 +40,8 @@ struct SignedInView: View {
     @State private var openTaf: String?
     /// Why tafs cloud couldn't stop alerting this Mac at sign-out: the question that stops it (PUSH=1 builds).
     @State private var alertsLeftOn: String?
+    /// KIFF didn't end this Mac's session at sign-out (a refusal, a failure, or no answer): still signed in, with why.
+    @State private var notSignedOut: String?
     /// A discard tafs cloud refused while KIFF still held Cards in force: those Cards, by agent, revoked on the next try.
     @State private var discardCardsLeft: [String: [String]] = [:]
     @State private var tafChat: CoachModel?
@@ -687,21 +689,43 @@ struct SignedInView: View {
         } message: {
             Text(words.line("alert.still_on_after_sign_out.body", ["why": alertsLeftOn ?? ""]))
         }
+        // KIFF didn't end the session: this Mac stays signed in and says why. On its own view, so macOS 12 shows each alert.
+        .background(Color.clear.alert(words.line("settings.sign_out"),
+                                      isPresented: Binding(get: { notSignedOut != nil }, set: { if !$0 { notSignedOut = nil } })) {
+            Button(words.line("common.try_again")) { Task { await signOut() } }
+            Button(words.line("common.cancel"), role: .cancel) {}
+        } message: {
+            Text(words.line("sign_in.not_signed_out_device", ["why": notSignedOut ?? "", "device": words("device.mac")]))
+        })
     }
 
-    /// Signs out, as the iPhone does: tafs cloud stops alerting this Mac first, while the session still reads (PUSH=1
-    /// builds only), tried three times, a second and three seconds apart. If it still can't, sign-out stops before KIFF
-    /// is asked and says so (`alertsLeftOn`), unless the person signs out `anyway`.
+    /// Signs out, as every app does (`SignOutFlow`, kiff/tafs contracts/flows/sign-out.json): tafs cloud stops alerting
+    /// this Mac first, while the session still reads (PUSH=1 builds only), tried three times, a second and three seconds
+    /// apart. If it still can't, sign-out stops before KIFF is asked and says so (`alertsLeftOn`), unless the person signs
+    /// out `anyway`. Then KIFF ends the session: only a 2xx or a 401 signs this Mac out. Any other answer, or none, keeps it
+    /// signed in, says why (`notSignedOut`) and registers its alerts again.
     private func signOut(anyway: Bool = false) async {
-        if !anyway, !(await alerts.syncPush(signingOut: true, tries: 3)) {
-            alertsLeftOn = alerts.takeBackFailed ?? ""
+        notSignedOut = nil
+        let outcome = await SignOutFlow.run(
+            anyway: anyway,
+            inSample: inSample,
+            takeBack: { await alerts.syncPush(signingOut: true, tries: 3) ? nil : (alerts.takeBackFailed ?? "") },
+            endAtKIFF: { try await account.signOut() },
+            registerAgain: { _ = await alerts.syncPush(again: true) },
+            why: { NeedsYouModel.why($0) })
+        switch outcome {
+        case .asks(let why):
+            alertsLeftOn = why
             return
+        case .stays(let why):
+            alertsLeftOn = nil
+            notSignedOut = why
+            return
+        case .signedOut:
+            alertsLeftOn = nil
         }
-        alertsLeftOn = nil
+        // KIFF ended it: what's on its way for this session stops, and this Mac forgets it.
         endSession()
-        // Ended at KIFF first; this Mac forgets its session, and the list kept with it,
-        // either way.
-        try? await account.signOut()
         // What's still on its way in a chat is the session before's.
         coach.signedOut()
         tafChat?.signedOut()
