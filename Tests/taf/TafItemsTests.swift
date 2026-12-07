@@ -83,6 +83,27 @@ let tafItemsTests: [Test] = [
         withAction["actions"] = [["id": "refund_everything", "label": "Refund everything"]]
         try expectEqual(TafItemCard(try item(withAction)).actions, [])
     },
+    Test("a value's display is drawn as served in a right-to-left screen: its marks inside the line kept, only the paragraph's start marked") {
+        let f = try json("items-fixtures.json")
+        var checked = 0
+        for case let viewer as [String: Any] in (f["right_to_left"] as? [Any]) ?? [] {
+            for case let fixture as [String: Any] in (viewer["items"] as? [Any]) ?? [] {
+                guard let served = fixture["served"] as? [String: Any] else { continue }
+                let it = try item(served)
+                let displays = [it.headline?.display].compactMap { $0 } + it.facts.map(\.display) + it.steps.compactMap(\.atDisplay)
+                for display in displays {
+                    let start = { (s: String) in String(s.drop { $0 == "\u{200F}" || $0 == "\u{200E}" }) }
+                    try expectEqual(start(TafItemCard.display(display, rightToLeft: true)), start(display))
+                    checked += 1
+                }
+            }
+        }
+        try expect(checked > 0, "the right-to-left fixtures' displays")
+    },
+    Test("a value the taf quoted (by them) stays marked as quoted, as served") {
+        let quoted = try servedFixtures().flatMap { try item($0.served).facts.filter { $0.by == "them" } }
+        try expect(!quoted.isEmpty, "the fixtures' quoted values")
+    },
     Test("a preview of a type this app doesn't know is drawn as nothing, and the item still reads") {
         var served = try servedFixtures()[0].served
         served["preview"] = ["type": "hologram", "src": "x"]

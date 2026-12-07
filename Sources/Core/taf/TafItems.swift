@@ -201,6 +201,12 @@ struct TafItemCard: Equatable {
     let links: [TafItem.Link]
     let actions: [TafItem.Action]
 
+    /// A value's `display` as the card draws it: exactly as served, its direction marks inside the line kept, with only
+    /// the one-mark-per-paragraph rule on top (`Words.drawn`, contracts/flows/rtl-lines.json). Never `served`, which would
+    /// take out the marks tafs cloud put inside a date or an amount ("15/12/2026", "42.00 €") and draw its parts in
+    /// another order than every other app.
+    static func display(_ value: String, rightToLeft: Bool) -> String { Words.drawn(value, rightToLeft: rightToLeft) }
+
     init(_ item: TafItem) {
         icon = item.drawnIcon
         tone = item.drawnTone

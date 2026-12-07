@@ -38,14 +38,14 @@ struct TafItemCardView: View {
                 HStack(alignment: .firstTextBaseline) {
                     said(headline.label, size: 13, weight: .regular, color: Theme.soft)
                     Spacer(minLength: 8)
-                    Text(verbatim: words.served(headline.display)).font(.system(size: 18, weight: .bold)).foregroundColor(Theme.ink)
+                    value(headline.display, by: headline.by, size: 18, weight: .bold)
                 }
             }
             ForEach(Array(card.facts.enumerated()), id: \.offset) { _, fact in
                 HStack(alignment: .firstTextBaseline) {
                     said(fact.label, size: 13, weight: .regular, color: Theme.soft)
                     Spacer(minLength: 8)
-                    Text(verbatim: words.served(fact.display)).font(.system(size: 13)).foregroundColor(Theme.ink)
+                    value(fact.display, by: fact.by, size: 13, weight: .regular)
                 }
             }
             if let preview = card.preview { previewView(preview) }
@@ -59,7 +59,7 @@ struct TafItemCardView: View {
                             Circle().fill(Self.color(TafItem.drawnTone(step.state.tone))).frame(width: 7, height: 7).accessibilityHidden(true)
                             said(TafItem.Said(text: step.text, by: step.by), size: 13, weight: .regular)
                             Spacer(minLength: 8)
-                            if let at = step.atDisplay { Text(verbatim: words.served(at)).font(.system(size: 12)).foregroundColor(Theme.dim) }
+                            if let at = step.atDisplay { Text(verbatim: drawn(at)).font(.system(size: 12)).foregroundColor(Theme.dim) }
                         }
                     }
                 }
@@ -83,6 +83,28 @@ struct TafItemCardView: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// A value's `display` exactly as served (`TafItemCard.display`), as a quotation when the taf quoted it (`by: them`).
+    @ViewBuilder
+    private func value(_ display: String, by: String?, size: CGFloat, weight: Font.Weight) -> some View {
+        let text = Text(verbatim: drawn(display)).font(.system(size: size, weight: weight)).foregroundColor(Theme.ink)
+        if by == "them" { quotation(true) { text.italic() } } else { text }
+    }
+
+    private func drawn(_ display: String) -> String { TafItemCard.display(display, rightToLeft: words.isRightToLeft) }
+
+    /// Someone else's words, set apart by a bar; anything else as it is.
+    @ViewBuilder
+    private func quotation<Content: View>(_ quoted: Bool, @ViewBuilder _ content: () -> Content) -> some View {
+        if quoted {
+            HStack(alignment: .top, spacing: 8) {
+                RoundedRectangle(cornerRadius: 1).fill(Theme.line).frame(width: 2).accessibilityHidden(true)
+                content()
+            }
+        } else {
+            content()
+        }
+    }
+
     /// A line as its words are: the taf's own plainly, someone else's (`them`) as a quotation, set apart by a bar.
     @ViewBuilder
     private func said(_ line: TafItem.Said, size: CGFloat, weight: Font.Weight, color: Color = Theme.ink) -> some View {
@@ -102,8 +124,8 @@ struct TafItemCardView: View {
         switch preview {
         case .text(let line):
             said(line, size: 13, weight: .regular, color: Theme.soft)
-        case .table(let columns, let rows, _):
-            VStack(alignment: .leading, spacing: 4) {
+        case .table(let columns, let rows, let by):
+            quotation(by == "them") { VStack(alignment: .leading, spacing: 4) {
                 HStack { ForEach(Array(columns.enumerated()), id: \.offset) { _, c in
                     Text(verbatim: words.served(c)).font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.dim).frame(maxWidth: .infinity, alignment: .leading)
                 } }
@@ -112,7 +134,7 @@ struct TafItemCardView: View {
                         Text(verbatim: words.served(cell)).font(.system(size: 13)).foregroundColor(Theme.ink).frame(maxWidth: .infinity, alignment: .leading)
                     } }
                 }
-            }
+            } }
         case .picture(_, let alt):
             // The picture's bytes come through tafs cloud's preview route; until it's read here, its words stand for it.
             Label(words.served(alt), systemImage: "photo").font(.system(size: 13)).foregroundColor(Theme.soft)
