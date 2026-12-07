@@ -149,16 +149,19 @@ final class FilesModel: ObservableObject {
 
     /// Download: the file's own bytes, read only now, written straight to where the person picked. Nothing else is
     /// written anywhere.
-    func download(_ file: DeliveredFile, to destination: URL) async {
-        notes[file.id] = nil
+    func download(_ file: DeliveredFile, to destination: URL) async { await download(id: file.id, to: destination) }
+
+    /// The same, by the file's id alone: a run's result kept as a file, from the taf's chat (`TafResultCard`).
+    func download(id: String, to destination: URL) async {
+        notes[id] = nil
         do {
-            let data = try await fetch(try await readDownload(file.id))
+            let data = try await fetch(try await readDownload(id))
             try data.write(to: destination, options: .atomic)
-            notes[file.id] = Words.app("files.saved")
+            notes[id] = Words.app("files.saved")
         } catch {
             // As the iPad says it: a refused or expired download (403), a redirect refused, a URL that isn't https, or
             // no network all read as not reaching the server. Never a bare status.
-            notes[file.id] = Words.app("error.offline")
+            notes[id] = Words.app("error.offline")
         }
     }
 
