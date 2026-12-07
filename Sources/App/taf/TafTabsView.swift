@@ -15,6 +15,8 @@ final class TafPagesModel: ObservableObject {
     @Published var tapInstall: TapInstall?
     /// The taf's name, for the trial's prompts.
     var tafName = ""
+    /// The taf's items (`TafItem`), newest first, as tafs cloud serves them; empty where it keeps none.
+    @Published private(set) var items: [TafItem] = []
     @Published private(set) var trial: Trials.Open?
     @Published private(set) var trialError: String?
     @Published private(set) var trialBusy = false
@@ -214,6 +216,12 @@ final class TafPagesModel: ObservableObject {
         return true
     }
 
+    /// Reads the taf's items, its first page. One that can't be read keeps what was drawn, as a list read again does.
+    func loadItems() async {
+        guard let page = try? await cloud.items(taf) else { return }
+        items = page.items
+    }
+
     /// Reads the Activity, for a filter tafs cloud offered. A slower answer to an older filter is dropped.
     func loadActivity(filter: String? = nil) async {
         if let filter {
@@ -397,6 +405,8 @@ struct TafActivityTab: View {
                 // As the iPad's `TafActivityList.parts`: what waits on the Card for want of a unit,
                 // then its work, under which its health sits (`WorkPanel`).
                 if case .loaded(let page) = model.activity { ForEach(page.exceptions) { CardUnitPanel(exception: $0) } }
+                // What the taf made and keeps up to date, one generic card each (`TafItemCard`).
+                TafItemsPanel(items: model.items)
                 TafWorkPanel(model: model, homeHealth: taf.health, manages: manages, openUsage: openUsage,
                              needsYou: needsYou, answersHolds: answersHolds, answered: answered)
                 // Then its runs, and the runs it kept, as the iPad's `TafActivityList.parts`.
@@ -437,6 +447,7 @@ struct TafActivityTab: View {
             .padding(.bottom, Look.inset)
         }
         .task { await model.loadActivity() }
+        .task { await model.loadItems() }
     }
 
     /// What a fix does here, as `HealthLines.action`; nil draws no button.
