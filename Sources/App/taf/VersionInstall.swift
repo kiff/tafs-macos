@@ -104,7 +104,7 @@ struct VersionCardSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text(words("card.its_card")).font(Theme.display(22)).foregroundColor(Theme.ink)
+                Text(words.line("card.its_card")).font(Theme.display(22)).foregroundColor(Theme.ink)
                 Spacer()
             }
             ScrollView {
@@ -114,10 +114,10 @@ struct VersionCardSheet: View {
                         .font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
                     if let draft, draft.drawable {
                         DraftCardsView(draft: draft)
-                        Text(words(draft.retires?.isEmpty == false ? "version.card_note.removes" : "version.card_note.issues"))
+                        Text(words.line(draft.retires?.isEmpty == false ? "version.card_note.removes" : "version.card_note.issues"))
                             .font(.system(size: 12)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
                     } else if draft != nil || unread != nil {
-                        Text(verbatim: unread ?? words("version.card_unreadable")).font(.system(size: 13)).foregroundColor(Theme.no)
+                        Text(verbatim: unread ?? words.line("version.card_unreadable")).font(.system(size: 13)).foregroundColor(Theme.no)
                             .fixedSize(horizontal: false, vertical: true)
                     } else {
                         ProgressView().controlSize(.small)
@@ -129,7 +129,7 @@ struct VersionCardSheet: View {
             }
             HStack {
                 // Not now: the switch it began is dropped, and the taf runs as it was.
-                Button(words("common.cancel")) {
+                Button(words.line("common.cancel")) {
                     close()
                     Task { await model.cancelSwitch() }
                 }
@@ -178,17 +178,17 @@ struct DraftCardsView: View {
                 switch shown {
                 case .new(let lines):
                     panel {
-                        Eyebrow(text: words("version.new_card"))
+                        Eyebrow(text: words.line("version.new_card"))
                         strong(lines)
                     }
                 case .one(let now, let after, let unchanged):
                     panel {
                         if unchanged {
                             // Re-issued as it is: its terms once, not a now and after.
-                            Eyebrow(text: words("version.unchanged"))
+                            Eyebrow(text: words.line("version.unchanged"))
                             soft(after)
                         } else {
-                            Eyebrow(text: words("version.changes_card"))
+                            Eyebrow(text: words.line("version.changes_card"))
                             label(words("version.now"))
                             soft(now)
                             label(words("version.after"))
@@ -199,12 +199,12 @@ struct DraftCardsView: View {
             }
             ForEach(draft.retires ?? [], id: \.id) { retired in
                 panel {
-                    Eyebrow(text: words("version.removes_card"))
+                    Eyebrow(text: words.line("version.removes_card"))
                     ForEach(Array((retired.current.map { AccountClient.Draft.lines(of: $0, words) } ?? []).enumerated()), id: \.offset) { _, line in
                         Text(verbatim: line).font(.system(size: 14)).strikethrough().foregroundColor(Theme.soft)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    Text(words("version.cant_any_more")).font(.system(size: 12)).foregroundColor(Theme.dim)
+                    Text(words.line("version.cant_any_more")).font(.system(size: 12)).foregroundColor(Theme.dim)
                 }
             }
         }

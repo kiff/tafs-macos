@@ -23,7 +23,7 @@ struct ConnectedToolsRing: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Eyebrow(text: words("connect.connected_tools"))
+            Eyebrow(text: words.line("connect.connected_tools"))
             content
         }
         .padding(16)
@@ -37,7 +37,7 @@ struct ConnectedToolsRing: View {
             .environment(\.words, words)
         }
         .alert(Text(verbatim: taf.name), isPresented: $job, actions: {
-            Button(words("common.done"), role: .cancel) {}
+            Button(words.line("common.done"), role: .cancel) {}
         }, message: {
             Text(verbatim: taf.job(words))
         })
@@ -60,7 +60,7 @@ struct ConnectedToolsRing: View {
     private func failed(_ why: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(verbatim: why).font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
-            Button(words("common.try_again")) { Task { await model.loadSetup() } }
+            Button(words.line("common.try_again")) { Task { await model.loadSetup() } }
                 .buttonStyle(.plain).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.amberText)
         }
     }
@@ -79,7 +79,7 @@ struct ConnectedToolsRing: View {
                     TafAvatar(name: taf.name, color: taf.color, size: 54)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(words("taf.job_label", ["taf": taf.name]))
+                .accessibilityLabel(words.line("taf.job_label", ["taf": taf.name]))
                 .position(center)
             }
         }
@@ -134,7 +134,7 @@ struct ConnectedToolsRing: View {
                 .overlay(Circle().stroke(Theme.line, style: StrokeStyle(lineWidth: 1, dash: [4, 4])))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(words("connect.connect_an_app"))
+        .accessibilityLabel(words.line("connect.connect_an_app"))
         .position(point)
     }
 
@@ -144,7 +144,7 @@ struct ConnectedToolsRing: View {
         DisclosureGroup(isExpanded: $workflowOpen) {
             ForEach(steps, id: \.number) { step in WorkflowStepRow(step: step) }
             if manages, let improveInCoach {
-                Button(words("taf.workflow.change_with_coach"), action: improveInCoach)
+                Button(words.line("taf.workflow.change_with_coach"), action: improveInCoach)
                     .buttonStyle(.plain).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.amberText)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 6)

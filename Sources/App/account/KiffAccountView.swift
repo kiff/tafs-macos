@@ -16,14 +16,14 @@ struct KiffAccountPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                Text(words("settings.kiff_account")).font(.system(size: 34, weight: .bold)).foregroundColor(Theme.ink)
+                Text(words.line("settings.kiff_account")).font(.system(size: 34, weight: .bold)).foregroundColor(Theme.ink)
                     .accessibilityAddTraits(.isHeader)
                 AccountGroup(nil) { names }
                 AccountGroup(nil) { zone }
-                AccountRow.footer(words("settings.time_zone.uses_this"))
+                AccountRow.footer(words.line("settings.time_zone.uses_this"))
                 if let exportChats {
                     AccountGroup(nil) { ExportChatsRow(model: exportChats) }
-                    AccountRow.footer(words("export.own_chats_each_taf_coach"))
+                    AccountRow.footer(words.line("export.own_chats_each_taf_coach"))
                 }
                 if model.me?.mayDeleteAccount ?? false { delete }
             }
@@ -36,24 +36,24 @@ struct KiffAccountPage: View {
     }
 
     @ViewBuilder private var names: some View {
-        AccountRow.value(words("settings.kiff_account"), model.me?.account ?? "")
+        AccountRow.value(words.line("settings.kiff_account"), model.me?.account ?? "")
         if let id = model.me?.accountID {
             AccountRow.divider
-            AccountRow.value(words("settings.account_id"), id)
+            AccountRow.value(words.line("settings.account_id"), id)
         }
         if let email = model.me?.signedInAs {
             AccountRow.divider
-            AccountRow.value(words("settings.signed_in_as"), email)
+            AccountRow.value(words.line("settings.signed_in_as"), email)
         }
     }
 
     /// The account's zone, which a Card's day ends by and every time is read in.
     @ViewBuilder private var zone: some View {
-        AccountRow.link(words("settings.time_zone_title"), value: model.zone, openZone)
+        AccountRow.link(words.line("settings.time_zone_title"), value: model.zone, openZone)
         let device = TimeZone.current.identifier
         if AccountZone.offersDevice(model.me, device: device) {
             AccountRow.divider
-            AccountRow.action(words("settings.use_device_zone", ["device": words("device.mac"), "identifier": device]), color: Theme.amberText) {
+            AccountRow.action(words.line("settings.use_device_zone", ["device": words("device.mac"), "identifier": device]), color: Theme.amberText) {
                 Task { await model.saveZone(device, words: words) }
             }
             .disabled(model.savingZone)
@@ -67,13 +67,13 @@ struct KiffAccountPage: View {
     /// Delete account…, in red, apart from every everyday action, and what it deletes.
     @ViewBuilder private var delete: some View {
         AccountGroup(nil) {
-            AccountRow.action(words("settings.delete_account.row"), color: Theme.no) { deleteRefused = true }
+            AccountRow.action(words.line("settings.delete_account.row"), color: Theme.no) { deleteRefused = true }
             if deleteRefused {
-                Text(words("approval.device_can_not_approve_approve")).font(.system(size: 13)).foregroundColor(Theme.no)
+                Text(words.line("approval.device_can_not_approve_approve")).font(.system(size: 13)).foregroundColor(Theme.no)
                     .fixedSize(horizontal: false, vertical: true).padding(.bottom, 10)
             }
         }
-        AccountRow.footer(words("sign_in.deletes_every_taf_runs_chats"))
+        AccountRow.footer(words.line("sign_in.deletes_every_taf_runs_chats"))
     }
 }
 
@@ -88,7 +88,7 @@ struct TimeZonePicker: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                Text(words("settings.time_zone_title")).font(.system(size: 34, weight: .bold)).foregroundColor(Theme.ink)
+                Text(words.line("settings.time_zone_title")).font(.system(size: 34, weight: .bold)).foregroundColor(Theme.ink)
                     .accessibilityAddTraits(.isHeader)
                 search
                 AccountGroup(nil) { device }
@@ -112,9 +112,9 @@ struct TimeZonePicker: View {
     private var search: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").font(.system(size: 13)).foregroundColor(Theme.dim).accessibilityHidden(true)
-            TextField(words("settings.find_time_zone"), text: $query)
+            TextField(words.line("settings.find_time_zone"), text: $query)
                 .textFieldStyle(.plain).font(.system(size: 15))
-                .accessibilityLabel(words("settings.search_time_zones"))
+                .accessibilityLabel(words.line("settings.search_time_zones"))
         }
         .padding(.horizontal, 10).padding(.vertical, 7)
         .background(RoundedRectangle(cornerRadius: 9).fill(Theme.raised))
@@ -123,7 +123,7 @@ struct TimeZonePicker: View {
 
     @ViewBuilder private var device: some View {
         let zone = TimeZone.current.identifier
-        AccountRow.action(words("settings.use_device_zone", ["device": words("device.mac"), "identifier": zone]), color: Theme.amberText) {
+        AccountRow.action(words.line("settings.use_device_zone", ["device": words("device.mac"), "identifier": zone]), color: Theme.amberText) {
             Task { await model.saveZone(zone, words: words) }
         }
         .disabled(model.savingZone)

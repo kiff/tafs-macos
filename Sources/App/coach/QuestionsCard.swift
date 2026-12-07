@@ -19,8 +19,8 @@ struct QuestionsCard: View {
     var body: some View {
         if chatting {
             HStack(spacing: 8) {
-                Text(words("coach.questions.talking")).font(.system(size: 13)).foregroundColor(Theme.soft)
-                Button(words("coach.questions.show_again")) { chatting = false }
+                Text(words.line("coach.questions.talking")).font(.system(size: 13)).foregroundColor(Theme.soft)
+                Button(words.line("coach.questions.show_again")) { chatting = false }
                     .buttonStyle(.plain).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.coach)
             }
         } else {
@@ -31,7 +31,7 @@ struct QuestionsCard: View {
                 HStack {
                     Eyebrow(text: card.title ?? words("coach.setup_needs"))
                     Spacer()
-                    Text(words("coach.questions.answered_of", ["answered": words.number(answeredCount), "total": words.number(questions.count)]))
+                    Text(words.line("coach.questions.answered_of", ["answered": words.number(answeredCount), "total": words.number(questions.count)]))
                         .font(Theme.mono(12)).foregroundColor(Theme.dim)
                 }
                 ForEach(Array(questions.enumerated()), id: \.element.id) { i, q in
@@ -53,12 +53,12 @@ struct QuestionsCard: View {
     /// Send answers, once every question has one, and Chat about this.
     private var actions: some View {
         HStack(spacing: 12) {
-            Button { send() } label: { Text(words(busy ? "coach.answering" : "coach.questions.send")) }
+            Button { send() } label: { Text(words.line(busy ? "coach.answering" : "coach.questions.send")) }
                 .buttonStyle(PrimaryButtonStyle())
                 .frame(maxWidth: 260)
                 .disabled(answeredCount < questions.count || busy)
             Button { chatting = true } label: {
-                Label(words("coach.questions.chat_about"), systemImage: "bubble.left")
+                Label(words.line("coach.questions.chat_about"), systemImage: "bubble.left")
                     .font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.coach)
             }
             .buttonStyle(.plain)
@@ -83,12 +83,12 @@ struct QuestionsCard: View {
                 }
             }
             if selection.ownOpen.contains(q.id) {
-                TextField(words("coach.own_answer"), text: Binding(get: { selection.own[q.id] ?? "" }, set: { selection.own[q.id] = $0 }))
+                TextField(words.line("coach.own_answer"), text: Binding(get: { selection.own[q.id] ?? "" }, set: { selection.own[q.id] = $0 }))
                     .textFieldStyle(.plain).font(.system(size: 15))
                     .padding(.horizontal, 14).padding(.vertical, 12)
                     .background(RoundedRectangle(cornerRadius: 12).fill(Theme.panel))
                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.coach))
-                    .accessibilityLabel(words("coach.questions.own_answer_to", ["text": q.text]))
+                    .accessibilityLabel(words.line("coach.questions.own_answer_to", ["text": q.text]))
             }
             if let note = q.note, !note.isEmpty {
                 Text(verbatim: note).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)

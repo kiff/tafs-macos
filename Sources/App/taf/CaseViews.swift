@@ -58,7 +58,7 @@ struct CaseThreadView: View {
             if let draft = view.proposal?.draft { draftPanel(draft) }
             if replying { box($own, id: "case.own_reply") }
             if asking {
-                Text(verbatim: words("door.what_should_it_do")).font(.system(size: 13)).foregroundColor(Theme.soft)
+                Text(verbatim: words.line("door.what_should_it_do")).font(.system(size: 13)).foregroundColor(Theme.soft)
                 box($say, id: "case.say")
             }
             if let error = doors.error {
@@ -80,7 +80,7 @@ struct CaseThreadView: View {
                 .accessibilityIdentifier("case.concern")
         }
         if view.proposal?.concernsUnread == true {
-            Text(verbatim: words("door.held_reason_unread")).font(.system(size: 13)).foregroundColor(Theme.amberText)
+            Text(verbatim: words.line("door.held_reason_unread")).font(.system(size: 13)).foregroundColor(Theme.amberText)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("case.concern_unread")
         }
@@ -174,7 +174,7 @@ struct CaseMessageCard: View {
                     Text(verbatim: name).font(.system(size: 12)).foregroundColor(Theme.soft).lineLimit(1)
                 }
             } else if let count = message.attachments, count > 0 {
-                Text(words.count("door.knock.attachments", count)).font(.system(size: 12)).foregroundColor(Theme.dim)
+                Text(words.lineCount("door.knock.attachments", count)).font(.system(size: 12)).foregroundColor(Theme.dim)
             }
         }
         .accessibilityIdentifier(message.dir == "in" ? "case.message_in" : "case.message_out")

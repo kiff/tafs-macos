@@ -48,12 +48,12 @@ struct CoachChatsSheet: View {
         .background(Theme.background)
         .task { await model.loadChats() }
         .task { await watch.load() }
-        .confirmationDialog(words("coach.chats.archive_title"), isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
+        .confirmationDialog(words.line("coach.chats.archive_title"), isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
                             titleVisibility: .visible, presenting: confirming) { chat in
-            Button(words("coach.chats.archive")) { archive(chat.session) }
-            Button(words("common.cancel"), role: .cancel) {}
+            Button(words.line("coach.chats.archive")) { archive(chat.session) }
+            Button(words.line("common.cancel"), role: .cancel) {}
         } message: { _ in
-            Text(words("coach.chats.archive_body"))
+            Text(words.line("coach.chats.archive_body"))
         }
         .background(EmptyView().confirmationDialog(model.deleteWords?.confirmTitle ?? "",
                                                    isPresented: Binding(get: { deleting != nil && model.deleteWords != nil },
@@ -62,7 +62,7 @@ struct CoachChatsSheet: View {
             if let delete = model.deleteWords {
                 Button(delete.confirmButton, role: .destructive) { remove(chat.session) }
             }
-            Button(words("common.cancel"), role: .cancel) {}
+            Button(words.line("common.cancel"), role: .cancel) {}
         } message: { chat in
             Text(verbatim: "\(chat.title)\n\n\(model.deleteWords?.confirmBody ?? "")")
         })
@@ -72,12 +72,12 @@ struct CoachChatsSheet: View {
     private var title: some View {
         HStack(spacing: 10) {
             if archived || watchDay != nil {
-                Button(words("coach.chats.back")) { archived = false; watchDay = nil; notMoved = nil }.buttonStyle(.plain).foregroundColor(Theme.coach)
+                Button(words.line("coach.chats.back")) { archived = false; watchDay = nil; notMoved = nil }.buttonStyle(.plain).foregroundColor(Theme.coach)
             }
             Text(verbatim: heading).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
-            Button(words("record.filter.done")) { dismiss() }.keyboardShortcut(.cancelAction)
+            Button(words.line("record.filter.done")) { dismiss() }.keyboardShortcut(.cancelAction)
         }
         .padding(.horizontal, 20).padding(.vertical, 14)
     }
@@ -98,7 +98,7 @@ struct CoachChatsSheet: View {
                 }
                 if !watch.days.isEmpty { watchSection }
                 Button { archived = true; notMoved = nil } label: {
-                    Label(words("coach.chats.archived"), systemImage: "archivebox").font(.system(size: 15)).foregroundColor(Theme.ink)
+                    Label(words.line("coach.chats.archived"), systemImage: "archivebox").font(.system(size: 15)).foregroundColor(Theme.ink)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 14).padding(.vertical, 10)
                         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.panel))
@@ -110,7 +110,7 @@ struct CoachChatsSheet: View {
         }
         .overlay {
             if model.chats.isEmpty {
-                Text(words("coach.chats.none")).font(.system(size: 14)).foregroundColor(Theme.dim)
+                Text(words.line("coach.chats.none")).font(.system(size: 14)).foregroundColor(Theme.dim)
             }
         }
     }
@@ -119,7 +119,7 @@ struct CoachChatsSheet: View {
     /// the chats started here. Each opens that day, read only.
     private var watchSection: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Eyebrow(text: words("coach.chats.from_your_watch")).padding(.top, 10)
+            Eyebrow(text: words.line("coach.chats.from_your_watch")).padding(.top, 10)
             ForEach(watch.days) { day in
                 Button { watchDay = day.date } label: {
                     HStack {
@@ -151,7 +151,7 @@ struct CoachChatsSheet: View {
         }
         .overlay {
             if model.archivedChats.isEmpty {
-                Text(words("coach.chats.nothing_archived")).font(.system(size: 14)).foregroundColor(Theme.dim)
+                Text(words.line("coach.chats.nothing_archived")).font(.system(size: 14)).foregroundColor(Theme.dim)
             }
         }
         .task { await model.loadArchivedChats() }
@@ -246,7 +246,7 @@ private struct WatchDayView: View {
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity)
                 case .failed(let why):
                     Text(verbatim: why).font(.system(size: 14)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
-                    Button(words("common.try_again")) { Task { await model.open(date) } }
+                    Button(words.line("common.try_again")) { Task { await model.open(date) } }
                 case .loaded(let turns):
                     ForEach(turns) { turn in
                         WatchTurnRow(turn: turn).padding(.leading, turn.replyTo == nil ? 0 : 16)
@@ -269,7 +269,7 @@ struct WatchTurnRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Text(words("coach.chats.sent_from_your_watch"))
+                Text(words.line("coach.chats.sent_from_your_watch"))
                 if let at = WatchDays.time(turn.saidAt, locale: words.formatLocale) { Text(verbatim: "· " + at) }
             }
             .font(.system(size: 12)).foregroundColor(Theme.dim)

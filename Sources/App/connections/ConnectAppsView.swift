@@ -325,7 +325,7 @@ struct ConnectAppsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top) {
-                    ScreenTitle(title: words("connect.apps.title"), size: 34, rounded: false)
+                    ScreenTitle(title: words.line("connect.apps.title"), size: 34, rounded: false)
                     Spacer()
                     // Search sits at the top right, as on the iPad, for the apps only.
                     if model.tab == .apps { search }
@@ -336,9 +336,9 @@ struct ConnectAppsView: View {
                 case .loading:
                     ProgressView().controlSize(.small)
                 case .unread(let why):
-                    Text(words("home.couldnt_load_from_kiff")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.no)
+                    Text(words.line("home.couldnt_load_from_kiff")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.no)
                     Text(verbatim: why).font(.system(size: 13)).foregroundColor(Theme.soft)
-                    Button(words("common.try_again")) { Task { await model.load() } }
+                    Button(words.line("common.try_again")) { Task { await model.load() } }
                 case .loaded where model.tab == .browsers:
                     browsers
                 case .loaded:
@@ -355,7 +355,7 @@ struct ConnectAppsView: View {
         .sheet(isPresented: $pairingChrome) {
             if let chromes {
                 VStack(spacing: 0) {
-                    HStack { Spacer(); Button(words("common.done")) { pairingChrome = false }.keyboardShortcut(.cancelAction) }.padding(12)
+                    HStack { Spacer(); Button(words.line("common.done")) { pairingChrome = false }.keyboardShortcut(.cancelAction) }.padding(12)
                     ChromesView(model: chromes)
                 }
                 .frame(minWidth: 520, minHeight: 420)
@@ -383,7 +383,7 @@ struct ConnectAppsView: View {
     private var search: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").font(.system(size: 14)).foregroundColor(Theme.soft)
-            TextField(words("connect.apps.search"), text: $model.search).textFieldStyle(.plain).font(.system(size: 14))
+            TextField(words.line("connect.apps.search"), text: $model.search).textFieldStyle(.plain).font(.system(size: 14))
                 .onSubmit { Task { await model.load() } }
         }
         .padding(.horizontal, 14).frame(width: 240, height: 36)
@@ -394,11 +394,11 @@ struct ConnectAppsView: View {
     private var tabs: some View {
         VStack(alignment: .leading, spacing: 6) {
             Picker("", selection: $model.tab) {
-                Text(words("connect.v2.apps")).tag(ConnectAppsModel.Tab.apps)
-                Text(words("connect.v2.browsers")).tag(ConnectAppsModel.Tab.browsers)
+                Text(words.line("connect.v2.apps")).tag(ConnectAppsModel.Tab.apps)
+                Text(words.line("connect.v2.browsers")).tag(ConnectAppsModel.Tab.browsers)
             }
             .pickerStyle(.segmented).labelsHidden().frame(width: 260)
-            Text(words(model.tab == .apps ? "connect.v2.apps_subtitle" : "connect.v2.browsers_subtitle"))
+            Text(words.line(model.tab == .apps ? "connect.v2.apps_subtitle" : "connect.v2.browsers_subtitle"))
                 .font(.system(size: 13)).foregroundColor(Theme.soft)
         }
     }
@@ -419,7 +419,7 @@ struct ConnectAppsView: View {
 
     @ViewBuilder private var appsTab: some View {
         if model.apps.isEmpty, !model.partial {
-            Text(words("connect.apps.none")).font(.system(size: 14)).foregroundColor(Theme.soft)
+            Text(words.line("connect.apps.none")).font(.system(size: 14)).foregroundColor(Theme.soft)
         }
         if !model.yours.isEmpty {
             heading(words("connect.apps.yours"))
@@ -439,7 +439,7 @@ struct ConnectAppsView: View {
             panel {
                 // Connecting needs a taf: said over the apps to connect, never over Yours.
                 if Apps.saysMakeATaf(discover: model.discover, forTaf: false, connectable: connectable) {
-                    Text(words("connect.apps_connect_taf_make_one")).font(.system(size: 13)).foregroundColor(Theme.dim)
+                    Text(words.line("connect.apps_connect_taf_make_one")).font(.system(size: 13)).foregroundColor(Theme.dim)
                         .fixedSize(horizontal: false, vertical: true).padding(.top, 12)
                 }
                 // The headings sit over Discover when there is no Yours above it.
@@ -452,12 +452,12 @@ struct ConnectAppsView: View {
             }
         }
         if model.canContinue {
-            Button(words("connect.apps.more")) { Task { await model.more() } }
+            Button(words.line("connect.apps.more")) { Task { await model.more() } }
                 .buttonStyle(.plain).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.amberText)
         }
         // Only when Coach can connect an app that isn't listed, as on the iPad.
         if model.byKey {
-            Button(words("connect.apps.not_listed"), action: openCoach)
+            Button(words.line("connect.apps.not_listed"), action: openCoach)
                 .buttonStyle(.plain).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.amberText)
         }
     }
@@ -510,7 +510,7 @@ struct ConnectAppsView: View {
                 }
             }
             .frame(minWidth: 200, maxWidth: .infinity, alignment: .leading)
-            Text(words(app.howKey)).font(.system(size: 14)).foregroundColor(Theme.soft)
+            Text(words.line(app.howKey)).font(.system(size: 14)).foregroundColor(Theme.soft)
                 .frame(width: Self.how, alignment: .leading)
             Text(verbatim: yours ? (app.whose ?? "") : "").font(.system(size: 14)).foregroundColor(Theme.soft)
                 .frame(width: Self.whose, alignment: .leading)
@@ -543,16 +543,16 @@ struct ConnectAppsView: View {
     /// The Status column's words, as the iPad's: Sign in again, Connected, an operator's setup line, and which tafs use it.
     @ViewBuilder private func statusWords(_ app: Apps.App, yours: Bool, setup: Bool) -> some View {
         if app.needsReconnect {
-            Text(words("connect.sign_in_again")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.amberText)
+            Text(words.line("connect.sign_in_again")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.amberText)
                 .fixedSize(horizontal: false, vertical: true)
         } else if app.isSignedIn {
             // Where it stands and what's next, in the shared words, with who uses it under it (`used_by_words`). From a tafs
             // cloud before that: its line without how it connects, which is its own column here, so "Sign in" shows once.
-            Text(verbatim: app.usedByWords != nil ? words("connect.signed_in_row") : Self.statusLine(app.line) ?? words("connect.signed_in_row"))
+            Text(verbatim: app.usedByWords != nil ? words.line("connect.signed_in_row") : Self.statusLine(app.line) ?? words.line("connect.signed_in_row"))
                 .font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.amberText)
                 .fixedSize(horizontal: false, vertical: true)
         } else if app.isYours {
-            Text(words("connect.status.connected")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ok)
+            Text(words.line("connect.status.connected")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ok)
         } else if setup, let line = app.words {
             // For an app an operator sets up first: tafs cloud's own line, in its status.
             Text(verbatim: line).font(.system(size: 13)).foregroundColor(Theme.soft).lineLimit(2)
@@ -562,7 +562,7 @@ struct ConnectAppsView: View {
         if yours, let usage = app.usageWords {
             Text(verbatim: usage).font(.system(size: 12)).foregroundColor(Theme.dim).lineLimit(2)
         } else if yours, app.usedByWords == nil, !app.usedBy.isEmpty {
-            Text(words("connect.apps.used_by", ["tafs": words.list(app.usedBy)])).font(.system(size: 12)).foregroundColor(Theme.dim).lineLimit(2)
+            Text(words.line("connect.apps.used_by", ["tafs": words.list(app.usedBy)])).font(.system(size: 12)).foregroundColor(Theme.dim).lineLimit(2)
         }
     }
 
@@ -593,11 +593,11 @@ struct ConnectAppsView: View {
             EmptyView()
         } else if app.isConnected {
             Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ok)
-                .accessibilityLabel(words("connect.status.connected"))
+                .accessibilityLabel(words.line("connect.status.connected"))
         } else {
             // A taf to pick: the Connect sheet. No taf needs it: Coach sets one up, as before.
             Button { Apps.route(app, connectable: connectable) == .ask ? (connecting = app) : openCoach() } label: {
-                Text(words(Apps.buttonKey(app, connectable: connectable))).padding(.horizontal, 16)
+                Text(words.line(Apps.buttonKey(app, connectable: connectable))).padding(.horizontal, 16)
             }
             .buttonStyle(OutlineButtonStyle())
             .fixedSize()
@@ -615,7 +615,7 @@ struct ConnectAppsView: View {
                     .frame(width: Self.chevron, height: 24).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(words("connect.apps.your_connections", ["app": app.name]))
+            .accessibilityLabel(words.line("connect.apps.your_connections", ["app": app.name]))
         } else {
             Color.clear.frame(width: Self.chevron, height: 1)
         }
@@ -661,7 +661,7 @@ struct WayCard: View {
                         .accessibilityIdentifier("connect.way.reason." + way.way)
                 }
                 if let pair {
-                    Button(words("chrome.pair"), action: pair).buttonStyle(OutlineButtonStyle()).padding(.top, 6)
+                    Button(words.line("chrome.pair"), action: pair).buttonStyle(OutlineButtonStyle()).padding(.top, 6)
                         .accessibilityIdentifier("connect.way.pair-chrome")
                 }
             }

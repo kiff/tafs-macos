@@ -311,7 +311,7 @@ struct UsageView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 // The screen's name sits small and centred at the top, as on the iPad.
-                Text(words("usage.title")).font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.ink)
+                Text(words.line("usage.title")).font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.ink)
                     .frame(maxWidth: .infinity).padding(.top, 18).padding(.bottom, 8)
                     .accessibilityAddTraits(.isHeader)
                 panel(stroke: balanceStroke) { balance }
@@ -327,7 +327,7 @@ struct UsageView: View {
                     requestsPanel(u)
                 }
                 panel {
-                    Eyebrow(text: words("usage.credits"))
+                    Eyebrow(text: words.line("usage.credits"))
                     periods
                     creditsTotal
                 }
@@ -372,7 +372,7 @@ struct UsageView: View {
             panel {
                 Button { showingPlans = true } label: {
                     HStack {
-                        Text(words(onAPlan ? "usage.change_plan" : "usage.choose_plan"))
+                        Text(words.line(onAPlan ? "usage.change_plan" : "usage.choose_plan"))
                             .font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.forward").font(.system(size: 13)).foregroundColor(Theme.soft)
@@ -387,7 +387,7 @@ struct UsageView: View {
 
     /// "Get {name} on kiff.dev": kiff.dev's page for it, opened in the browser (`WebCheckout.upgradeURL`).
     private func onWeb(_ name: String, _ item: WebCheckout, id: String) -> some View {
-        Button(words("billing.tier_on_web", ["plan": name])) {
+        Button(words.line("billing.tier_on_web", ["plan": name])) {
             if let url = model.upgradeURL(item) { NSWorkspace.shared.open(url) }
         }
         .buttonStyle(.plain).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.amberText)
@@ -398,19 +398,19 @@ struct UsageView: View {
         if let line = u.billingLine {
             panel {
                 HStack {
-                    Text(words(line)).font(.system(size: 15)).foregroundColor(Theme.ink)
+                    Text(words.line(line)).font(.system(size: 15)).foregroundColor(Theme.ink)
                     Spacer()
                     if u.managedByApple {
-                        Button(words("usage.manage")) { NSWorkspace.shared.open(KIFFUsage.appleSubscriptions) }
+                        Button(words.line("usage.manage")) { NSWorkspace.shared.open(KIFFUsage.appleSubscriptions) }
                             .buttonStyle(.plain).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.amberText)
                     }
                 }
                 if let until = u.soloStillRenews {
                     HStack(alignment: .firstTextBaseline) {
-                        Text(words("usage.company_billed_kiff_solo_bought", ["time": AppDates.formatter(words, date: .long).string(from: until)]))
+                        Text(words.line("usage.company_billed_kiff_solo_bought", ["time": AppDates.formatter(words, date: .long).string(from: until)]))
                             .font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 8)
-                        Button(words("usage.cancel_solo")) { NSWorkspace.shared.open(KIFFUsage.appleSubscriptions) }
+                        Button(words.line("usage.cancel_solo")) { NSWorkspace.shared.open(KIFFUsage.appleSubscriptions) }
                             .buttonStyle(.plain).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.amberText)
                     }
                 }
@@ -425,10 +425,10 @@ struct UsageView: View {
         if !managesBilling {
             if let mine = Self.waiting(u, managesBilling: false) {
                 panel {
-                    Eyebrow(text: words("usage.requests.waiting"))
-                    Text(words("usage.admin_answers", ["detail": Self.askedLine(mine, words: words)])).font(.system(size: 15)).foregroundColor(Theme.ink)
+                    Eyebrow(text: words.line("usage.requests.waiting"))
+                    Text(words.line("usage.admin_answers", ["detail": Self.askedLine(mine, words: words)])).font(.system(size: 15)).foregroundColor(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
-                    Button(words("usage.requests.withdraw")) { Task { await model.withdrawRequest(mine) } }.buttonStyle(OutlineButtonStyle())
+                    Button(words.line("usage.requests.withdraw")) { Task { await model.withdrawRequest(mine) } }.buttonStyle(OutlineButtonStyle())
                 }
             } else {
                 if let answer = Self.lastAnswer(u, managesBilling: false, words: words) {
@@ -436,9 +436,9 @@ struct UsageView: View {
                 }
                 if Self.asks(u) != nil {
                     if balanceWaiting {
-                        Button(words("usage.requests.ask_admin")) { asking = true }.buttonStyle(PrimaryButtonStyle())
+                        Button(words.line("usage.requests.ask_admin")) { asking = true }.buttonStyle(PrimaryButtonStyle())
                     } else {
-                        Button(words("usage.requests.ask_admin")) { asking = true }.buttonStyle(OutlineButtonStyle())
+                        Button(words.line("usage.requests.ask_admin")) { asking = true }.buttonStyle(OutlineButtonStyle())
                     }
                 }
             }
@@ -453,7 +453,7 @@ struct UsageView: View {
         let open = Self.openRequests(u, managesBilling: managesBilling)
         if !open.isEmpty {
             panel(stroke: Theme.amber.opacity(0.5)) {
-                Eyebrow(text: words("usage.requests.title"), color: Theme.amber)
+                Eyebrow(text: words.line("usage.requests.title"), color: Theme.amber)
                 ForEach(open) { r in requestRow(r, in: u) }
             }
         }
@@ -474,11 +474,11 @@ struct UsageView: View {
                 // A member's raise request is answered by raising: one raise answers every open one, only
                 // where tafs cloud offers it, as the iPad's `answerRaise`.
                 if r.kind == "raise", model.offersRaise, !model.balanceStale {
-                    Button(words("usage.raise_limit_button")) { Task { await model.raiseLimit(managesBilling: managesBilling) } }
+                    Button(words.line("usage.raise_limit_button")) { Task { await model.raiseLimit(managesBilling: managesBilling) } }
                         .buttonStyle(PrimaryButtonStyle())
                         .disabled(model.raising)
                 }
-                Button(words("usage.requests.decline")) { declining = r }.buttonStyle(OutlineButtonStyle())
+                Button(words.line("usage.requests.decline")) { declining = r }.buttonStyle(OutlineButtonStyle())
             }
         }
     }
@@ -516,14 +516,14 @@ struct UsageView: View {
     /// raise, until the balance is read again, only Read it again. Each click confirms first (Touch ID or the password).
     @ViewBuilder private func raiseRow(_ balance: Usage.Balance) -> some View {
         if model.balanceStale {
-            Text(words("usage.raised_unread")).font(.system(size: 14)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
-            Button(words("usage.read_again")) { Task { await model.readAfterRaise() } }
+            Text(words.line("usage.raised_unread")).font(.system(size: 14)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            Button(words.line("usage.read_again")) { Task { await model.readAfterRaise() } }
                 .buttonStyle(OutlineButtonStyle())
                 .accessibilityIdentifier("balance-read-again")
         } else if managesBilling, let raise = balance.raise, !raise.drawn {
             // The limit now can't be drawn (no currency, or one ISO gives no digits): no Raise, as Windows and Linux,
             // since the raise signs a `from_cents` the owner wouldn't see.
-            Text(words("card.limit_can_not_raised_right")).font(.system(size: 13)).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true)
+            Text(words.line("card.limit_can_not_raised_right")).font(.system(size: 13)).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true)
         } else if managesBilling, let raise = balance.raise {
             // The limit now, before the click, beside the offer's words for the new one, as the iPad's: from the signed
             // `from_cents` in the account's currency.
@@ -547,13 +547,13 @@ struct UsageView: View {
         case .loading:
             reading
         case .unread(let why):
-            Text(words("usage.balance_not_read", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
+            Text(words.line("usage.balance_not_read", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
         case .loaded(let balance):
             Text(verbatim: balance.words).font(.system(size: 17, weight: .semibold)).foregroundColor(balance.waiting ? Theme.no : Theme.ink)
             if let meter = balance.meter {
                 Meter(fraction: Double(meter) / 100, color: balance.state == "ok" ? Theme.ok : Theme.amber)
                     .accessibilityElement()
-                    .accessibilityLabel(words("usage.label"))
+                    .accessibilityLabel(words.line("usage.label"))
                     .accessibilityValue(words.number(meter) + " %")
             }
             if let detail = balance.detail { Text(verbatim: detail).font(.system(size: 14)).foregroundColor(Theme.soft) }
@@ -571,10 +571,10 @@ struct UsageView: View {
             if managesBilling, buying.phone {
                 Divider().padding(.vertical, 2)
                 // What credits buy, before where to buy them, as the iPad's Add credits says it (kiff/tafs#2177).
-                Text(words(Usage.creditsBuyKey)).font(.system(size: 14)).foregroundColor(Theme.ink)
+                Text(words.line(Usage.creditsBuyKey)).font(.system(size: 14)).foregroundColor(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("usage.credits_buy")
-                Text(words("billing.buy_on_phone")).font(.system(size: 14)).foregroundColor(Theme.soft)
+                Text(words.line("billing.buy_on_phone")).font(.system(size: 14)).foregroundColor(Theme.soft)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("usage.buy_on_phone")
                 // The credit packs on kiff.dev too, exactly those KIFF says kiff.dev sells this reader (`can_buy.web.packs`).
@@ -582,7 +582,7 @@ struct UsageView: View {
                     onWeb(pack.name, .pack(pack.id), id: "usage.pack_on_web.\(pack.id)")
                 }
                 if buying.team {
-                    Link(words("billing.team_on_web"), destination: Usage.teamCheckout)
+                    Link(words.line("billing.team_on_web"), destination: Usage.teamCheckout)
                         .font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.amberText)
                         .accessibilityIdentifier("usage.team_on_web")
                 }
@@ -617,7 +617,7 @@ struct UsageView: View {
         case .loading:
             reading
         case .unread(let why):
-            Text(words("usage.credits_not_read", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
+            Text(words.line("usage.credits_not_read", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
         case .loaded(let credits):
             Text(verbatim: credits.words).font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.ink)
         }
@@ -669,7 +669,7 @@ struct UsageView: View {
     private var reading: some View {
         HStack(spacing: 8) {
             ProgressView().controlSize(.small)
-            Text(words("usage.reading")).font(.system(size: 14)).foregroundColor(Theme.soft)
+            Text(words.line("usage.reading")).font(.system(size: 14)).foregroundColor(Theme.soft)
         }
     }
 }

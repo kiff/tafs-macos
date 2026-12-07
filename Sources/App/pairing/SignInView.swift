@@ -74,7 +74,7 @@ struct SignInView: View {
                 if let raised = Onboarding.raisedAgeLine(region: region, ages: ages, words: words) { note(raised, size: 12) }
             }
             if let trySample, model.session == nil {
-                Button(words("sample.try_it"), action: trySample).buttonStyle(OutlineButtonStyle())
+                Button(words.line("sample.try_it"), action: trySample).buttonStyle(OutlineButtonStyle())
                     .accessibilityIdentifier("welcome.try_sample")
             }
         }
@@ -138,7 +138,7 @@ struct SignInView: View {
         default:
             SignInArt.phone()
             title(phoneTitle)
-            ProgressView().controlSize(.small).accessibilityLabel(words("sign_in.pair_waiting"))
+            ProgressView().controlSize(.small).accessibilityLabel(words.line("sign_in.pair_waiting"))
         }
         if model.session != nil { back }
     }
@@ -154,7 +154,7 @@ struct SignInView: View {
                 .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
                 .accessibilityLabel(phoneTitle)
         }
-        Label(words("sign_in.scan_with_tafs"), systemImage: "viewfinder").font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
+        Label(words.line("sign_in.scan_with_tafs"), systemImage: "viewfinder").font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
         note(words("sign_in.pair_how", ["account": words("settings.title"), "devices": words("settings.devices.title"), "add": words("settings.devices.pair")]))
         codePanel(SignInPlan.codeLines(eyebrow: words("sign_in.your_code"), check: code.check, name: model.deviceName,
                                        waiting: words("sign_in.pair_waiting")))
@@ -184,7 +184,7 @@ struct SignInView: View {
     }
 
     private func title(_ text: String, size: CGFloat = 28) -> some View {
-        Text(text).font(Theme.display(size)).foregroundColor(Theme.ink).multilineTextAlignment(.center)
+        Text(words.drawn(text)).font(Theme.display(size)).foregroundColor(Theme.ink).multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
     }
 
@@ -215,7 +215,7 @@ struct SignInView: View {
     }
 
     private var back: some View {
-        Button(words("common.cancel")) { model.cancel() }
+        Button(words.line("common.cancel")) { model.cancel() }
             .buttonStyle(.plain).font(.system(size: 14)).foregroundColor(Theme.soft)
             .keyboardShortcut(.cancelAction)
     }

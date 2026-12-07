@@ -47,7 +47,7 @@ let coachDriveTests: [Test] = [
         let source = try String(contentsOf: URL(fileURLWithPath: "Sources/App/coach/DriveViews.swift"), encoding: .utf8)
         try expect(!source.contains("Button"), "no button on a drive's card")
         try expect(!source.contains("answer("), "nothing answered")
-        try expect(source.contains(#"words("approval.security_key.on_phone")"#), "approve on the phone")
+        try expect((source.contains(#"words("approval.security_key.on_phone")"#) || source.contains(#"words.line("approval.security_key.on_phone")"#)), "approve on the phone")
         let view = try String(contentsOf: URL(fileURLWithPath: "Sources/App/coach/CoachView.swift"), encoding: .utf8)
         try expect(view.contains("DriveAsk(card: card, state: model.drive(card))"), "the card is drawn")
         try expect(view.contains("DriveRecap(drive: drive)"), "what Coach did is drawn")

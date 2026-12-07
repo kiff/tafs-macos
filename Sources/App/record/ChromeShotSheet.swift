@@ -32,9 +32,9 @@ struct ChromeShotSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(words("chrome.shot_title")).font(Theme.display(22)).foregroundColor(Theme.ink)
+                Text(words.line("chrome.shot_title")).font(Theme.display(22)).foregroundColor(Theme.ink)
                 Spacer()
-                Button(words("common.done"), action: close).keyboardShortcut(.cancelAction)
+                Button(words.line("common.done"), action: close).keyboardShortcut(.cancelAction)
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
@@ -46,15 +46,15 @@ struct ChromeShotSheet: View {
                             .resizable().scaledToFit()
                             .frame(maxWidth: .infinity)
                             .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.dim.opacity(0.3)))
-                            .accessibilityLabel(Text(words("chrome.shot_title")))
+                            .accessibilityLabel(Text(words.line("chrome.shot_title")))
                             .accessibilityIdentifier("chrome.shot.image")
                         Text(verbatim: AccountTime(timeZone).zonedShown(shot.takenAt, date: .abbreviated, time: .standard, words: words))
                             .font(.system(size: 13)).foregroundColor(Theme.dim)
-                        Text(words("chrome.shot_kept")).font(.system(size: 13)).foregroundColor(Theme.dim)
+                        Text(words.line("chrome.shot_kept")).font(.system(size: 13)).foregroundColor(Theme.dim)
                     case .none:
-                        Text(words("chrome.shot_none")).font(.system(size: 15)).foregroundColor(Theme.dim)
+                        Text(words.line("chrome.shot_none")).font(.system(size: 15)).foregroundColor(Theme.dim)
                     case .failed:
-                        Text(words("chrome.shot_failed")).font(.system(size: 15)).foregroundColor(Theme.no)
+                        Text(words.line("chrome.shot_failed")).font(.system(size: 15)).foregroundColor(Theme.no)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

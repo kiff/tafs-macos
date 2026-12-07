@@ -30,7 +30,7 @@ struct TafWorkPanel: View {
 
     private var panel: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Eyebrow(text: words("taf.its_work"))
+            Eyebrow(text: words.line("taf.its_work"))
             if let line = model.work?.shownLine(health: health) {
                 Text(verbatim: line).font(.system(size: 15)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
             }
@@ -64,10 +64,10 @@ struct TafWorkPanel: View {
     private func promiseRow(_ hours: Int?) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
-                Text(words("work.answer_within")).font(.system(size: 15)).foregroundColor(Theme.ink)
+                Text(words.line("work.answer_within")).font(.system(size: 15)).foregroundColor(Theme.ink)
                 Spacer(minLength: 8)
                 Menu {
-                    Button(words("work.answer_within_none")) { if hours != nil { Task { await model.setPromise(hours: nil) } } }
+                    Button(words.line("work.answer_within_none")) { if hours != nil { Task { await model.setPromise(hours: nil) } } }
                     ForEach(TafWork.promiseChoices, id: \.self) { choice in
                         Button(TafWork.promise(choice, words: words)) { if choice != hours { Task { await model.setPromise(hours: choice) } } }
                     }
@@ -78,7 +78,7 @@ struct TafWorkPanel: View {
                 .fixedSize()
                 .accessibilityIdentifier("work.answer-within")
             }
-            Text(words("work.answer_within_line")).font(.system(size: 12)).foregroundColor(Theme.dim)
+            Text(words.line("work.answer_within_line")).font(.system(size: 12)).foregroundColor(Theme.dim)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -113,7 +113,7 @@ struct TafWorkPanel: View {
             .fixedSize(horizontal: false, vertical: true)
         if delivery.sendAgain, manages {
             let sending = model.sendingAgain.contains(run)
-            Button(words(sending ? "work.sending_again" : "work.send_again")) {
+            Button(words.line(sending ? "work.sending_again" : "work.send_again")) {
                 Task { await model.sendAgain(run: run, place: delivery.sendPlace) }
             }
             .buttonStyle(OutlineButtonStyle())

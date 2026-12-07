@@ -50,7 +50,7 @@ struct ReceiptSheet: View {
         ForEach(shots) { shot in
             Button { openedShot = shot } label: {
                 HStack {
-                    Label(words("chrome.shot_open"), systemImage: "photo")
+                    Label(words.line("chrome.shot_open"), systemImage: "photo")
                     if shots.count > 1 {
                         Spacer()
                         Text(verbatim: AccountTime(timeZone).zonedShown(shot.takenAt, date: .omitted, time: .standard, words: words))
@@ -77,7 +77,7 @@ struct ReceiptSheet: View {
                 Circle().fill(kindColor).frame(width: 10, height: 10).accessibilityHidden(true)
                 Text(verbatim: entry.receiptLabel(words)).font(.system(size: 14, weight: .semibold)).foregroundColor(kindColor)
                 Spacer()
-                Button(words("common.done")) { model.closeReceipt() }.keyboardShortcut(.cancelAction)
+                Button(words.line("common.done")) { model.closeReceipt() }.keyboardShortcut(.cancelAction)
             }
             Text(verbatim: [entry.title, entry.amountText].compactMap { $0 }.joined(separator: " · "))
                 .font(Theme.display(24)).foregroundColor(Theme.ink)
@@ -121,7 +121,7 @@ struct ReceiptSheet: View {
                 model.closeCase()
                 open(taf)
             } label: {
-                Text(words("record.open_taf_chat")).frame(maxWidth: .infinity)
+                Text(words.line("record.open_taf_chat")).frame(maxWidth: .infinity)
             }
             .buttonStyle(PrimaryButtonStyle())
         }
@@ -140,7 +140,7 @@ struct ReceiptSheet: View {
     /// matches the line.
     @ViewBuilder private var whatHappened: some View {
         if !steps.steps.isEmpty, ReceiptCheck.showsWhatHappened(model.receiptCheck, mismatch: mismatch != nil) {
-            Eyebrow(text: words("receipt.what_happened"))
+            Eyebrow(text: words.line("receipt.what_happened"))
             ForEach(Array(steps.steps.enumerated()), id: \.offset) { _, step in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: step.words.prefix(1).uppercased() + step.words.dropFirst()).font(.system(size: 14)).foregroundColor(Theme.ink)
@@ -156,21 +156,21 @@ struct ReceiptSheet: View {
     @ViewBuilder private var reportPanel: some View {
         let phase = model.reportPhase[entry.id] ?? .asking
         if phase == .done {
-            Text(words("record.report.done", ["taf": entry.taf.name])).font(.system(size: 15)).foregroundColor(Theme.ink)
+            Text(words.line("record.report.done", ["taf": entry.taf.name])).font(.system(size: 15)).foregroundColor(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("record.report.done")
         } else if entry.offersReport() {
             VStack(alignment: .leading, spacing: 10) {
-                Eyebrow(text: words("record.report.title"))
-                Text(words("record.report.intro", ["taf": entry.taf.name, "amount": entry.amountText ?? "", "date": reportDate]))
+                Eyebrow(text: words.line("record.report.title"))
+                Text(words.line("record.report.intro", ["taf": entry.taf.name, "amount": entry.amountText ?? "", "date": reportDate]))
                     .font(.system(size: 14)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 if phase == .failed {
-                    Text(words("record.report.failed")).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.no)
+                    Text(words.line("record.report.failed")).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.no)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Button { Task { await model.report(entry) } } label: {
                     HStack(spacing: 8) {
-                        Text(words("record.report.submit", ["taf": entry.taf.name]))
+                        Text(words.line("record.report.submit", ["taf": entry.taf.name]))
                         if phase == .sending { ProgressView().controlSize(.small) }
                     }
                 }
@@ -207,9 +207,9 @@ struct ReceiptSheet: View {
 
     private func verified(_ signer: String) -> some View {
         panel(stroke: Theme.ok) {
-            Label(words("receipt.checked_on_device", ["device": words("device.mac")]), systemImage: "checkmark.seal.fill")
+            Label(words.line("receipt.checked_on_device", ["device": words("device.mac")]), systemImage: "checkmark.seal.fill")
                 .font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ok)
-            Text(words("receipt.checked_why")).font(.system(size: 13)).foregroundColor(Theme.soft)
+            Text(words.line("receipt.checked_why")).font(.system(size: 13)).foregroundColor(Theme.soft)
             receiptFacts
             fullReceipt(signer: signer)
             copyButton
@@ -218,10 +218,10 @@ struct ReceiptSheet: View {
 
     private var notSignedYet: some View {
         panel(stroke: Theme.line) {
-            Text(words("receipt.not_signed_yet")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink)
-            Text(words("receipt.signs_within")).font(.system(size: 13)).foregroundColor(Theme.soft)
+            Text(words.line("receipt.not_signed_yet")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink)
+            Text(words.line("receipt.signs_within")).font(.system(size: 13)).foregroundColor(Theme.soft)
             if Date().timeIntervalSince(entry.at) > 10 * 60 {
-                Text(words("receipt.if_it_stays")).font(.system(size: 13)).foregroundColor(Theme.soft)
+                Text(words.line("receipt.if_it_stays")).font(.system(size: 13)).foregroundColor(Theme.soft)
                 Text(verbatim: entry.receipt?.traceID ?? "").font(.system(size: 11.5, design: .monospaced)).foregroundColor(Theme.dim).textSelection(.enabled)
             }
         }
@@ -229,10 +229,10 @@ struct ReceiptSheet: View {
 
     private func failed(_ what: String, why: String? = nil) -> some View {
         panel(stroke: Theme.no) {
-            Label(words("record.kiff_receipt_does_not_check"), systemImage: "xmark.seal.fill")
+            Label(words.line("record.kiff_receipt_does_not_check"), systemImage: "xmark.seal.fill")
                 .font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.no)
-            Text(what).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
-            if let why { Text(why).font(.system(size: 13)).foregroundColor(Theme.soft) }
+            Text(words.drawn(what)).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
+            if let why { Text(words.drawn(why)).font(.system(size: 13)).foregroundColor(Theme.soft) }
             receiptFacts
             fullReceipt(signer: nil)
             copyButton
@@ -242,12 +242,12 @@ struct ReceiptSheet: View {
     private var loading: some View {
         panel(stroke: Theme.line) {
             if let why = model.receiptError {
-                Text(words("receipt.not_loaded", ["why": why])).font(.system(size: 13)).foregroundColor(Theme.no)
-                Button(words("common.try_again")) { Task { await model.loadReceipt() } }.buttonStyle(OutlineButtonStyle())
+                Text(words.line("receipt.not_loaded", ["why": why])).font(.system(size: 13)).foregroundColor(Theme.no)
+                Button(words.line("common.try_again")) { Task { await model.loadReceipt() } }.buttonStyle(OutlineButtonStyle())
             } else {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text(words("receipt.checking_on_device", ["device": words("device.mac")])).font(.system(size: 13)).foregroundColor(Theme.soft)
+                    Text(words.line("receipt.checking_on_device", ["device": words("device.mac")])).font(.system(size: 13)).foregroundColor(Theme.soft)
                 }
             }
         }
@@ -268,7 +268,7 @@ struct ReceiptSheet: View {
                 Text(verbatim: fullLines(signer: signer)).font(.system(size: 11.5, design: .monospaced)).foregroundColor(Theme.dim)
                     .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
             } label: {
-                Text(words("receipt.show_full")).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.sky)
+                Text(words.line("receipt.show_full")).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.sky)
             }
         }
     }
@@ -288,7 +288,7 @@ struct ReceiptSheet: View {
 
     @ViewBuilder private var copyButton: some View {
         if let raw = model.receiptRaw, let text = String(data: raw, encoding: .utf8) {
-            Button(words("receipt.copy")) {
+            Button(words.line("receipt.copy")) {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(text, forType: .string)
             }

@@ -14,10 +14,10 @@ struct PlansView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text(words("usage.choose_plan")).font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.ink)
+                Text(words.line("usage.choose_plan")).font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.ink)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button(words("common.done"), action: close).keyboardShortcut(.defaultAction)
+                Button(words.line("common.done"), action: close).keyboardShortcut(.defaultAction)
             }
             .padding(16)
             ScrollView {
@@ -40,7 +40,7 @@ struct PlansView: View {
                             Text(verbatim: renews).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
                         }
                     } else if model.offeringError != nil {
-                        Button(words("usage.read_again")) { Task { await model.loadOffering() } }
+                        Button(words.line("usage.read_again")) { Task { await model.loadOffering() } }
                     } else {
                         ProgressView().frame(maxWidth: .infinity)
                     }
@@ -74,7 +74,7 @@ struct PlansView: View {
             slot(plan, in: offering)
             if !listed.lines.isEmpty {
                 if let everything = listed.everythingIn {
-                    Eyebrow(text: words("plans.everything_in", ["plan": everything.name]))
+                    Eyebrow(text: words.line("plans.everything_in", ["plan": everything.name]))
                 }
                 ForEach(Array(listed.lines.enumerated()), id: \.offset) { _, line in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -96,7 +96,7 @@ struct PlansView: View {
         switch offering.webSlot(plan) {
         case .choose:
             // KIFF's checkout, in the browser; never while the offering's last read failed, as on the iPhone.
-            Button(words("billing.tier_on_web", ["plan": plan.name])) {
+            Button(words.line("billing.tier_on_web", ["plan": plan.name])) {
                 if let url = model.upgradeURL(.plan(plan.id)) { NSWorkspace.shared.open(url) }
             }
             .buttonStyle(.borderedProminent)
@@ -105,14 +105,14 @@ struct PlansView: View {
             .disabled(model.offeringError != nil)
             .accessibilityIdentifier("plans.buy.\(plan.id)")
         case .current:
-            Text(words("plans.current")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ok)
+            Text(words.line("plans.current")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ok)
                 .accessibilityIdentifier("plans.current.\(plan.id)")
         case .billedElsewhere:
             line(offering.billedElsewhere)
         case .cancelFirst:
             line(offering.cancelFirst)
         case .notPriced, .notAvailable:
-            Text(words("plans.not_available")).font(.system(size: 13)).foregroundColor(Theme.soft)
+            Text(words.line("plans.not_available")).font(.system(size: 13)).foregroundColor(Theme.soft)
                 .accessibilityIdentifier("plans.unavailable.\(plan.id)")
         }
     }

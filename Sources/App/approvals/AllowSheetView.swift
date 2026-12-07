@@ -12,10 +12,10 @@ struct AllowSheetView: View {
         if let open = model.allow {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .top) {
-                    Text(words("needs_you.allow_title")).font(Theme.display(22)).foregroundColor(Theme.ink)
+                    Text(words.line("needs_you.allow_title")).font(Theme.display(22)).foregroundColor(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer()
-                    Button(words("common.cancel")) { model.allow = nil }.keyboardShortcut(.cancelAction)
+                    Button(words.line("common.cancel")) { model.allow = nil }.keyboardShortcut(.cancelAction)
                 }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
@@ -75,21 +75,21 @@ struct AllowSheetView: View {
         if !open.matches {
             // A draft that couldn't be read says so in the error line alone: it isn't one that differs from the offer.
             if (open.read?.draft != nil && open.read?.draft?.wordsMissing != true) || (!open.busy && open.error == nil) {
-                Text(words("needs_you.allow_not_offered")).font(.system(size: 14)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
+                Text(words.line("needs_you.allow_not_offered")).font(.system(size: 14)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("allow.not-offered")
             }
         } else {
             Toggle(isOn: Binding(get: { model.allow?.sendHeld ?? true }, set: { model.allow?.sendHeld = $0 })) {
-                Text(words("needs_you.allow_send_this_too")).font(.system(size: 15)).foregroundColor(Theme.ink)
+                Text(words.line("needs_you.allow_send_this_too")).font(.system(size: 15)).foregroundColor(Theme.ink)
             }
             .toggleStyle(.switch)
             .disabled(open.busy)
             .accessibilityIdentifier("allow.send-held")
             if !open.sendHeld {
-                Text(words("needs_you.allow_switch_off")).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                Text(words.line("needs_you.allow_switch_off")).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
             }
             if !open.rounded, let figure = offer.round?.words, !figure.isEmpty {
-                Button(words("needs_you.allow_round_up", ["amount": CallNames.visible(figure)])) { model.roundAllow() }
+                Button(words.line("needs_you.allow_round_up", ["amount": CallNames.visible(figure)])) { model.roundAllow() }
                     .buttonStyle(OutlineButtonStyle())
                     .disabled(open.busy)
                     .accessibilityIdentifier("allow.round")

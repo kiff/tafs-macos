@@ -27,7 +27,7 @@ struct AppEventCard: View {
                     if stop.approval?.state == "needed", card.answerState == nil, manages {
                         HStack {
                             Spacer()
-                            Button(words("common.not_now")) { Task { await model.decline(card) } }
+                            Button(words.line("common.not_now")) { Task { await model.decline(card) } }
                                 .buttonStyle(OutlineButtonStyle())
                                 .disabled(model.answering != nil)
                                 .accessibilityIdentifier("app_event.not_now")
@@ -37,7 +37,7 @@ struct AppEventCard: View {
                         Text(verbatim: why).font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
                     }
                 } else {
-                    Text(words("knob.replaced")).font(.system(size: 14)).foregroundColor(Theme.soft)
+                    Text(words.line("knob.replaced")).font(.system(size: 14)).foregroundColor(Theme.soft)
                 }
             } else if let failed {
                 Text(verbatim: failed).font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)

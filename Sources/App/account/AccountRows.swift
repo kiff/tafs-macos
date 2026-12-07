@@ -35,7 +35,7 @@ struct SuggestionsRow: View {
         VStack(alignment: .leading, spacing: 0) {
             EndSwitch(isOn: Binding(get: { shown.show }, set: { on in Task { await model.setSuggestions(on, words: words) } })) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(words("settings.show_suggestions")).font(.system(size: 17)).foregroundColor(Theme.ink)
+                    Text(words.line("settings.show_suggestions")).font(.system(size: 17)).foregroundColor(Theme.ink)
                     if !shown.words.isEmpty {
                         Text(verbatim: shown.words).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
                     }

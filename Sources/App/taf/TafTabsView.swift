@@ -407,9 +407,9 @@ struct TafActivityTab: View {
                 case .loading:
                     ProgressView().controlSize(.small)
                 case .unread(let why):
-                    Text(words("home.couldnt_load_from_kiff")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.no)
+                    Text(words.line("home.couldnt_load_from_kiff")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.no)
                     Text(verbatim: why).font(.system(size: 13)).foregroundColor(Theme.soft)
-                    Button(words("common.try_again")) { Task { await model.loadActivity() } }
+                    Button(words.line("common.try_again")) { Task { await model.loadActivity() } }
                 case .loaded(let page):
                     if !page.filters.isEmpty {
                         HStack(spacing: 8) {
@@ -462,7 +462,7 @@ struct TafActivityTab: View {
             if let openSheet, let line = entry.sheet(on: Record.Entry.Taf(id: taf.tafID ?? "", name: taf.name)) {
                 Button { openSheet(line) } label: { face(entry).contentShape(Rectangle()) }
                     .buttonStyle(.plain)
-                    .help(words("record.shows_receipt"))
+                    .help(words.line("record.shows_receipt"))
             } else {
                 face(entry)
             }
@@ -546,7 +546,7 @@ struct TafSetupTab: View {
                 first
                 if let taf {
                     jobPanel(taf)
-                    PanelLink(action: { startsOpen = true }) { linkLabel(words("setup.starts_when"), "clock") }
+                    PanelLink(action: { startsOpen = true }) { linkLabel(words.line("setup.starts_when"), "clock") }
                     ConnectedToolsRing(model: model, taf: taf, manages: manages, openActivity: openActivity,
                                        openConnect: openConnect, improveInCoach: improveInCoach)
                     // How it uses websites (browser batch 2, frame 1b): its way, Coach's reason, and the other way's button.
@@ -554,7 +554,7 @@ struct TafSetupTab: View {
                         BrowsingPanel(browsing: browsing, sites: setup.connections.first { $0.way == browsing.way }?.sites ?? [],
                                       askCoach: askCoach)
                     }
-                    PanelLink(action: { resultsOpen = true }) { linkLabel(words("setup.results_go_to"), "paperplane") }
+                    PanelLink(action: { resultsOpen = true }) { linkLabel(words.line("setup.results_go_to"), "paperplane") }
                 }
                 MemorySummaryPanel(model: model)
                 if manages {
@@ -564,7 +564,7 @@ struct TafSetupTab: View {
                     if model.removeForGood != nil, let taf {
                         RemoveForGoodButton(model: model, name: taf.name).accessibilityIdentifier("setup.remove")
                     } else {
-                        ApprovalElsewhereButton(title: words("setup.remove_for_good"))
+                        ApprovalElsewhereButton(title: words.line("setup.remove_for_good"))
                             .accessibilityIdentifier("setup.remove")
                     }
                 }
@@ -604,10 +604,10 @@ struct TafSetupTab: View {
     /// THE JOB, as the iPad's: its job in words, and Improve in Coach for whoever may.
     private func jobPanel(_ taf: Home.Taf) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Eyebrow(text: words("setup.job"))
+            Eyebrow(text: words.line("setup.job"))
             Text(verbatim: taf.job(words)).font(.system(size: 15)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
             if let improveInCoach {
-                Button(words("setup.improve_in_coach"), action: improveInCoach)
+                Button(words.line("setup.improve_in_coach"), action: improveInCoach)
                     .buttonStyle(.plain).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.amberText)
             }
         }
@@ -647,7 +647,7 @@ struct MemorySummaryPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Eyebrow(text: words("taf.memory.title"))
+            Eyebrow(text: words.line("taf.memory.title"))
             switch model.setup {
             case .loaded(let setup):
                 if let memory = setup.memory { summary(memory) }
@@ -670,7 +670,7 @@ struct MemorySummaryPanel: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(verbatim: memory.title).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
             if let latest = memory.summary { Text(verbatim: latest).font(.system(size: 14)).foregroundColor(Theme.soft).lineLimit(2) }
-            Button(words("taf.memory.see_all")) { open = true }
+            Button(words.line("taf.memory.see_all")) { open = true }
                 .buttonStyle(.plain).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.amberText)
         }
     }
@@ -717,7 +717,7 @@ struct ConnectedAppSheet: View {
             HStack {
                 Text(verbatim: app.name).font(Theme.display(22)).foregroundColor(Theme.ink)
                 Spacer()
-                Button(words("common.done"), action: close).keyboardShortcut(.cancelAction)
+                Button(words.line("common.done"), action: close).keyboardShortcut(.cancelAction)
             }
             if let status = app.statusWords {
                 Text(verbatim: status).font(.system(size: 14)).foregroundColor(app.reconnect ? Theme.amberText : Theme.soft)
@@ -726,7 +726,7 @@ struct ConnectedAppSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     if !app.actions.isEmpty {
-                        Eyebrow(text: words("taf.app.what_it_may_do"))
+                        Eyebrow(text: words.line("taf.app.what_it_may_do"))
                         ForEach(Array(app.actions.enumerated()), id: \.offset) { _, action in
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(verbatim: action.title).font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.ink)
@@ -747,7 +747,7 @@ struct ConnectedAppSheet: View {
                         .padding(.top, 4)
                     }
                     if !node.others.isEmpty {
-                        Eyebrow(text: words("connect.other_connections")).padding(.top, 6)
+                        Eyebrow(text: words.line("connect.other_connections")).padding(.top, 6)
                         ForEach(node.others) { other in
                             Text(verbatim: other.statusWords ?? other.name).font(.system(size: 14))
                                 .foregroundColor(other.reconnect ? Theme.amberText : Theme.soft)
@@ -785,7 +785,7 @@ struct ConnectedAppSheet: View {
                             if let note { said = note } else { close() }
                         }
                     }
-                    Button(words("common.cancel"), role: .cancel) {}
+                    Button(words.line("common.cancel"), role: .cancel) {}
                 } message: {
                     Text(verbatim: unused.confirmBody ?? "")
                 }
@@ -810,7 +810,7 @@ struct RemoveForGoodButton: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Button(words("setup.remove_for_good")) {
+            Button(words.line("setup.remove_for_good")) {
                 Task {
                     goes = await model.removalPreview?()
                     confirming = true
@@ -818,15 +818,15 @@ struct RemoveForGoodButton: View {
             }
             .buttonStyle(OutlineButtonStyle(color: Theme.no))
             .disabled(busy)
-            .alert(words("taf.remove_title", ["taf": name]), isPresented: $confirming) {
-                Button(words("taf.remove.button"), role: .destructive) {
+            .alert(words.line("taf.remove_title", ["taf": name]), isPresented: $confirming) {
+                Button(words.line("taf.remove.button"), role: .destructive) {
                     Task {
                         busy = true
                         said = await model.removeForGood?()
                         busy = false
                     }
                 }
-                Button(words("common.cancel"), role: .cancel) {}
+                Button(words.line("common.cancel"), role: .cancel) {}
             } message: { Text(TafRemoval.body(words, goes: goes)) }
             if let said {
                 Text(verbatim: said).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)

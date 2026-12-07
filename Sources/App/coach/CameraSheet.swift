@@ -150,7 +150,7 @@ struct CameraSheet: View {
             }
             .frame(width: 520, height: 390)
             HStack(spacing: 12) {
-                Button(words("common.cancel")) { close() }
+                Button(words.line("common.cancel")) { close() }
                     .keyboardShortcut(.cancelAction)
                 Spacer()
                 Button {
@@ -159,7 +159,7 @@ struct CameraSheet: View {
                         close()
                     }
                 } label: {
-                    Label(words("chat.file.take_photo"), systemImage: "camera")
+                    Label(words.line("chat.file.take_photo"), systemImage: "camera")
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(!camera.running || camera.taking)

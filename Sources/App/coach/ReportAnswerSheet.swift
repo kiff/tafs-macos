@@ -22,7 +22,7 @@ struct ReportAnswerSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(words("report.menu")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
+            Text(words.line("report.menu")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                 .frame(maxWidth: .infinity).padding(.vertical, 14)
                 .accessibilityAddTraits(.isHeader)
             if let done { thanks(done) } else { form }
@@ -33,12 +33,12 @@ struct ReportAnswerSheet: View {
 
     private var form: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(words("report.what_wrong")).font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.dim)
+            Text(words.line("report.what_wrong")).font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.dim)
             VStack(spacing: 0) {
                 ForEach(AnswerReport.Reason.allCases) { r in
                     Button { reason = r } label: {
                         HStack {
-                            Text(words(r.key)).foregroundColor(Theme.ink)
+                            Text(words.line(r.key)).foregroundColor(Theme.ink)
                             Spacer()
                             if reason == r { Image(systemName: "checkmark").foregroundColor(Theme.amberText) }
                         }
@@ -52,25 +52,25 @@ struct ReportAnswerSheet: View {
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.panel))
             ZStack(alignment: .topLeading) {
                 if note.isEmpty {
-                    Text(words("report.note_hint")).foregroundColor(Theme.dim).padding(.horizontal, 5).padding(.vertical, 8)
+                    Text(words.line("report.note_hint")).foregroundColor(Theme.dim).padding(.horizontal, 5).padding(.vertical, 8)
                 }
                 TextEditor(text: $note).frame(height: 80)
             }
             .padding(6)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.panel))
             if note.count > AnswerReport.noteLimit {
-                Text(words("report.note_most_characters")).font(.system(size: 13)).foregroundColor(Theme.no)
+                Text(words.line("report.note_most_characters")).font(.system(size: 13)).foregroundColor(Theme.no)
             }
-            Text(words("report.person_kiff_reads_your_report")).font(.system(size: 12)).foregroundColor(Theme.dim)
+            Text(words.line("report.person_kiff_reads_your_report")).font(.system(size: 12)).foregroundColor(Theme.dim)
                 .fixedSize(horizontal: false, vertical: true)
             if let failed {
-                Text(words("report.not_sent_why", ["failed": failed])).font(.system(size: 14)).foregroundColor(Theme.no)
+                Text(words.line("report.not_sent_why", ["failed": failed])).font(.system(size: 14)).foregroundColor(Theme.no)
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack {
                 Spacer()
-                Button(words("common.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(words("common.send")) { send() }
+                Button(words.line("common.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(words.line("common.send")) { send() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(reason == nil || sending || note.count > AnswerReport.noteLimit)
             }
@@ -81,10 +81,10 @@ struct ReportAnswerSheet: View {
     private func thanks(_ outcome: CoachModel.ReportOutcome) -> some View {
         VStack(spacing: 18) {
             Image(systemName: "checkmark.circle").font(.system(size: 40)).foregroundColor(Theme.amberText)
-            Text(words(outcome == .already ? "report.already" : "report.thanks"))
+            Text(words.line(outcome == .already ? "report.already" : "report.thanks"))
                 .font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.ink)
                 .multilineTextAlignment(.center)
-            Button(words("common.done")) { dismiss() }.keyboardShortcut(.defaultAction)
+            Button(words.line("common.done")) { dismiss() }.keyboardShortcut(.defaultAction)
         }
         .frame(maxWidth: .infinity)
         .padding(24)

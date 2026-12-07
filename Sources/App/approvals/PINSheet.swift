@@ -194,11 +194,11 @@ struct PINSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(words(model.purpose.titleKey)).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
+            Text(words.line(model.purpose.titleKey)).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                 .frame(maxWidth: .infinity).accessibilityAddTraits(.isHeader)
             if let act = model.act {
                 // What is being approved, before the PIN, in the shared line (tafs#1718).
-                Text(words("approval.security_key.before", ["act": act])).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink)
+                Text(words.line("approval.security_key.before", ["act": act])).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let why = model.why {
@@ -208,34 +208,34 @@ struct PINSheet: View {
             }
             // Adding the key: what a key is, and what happens without one, before anything is asked.
             ForEach(model.purpose.explainKeys, id: \.self) { key in
-                Text(words(key)).font(.system(size: 14)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                Text(words.line(key)).font(.system(size: 14)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
             }
             if model.keyPlugged {
-                Text(words(model.purpose.leadKey)).font(.system(size: 14)).foregroundColor(Theme.soft)
+                Text(words.line(model.purpose.leadKey)).font(.system(size: 14)).foregroundColor(Theme.soft)
                     .fixedSize(horizontal: false, vertical: true)
                 if let tries = model.triesLine {
                     Text(verbatim: tries).font(.system(size: 13)).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true)
                 }
-                Eyebrow(text: words("approval.security_key.pin"))
+                Eyebrow(text: words.line("approval.security_key.pin"))
                 SecurePINField(reader: model.reader, placeholder: words("approval.security_key.pin"))
                     .frame(height: 24)
                     .disabled(model.phase == .touching || model.locked)
                 if model.purpose == .addKey {
-                    Text(words("approval.security_key.add_not_password")).font(.system(size: 13)).foregroundColor(Theme.dim)
+                    Text(words.line("approval.security_key.add_not_password")).font(.system(size: 13)).foregroundColor(Theme.dim)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             } else {
-                Text(words("approval.security_key.add_plug_in")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.soft)
+                Text(words.line("approval.security_key.add_plug_in")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.soft)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if model.phase == .touching {
-                Text(words("approval.security_key.touch")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.amberText)
+                Text(words.line("approval.security_key.touch")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.amberText)
             }
             if let message = model.message {
                 Text(verbatim: message).font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
             }
             if let later = model.purpose.laterKey {
-                Text(words(later)).font(.system(size: 12)).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                Text(words.line(later)).font(.system(size: 12)).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true)
             }
             buttons
         }
@@ -250,23 +250,23 @@ struct PINSheet: View {
         HStack {
             // Wherever this Mac can't approve now (a key locked, or none plugged in), and for any act on the key.
             if model.act != nil {
-                Button(words("approval.security_key.on_phone")) { model.onPhone() }
+                Button(words.line("approval.security_key.on_phone")) { model.onPhone() }
             }
             Spacer()
             if model.purpose == .addKey {
                 // Adding a key is optional: "Use my phone" is the default until a key is plugged in. Then Add key is, so
                 // Return after the PIN adds the key; Escape still uses the phone.
                 if model.returnTakesAction {
-                    Button(words(model.purpose.closeKey)) { model.cancel() }.keyboardShortcut(.cancelAction)
-                    Button(words(model.purpose.actionKey)) { Task { await model.approve() } }
+                    Button(words.line(model.purpose.closeKey)) { model.cancel() }.keyboardShortcut(.cancelAction)
+                    Button(words.line(model.purpose.actionKey)) { Task { await model.approve() } }
                         .keyboardShortcut(.defaultAction)
                         .disabled(model.phase == .touching || model.locked)
                 } else {
-                    Button(words(model.purpose.closeKey)) { model.cancel() }.keyboardShortcut(.defaultAction)
+                    Button(words.line(model.purpose.closeKey)) { model.cancel() }.keyboardShortcut(.defaultAction)
                 }
             } else {
-                Button(words(model.purpose.closeKey)) { model.cancel() }.keyboardShortcut(.cancelAction)
-                Button(words(model.purpose.actionKey)) { Task { await model.approve() } }
+                Button(words.line(model.purpose.closeKey)) { model.cancel() }.keyboardShortcut(.cancelAction)
+                Button(words.line(model.purpose.actionKey)) { Task { await model.approve() } }
                     .keyboardShortcut(.defaultAction)
                     .disabled(model.phase == .touching || model.locked)
             }

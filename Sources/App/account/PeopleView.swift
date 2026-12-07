@@ -161,9 +161,9 @@ struct PeopleView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Text(words("people.title")).font(.system(size: 34, weight: .bold)).foregroundColor(Theme.ink)
+                    Text(words.line("people.title")).font(.system(size: 34, weight: .bold)).foregroundColor(Theme.ink)
                     Spacer()
-                    Button(words("people.new_group")) { naming = Naming(group: nil) }.disabled(model.changing)
+                    Button(words.line("people.new_group")) { naming = Naming(group: nil) }.disabled(model.changing)
                 }
                 if let problem = model.problem {
                     Text(verbatim: problem).font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
@@ -172,15 +172,15 @@ struct PeopleView: View {
                 case .loading:
                     ProgressView().controlSize(.small)
                 case .unread(let why):
-                    Text(words("people.not_read", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
+                    Text(words.line("people.not_read", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
                 case .loaded(let groups, let people):
                     if let why = model.notRead {
-                        Text(words("people.not_read", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
+                        Text(words.line("people.not_read", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
                     }
                     Text(People.accountLine(account: me?.account, signedInAs: me?.signedInAs, email: me?.email, count: people.count, words: words))
                         .font(.system(size: 14)).foregroundColor(Theme.soft)
                     if model.showsNoGroups {
-                        Text(words("people.no_groups")).font(.system(size: 14)).foregroundColor(Theme.dim)
+                        Text(words.line("people.no_groups")).font(.system(size: 14)).foregroundColor(Theme.dim)
                     }
                     ForEach(groups) { group($0, people: people) }
                 }
@@ -211,9 +211,9 @@ struct PeopleView: View {
                 deleting = nil
                 Task { await model.change(.delete(group: group.id), what: words("people.delete_group", ["group": group.shownName(words)])) }
             }
-            Button(words("common.cancel"), role: .cancel) { deleting = nil }
+            Button(words.line("common.cancel"), role: .cancel) { deleting = nil }
         } message: {
-            Text(words("people.delete_group_body"))
+            Text(words.line("people.delete_group_body"))
         }
         .task {
             while !Task.isCancelled {
@@ -261,7 +261,7 @@ struct PeopleView: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: label).font(.system(size: 15)).foregroundColor(Theme.ink).lineLimit(1)
-                Text(words(member.isManager ? "people.manager" : "people.member")).font(.system(size: 12))
+                Text(words.line(member.isManager ? "people.manager" : "people.member")).font(.system(size: 12))
                     .foregroundColor(member.isManager ? Theme.amberText : Theme.dim)
             }
             Spacer()
@@ -276,7 +276,7 @@ struct PeopleView: View {
         let name = group.shownName(words)
         let outside = people.filter { p in !group.members.contains { $0.subject == p.subject } }
         return Menu {
-            Menu(words("people.add_someone_to", ["name": name])) {
+            Menu(words.line("people.add_someone_to", ["name": name])) {
                 ForEach(outside) { person in
                     Button(person.label) {
                         Task { await model.change(.setMember(group: group.id, subject: person.subject, role: "member"),
@@ -286,8 +286,8 @@ struct PeopleView: View {
             }
             .disabled(outside.isEmpty)
             if !group.everyone {
-                Button(words("people.rename")) { naming = Naming(group: group) }
-                Button(words("people.delete"), role: .destructive) { deleting = group }
+                Button(words.line("people.rename")) { naming = Naming(group: group) }
+                Button(words.line("people.delete"), role: .destructive) { deleting = group }
             }
         } label: {
             Image(systemName: "ellipsis.circle").font(.system(size: 17)).foregroundColor(Theme.soft)
@@ -296,7 +296,7 @@ struct PeopleView: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .disabled(model.changing)
-        .accessibilityLabel(words("people.group_actions", ["group": name]))
+        .accessibilityLabel(words.line("people.group_actions", ["group": name]))
     }
 
     /// A person in a group: make them its manager or a member, or remove them from it.
@@ -304,17 +304,17 @@ struct PeopleView: View {
         let name = group.shownName(words)
         return Menu {
             if member.isManager {
-                Button(words("people.make_member")) {
+                Button(words.line("people.make_member")) {
                     Task { await model.change(.setMember(group: group.id, subject: member.subject, role: "member"),
                                               what: words("people.make_role_member", ["who": label, "group": name])) }
                 }
             } else {
-                Button(words("people.make_manager")) {
+                Button(words.line("people.make_manager")) {
                     Task { await model.change(.setMember(group: group.id, subject: member.subject, role: "manager"),
                                               what: words("people.make_role_manager", ["who": label, "group": name])) }
                 }
             }
-            Button(words("people.remove_from", ["group": name]), role: .destructive) {
+            Button(words.line("people.remove_from", ["group": name]), role: .destructive) {
                 Task { await model.change(.removeMember(group: group.id, subject: member.subject),
                                           what: words("people.remove_from_group", ["who": label, "group": name])) }
             }
@@ -338,15 +338,15 @@ private struct GroupNameSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(group.map { words("people.rename_group_title", ["group": $0.shownName(words)]) } ?? words("people.new_group"))
+            Text(group.map { words.line("people.rename_group_title", ["group": $0.shownName(words)]) } ?? words.line("people.new_group"))
                 .font(.system(size: 20, weight: .bold)).foregroundColor(Theme.ink)
-            TextField(words("people.group_name_hint"), text: $name).textFieldStyle(.roundedBorder)
-            Text(words(group == nil ? "people.new_group_hint" : "people.rename_hint")).font(.system(size: 12)).foregroundColor(Theme.dim)
+            TextField(words.line("people.group_name_hint"), text: $name).textFieldStyle(.roundedBorder)
+            Text(words.line(group == nil ? "people.new_group_hint" : "people.rename_hint")).font(.system(size: 12)).foregroundColor(Theme.dim)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
-                Button(words("common.cancel")) { done(nil) }.keyboardShortcut(.cancelAction)
+                Button(words.line("common.cancel")) { done(nil) }.keyboardShortcut(.cancelAction)
                 Spacer()
-                Button(words(group == nil ? "people.create" : "people.rename")) { done(trimmed) }
+                Button(words.line(group == nil ? "people.create" : "people.rename")) { done(trimmed) }
                     .keyboardShortcut(.defaultAction).disabled(trimmed.isEmpty)
             }
         }

@@ -200,9 +200,9 @@ let guardsAccountTests: [Test] = [
             try expect(!texts.contains { $0.contains(route) }, "a source names \(route)")
         }
         let view = try String(contentsOf: URL(fileURLWithPath: "Sources/App/account/KiffAccountView.swift"), encoding: .utf8)
-        try expect(view.contains(#"AccountRow.action(words("settings.delete_account.row"), color: Theme.no) { deleteRefused = true }"#),
+        try expect(view.contains(#"AccountRow.action(words.line("settings.delete_account.row"), color: Theme.no) { deleteRefused = true }"#),
                    "the row's click only sets what it says")
-        try expect(view.contains(#"words("approval.device_can_not_approve_approve")"#), "it says to approve on another device")
+        try expect(view.contains(#"words.line("approval.device_can_not_approve_approve")"#), "it says to approve on another device")
     },
 ]
 
@@ -274,5 +274,28 @@ let guardsTextTests: [Test] = [
         try expect(found.contains { $0.hasSuffix("Broken.swift: not readable as UTF-8") }, "the unreadable file: \(found)")
         try expect(found.contains("Tests: not there to read"), "the missing folder: \(found)")
         try expectEqual(found.count, 3)
+    },
+    Test("a screen draws a looked-up line through `words.line`, never the bare lookup, so a right-to-left line gets its mark when drawn") {
+        // The bare lookup in a `Text`, a control's label (Button, Label, Toggle, Picker, Menu, TextField, Link), a dialog's
+        // title or a titled component would lay an Urdu line that starts with "Coach" or "tafs" out left to right
+        // (`Words.drawn`, docs/languages.md); a line that leaves the screen keeps the bare lookup.
+        let bare = try NSRegularExpression(pattern: #"(Text\((verbatim:)?|Button\(|Label\(|Toggle\(|Picker\(|Menu\(|TextField\(|Link\(|\.help\(|\.confirmationDialog\(|\.alert\(|\btitle: |\btext: |\blabel: |AccountRow\.\w+\()\s*words(\.count)?\("#)
+        // A lookup as one side of a choice in a `Text` (`a ? words(…) : …`, `x ?? words(…)`) is drawn as the screen's line too.
+        // One that's a value inside another line's values (`["taf": name ?? words(…)]`) stays bare, as does a line drawn
+        // whole through `words.drawn`.
+        let choice = try NSRegularExpression(pattern: #"Text\((verbatim:\s*)?[^\n]*?(\?\?| \?| :)\s*words(\.count)?\("#)
+        var found: [String] = []
+        for (path, text) in try sources() where path.contains("Sources/App/") {
+            for (n, line) in text.components(separatedBy: "\n").enumerated() {
+                let range = NSRange(line.startIndex..., in: line)
+                if bare.firstMatch(in: line, range: range) != nil { found.append("\(path):\(n + 1)") }
+                if let m = choice.firstMatch(in: line, range: range), !line.contains("words.drawn("),
+                   let upTo = Range(m.range, in: line),
+                   line[..<upTo.upperBound].filter({ $0 == "[" }).count <= line[..<upTo.upperBound].filter({ $0 == "]" }).count {
+                    found.append("\(path):\(n + 1) (a choice)")
+                }
+            }
+        }
+        try expectEqual(found, [])
     },
 ]

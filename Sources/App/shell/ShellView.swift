@@ -78,13 +78,13 @@ struct ShellView: View {
             Button { selection = .overview } label: {
                 HStack(spacing: 10) {
                     Mascot(size: 30)
-                    Text(words("app.name")).font(Theme.display(22)).foregroundColor(Theme.ink)
+                    Text(words.line("app.name")).font(Theme.display(22)).foregroundColor(Theme.ink)
                     Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(words(Screen.overview.titleKey))
+            .accessibilityLabel(words.line(Screen.overview.titleKey))
             .padding(.top, 34).padding(.bottom, 22)
 
             ForEach(Screen.list) { item($0) }
@@ -207,12 +207,12 @@ struct ShellView: View {
                 Image(systemName: screen.symbol)
                     .font(.system(size: 17)).foregroundColor(Theme.ink)
                     .frame(width: 24, alignment: .leading)
-                Text(verbatim: screen == .needsYou ? needsYouTitle ?? words(screen.titleKey) : words(screen.titleKey)).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
+                Text(verbatim: screen == .needsYou ? needsYouTitle ?? words.line(screen.titleKey) : words.line(screen.titleKey)).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                 Spacer(minLength: 0)
                 if screen == .needsYou, needsYou > 0 {
                     // The count as the iPad shows it: a plain number at the row's end.
                     Text(words.number(needsYou)).font(.system(size: 15)).foregroundColor(Theme.soft)
-                        .accessibilityLabel(words.count("needs_you.count", needsYou))
+                        .accessibilityLabel(words.lineCount("needs_you.count", needsYou))
                 }
             }
             .frame(height: 46)
@@ -269,12 +269,12 @@ struct ShellView: View {
         VStack(alignment: .leading, spacing: 8) {
             // A new taf, as the iPad's + New (`HomeSplitView.startNewTaf`, HomeSplitView.swift:434-438):
             // the gallery where tafs cloud sends it, else a new conversation in Coach.
-            footButton(words("home.start_new_taf"), symbol: "plus", fill: AnyShapeStyle(Theme.brand)) { if let newTaf { newTaf() } else { startNewTaf() } }
+            footButton(words.line("home.start_new_taf"), symbol: "plus", fill: AnyShapeStyle(Theme.brand)) { if let newTaf { newTaf() } else { startNewTaf() } }
             // As the iPad's footer (HomeSplitView.swift:551-555): KIFF out of reach, then the plan, each only when it says something.
             if let unreachable { unreachableLine(unreachable) }
             if let line = balance?.homeLine { planLine(line, tone: balance?.planTone ?? "ok") }
             // Coach opens over the screen, as the iPad's `openCoach`; it closes from its own Back.
-            footButton(words(Screen.coach.titleKey), symbol: "sparkle", fill: AnyShapeStyle(Theme.ink), text: Theme.onFill, selected: coachOpen) { openCoach() }
+            footButton(words.line(Screen.coach.titleKey), symbol: "sparkle", fill: AnyShapeStyle(Theme.ink), text: Theme.onFill, selected: coachOpen) { openCoach() }
             Button { selection = .account } label: {
                 HStack(spacing: 10) {
                     // As the iPad's: soft, and filled amber while Account is chosen.
@@ -283,7 +283,7 @@ struct ShellView: View {
                     Image(systemName: chosen ? "person.crop.circle.fill" : "person.crop.circle")
                         .font(.system(size: 20)).foregroundColor(chosen ? Theme.amberText : Theme.soft)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(words(Screen.account.titleKey)).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink)
+                        Text(words.line(Screen.account.titleKey)).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink)
                         if let accountLine { Text(verbatim: accountLine).font(.system(size: 12)).foregroundColor(Theme.soft).lineLimit(1) }
                     }
                     Spacer(minLength: 0)
@@ -304,7 +304,7 @@ struct ShellView: View {
             Circle().fill(Theme.amber).frame(width: 7, height: 7).accessibilityHidden(true)
             Text(verbatim: Unreachable.line(said, retrying: retrying, words)).font(.system(size: 12)).foregroundColor(Theme.dim)
                 .fixedSize(horizontal: false, vertical: true)
-            Link(words("home.status"), destination: Unreachable.statusPage).font(.system(size: 12, weight: .semibold))
+            Link(words.line("home.status"), destination: Unreachable.statusPage).font(.system(size: 12, weight: .semibold))
                 .foregroundColor(Theme.amberText)
         }
         .padding(.horizontal, 12)
@@ -322,7 +322,7 @@ struct ShellView: View {
                 Text(verbatim: line).font(.system(size: 13)).foregroundColor(color).fixedSize(horizontal: false, vertical: true)
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: 4)
-                Text(words(Screen.usage.titleKey)).font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.amberText)
+                Text(words.line(Screen.usage.titleKey)).font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.amberText)
             }
             .padding(.horizontal, 12)
             .contentShape(Rectangle())
@@ -356,7 +356,7 @@ struct ShellView: View {
     private var placeholder: some View {
         VStack(spacing: 14) {
             Mascot(size: 72)
-            Text(words(selection.titleKey)).font(Theme.display(28)).foregroundColor(Theme.ink)
+            Text(words.line(selection.titleKey)).font(Theme.display(28)).foregroundColor(Theme.ink)
         }
     }
 }

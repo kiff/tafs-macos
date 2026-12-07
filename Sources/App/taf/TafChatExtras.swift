@@ -94,7 +94,7 @@ struct TafChatHeldCard: View {
             }
             HStack(spacing: 8) {
                 Circle().fill(Theme.amber).frame(width: 8, height: 8).accessibilityHidden(true)
-                Text(words("coach.needs_you_approve")).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.amberText)
+                Text(words.line("coach.needs_you_approve")).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.amberText)
             }
         }
         .padding(14)

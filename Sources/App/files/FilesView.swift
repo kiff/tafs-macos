@@ -43,20 +43,20 @@ struct FilesView: View {
     private var list: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                ScreenTitle(title: words("files.title"), size: 28, rounded: false).padding(.top, 24)
+                ScreenTitle(title: words.line("files.title"), size: 28, rounded: false).padding(.top, 24)
                 switch model.state {
                 case .loading:
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity)
                 case .failed:
-                    Text(words("common.could_not_read_why", ["what": words("files.title"), "why": words("error.offline")]))
+                    Text(words.line("common.could_not_read_why", ["what": words("files.title"), "why": words("error.offline")]))
                         .font(.system(size: 14)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
-                    Button(words("common.try_again")) { Task { await model.load() } }
+                    Button(words.line("common.try_again")) { Task { await model.load() } }
                 case .loaded(let all) where all.isEmpty:
-                    Text(words("files.empty")).font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                    Text(words.line("files.empty")).font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
                 case .loaded(let all):
                     if taf == nil { choices(all) }
                     groups
-                    Text(words("files.kept_line")).font(.system(size: 12)).foregroundColor(Theme.dim)
+                    Text(words.line("files.kept_line")).font(.system(size: 12)).foregroundColor(Theme.dim)
                         .fixedSize(horizontal: false, vertical: true).padding(.top, 8)
                 }
             }
@@ -67,15 +67,15 @@ struct FilesView: View {
     /// All, By taf and By run, then one chip per taf with files, and All tafs.
     private func choices(_ all: [DeliveredFile]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Picker(words("files.title"), selection: $grouping) {
-                ForEach(Grouping.allCases, id: \.self) { Text(words($0.key)).tag($0) }
+            Picker(words.line("files.title"), selection: $grouping) {
+                ForEach(Grouping.allCases, id: \.self) { Text(words.line($0.key)).tag($0) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
             let tafs = FilesGrouping.byTaf(all).compactMap { $0.files.first.map { ($0.tafID, $0.tafName) } }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    Chip(title: words("files.all_tafs"), chosen: chip == nil) { chip = nil }
+                    Chip(title: words.line("files.all_tafs"), chosen: chip == nil) { chip = nil }
                     ForEach(tafs, id: \.0) { id, name in Chip(title: name, chosen: chip == id) { chip = id } }
                 }
             }
@@ -119,7 +119,7 @@ struct FilesView: View {
         if let file = model.files().first(where: { $0.id == (selected ?? shown.first?.id) }) {
             FileDetailView(model: model, file: file) { selected = nil }.id(file.id)
         } else if case .loaded(let all) = model.state, !all.isEmpty {
-            Text(words("files.pick_one")).font(.system(size: 14)).foregroundColor(Theme.soft)
+            Text(words.line("files.pick_one")).font(.system(size: 14)).foregroundColor(Theme.soft)
         }
     }
 
@@ -198,9 +198,9 @@ struct FileDetailView: View {
                 }
                 preview
                 HStack(spacing: 10) {
-                    Button(words("files.download")) { save() }.buttonStyle(PrimaryButtonStyle()).frame(maxWidth: 220)
+                    Button(words.line("files.download")) { save() }.buttonStyle(PrimaryButtonStyle()).frame(maxWidth: 220)
                     // The file itself through macOS's share menu, its bytes read only when it's shared.
-                    Button(words("files.share")) { share() }
+                    Button(words.line("files.share")) { share() }
                         .buttonStyle(OutlineButtonStyle()).frame(maxWidth: 160)
                         .background(ShareAnchor(box: shareAnchor))
                         .disabled(sharing)
@@ -209,7 +209,7 @@ struct FileDetailView: View {
                     Text(verbatim: note).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
                 }
                 facts
-                Button(words("files.delete_now")) { confirming = true }
+                Button(words.line("files.delete_now")) { confirming = true }
                     .buttonStyle(OutlineButtonStyle(color: Theme.no)).frame(maxWidth: 220)
                     .disabled(model.deleting.contains(file.id))
             }
@@ -218,13 +218,13 @@ struct FileDetailView: View {
         }
         .task { await model.preview(file) }
         .onDisappear { model.close(file) }
-        .alert(words("files.delete_question", ["name": file.name]), isPresented: $confirming) {
-            Button(words("files.delete_now"), role: .destructive) {
+        .alert(words.line("files.delete_question", ["name": file.name]), isPresented: $confirming) {
+            Button(words.line("files.delete_now"), role: .destructive) {
                 Task { if await model.delete(file) { deleted() } }
             }
-            Button(words("common.cancel"), role: .cancel) {}
+            Button(words.line("common.cancel"), role: .cancel) {}
         } message: {
-            Text(words("files.delete_body"))
+            Text(words.line("files.delete_body"))
         }
     }
 
@@ -240,10 +240,10 @@ struct FileDetailView: View {
             .padding(10)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Theme.panel))
             if start.truncated {
-                Text(words("files.preview_start")).font(.system(size: 12)).foregroundColor(Theme.soft)
+                Text(words.line("files.preview_start")).font(.system(size: 12)).foregroundColor(Theme.soft)
             }
         case .unreachable?:
-            Text(words("common.could_not_read_why", ["what": words("files.title"), "why": words("error.offline")]))
+            Text(words.line("common.could_not_read_why", ["what": words("files.title"), "why": words("error.offline")]))
                 .font(.system(size: 14)).foregroundColor(Theme.no)
         case .copy(let url)?:
             // No text start from tafs cloud: the system draws the file, from its copy on this Mac.
@@ -272,7 +272,7 @@ struct FileDetailView: View {
 
     private func fact(_ key: String, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(words(key)).font(.system(size: 14)).foregroundColor(Theme.soft)
+            Text(words.line(key)).font(.system(size: 14)).foregroundColor(Theme.soft)
             Spacer(minLength: 12)
             Text(verbatim: value).font(.system(size: 14)).foregroundColor(Theme.ink).multilineTextAlignment(.trailing)
         }

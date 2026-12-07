@@ -14,7 +14,7 @@ struct ImprovementCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Eyebrow(text: words("coach.result.new_version", ["taf": card.tafName ?? ""]), color: Theme.ok)
+            Eyebrow(text: words.line("coach.result.new_version", ["taf": card.tafName ?? ""]), color: Theme.ok)
             // What it does now, in tafs cloud's words; none leaves no gap.
             if let text = card.text, !text.isEmpty {
                 Text(verbatim: text).font(.system(size: 15)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
@@ -39,22 +39,22 @@ struct ImprovementCard: View {
         case .made(let n):
             if let taf, let openVersions {
                 Button { openVersions(taf) } label: {
-                    Text(words("coach.result.see_version", ["version": String(n)])).frame(maxWidth: .infinity)
+                    Text(words.line("coach.result.see_version", ["version": String(n)])).frame(maxWidth: .infinity)
                 }
                 .buttonStyle(PrimaryButtonStyle())
             } else {
-                Text(words("coach.result.version_made", ["version": String(n)])).font(.system(size: 13)).foregroundColor(Theme.dim)
+                Text(words.line("coach.result.version_made", ["version": String(n)])).font(.system(size: 13)).foregroundColor(Theme.dim)
             }
         case .failed(let why):
             // tafs cloud told Coach, which hands it over again: no Try again here.
-            Text(words("coach.not_improved", ["owner": name, "why": Thread.Card.notImprovedWhy(why)]))
+            Text(words.line("coach.not_improved", ["owner": name, "why": Thread.Card.notImprovedWhy(why)]))
                 .font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
-            Text(words("coach.coach_knows")).font(.system(size: 13)).foregroundColor(Theme.dim)
+            Text(words.line("coach.coach_knows")).font(.system(size: 13)).foregroundColor(Theme.dim)
         case .preparing:
             Button {} label: {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text(words("coach.result.preparing"))
+                    Text(words.line("coach.result.preparing"))
                 }
                 .frame(maxWidth: .infinity)
             }

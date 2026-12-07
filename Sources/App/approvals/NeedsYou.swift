@@ -564,7 +564,7 @@ struct NeedsYouView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text(words("needs_you.title")).font(Theme.display(34)).foregroundColor(Theme.ink)
+                Text(words.line("needs_you.title")).font(Theme.display(34)).foregroundColor(Theme.ink)
                     .accessibilityAddTraits(.isHeader)
                 if let alerts, alerts.pushes, answersHolds { AlertsCard(model: alerts) }
                 if let why = model.stepNotAnswered {
@@ -587,14 +587,14 @@ struct NeedsYouView: View {
                 case .loading:
                     ProgressView().controlSize(.small)
                 case .unread(let why):
-                    Text(words("needs_you.request_not_read", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
+                    Text(words.line("needs_you.request_not_read", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
                 case .loaded(let calls) where calls.isEmpty && knocked.isEmpty && model.heldUnread == 0:
                     if model.unproven.isEmpty, model.steps.isEmpty, model.coachWaiting().isEmpty, model.signIns.isEmpty { nothing }
                 case .loaded(let calls):
                     ForEach(calls) { card($0) }
                     // Held calls this Mac couldn't read: how many, and that none goes ahead without the owner.
                     if model.heldUnread > 0 {
-                        Text(words.count("needs_you.held_unread", model.heldUnread)).font(.system(size: 13)).foregroundColor(Theme.soft)
+                        Text(words.lineCount("needs_you.held_unread", model.heldUnread)).font(.system(size: 13)).foregroundColor(Theme.soft)
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("needs_you.held_unread")
                     }
@@ -640,8 +640,8 @@ struct NeedsYouView: View {
             // Board 6, nothing waiting (docs/window.md › Illustrations), above its words.
             Illustration.nothingWaiting.frame(maxWidth: .infinity)
             VStack(alignment: .leading, spacing: 6) {
-                Text(words("needs_you.nothing")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
-                Text(words("needs_you.empty_hint")).font(.system(size: 14)).foregroundColor(Theme.soft)
+                Text(words.line("needs_you.nothing")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
+                Text(words.line("needs_you.empty_hint")).font(.system(size: 14)).foregroundColor(Theme.soft)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(16)
@@ -656,7 +656,7 @@ struct NeedsYouView: View {
     /// device, the iPad's line where an approval can't be made (`Biometry.short`).
     private func happened(_ call: Unproven) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(words("record.did_this_happen.title")).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.amberText)
+            Text(words.line("record.did_this_happen.title")).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.amberText)
             Text(verbatim: call.words ?? call.title).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
             if call.words == nil, let money = call.money {
@@ -669,16 +669,16 @@ struct NeedsYouView: View {
                 // The iPad's two answers, No then Yes, on the security key, with what No does under them.
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 10) {
-                        Button(words("record.did_this_happen.no")) { Task { await model.answerHappened(call, happened: false) } }
+                        Button(words.line("record.did_this_happen.no")) { Task { await model.answerHappened(call, happened: false) } }
                             .buttonStyle(OutlineButtonStyle())
                             .accessibilityIdentifier("happened.no")
-                        Button(words("record.did_this_happen.yes")) { Task { await model.answerHappened(call, happened: true) } }
+                        Button(words.line("record.did_this_happen.yes")) { Task { await model.answerHappened(call, happened: true) } }
                             .buttonStyle(PrimaryButtonStyle())
                             .accessibilityIdentifier("happened.yes")
                         if model.answering == NeedsYouModel.happenedKey(call) { ProgressView().controlSize(.small) }
                     }
                     .disabled(model.answering != nil)
-                    Text(words("record.did_this_happen.what_no_does")).font(.system(size: 12)).foregroundColor(Theme.dim)
+                    Text(words.line("record.did_this_happen.what_no_does")).font(.system(size: 12)).foregroundColor(Theme.dim)
                         .fixedSize(horizontal: false, vertical: true)
                     if let line = model.notTaken[NeedsYouModel.happenedKey(call)] {
                         Text(verbatim: line).font(.system(size: 13)).foregroundColor(Theme.no)
@@ -686,7 +686,7 @@ struct NeedsYouView: View {
                     }
                 }
             } else if Self.saysCantApprove(answersHolds: answersHolds, route: model.route) {
-                Text(words("approval.device_can_not_approve_approve")).font(.system(size: 13)).foregroundColor(Theme.soft)
+                Text(words.line("approval.device_can_not_approve_approve")).font(.system(size: 13)).foregroundColor(Theme.soft)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -728,7 +728,7 @@ struct NeedsYouView: View {
                         Text(verbatim: line).font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
                     }
                     if TafDoors.knocks(taf.doors) > 0 {
-                        Text(words.count("needs_you.knocks", TafDoors.knocks(taf.doors)))
+                        Text(words.lineCount("needs_you.knocks", TafDoors.knocks(taf.doors)))
                             .font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -753,7 +753,7 @@ struct NeedsYouView: View {
             Button {
                 if open { folded.insert(call.id) } else { folded.remove(call.id) }
             } label: {
-                Text(words(open ? "needs_you.details_open" : "needs_you.details_closed"))
+                Text(words.line(open ? "needs_you.details_open" : "needs_you.details_closed"))
                     .font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.soft)
             }
             .buttonStyle(.plain)
@@ -784,7 +784,7 @@ struct NeedsYouView: View {
                         .overlay(Text(verbatim: String(taf.name.prefix(1)).uppercased()).font(.system(size: 16, weight: .bold, design: .rounded)).foregroundColor(.white))
                         .accessibilityHidden(true)
                 }
-                Text(verbatim: taf?.name ?? words("needs_you.a_taf")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink)
+                Text(verbatim: taf?.name ?? words.line("needs_you.a_taf")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink)
                 Spacer()
                 if let expires = call.expiresAt {
                     if let now {
@@ -830,7 +830,7 @@ struct NeedsYouView: View {
                 // The taf's own words, possibly a customer's: in their own box, drawn plain and
                 // apart from KIFF's, never in place of KIFF's amount, rule or action.
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(words("needs_you.taf_says")).font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.soft)
+                    Text(words.line("needs_you.taf_says")).font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.soft)
                     if let about = call.tafAbout { Text(verbatim: about).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true) }
                     if let reason = call.tafReason { Text(verbatim: reason).font(.system(size: 14)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true) }
                 }
@@ -886,7 +886,7 @@ struct NeedsYouView: View {
             } label: {
                 HStack(spacing: 4) {
                     // KIFF's word for it; the chevron says whether it's open (no shared "Show less" word yet).
-                    Text(verbatim: p.words.showMore ?? words("common.show_the_list"))
+                    Text(verbatim: p.words.showMore ?? words.line("common.show_the_list"))
                     Image(systemName: open ? "chevron.up" : "chevron.down").font(.system(size: 11, weight: .semibold)).accessibilityHidden(true)
                 }
                 .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.amberText)
@@ -919,24 +919,24 @@ struct NeedsYouView: View {
     /// The card's answers, as the iPad's `answers(refuseOnly:)`: what's sent, Approve once on the key, the over-total
     /// line, the next steps, then Refuse, and why the last answer wasn't taken.
     @ViewBuilder private func answers(_ call: HeldCall) -> some View {
-        Text(verbatim: call.purchase?.words.nothingUntil ?? words("needs_you.nothing_sent")).font(.system(size: 14)).foregroundColor(Theme.soft)
+        Text(verbatim: call.purchase?.words.nothingUntil ?? words.line("needs_you.nothing_sent")).font(.system(size: 14)).foregroundColor(Theme.soft)
         if call.partlyRead {
             // Something the owner must see didn't read: it can only be refused, here and on every app, so the card says
             // that, never to approve it elsewhere.
-            Text(words("needs_you.held_unreadable")).font(.system(size: 13)).foregroundColor(Theme.soft)
+            Text(words.line("needs_you.held_unreadable")).font(.system(size: 13)).foregroundColor(Theme.soft)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("needs_you.held_unreadable")
         } else if model.route == .phoneOrPasskey {
-            Text(words("approval.device_can_not_approve_approve")).font(.system(size: 13)).foregroundColor(Theme.soft)
+            Text(words.line("approval.device_can_not_approve_approve")).font(.system(size: 13)).foregroundColor(Theme.soft)
                 .fixedSize(horizontal: false, vertical: true)
         } else if call.isInstall {
             // A held install: the version goes live from its card, then Coach hears (as the phones say it).
-            Text(words("needs_you.install_from_card")).font(.system(size: 13)).foregroundColor(Theme.soft)
+            Text(words.line("needs_you.install_from_card")).font(.system(size: 13)).foregroundColor(Theme.soft)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("needs_you.install_from_card")
         } else if call.fillsInChrome || call.purchaseUnreadable {
             // A fill in Chrome opens only with the phone's release: Refuse stays here, and allowing is the phone's.
-            Text(words("approval.security_key.on_phone")).font(.system(size: 13)).foregroundColor(Theme.soft)
+            Text(words.line("approval.security_key.on_phone")).font(.system(size: 13)).foregroundColor(Theme.soft)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("needs_you.fill_on_phone")
         }
@@ -946,7 +946,7 @@ struct NeedsYouView: View {
         if call.purchase == nil, !call.purchaseUnreadable, let taf = tafs.first(where: { $0.kiffAgent == call.subject })?.tafID,
            model.offersAllow(call, taf: taf, managesCards: managesCards, allowIsLive: allowIsLive) {
             // The third answer, as the iPad's: a Card change, made on the tap, so calls like this go on their own.
-            Button(words("needs_you.allow_from_now_on")) { model.openAllow(call, taf: taf) }
+            Button(words.line("needs_you.allow_from_now_on")) { model.openAllow(call, taf: taf) }
                 .buttonStyle(OutlineButtonStyle())
                 .disabled(model.answering != nil)
                 .accessibilityIdentifier("needs_you.allow")
@@ -958,7 +958,7 @@ struct NeedsYouView: View {
             // Refuse, as the iPad's outlined button: the card's width, in red.
             Button { Task { await model.refuse(call) } } label: {
                 HStack(spacing: 8) {
-                    Text(words("needs_you.refuse")).font(.system(size: 15, weight: .medium))
+                    Text(words.line("needs_you.refuse")).font(.system(size: 15, weight: .medium))
                     if model.answering == call.id { ProgressView().controlSize(.small) }
                 }
                 .foregroundColor(Theme.no)
@@ -980,7 +980,7 @@ struct NeedsYouView: View {
         Button { Task { await model.extraRoom(call) } } label: {
             HStack(spacing: 8) {
                 Image(systemName: "key.fill").accessibilityHidden(true)
-                Text(words("needs_you.extra_room"))
+                Text(words.line("needs_you.extra_room"))
                 if model.answering == call.id { ProgressView().controlSize(.small) }
             }
         }
@@ -992,7 +992,7 @@ struct NeedsYouView: View {
     /// Over a total the Card keeps across calls, as the iPad's: approving once can't pass it (kiff/tafs#138, item 49).
     /// Someone who manages the Cards can give it extra room; anyone else is told who can.
     private var overTotal: some View {
-        Text(words(managesCards ? "needs_you.over_total_manager" : "needs_you.over_total")).font(.system(size: 13)).foregroundColor(Theme.soft)
+        Text(words.line(managesCards ? "needs_you.over_total_manager" : "needs_you.over_total")).font(.system(size: 13)).foregroundColor(Theme.soft)
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -1016,7 +1016,7 @@ struct NeedsYouView: View {
         Button { Task { await model.approveOnce(call) } } label: {
             HStack(spacing: 8) {
                 Image(systemName: "key.fill").accessibilityHidden(true)
-                Text(words("needs_you.approve_once"))
+                Text(words.line("needs_you.approve_once"))
                 if model.answering == call.id { ProgressView().controlSize(.small) }
             }
         }
@@ -1055,13 +1055,13 @@ struct AlertsCard: View {
     var body: some View {
         if !model.on, model.canAnswerHolds != false {
             VStack(alignment: .leading, spacing: 8) {
-                Text(words("needs_you.know_moment_taf_needs_you")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
-                Text(words("needs_you.get_alert_when_call_waits")).font(.system(size: 14)).foregroundColor(Theme.soft)
+                Text(words.line("needs_you.know_moment_taf_needs_you")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
+                Text(words.line("needs_you.get_alert_when_call_waits")).font(.system(size: 14)).foregroundColor(Theme.soft)
                     .fixedSize(horizontal: false, vertical: true)
                 if let why = model.why {
                     Text(verbatim: why).font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
                 }
-                Button(words(model.turningOn ? "needs_you.turning_on" : "needs_you.turn_alerts")) { Task { await model.turnOn(words: words) } }
+                Button(words.line(model.turningOn ? "needs_you.turning_on" : "needs_you.turn_alerts")) { Task { await model.turnOn(words: words) } }
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(model.turningOn)
             }

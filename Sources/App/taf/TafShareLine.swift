@@ -52,7 +52,7 @@ struct ShareLine: View {
                     .font(.system(size: 14)).foregroundColor(Theme.soft).lineLimit(1)
             }
             if said {
-                Text(words("approval.device_can_not_approve_approve")).font(.system(size: 13)).foregroundColor(Theme.soft)
+                Text(words.line("approval.device_can_not_approve_approve")).font(.system(size: 13)).foregroundColor(Theme.soft)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -71,7 +71,7 @@ struct ShareLine: View {
     /// The iPad's Share: the share mark and its word in a capsule, large enough to find.
     private var share: some View {
         Button { if approveWithKey != nil { sharing = true } else { said = true } } label: {
-            Label(words("people.share.action"), systemImage: "square.and.arrow.up")
+            Label(words.line("people.share.action"), systemImage: "square.and.arrow.up")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundColor(Theme.ink)
                 .padding(.horizontal, 12).padding(.vertical, 7)
@@ -116,7 +116,7 @@ struct ShareTafSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(words(step == 1 ? "people.share.step1" : "people.share.step2")).font(.system(size: 11, weight: .bold)).foregroundColor(Theme.dim)
+            Text(words.line(step == 1 ? "people.share.step1" : "people.share.step2")).font(.system(size: 11, weight: .bold)).foregroundColor(Theme.dim)
             if step == 1 { whoUses } else { whatItMeans }
             if let problem {
                 Text(verbatim: problem).font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
@@ -136,21 +136,21 @@ struct ShareTafSheet: View {
     // Step 1 of 2: who uses it.
     private var whoUses: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(words("people.share.who_uses", ["taf": taf])).font(.system(size: 20, weight: .bold)).foregroundColor(Theme.ink)
+            Text(words.line("people.share.who_uses", ["taf": taf])).font(.system(size: 20, weight: .bold)).foregroundColor(Theme.ink)
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     if !groups.isEmpty {
-                        Text(words("people.groups")).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.soft)
+                        Text(words.line("people.groups")).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.soft)
                         ForEach(groups) { group in
                             pick(Shares.Share(group: group.id), title: group.shownName(words),
                                  detail: Shares.people(of: group, people: persons, words: words))
                         }
                     }
-                    Text(words("people.one_person")).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.soft).padding(.top, 6)
+                    Text(words.line("people.one_person")).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.soft).padding(.top, 6)
                     ForEach(persons) { person in
                         pick(Shares.Share(subject: person.subject), title: person.label, detail: nil)
                     }
-                    Text(words("people.share.choose_someone")).font(.system(size: 12)).foregroundColor(Theme.dim)
+                    Text(words.line("people.share.choose_someone")).font(.system(size: 12)).foregroundColor(Theme.dim)
                 }
             }
             .frame(maxHeight: 360)
@@ -160,7 +160,7 @@ struct ShareTafSheet: View {
     // Step 2 of 2: what sharing means for them.
     private var whatItMeans: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(words(chosen.isEmpty ? "people.share.not_shared" : "people.share.who_gets", ["taf": taf]))
+            Text(words.line(chosen.isEmpty ? "people.share.not_shared" : "people.share.who_gets", ["taf": taf]))
                 .font(.system(size: 20, weight: .bold)).foregroundColor(Theme.ink)
             ForEach(Shares.consequences(taf: taf, had: had, chosen: chosen, groups: groups, people: persons, words: words), id: \.self) { line in
                 Label(line, systemImage: "checkmark.circle").font(.system(size: 14)).foregroundColor(Theme.ink)
@@ -172,13 +172,13 @@ struct ShareTafSheet: View {
     private var buttons: some View {
         HStack(spacing: 12) {
             if step == 1 {
-                Button(words("common.cancel")) { close() }.keyboardShortcut(.cancelAction)
+                Button(words.line("common.cancel")) { close() }.keyboardShortcut(.cancelAction)
                 Spacer()
-                Button(words("common.next")) { step = 2 }.keyboardShortcut(.defaultAction).disabled(!loaded || chosen == had)
+                Button(words.line("common.next")) { step = 2 }.keyboardShortcut(.defaultAction).disabled(!loaded || chosen == had)
             } else {
-                Button(words("common.back")) { step = 1 }.disabled(saving)
+                Button(words.line("common.back")) { step = 1 }.disabled(saving)
                 Spacer()
-                Button(words("people.share.action")) { save() }.keyboardShortcut(.defaultAction).disabled(saving)
+                Button(words.line("people.share.action")) { save() }.keyboardShortcut(.defaultAction).disabled(saving)
             }
         }
     }

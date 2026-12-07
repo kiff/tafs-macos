@@ -20,7 +20,7 @@ struct SiteSignInSheet: View {
             HStack(spacing: 12) {
                 Text(verbatim: view.words ?? "").font(.system(size: 13)).foregroundColor(Theme.soft)
                     .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
-                Button(words("common.close"), action: close)
+                Button(words.line("common.close"), action: close)
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("site-sign-in.close")
             }

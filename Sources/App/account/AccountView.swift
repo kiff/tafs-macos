@@ -177,7 +177,7 @@ struct AccountView: View {
     private var page: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                ScreenTitle(title: words("settings.title"), size: 34, rounded: false).padding(.top, 40)
+                ScreenTitle(title: words.line("settings.title"), size: 34, rounded: false).padding(.top, 40)
                 accountGroups
                 settingsGroups
                 aboutGroups
@@ -191,11 +191,11 @@ struct AccountView: View {
             await model.loadIfNeeded()
             await model.loadSettings()
         }
-        .alert(words("settings.sign_out_of_kiff.title"), isPresented: $confirmingSignOut) {
-            Button(words("settings.sign_out"), role: .destructive) { signOut() }
-            Button(words("common.cancel"), role: .cancel) {}
+        .alert(words.line("settings.sign_out_of_kiff.title"), isPresented: $confirmingSignOut) {
+            Button(words.line("settings.sign_out"), role: .destructive) { signOut() }
+            Button(words.line("common.cancel"), role: .cancel) {}
         } message: {
-            Text(words("settings.sign_out_of_kiff.body_device", ["device": words("device.mac")]))
+            Text(words.line("settings.sign_out_of_kiff.body_device", ["device": words("device.mac")]))
         }
         .sheet(item: Binding(get: { model.consentAsked }, set: { if $0 == nil { model.notNowAI() } })) { consent in
             AIConsentSheet(model: model, consent: consent).environment(\.words, words)
@@ -208,7 +208,7 @@ struct AccountView: View {
             row(words("settings.mode"), value: words(inSample ? "settings.mode_sample" : "settings.mode_kiff"))
             divider
             // The account's own page: its id, its time zone, Export and Delete account.
-            AccountRow.link(words("settings.kiff_account"), value: model.me?.account ?? "") { pages.append(.kiffAccount) }
+            AccountRow.link(words.line("settings.kiff_account"), value: model.me?.account ?? "") { pages.append(.kiffAccount) }
             // Who signed in, when it isn't the account's own name, as on the iPad.
             if let email = model.me?.signedInAs {
                 divider
@@ -217,7 +217,7 @@ struct AccountView: View {
         }
         // Where this Mac's approvals are signed, under the sign-in it's about: an explanation sits beside its action, and
         // How tafs works stays one entry, under Legal (kiff/tafs `docs/parity.md`, "One layout on every app").
-        AccountRow.footer(words(route.howItWorksKey, ["device": words("device.mac")]))
+        AccountRow.footer(words.line(route.howItWorksKey, ["device": words("device.mac")]))
         if model.me?.viewOnly == true { viewOnly }
         group(words("settings.people_apps")) {
             // People & groups first, as the iPad's list has it.
@@ -260,10 +260,10 @@ struct AccountView: View {
             if softwareKey {
                 // The shared line for a computer with a software key, as the phone
                 // says when it pairs one: approvals go to the phone or a passkey.
-                Text(words("settings.devices.pair_software_key")).font(.system(size: 13)).foregroundColor(Theme.soft)
+                Text(words.line("settings.devices.pair_software_key")).font(.system(size: 13)).foregroundColor(Theme.soft)
                     .padding(.vertical, 12).fixedSize(horizontal: false, vertical: true)
             } else {
-                Text(words("pair.view_only.lead", ["device": words("device.mac")])).font(.system(size: 13)).foregroundColor(Theme.soft)
+                Text(words.line("pair.view_only.lead", ["device": words("device.mac")])).font(.system(size: 13)).foregroundColor(Theme.soft)
                     .padding(.vertical, 12).fixedSize(horizontal: false, vertical: true)
                 divider
                 action(words("pair.view_only.add", ["device": words("device.mac")]), color: Theme.amberText, addThisMac)
@@ -278,9 +278,9 @@ struct AccountView: View {
                     if let plan = model.balance?.planLine {
                         Text(verbatim: plan).font(.system(size: 16, weight: .semibold)).foregroundColor(model.planColor)
                             .fixedSize(horizontal: false, vertical: true)
-                        Text(words("usage.title")).font(.system(size: 13)).foregroundColor(Theme.amberText)
+                        Text(words.line("usage.title")).font(.system(size: 13)).foregroundColor(Theme.amberText)
                     } else {
-                        Text(words("usage.title")).font(.system(size: 17)).foregroundColor(Theme.ink)
+                        Text(words.line("usage.title")).font(.system(size: 17)).foregroundColor(Theme.ink)
                     }
                 }
                 Spacer()
@@ -304,18 +304,18 @@ struct AccountView: View {
             row(words("settings.language_title"), value: AppInfo.languageName(words.language))
             divider
             // In the accent, as the iPad's (SignInView.swift:364).
-            AccountRow.link(words("settings.change_language"), color: Theme.amberText) { pages.append(.language) }
+            AccountRow.link(words.line("settings.change_language"), color: Theme.amberText) { pages.append(.language) }
         }
         // The AI-data consent: given, with Withdraw; not given, its screen. tafs cloud's words.
         if let consent = model.consent, consent.drawable {
             group(nil) { AIConsentRow(model: model, consent: consent) }
         }
         // The account's time zone, which a Card's day ends by, and its picker.
-        group(nil) { AccountRow.link(words("settings.time_zone_title"), value: model.zone) { pages.append(.timeZone) } }
+        group(nil) { AccountRow.link(words.line("settings.time_zone_title"), value: model.zone) { pages.append(.timeZone) } }
         // Their own copy, for their rights of access and portability, as the iPad's.
         if let exportChats {
             group(nil) { ExportChatsRow(model: exportChats) }
-            AccountRow.footer(words("export.own_chats_each_taf_coach"))
+            AccountRow.footer(words.line("export.own_chats_each_taf_coach"))
         }
     }
 
@@ -324,7 +324,7 @@ struct AccountView: View {
             ForEach(ThemeChoice.allCases) { choice in
                 let chosen = model.theme == choice
                 Button { model.choose(choice) } label: {
-                    Text(words(choice.titleKey)).font(.system(size: 13, weight: chosen ? .semibold : .regular)).foregroundColor(Theme.ink)
+                    Text(words.line(choice.titleKey)).font(.system(size: 13, weight: chosen ? .semibold : .regular)).foregroundColor(Theme.ink)
                         .frame(maxWidth: .infinity).padding(.vertical, 6)
                         .background(Capsule().fill(chosen ? Theme.panel : Color.clear)).contentShape(Capsule())
                 }
@@ -357,7 +357,7 @@ struct AccountView: View {
         group(words("settings.about")) {
             row(words("settings.version"), value: AppInfo.version(Bundle.main.infoDictionary ?? [:]))
             divider
-            Text(words("home.tagline")).font(.system(size: 17)).foregroundColor(Theme.dim).padding(.vertical, 12)
+            Text(words.line("home.tagline")).font(.system(size: 17)).foregroundColor(Theme.dim).padding(.vertical, 12)
         }
         group(words("settings.account_actions")) {
             if inSample {
@@ -393,7 +393,7 @@ struct AccountView: View {
         return Button { _ = pages.popLast() } label: {
             HStack(spacing: 4) {
                 Image(systemName: "chevron.backward").font(.system(size: 13, weight: .semibold))
-                Text(words(before == .kiffAccount ? "settings.kiff_account" : "settings.title")).font(.system(size: 14))
+                Text(words.line(before == .kiffAccount ? "settings.kiff_account" : "settings.title")).font(.system(size: 14))
             }
             .foregroundColor(Theme.amberText).contentShape(Rectangle())
         }
@@ -409,6 +409,6 @@ struct AccountView: View {
     private func link(_ title: String, _ action: @escaping () -> Void) -> some View { AccountRow.link(title, action) }
 
     private func action(_ title: String, color: Color, _ action: @escaping () -> Void) -> some View {
-        AccountRow.action(title, color: color, action)
+        AccountRow.action(words.drawn(title), color: color, action)
     }
 }

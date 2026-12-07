@@ -78,20 +78,20 @@ struct AskAdminView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(words("usage.requests.ask_admin")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
+            Text(words.line("usage.requests.ask_admin")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                 .frame(maxWidth: .infinity).accessibilityAddTraits(.isHeader)
-            Text(words(raise == true ? "billing.ask.line_raise" : "billing.ask.line_pack"))
+            Text(words.line(raise == true ? "billing.ask.line_raise" : "billing.ask.line_pack"))
                 .font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
             if raise == false { packs }
-            Eyebrow(text: words("usage.requests.why_optional"))
-            TextField(words("billing.what_credits"), text: $reason).textFieldStyle(.roundedBorder)
+            Eyebrow(text: words.line("usage.requests.why_optional"))
+            TextField(words.line("billing.what_credits"), text: $reason).textFieldStyle(.roundedBorder)
             if let message = model.planMessage {
                 Text(verbatim: message).font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
             }
             HStack {
                 Spacer()
-                Button(words("common.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(words(sending ? "usage.requests.asking" : "usage.requests.ask")) { ask() }
+                Button(words.line("common.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(words.line(sending ? "usage.requests.asking" : "usage.requests.ask")) { ask() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(raise == nil || (raise == false && pack == nil) || sending)
             }
@@ -104,7 +104,7 @@ struct AskAdminView: View {
     /// Which pack, as the iPad's: each pack KIFF offers, one chosen.
     private var packs: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Eyebrow(text: words("usage.requests.which_pack")).padding(.bottom, 6)
+            Eyebrow(text: words.line("usage.requests.which_pack")).padding(.bottom, 6)
             ForEach(model.offeredPacks) { p in
                 Button { pack = p.id } label: {
                     HStack {
@@ -149,15 +149,15 @@ struct DeclineRequestView: View {
         VStack(alignment: .leading, spacing: 14) {
             Text(verbatim: UsageView.declineQuestion(request, in: model.usage, words: words))
                 .font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
-            Eyebrow(text: words("usage.requests.note_optional"))
-            TextField(words("usage.requests.note_hint"), text: $note).textFieldStyle(.roundedBorder)
+            Eyebrow(text: words.line("usage.requests.note_optional"))
+            TextField(words.line("usage.requests.note_hint"), text: $note).textFieldStyle(.roundedBorder)
             if let message = model.planMessage {
                 Text(verbatim: message).font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
             }
             HStack {
                 Spacer()
-                Button(words("common.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(words(sending ? "usage.requests.declining" : "coach.approval.decline")) { decline() }
+                Button(words.line("common.cancel")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(words.line(sending ? "usage.requests.declining" : "coach.approval.decline")) { decline() }
                     .disabled(sending)
             }
         }

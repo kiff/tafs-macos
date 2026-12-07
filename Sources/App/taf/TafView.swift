@@ -20,36 +20,36 @@ struct CardFace: View {
                 case .calls(let left, let limit, let window):
                     Text(verbatim: words.number(left)).font(.system(size: 34, weight: .bold, design: .rounded))
                     // The shared line as it is: the number is the figure above it.
-                    Text(words.count("card.hero.calls_left_of", left, ["window": window, "limit": words.number(limit)]))
+                    Text(words.lineCount("card.hero.calls_left_of", left, ["window": window, "limit": words.number(limit)]))
                         .font(.system(size: 13))
                 case .money(let left, let limit, let window):
                     Text(verbatim: left.written(language: words.language)).font(.system(size: 34, weight: .bold, design: .rounded))
-                    Text(words("card.hero.left_of", ["window": window, "limit": limit.written(language: words.language)])).font(.system(size: 13))
+                    Text(words.line("card.hero.left_of", ["window": window, "limit": limit.written(language: words.language)])).font(.system(size: 13))
                 }
             }
             // The iPad's facts: the first limit for each call, and how many tools past one.
             if card.rules.isEmpty {
-                Text(words("card.no_actions_short")).font(Theme.mono(11))
+                Text(words.line("card.no_actions_short")).font(Theme.mono(11))
             } else if let fact = card.rules.lazy.compactMap({ $0.eachFact(words) }).first {
                 Text(verbatim: fact).font(Theme.mono(11)).lineLimit(1)
             }
-            if card.rules.count > 1 { Text(words.count("card.tools", card.rules.count)).font(Theme.mono(11)) }
+            if card.rules.count > 1 { Text(words.lineCount("card.tools", card.rules.count)).font(Theme.mono(11)) }
             Spacer(minLength: 8)
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(words("card.issued_by")).font(.system(size: 10)).opacity(0.75)
+                    Text(words.line("card.issued_by")).font(.system(size: 10)).opacity(0.75)
                     Text(verbatim: issuedBy).font(.system(size: 12, weight: .semibold)).lineLimit(1)
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 1) {
                     if !card.active {
-                        Text(words("card.ended")).font(.system(size: 12, weight: .semibold))
+                        Text(words.line("card.ended")).font(.system(size: 12, weight: .semibold))
                     } else if let expires = card.expires {
-                        Text(words("card.until")).font(.system(size: 10)).opacity(0.85)
+                        Text(words.line("card.until")).font(.system(size: 10)).opacity(0.85)
                         Text(verbatim: day.string(from: expires)).font(.system(size: 12, weight: .semibold))
                     } else {
-                        Text(words("card.ends")).font(.system(size: 10)).opacity(0.85)
-                        Text(words("card.no_end_date")).font(.system(size: 12, weight: .semibold))
+                        Text(words.line("card.ends")).font(.system(size: 10)).opacity(0.85)
+                        Text(words.line("card.no_end_date")).font(.system(size: 12, weight: .semibold))
                     }
                 }
             }
@@ -185,7 +185,7 @@ struct TafView: View {
                 VStack(spacing: 0) {
                     HStack {
                         Spacer()
-                        Button(words("common.done")) { filesOpen = false }.keyboardShortcut(.cancelAction)
+                        Button(words.line("common.done")) { filesOpen = false }.keyboardShortcut(.cancelAction)
                     }
                     .padding(.horizontal, 20).padding(.top, 14)
                     FilesView(model: files, taf: id, zone: me?.timeZone.flatMap(TimeZone.init(identifier:)) ?? .current)
@@ -207,7 +207,7 @@ struct TafView: View {
         return AnyView(Button { filesOpen = true } label: {
             HStack(spacing: 6) {
                 Image(systemName: "doc.on.doc").font(.system(size: 14, weight: .semibold)).accessibilityHidden(true)
-                Text(words("files.title")).font(.system(size: 14, weight: .semibold))
+                Text(words.line("files.title")).font(.system(size: 14, weight: .semibold))
                 if count > 0 {
                     Text(verbatim: words.number(count)).font(.system(size: 11, weight: .bold)).monospacedDigit().foregroundColor(Theme.panel)
                         .padding(.horizontal, 6).frame(minWidth: 20, minHeight: 20)
@@ -249,7 +249,7 @@ struct TafView: View {
             ForEach(Tab.allCases) { choice in
                 let chosen = tab == choice
                 Button { tab = choice } label: {
-                    Text(words(choice.titleKey)).font(.system(size: 13, weight: chosen ? .semibold : .regular)).foregroundColor(Theme.ink)
+                    Text(words.line(choice.titleKey)).font(.system(size: 13, weight: chosen ? .semibold : .regular)).foregroundColor(Theme.ink)
                         .frame(maxWidth: .infinity).padding(.vertical, 7)
                         .background(Capsule().fill(chosen ? Theme.panel : Color.clear)).contentShape(Capsule())
                 }
@@ -351,10 +351,10 @@ struct TafView: View {
     @ViewBuilder private var cardColumn: some View {
         if !taf.cards.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
-                Eyebrow(text: words.count("card.heading", taf.cards.count))
+                Eyebrow(text: words.lineCount("card.heading", taf.cards.count))
                 CardStack(cards: taf.cards, color: Theme.tafColor(taf.color), issuedBy: issuedBy, front: $frontCard)
                 Button { tab = .card } label: {
-                    Text(words.count("card.all_of", taf.cards.count)).font(.system(size: 14)).foregroundColor(Theme.ink)
+                    Text(words.lineCount("card.all_of", taf.cards.count)).font(.system(size: 14)).foregroundColor(Theme.ink)
                         .frame(maxWidth: .infinity).frame(height: 40)
                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.soft.opacity(0.5))).contentShape(Rectangle())
                 }
@@ -380,7 +380,7 @@ struct TafView: View {
         case .no: color = Theme.no
         case .soft: color = Theme.soft
         }
-        return Text(words(key)).font(.system(size: 12, weight: .medium))
+        return Text(words.line(key)).font(.system(size: 12, weight: .medium))
             .padding(.horizontal, 10).padding(.vertical, 4)
             .foregroundColor(color)
             .background(Capsule().fill(color.opacity(0.15)))
@@ -438,7 +438,7 @@ struct CardStack: View {
                         .shadow(color: .black.opacity(0.16), radius: 4, y: -2)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(words("taf.show_card", ["title": card.title]))
+                .accessibilityLabel(words.line("taf.show_card", ["title": card.title]))
                 .padding(.top, CGFloat(index) * Self.band)
             }
         }
@@ -461,7 +461,7 @@ struct VersionLine: View {
             versions
             if let trial = model.trial, let resume {
                 Button(action: resume) {
-                    Text(words("taf.trying_resume", ["n": String(trial.n)])).font(.system(size: 13, weight: .semibold))
+                    Text(words.line("taf.trying_resume", ["n": String(trial.n)])).font(.system(size: 13, weight: .semibold))
                         .foregroundColor(Theme.amberText).lineLimit(1)
                 }
                 .buttonStyle(.plain)
@@ -511,19 +511,19 @@ struct VersionsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(words("version.title")).font(Theme.display(22)).foregroundColor(Theme.ink)
+                Text(words.line("version.title")).font(Theme.display(22)).foregroundColor(Theme.ink)
                 Spacer()
-                Button(words("common.done"), action: close).keyboardShortcut(.cancelAction)
+                Button(words.line("common.done"), action: close).keyboardShortcut(.cancelAction)
             }
-            Text(words("taf.try_version_first_you_chat")).font(.system(size: 13)).foregroundColor(Theme.soft)
+            Text(words.line("taf.try_version_first_you_chat")).font(.system(size: 13)).foregroundColor(Theme.soft)
                 .fixedSize(horizontal: false, vertical: true)
             if let switching = model.switching { switchUnderWay(switching) }
             if let n = model.staleCard, let v = version(n) {
-                Button(words("version.redraft")) { install(v, redraft: true) }.buttonStyle(OutlineButtonStyle()).fixedSize()
+                Button(words.line("version.redraft")) { install(v, redraft: true) }.buttonStyle(OutlineButtonStyle()).fixedSize()
             }
             if let list = model.versionList {
                 if list.isEmpty {
-                    Text(words("version.first_only")).font(.system(size: 14)).foregroundColor(Theme.soft)
+                    Text(words.line("version.first_only")).font(.system(size: 14)).foregroundColor(Theme.soft)
                 }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
@@ -539,7 +539,7 @@ struct VersionsView: View {
             }
             if let n = model.blockedInstall, let v = version(n) {
                 // One step: what's in the way stops (a held call withdrawn, nothing sent), then the install begins.
-                Button(words("version.stop_and_install")) { install(v, stopBlocking: true) }.buttonStyle(OutlineButtonStyle()).fixedSize()
+                Button(words.line("version.stop_and_install")) { install(v, stopBlocking: true) }.buttonStyle(OutlineButtonStyle()).fixedSize()
             }
             if let stopped = model.stoppedWords {
                 Text(verbatim: stopped).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
@@ -571,15 +571,15 @@ struct VersionsView: View {
     private func switchUnderWay(_ sw: TafVersions.Switching) -> some View {
         let working = model.installing != nil
         return VStack(alignment: .leading, spacing: 6) {
-            Text(words("version.installing_number", ["version": String(sw.n)])).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.amberText)
-            Text(words("version.doesnt_run_until")).font(.system(size: 13)).foregroundColor(Theme.soft)
+            Text(words.line("version.installing_number", ["version": String(sw.n)])).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.amberText)
+            Text(words.line("version.doesnt_run_until")).font(.system(size: 13)).foregroundColor(Theme.soft)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 if model.installsVersions, let v = version(sw.n) {
                     Button(working ? words("version.installing") : words("version.finish")) { install(v) }
                         .buttonStyle(OutlineButtonStyle()).fixedSize().disabled(working)
                 }
-                Button(words("common.cancel")) { Task { await model.cancelSwitch() } }
+                Button(words.line("common.cancel")) { Task { await model.cancelSwitch() } }
                     .buttonStyle(OutlineButtonStyle(color: Theme.no))
                     .fixedSize()
                     .disabled(working)
@@ -591,9 +591,9 @@ struct VersionsView: View {
     private func row(_ v: TafVersions.Version) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Text(words("version.number", ["version": String(v.n)])).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
+                Text(words.line("version.number", ["version": String(v.n)])).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                 if v.live {
-                    Text(words("version.live_now")).font(.system(size: 11, weight: .bold)).foregroundColor(.white)
+                    Text(words.line("version.live_now")).font(.system(size: 11, weight: .bold)).foregroundColor(.white)
                         .padding(.horizontal, 7).padding(.vertical, 2)
                         .background(Capsule().fill(Theme.ok))
                 }
@@ -608,11 +608,11 @@ struct VersionsView: View {
             }
             // Trying a version that isn't live, under a Card of its own, on the security key (`Trials`); one trial a taf.
             if !v.live, model.startsTrials, model.trial == nil {
-                Button(words("version.try_it")) { trying = v }.buttonStyle(OutlineButtonStyle()).fixedSize()
+                Button(words.line("version.try_it")) { trying = v }.buttonStyle(OutlineButtonStyle()).fixedSize()
             }
             // The version being tried: back into its trial, as the iPad's Resume the trial.
             if !v.live, model.trial?.n == v.n, let resume {
-                Button(words("version.resume_trial"), action: resume).buttonStyle(OutlineButtonStyle()).fixedSize()
+                Button(words.line("version.resume_trial"), action: resume).buttonStyle(OutlineButtonStyle()).fixedSize()
                     .accessibilityIdentifier("version.resume-trial")
             }
             // Install this version, forward or back. One switch at a time, and none while a trial is open (Install ends it).

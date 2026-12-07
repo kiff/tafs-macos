@@ -81,7 +81,7 @@ let approvalsMacPushTests: [Test] = [
         }
         try expect(stop.lowerBound < kiff.lowerBound, "it stops before KIFF is asked")
         for key in ["alert.still_on_after_sign_out.title", "alert.still_on_after_sign_out.body", "alert.sign_out_anyway", "common.try_again"] {
-            try expect(window.contains(#"words(""# + key), "the question says \(key)")
+            try expect(window.contains(#"words(""# + key) || window.contains(#"words.line(""# + key), "the question says \(key)")
         }
         let alerts = try String(contentsOf: URL(fileURLWithPath: "Sources/App/account/AlertsView.swift"), encoding: .utf8)
         try expect(alerts.contains("await before?.value"), "one sync at a time")

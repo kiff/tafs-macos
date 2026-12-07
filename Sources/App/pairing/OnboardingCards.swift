@@ -79,7 +79,7 @@ struct OnboardingCards: View {
         VStack(alignment: .leading, spacing: 24) {
             HStack {
                 Spacer()
-                Button(words("onboarding.skip")) { steps.skip() }
+                Button(words.line("onboarding.skip")) { steps.skip() }
                     .buttonStyle(.plain)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundColor(Theme.soft)
@@ -94,7 +94,7 @@ struct OnboardingCards: View {
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 12) {
-                Text(words(steps.page.titleKey))
+                Text(words.line(steps.page.titleKey))
                     .font(Theme.display(30))
                     .foregroundColor(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
@@ -168,15 +168,15 @@ struct OnboardingPicture: View {
     /// Coach's first exchange, as its chat draws it: the job in one line, then Coach's first answer.
     private var coach: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(words("sample.coach.ask"))
+            Text(words.line("sample.coach.ask"))
                 .font(.system(size: 15)).foregroundColor(.white)
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.amber))
                 .frame(maxWidth: .infinity, alignment: .trailing)
             VStack(alignment: .leading, spacing: 6) {
-                Eyebrow(text: words("coach.title"))
-                Text(words("sample.coach.connect_first")).font(.system(size: 15)).foregroundColor(Theme.ink)
-                Text(words("sample.coach.plan_line")).font(.system(size: 13)).foregroundColor(Theme.dim)
+                Eyebrow(text: words.line("coach.title"))
+                Text(words.line("sample.coach.connect_first")).font(.system(size: 15)).foregroundColor(Theme.ink)
+                Text(words.line("sample.coach.plan_line")).font(.system(size: 13)).foregroundColor(Theme.dim)
             }
             .padding(14)
             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.raised))
@@ -188,10 +188,10 @@ struct OnboardingPicture: View {
     /// The credits, as Plan & usage draws them: Solo's month of credits and its meter, and Coach counted apart.
     private var credits: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(words("billing.solo_on")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
+            Text(words.line("billing.solo_on")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
             Meter(fraction: 0.52, color: Theme.ok)
-            Text(words("sample.credits.not_counted_coach")).font(.system(size: 13)).foregroundColor(Theme.soft)
+            Text(words.line("sample.credits.not_counted_coach")).font(.system(size: 13)).foregroundColor(Theme.soft)
         }
         .padding(16)
         .background(RoundedRectangle(cornerRadius: Look.panelRadius).fill(Theme.panel))
@@ -206,8 +206,8 @@ struct OnboardingPicture: View {
                 HStack(spacing: 12) {
                     TafAvatar(name: words(taf.name), color: index)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(words(taf.name)).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
-                        Text(words(taf.job)).font(.system(size: 13)).foregroundColor(Theme.soft).lineLimit(1)
+                        Text(words.line(taf.name)).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
+                        Text(words.line(taf.job)).font(.system(size: 13)).foregroundColor(Theme.soft).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }
@@ -229,10 +229,10 @@ struct OnboardingPicture: View {
     /// A held call under the Card, as Needs you draws it: the sample's Deploys asks, nothing is sent until you approve.
     private var held: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Eyebrow(text: words("sample.deploys.name"))
-            Text(words("sample.deploys.deploy_api")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
-            Text(words("needs_you.nothing_sent")).font(.system(size: 13)).foregroundColor(Theme.dim)
-            Button(words("needs_you.approve_once")) {}.buttonStyle(PrimaryButtonStyle())
+            Eyebrow(text: words.line("sample.deploys.name"))
+            Text(words.line("sample.deploys.deploy_api")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
+            Text(words.line("needs_you.nothing_sent")).font(.system(size: 13)).foregroundColor(Theme.dim)
+            Button(words.line("needs_you.approve_once")) {}.buttonStyle(PrimaryButtonStyle())
         }
         .padding(16)
         .background(RoundedRectangle(cornerRadius: Look.panelRadius).fill(Theme.panel))
@@ -291,15 +291,15 @@ struct HowTafsWorksView: View {
         } else {
             VStack(alignment: .leading, spacing: 18) {
                 HStack {
-                    Text(words("onboarding.how_it_works")).font(Theme.display(24)).foregroundColor(Theme.ink).accessibilityAddTraits(.isHeader)
+                    Text(words.line("onboarding.how_it_works")).font(Theme.display(24)).foregroundColor(Theme.ink).accessibilityAddTraits(.isHeader)
                     Spacer()
-                    Button(words("common.done"), action: close).keyboardShortcut(.cancelAction)
+                    Button(words.line("common.done"), action: close).keyboardShortcut(.cancelAction)
                 }
                 VStack(spacing: 0) {
                     ForEach(OnboardingPage.allCases) { page in
                         Button { opened = page } label: {
                             HStack {
-                                Text(words(page.titleKey)).foregroundColor(Theme.ink)
+                                Text(words.line(page.titleKey)).foregroundColor(Theme.ink)
                                 Spacer()
                                 Image(systemName: "chevron.forward").font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.dim)
                                     .flipsForRightToLeftLayoutDirection(true)

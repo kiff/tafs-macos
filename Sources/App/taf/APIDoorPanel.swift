@@ -22,33 +22,33 @@ struct APIDoorPanel: View {
                 HStack(spacing: 12) {
                     DoorBadge(app: door.app, open: door.open, size: 34)
                     VStack(alignment: .leading, spacing: 2) {
-                        Eyebrow(text: words("door.api.kind"))
+                        Eyebrow(text: words.line("door.api.kind"))
                         Text(verbatim: door.label).font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.ink)
                     }
                     Spacer()
                     // Pausing is never signed; opening it again is, on the key.
-                    Toggle(words("door.status.open"), isOn: Binding(get: { door.open }, set: { on in
+                    Toggle(words.line("door.status.open"), isOn: Binding(get: { door.open }, set: { on in
                         Task { if on { await doors.reopenAPI(door) } else { await doors.setOpen(door, false) } }
                     }))
                     .labelsHidden().toggleStyle(.switch).disabled(doors.busy)
                     .accessibilityIdentifier("door.api.open")
                 }
                 if !door.open {
-                    Text(words("door.api.paused")).font(.system(size: 14)).foregroundColor(Theme.amberText).fixedSize(horizontal: false, vertical: true)
+                    Text(words.line("door.api.paused")).font(.system(size: 14)).foregroundColor(Theme.amberText).fixedSize(horizontal: false, vertical: true)
                 }
-                Eyebrow(text: words("door.api.today"))
+                Eyebrow(text: words.line("door.api.today"))
                 Meter(fraction: Double(door.today) / Double(max(door.limit, 1)), color: Theme.tafColor(taf.color))
-                Text(words.count("door.api.of_limit", door.today, ["limit": words.number(door.limit)]))
+                Text(words.lineCount("door.api.of_limit", door.today, ["limit": words.number(door.limit)]))
                     .font(.system(size: 13, weight: .medium)).foregroundColor(Theme.soft)
                 // Only in tafs cloud's words: the app never words a state itself.
                 if let last = door.lastRequest, let said = last.shownWords {
-                    Text(words("door.api.last_request", ["time": Self.when(last.at, words: words) ?? last.at, "status": said]))
+                    Text(words.line("door.api.last_request", ["time": Self.when(last.at, words: words) ?? last.at, "status": said]))
                         .font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("door.api.last_request")
                 }
             }
             DoorPanel {
-                Eyebrow(text: words("door.api.keys"))
+                Eyebrow(text: words.line("door.api.keys"))
                 ForEach(door.keys) { key in
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 2) {
@@ -57,24 +57,24 @@ struct APIDoorPanel: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer()
-                        Button(words("taf.revoke")) { revoking = key }
+                        Button(words.line("taf.revoke")) { revoking = key }
                             .buttonStyle(.plain).font(.system(size: 13, weight: .medium)).foregroundColor(Theme.no)
                             .disabled(doors.busy)
                             .accessibilityIdentifier("door.api.revoke." + key.id)
                     }
                 }
                 // New key, on the security key, as the iPad's: at most two live keys.
-                Button(words("door.api.new_key")) { naming = true }
+                Button(words.line("door.api.new_key")) { naming = true }
                     .buttonStyle(OutlineButtonStyle())
                     .disabled(doors.busy || door.keys.count >= 2)
                     .accessibilityIdentifier("door.api.new_key")
-                Text(words("door.api.two_keys")).font(.system(size: 12)).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true)
-                Text(words("door.api.boundary", ["taf": taf.name])).font(.system(size: 13)).foregroundColor(Theme.soft)
+                Text(words.line("door.api.two_keys")).font(.system(size: 12)).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true)
+                Text(words.line("door.api.boundary", ["taf": taf.name])).font(.system(size: 13)).foregroundColor(Theme.soft)
                     .fixedSize(horizontal: false, vertical: true)
                 // Everything a developer needs but the key, as the iPad's row (`APIInstructionsView`).
                 Button { showingInstructions = true } label: {
                     HStack {
-                        Text(words("door.api.instructions")).font(.system(size: 15, weight: .medium)).foregroundColor(Theme.ink)
+                        Text(words.line("door.api.instructions")).font(.system(size: 15, weight: .medium)).foregroundColor(Theme.ink)
                         Spacer()
                         Image(systemName: "chevron.forward").font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.dim)
                             .flipsForRightToLeftLayoutDirection(true).accessibilityHidden(true)
@@ -85,7 +85,7 @@ struct APIDoorPanel: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("door.api.instructions")
                 Button(role: .destructive, action: remove) {
-                    Text(words("door.remove_door")).font(.system(size: 14, weight: .medium)).foregroundColor(Theme.no)
+                    Text(words.line("door.remove_door")).font(.system(size: 14, weight: .medium)).foregroundColor(Theme.no)
                 }
                 .buttonStyle(.plain)
                 .disabled(doors.busy)
@@ -102,13 +102,13 @@ struct APIDoorPanel: View {
             APIInstructionsView(endpoint: APIInstructions.endpoint(door.address), taf: taf) { showingInstructions = false }
                 .environment(\.words, words).frame(minWidth: 560, minHeight: 420)
         }
-        .confirmationDialog(words("door.api.revoke_title", ["key": revoking?.shownName ?? ""]),
+        .confirmationDialog(words.line("door.api.revoke_title", ["key": revoking?.shownName ?? ""]),
                             isPresented: Binding(get: { revoking != nil }, set: { if !$0 { revoking = nil } }),
                             titleVisibility: .visible, presenting: revoking) { key in
-            Button(words("taf.revoke"), role: .destructive) { Task { await doors.revokeAPIKey(door, key) } }
-            Button(words("common.cancel"), role: .cancel) {}
+            Button(words.line("taf.revoke"), role: .destructive) { Task { await doors.revokeAPIKey(door, key) } }
+            Button(words.line("common.cancel"), role: .cancel) {}
         } message: { _ in
-            Text(words("door.api.revoke_body"))
+            Text(words.line("door.api.revoke_body"))
         }
     }
 
@@ -141,17 +141,17 @@ struct APIInstructionsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(words("door.api.instructions")).font(Theme.display(22)).foregroundColor(Theme.ink).accessibilityAddTraits(.isHeader)
+                Text(words.line("door.api.instructions")).font(Theme.display(22)).foregroundColor(Theme.ink).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button(words("common.done"), action: close).keyboardShortcut(.cancelAction)
+                Button(words.line("common.done"), action: close).keyboardShortcut(.cancelAction)
             }
             .padding(.horizontal, 24).padding(.top, 20).padding(.bottom, 8)
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Eyebrow(text: words("door.api.where"))
+                    Eyebrow(text: words.line("door.api.where"))
                     Text(verbatim: endpoint).font(.system(size: 14, design: .monospaced)).foregroundColor(Theme.ink).textSelection(.enabled)
                         .accessibilityIdentifier("door.api.endpoint")
-                    Eyebrow(text: words("door.api.example"))
+                    Eyebrow(text: words.line("door.api.example"))
                     // Code, as written: monospaced, selectable, scrolled sideways rather than wrapped.
                     ScrollView(.horizontal) {
                         Text(verbatim: APIInstructions.example(endpoint: endpoint)).font(.system(size: 12, design: .monospaced))
@@ -159,8 +159,8 @@ struct APIInstructionsView: View {
                     }
                     .background(RoundedRectangle(cornerRadius: 12).fill(Theme.raised))
                     .environment(\.layoutDirection, .leftToRight)
-                    Text(words("door.api.key_not_here")).font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
-                    Text(words("door.api.boundary", ["taf": taf.name])).font(.system(size: 14)).foregroundColor(Theme.soft)
+                    Text(words.line("door.api.key_not_here")).font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                    Text(words.line("door.api.boundary", ["taf": taf.name])).font(.system(size: 14)).foregroundColor(Theme.soft)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.horizontal, 24).padding(.vertical, 12)

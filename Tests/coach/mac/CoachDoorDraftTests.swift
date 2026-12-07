@@ -30,7 +30,7 @@ let coachDoorDraftMacTests: [Test] = [
         try expect(card.contains("} else if manages, model.signWithKey != nil {"), "Approve on the key, for whoever manages the taf")
         try expect(card.contains("await model.approveDoorDraft(taf: taf, draft: d, tafName: tafName)"), "through the model's act")
         // Without one: the gated line, as before.
-        try expect(card.contains("} else if manages {") && card.contains(#"GatedAction(title: words("approval.approve"), id: "door-draft|" + d.id"#),
+        try expect(card.contains("} else if manages {") && card.contains(#"GatedAction(title: words.line("approval.approve"), id: "door-draft|" + d.id"#),
                    "Approve gated without a key")
         // The card itself never posts or signs: the model's act does, on the key.
         for forbidden in ["approveWithKey", "post(", "send(\"POST", "signMessage", "signWithKey("] {

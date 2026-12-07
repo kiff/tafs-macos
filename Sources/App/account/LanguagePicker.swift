@@ -20,7 +20,7 @@ struct LanguageRows {
         // pin, the row isn't offered rather than worded here, and the language in use is marked.
         let device = words.lines["settings.language_device"] != nil
         if device {
-            rows.append(Row(code: nil, title: words("settings.language_device", ["device": words("device.mac")]), current: valid == nil))
+            rows.append(Row(code: nil, title: words.line("settings.language_device", ["device": words("device.mac")]), current: valid == nil))
         }
         let current = valid ?? (device ? nil : words.language)
         for code in shipped {
@@ -39,7 +39,7 @@ struct LanguagePickerView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                ScreenTitle(title: words("settings.language_title"), size: 34, rounded: false).padding(.top, 24)
+                ScreenTitle(title: words.line("settings.language_title"), size: 34, rounded: false).padding(.top, 24)
                 VStack(alignment: .leading, spacing: 0) {
                     let rows = LanguageRows.rows(chosen: chooser?.chosen, shipped: chooser?.shipped ?? [words.language], words: words)
                     ForEach(rows) { row in

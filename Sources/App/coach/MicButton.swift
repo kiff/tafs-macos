@@ -27,7 +27,7 @@ struct MicButton: View {
                 }
                 .buttonStyle(.plain)
                 .frame(minWidth: 40, minHeight: 40)
-                .accessibilityLabel(words("voice.dictation_in", ["language": dictation.language.name]))
+                .accessibilityLabel(words.line("voice.dictation_in", ["language": dictation.language.name]))
             }
             Button {
                 Task { await dictation.toggle(text: text, hints: hints) { text = $0 } }
@@ -41,19 +41,19 @@ struct MicButton: View {
                     .clipShape(Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(words(dictation.listening ? "voice.stop" : "voice.dictate"))
+            .accessibilityLabel(words.line(dictation.listening ? "voice.stop" : "voice.dictate"))
             .accessibilityHint(words(dictation.listening ? "voice.what_you_said_stays_message" : "voice.voice_becomes_text_device_not"))
         }
-        .alert(words("voice.title"), isPresented: Binding(get: { blocked != nil }, set: { if !$0 { dictation.dismiss() } })) {
+        .alert(words.line("voice.title"), isPresented: Binding(get: { blocked != nil }, set: { if !$0 { dictation.dismiss() } })) {
             // As the iPad's: a way to the settings when the words name them; on a Mac, its
             // Security & Privacy pane, where the microphone and speech recognition are allowed.
             if let blocked, blocked.contains("Settings"), let url = Self.privacy(for: blocked) {
-                Button(words("voice.open_settings")) {
+                Button(words.line("voice.open_settings")) {
                     dictation.dismiss()
                     NSWorkspace.shared.open(url)
                 }
             }
-            Button(words("common.ok"), role: .cancel) { dictation.dismiss() }
+            Button(words.line("common.ok"), role: .cancel) { dictation.dismiss() }
         } message: {
             Text(verbatim: blocked ?? "")
         }
@@ -96,12 +96,12 @@ struct DictationBar: View {
                         .clipShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(words("voice.cancel_dictating"))
+                .accessibilityLabel(words.line("voice.cancel_dictating"))
                 .accessibilityHint(words("voice.puts_message_box_back"))
                 Waveform(levels: dictation.levels)
                     .frame(height: 28)
                     .accessibilityElement()
-                    .accessibilityLabel(words("voice.listening_in", ["name": dictation.language.name]))
+                    .accessibilityLabel(words.line("voice.listening_in", ["name": dictation.language.name]))
             }
             .padding(.horizontal, 10).padding(.vertical, 6)
             .background(Theme.panel.opacity(0.6))

@@ -27,7 +27,7 @@ struct RecipeGallerySheet: View {
                 Text(verbatim: gallery.title(browse: mode == .browse)).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                     .accessibilityAddTraits(.isHeader)
                 HStack {
-                    Button(words("common.close"), action: close).keyboardShortcut(.cancelAction)
+                    Button(words.line("common.close"), action: close).keyboardShortcut(.cancelAction)
                     Spacer()
                 }
             }

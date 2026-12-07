@@ -259,16 +259,16 @@ struct OverviewView: View {
     /// The sample's foot, as the iPad's: Play the next sample actions, then that a new taf starts in Coach.
     private func sampleFoot(_ play: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Button(words("sample.play_next"), action: play).buttonStyle(OutlineButtonStyle(color: Theme.soft))
+            Button(words.line("sample.play_next"), action: play).buttonStyle(OutlineButtonStyle(color: Theme.soft))
                 .accessibilityIdentifier("sample.play_next")
-            Text(words("home.sample_foot")).font(.system(size: 12)).foregroundColor(Theme.dim)
+            Text(words.line("home.sample_foot")).font(.system(size: 12)).foregroundColor(Theme.dim)
         }
     }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                ScreenTitle(title: words("home.overview.title"), lead: words("home.overview.subtitle"))
+                ScreenTitle(title: words.line("home.overview.title"), lead: words("home.overview.subtitle"))
                     .padding(.top, 56)
                 // Board 10, the Overview's header (docs/window.md › Illustrations), the iPad's at its
                 // width: always on a Mac, but where no taf yet draws its own below.
@@ -277,9 +277,9 @@ struct OverviewView: View {
                 case .loading:
                     ProgressView().controlSize(.small)
                 case .unread(let why):
-                    Text(words("home.couldnt_load_tafs")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.no)
+                    Text(words.line("home.couldnt_load_tafs")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.no)
                     Text(verbatim: why).font(.system(size: 13)).foregroundColor(Theme.soft)
-                    Button(words("common.try_again")) { Task { await model.load() } }
+                    Button(words.line("common.try_again")) { Task { await model.load() } }
                 case .loaded(let page):
                     // Everything Needs you counts, not only the held calls, as the iPad's Overview.
                     let count = needsCount ?? page.needsYouCount ?? 0
@@ -298,7 +298,7 @@ struct OverviewView: View {
                         }
                     }
                     if openTaf != nil, !page.tafs.isEmpty {
-                        Text(words("home.overview.each_line_opens")).font(.system(size: 12)).foregroundColor(Theme.dim)
+                        Text(words.line("home.overview.each_line_opens")).font(.system(size: 12)).foregroundColor(Theme.dim)
                     }
                     if let playNextSample { sampleFoot(playNextSample) }
                 }
@@ -354,9 +354,9 @@ struct OverviewView: View {
     @ViewBuilder private var firstHome: some View {
         let lines = Onboarding.firstHomeLines(cloud: model.recipes?.homeWords, words: words)
         VStack(alignment: .leading, spacing: 6) {
-            Text(verbatim: lines.title).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
+            Text(verbatim: words.served(lines.title)).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
             if let lead = lines.lead {
-                Text(verbatim: lead).font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: words.served(lead)).font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(16)
@@ -364,8 +364,8 @@ struct OverviewView: View {
         .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.panel))
         firstTaf
         HStack(spacing: 12) {
-            Button(words("coach.ask"), action: ownWords).buttonStyle(PrimaryButtonStyle()).frame(maxWidth: 260)
-            Button(words("onboarding.how_it_works")) { showingHowItWorks = true }.buttonStyle(OutlineButtonStyle()).frame(maxWidth: 260)
+            Button(words.line("coach.ask"), action: ownWords).buttonStyle(PrimaryButtonStyle()).frame(maxWidth: 260)
+            Button(words.line("onboarding.how_it_works")) { showingHowItWorks = true }.buttonStyle(OutlineButtonStyle()).frame(maxWidth: 260)
         }
         .sheet(isPresented: $showingHowItWorks) {
             HowTafsWorksView(chromeOffered: chromeOffered) { showingHowItWorks = false }.inLanguage(words).frame(minWidth: 620, minHeight: 640)
@@ -378,10 +378,10 @@ struct OverviewView: View {
     @ViewBuilder private var firstTaf: some View {
         if mayUseCoach, let first = model.recipes?.homeFirstTaf {
             VStack(alignment: .leading, spacing: 8) {
-                Eyebrow(text: words("home.first_taf_try"))
-                Text(verbatim: first.title).font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.ink)
-                Text(verbatim: first.line).font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
-                Button(words("home.first_taf_coach")) { handSay(first.say) }.buttonStyle(PrimaryButtonStyle()).frame(maxWidth: 260)
+                Eyebrow(text: words.line("home.first_taf_try"))
+                Text(verbatim: words.served(first.title)).font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.ink)
+                Text(verbatim: words.served(first.line)).font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                Button(words.line("home.first_taf_coach")) { handSay(first.say) }.buttonStyle(PrimaryButtonStyle()).frame(maxWidth: 260)
                     .accessibilityIdentifier("first-taf")
             }
             .padding(16)
@@ -398,9 +398,9 @@ struct OverviewView: View {
                 Text(verbatim: line).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
             } else {
                 // Not read yet, or a tafs cloud from before the line: the app's own.
-                Text(words("home.no_tafs")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
+                Text(words.line("home.no_tafs")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                 // Setting one up is Coach's: someone who may not use it reads where shared tafs show.
-                Text(mayUseCoach ? words("home.empty.coach") : words("home.empty.shared")).font(.system(size: 14)).foregroundColor(Theme.soft)
+                Text(mayUseCoach ? words.line("home.empty.coach") : words.line("home.empty.shared")).font(.system(size: 14)).foregroundColor(Theme.soft)
             }
         }
         .padding(16)
@@ -417,11 +417,11 @@ struct OverviewView: View {
     /// counts (Coach's chats, steps), in its words. Each opens Needs you.
     private func needsYou(count: Int, words line: String?) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Eyebrow(text: words("needs_you.title"), color: Theme.amberText)
+            Eyebrow(text: words.line("needs_you.title"), color: Theme.amberText)
             ForEach(held) { row in
                 needsRow(row.taf.map { "\($0) · \(row.asks)" } ?? row.asks) {
                     if let by = row.answerBy {
-                        Text(words("needs_you.answer_by", ["time": clock.string(from: by)])).font(.system(size: 12)).foregroundColor(Theme.soft)
+                        Text(words.line("needs_you.answer_by", ["time": clock.string(from: by)])).font(.system(size: 12)).foregroundColor(Theme.soft)
                     }
                 }
             }
@@ -456,7 +456,7 @@ struct OverviewView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 16) {
                 ForEach(["home.overview.column_taf", "home.overview.column_now", "home.overview.column_card", "home.overview.column_last_result"], id: \.self) { key in
-                    Text(words(key)).font(.system(size: 11, weight: .bold)).foregroundColor(Theme.dim).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(words.line(key)).font(.system(size: 11, weight: .bold)).foregroundColor(Theme.dim).frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             ForEach(tafs) { taf in
@@ -567,7 +567,7 @@ struct SettingUpRow: View {
 
     private func button(_ shown: SettingUp.Discard.Words) -> some View {
         Button { confirming = true } label: {
-            Text(verbatim: discarding ? words("common.loading") : shown.button).padding(.horizontal, 16)
+            Text(verbatim: discarding ? words.line("common.loading") : shown.button).padding(.horizontal, 16)
         }
         .buttonStyle(OutlineButtonStyle(color: Theme.soft))
         .fixedSize()
