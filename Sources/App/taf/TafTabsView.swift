@@ -228,10 +228,10 @@ final class TafPagesModel: ObservableObject {
     /// More: the next page, after those drawn. An item already drawn isn't drawn twice; a page that can't be read keeps
     /// More, to click again.
     func loadMoreItems() async {
-        guard let cursor = itemsNext, let page = try? await cloud.items(taf, after: cursor), itemsNext == cursor else { return }
-        let drawn = Set(items.map(\.id))
-        items += page.items.filter { !drawn.contains($0.id) }
-        itemsNext = page.next
+        guard let cursor = itemsNext else { return }
+        let page = try? await cloud.items(taf, after: cursor)
+        guard itemsNext == cursor else { return }
+        (items, itemsNext) = TafItemPage.more(drawn: items, next: cursor, read: page)
     }
 
     /// Reads the Activity, for a filter tafs cloud offered. A slower answer to an older filter is dropped.

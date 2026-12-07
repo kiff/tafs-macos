@@ -136,6 +136,21 @@ let tafItemsTests: [Test] = [
         try expectEqual(two.items.count, 1)
         try expectEqual(transport.sent.map(\.path), ["/v1/tafs/taf_1/items", "/v1/tafs/taf_1/items?cursor=c%2F1%20x"])
     }),
+    Test("More adds the next page after what's drawn, once per id; a failed read keeps More; no next ends it") {
+        let fixtures = try servedFixtures().prefix(3).map { try item($0.served) }
+        try expect(fixtures.count == 3 && Set(fixtures.map(\.id)).count == 3, "three distinct items")
+        let (a, b, c) = (fixtures[0], fixtures[1], fixtures[2])
+        // b changed between the reads and comes back on page 2, and c is repeated in it: each is drawn once.
+        let after = TafItemPage.more(drawn: [a, b], next: "c1", read: TafItemPage(items: [b, c, c], next: "c2"))
+        try expectEqual(after.items.map(\.id), [a.id, b.id, c.id])
+        try expectEqual(after.next, "c2")
+        // A page that couldn't be read keeps what's drawn and its cursor: More stays.
+        let failed = TafItemPage.more(drawn: [a], next: "c1", read: nil)
+        try expectEqual(failed.items.map(\.id), [a.id])
+        try expectEqual(failed.next, "c1")
+        // The last page names no next: More goes.
+        try expectEqual(TafItemPage.more(drawn: [a], next: "c1", read: TafItemPage(items: [c])).next, nil)
+    },
     Test("no source reads an item's kind or look: the card is drawn from what was served, the same for every kind") {
         var found: [String] = []
         let all = FileManager.default.enumerator(atPath: "Sources")?.compactMap { $0 as? String } ?? []
