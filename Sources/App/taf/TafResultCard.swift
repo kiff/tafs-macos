@@ -43,7 +43,7 @@ struct TafResultCard: View {
                 .accessibilityHidden(true)
             Text(verbatim: header(result)).font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.dim)
             Spacer(minLength: 8)
-            if item.state == .done || item.state == .stopped { ReadAloudButton(result: result) }
+            if item.readsAloud { ReadAloudButton(result: result) }
         }
         Text(verbatim: words.served(result.title)).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
             .fixedSize(horizontal: false, vertical: true)
@@ -147,6 +147,9 @@ struct ReadAloudButton: View {
                 }
             }
             .font(.system(size: 12))
+            // ▶ can go away mid-speech (a run back to working): the speech stops with it, said here rather than left to
+            // the voice's release.
+            .onDisappear { voice.stop() }
         }
     }
 }
