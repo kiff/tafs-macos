@@ -3,10 +3,16 @@ import SwiftUI
 /// A taf's items on its Activity, newest first: one generic card each (`TafItemCard`), drawn from what tafs cloud served
 /// and nothing else. Where tafs cloud keeps none (its switch off), nothing is drawn.
 struct TafItemsPanel: View {
+    @Environment(\.words) private var words
     let items: [TafItem]
+    /// tafs cloud has more after these (20 a page): More reads the next page. Nil draws no More.
+    var more: (() -> Void)? = nil
 
     var body: some View {
         ForEach(items) { TafItemCardView(card: TafItemCard($0)) }
+        if let more, !items.isEmpty {
+            Button(words.line("common.more"), action: more).buttonStyle(.link).font(.system(size: 13))
+        }
     }
 }
 
@@ -66,7 +72,7 @@ struct TafItemCardView: View {
             }
             ForEach(Array(card.links.enumerated()), id: \.offset) { _, link in
                 // https only, to the host the item names: anything else draws as text, never opens.
-                if let url = URL(string: link.url), url.scheme == "https", url.host == link.host {
+                if let url = Self.opened(link) {
                     Button { openURL(url) } label: {
                         Label(words.served(link.text), systemImage: "arrow.up.forward.square").font(.system(size: 13))
                     }
@@ -141,6 +147,13 @@ struct TafItemCardView: View {
         case .unknown:
             EmptyView()
         }
+    }
+
+    /// The address a link opens: parsed once, https only, to the host the item names, and that same parsed `URL` is what
+    /// opens, never the raw string read again. Anything else is nil and draws as text.
+    static func opened(_ link: TafItem.Link) -> URL? {
+        guard let url = URL(string: link.url), url.scheme == "https", url.host == link.host else { return nil }
+        return url
     }
 
     /// The contract's icons as SF Symbols; `item` for any other (the card's fallback).

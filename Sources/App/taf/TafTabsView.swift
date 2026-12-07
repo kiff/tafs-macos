@@ -17,6 +17,8 @@ final class TafPagesModel: ObservableObject {
     var tafName = ""
     /// The taf's items (`TafItem`), newest first, as tafs cloud serves them; empty where it keeps none.
     @Published private(set) var items: [TafItem] = []
+    /// tafs cloud's cursor for the items after those read, while there are more (20 a page): More reads them.
+    @Published private(set) var itemsNext: String?
     @Published private(set) var trial: Trials.Open?
     @Published private(set) var trialError: String?
     @Published private(set) var trialBusy = false
@@ -220,6 +222,16 @@ final class TafPagesModel: ObservableObject {
     func loadItems() async {
         guard let page = try? await cloud.items(taf) else { return }
         items = page.items
+        itemsNext = page.next
+    }
+
+    /// More: the next page, after those drawn. An item already drawn isn't drawn twice; a page that can't be read keeps
+    /// More, to click again.
+    func loadMoreItems() async {
+        guard let cursor = itemsNext, let page = try? await cloud.items(taf, after: cursor), itemsNext == cursor else { return }
+        let drawn = Set(items.map(\.id))
+        items += page.items.filter { !drawn.contains($0.id) }
+        itemsNext = page.next
     }
 
     /// Reads the Activity, for a filter tafs cloud offered. A slower answer to an older filter is dropped.
@@ -406,7 +418,7 @@ struct TafActivityTab: View {
                 // then its work, under which its health sits (`WorkPanel`).
                 if case .loaded(let page) = model.activity { ForEach(page.exceptions) { CardUnitPanel(exception: $0) } }
                 // What the taf made and keeps up to date, one generic card each (`TafItemCard`).
-                TafItemsPanel(items: model.items)
+                TafItemsPanel(items: model.items, more: model.itemsNext == nil ? nil : { Task { await model.loadMoreItems() } })
                 TafWorkPanel(model: model, homeHealth: taf.health, manages: manages, openUsage: openUsage,
                              needsYou: needsYou, answersHolds: answersHolds, answered: answered)
                 // Then its runs, and the runs it kept, as the iPad's `TafActivityList.parts`.

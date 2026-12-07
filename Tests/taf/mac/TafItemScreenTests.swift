@@ -57,6 +57,26 @@ private func barDrawn(_ quoted: NSBitmapImageRep, besides plain: NSBitmapImageRe
 }
 
 let tafItemMacTests: [Test] = [
+    Test("a link opens only over https to the host the item names, and what opens is the URL that was checked") {
+        func link(_ url: String, _ host: String) throws -> TafItem.Link {
+            try AccountClient.decoder.decode(TafItem.Link.self, from: JSONSerialization.data(withJSONObject: ["text": "Open", "url": url, "host": host]))
+        }
+        try expectEqual(TafItemCardView.opened(try link("https://admin.shopify.com/orders/1", "admin.shopify.com"))?.absoluteString,
+                        "https://admin.shopify.com/orders/1")
+        // qa-review's case: a backslash read as a slash by one parser and not by another never opens.
+        try expectEqual(TafItemCardView.opened(try link(#"https://admin.shopify.com\@evil.example/"#, "admin.shopify.com")), nil)
+        try expectEqual(TafItemCardView.opened(try link("https://admin.shopify.com@evil.example/", "admin.shopify.com")), nil)
+        try expectEqual(TafItemCardView.opened(try link("http://admin.shopify.com/", "admin.shopify.com")), nil)
+        try expectEqual(TafItemCardView.opened(try link("https://evil.example/", "admin.shopify.com")), nil)
+    },
+    Test("with more items at tafs cloud, the panel draws More after the cards; with none, it draws none", awaiting: { @MainActor in
+        let words = try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))
+        let item = try AccountClient.decoder.decode(TafItem.self, from: JSONSerialization.data(withJSONObject: try itemFixtures()[0]))
+        let height: @MainActor ((() -> Void)?) -> CGFloat = { more in
+            NSHostingView(rootView: VStack { TafItemsPanel(items: [item], more: more) }.frame(width: 520).environment(\.words, words)).fittingSize.height
+        }
+        try expect(height({}) > height(nil), "More is drawn only when there's a next page")
+    }),
     Test("a value the taf quoted (by them) is drawn as a quotation, set apart by its bar: the same fact in the taf's own words draws none", awaiting: { @MainActor in
         let words = Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["en"])
         for served in try itemFixtures() {
