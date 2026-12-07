@@ -39,7 +39,7 @@ words.count("needs_you.count", 3)                     // the plural form of 3 in
 
 ## Right to left, and plural forms
 
-- **Right to left:** in Arabic and Hebrew (and any language in `Words.rightToLeft`) the window
+- **Right to left:** in Arabic and Hebrew (and any language CLDR writes right to left, `Words.writesRightToLeft`) the window
   mirrors, as the iPad's does: `inLanguage(_:)` sets SwiftUI's `layoutDirection` and `locale` from
   the app's language, not only the Mac's. The window and the screenshot tests both use it.
 - **Plural forms:** `Plural.form` gives each language's whole-number forms by CLDR's rules. A test
