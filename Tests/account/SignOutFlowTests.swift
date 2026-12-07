@@ -64,7 +64,7 @@ let accountSignOutFlowTests: [Test] = [
     }),
     Test("Clear the sample leaves it at once, asking no one, though the sample's own answers refuse every write", awaiting: { @MainActor in
         // The sample's answer to the sign-out, as a signed-in Mac in it would get it.
-        let words = Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["en"])
+        let words = try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))
         let (status, body) = Sample.answer(method: "POST", path: "/v1/auth/device/logout", words: words, now: Date())
         try expectEqual(status, 403)
         let account = AccountClient(transport: CannedTransport([(status, String(decoding: body, as: UTF8.self))]), session: session, language: "en", sign: nil)
