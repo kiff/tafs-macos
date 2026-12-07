@@ -63,7 +63,7 @@ let tafItemMacTests: [Test] = [
         }
         try expectEqual(TafItemCardView.opened(try link("https://admin.shopify.com/orders/1", "admin.shopify.com"))?.absoluteString,
                         "https://admin.shopify.com/orders/1")
-        // qa-review's case: a backslash read as a slash by one parser and not by another never opens.
+        // A backslash, read as a slash by one parser and not by another, never opens.
         try expectEqual(TafItemCardView.opened(try link(#"https://admin.shopify.com\@evil.example/"#, "admin.shopify.com")), nil)
         try expectEqual(TafItemCardView.opened(try link("https://admin.shopify.com@evil.example/", "admin.shopify.com")), nil)
         try expectEqual(TafItemCardView.opened(try link("http://admin.shopify.com/", "admin.shopify.com")), nil)
