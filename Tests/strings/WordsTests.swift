@@ -293,18 +293,30 @@ let wordsTests: [Test] = [
         }
     },
     Test("a language's direction is CLDR's character order for it, never a list of ours") {
-        // The right-to-left languages the apps ship or may, and a script or region tag of one, read right to left.
-        for language in ["ar", "he", "fa", "ur", "dv", "ar-EG", "fa-AF"] {
+        // Right-to-left languages, and a region tag of one, read right to left. (Not "dv": the ICU in the Linux image
+        // the core tests run on has no Dhivehi. No app ships it; the check on every shipped language below would catch
+        // one that came without its data.)
+        for language in ["ar", "he", "fa", "ur", "ar-EG", "fa-AF"] {
             try expect(Words.writesRightToLeft(language), "\(language) reads right to left")
         }
         // Left-to-right ones, a script tag and a region variant among them, don't.
         for language in ["en", "fr", "de", "tr", "zh-Hant", "sr-Latn", "pt-BR", "hi", "ja"] {
             try expect(!Words.writesRightToLeft(language), "\(language) reads left to right")
         }
-        // Every shipped language is decided: Arabic among them reads right to left, English left to right.
+        // Every shipped language: CLDR's direction is the one its own words are written in, most of its lines having a
+        // right-to-left letter or most not. A language shipped later that ICU doesn't know fails here, not silently.
         let shipped = try Words.shipped(folder: folder)
-        try expect(shipped.contains("ar") && shipped.filter(Words.writesRightToLeft).contains("ar"), "Arabic is shipped and mirrored")
-        try expect(!shipped.filter(Words.writesRightToLeft).contains("en"), "English isn't mirrored")
+        try expect(shipped.contains("ar") && shipped.contains("en"), "Arabic and English are shipped")
+        for language in shipped {
+            var lines = 0, rightToLeft = 0
+            for case (_, .text(let text)) in try words(language).lines {
+                lines += 1
+                if Words.hasRightToLeftLetter(text) { rightToLeft += 1 }
+            }
+            try expect(lines > 0, "\(language) has lines")
+            try expect(Words.writesRightToLeft(language) == (rightToLeft * 2 > lines),
+                       "\(language): CLDR right to left \(Words.writesRightToLeft(language)), \(rightToLeft) of \(lines) lines with a right-to-left letter")
+        }
     },
     Test("a served line is stripped of every direction mark and control first, then marked once; a letterless value is set apart left to right") {
         let rlm = "\u{200F}"
