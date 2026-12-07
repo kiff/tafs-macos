@@ -303,6 +303,28 @@ let wordsTests: [Test] = [
         try expectEqual(Words.leftToRight("-12.50\u{200F}"), "\u{2066}-12.50\u{2069}")
         try expectEqual(Words.leftToRight("123-456"), "\u{2066}123-456\u{2069}")
     },
+    Test("contracts/unicode/bidi-r-al.json: the Mac's table is the shared one at the pin, and the rule reads it") {
+        // Regenerate with scripts/bidi-table.sh after a pin moves the table.
+        let data = try Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/unicode/bidi-r-al.json"))
+        let table = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
+        try expectEqual(table["unicode"] as? String, Words.strongRightToLeftUnicode)
+        let ranges = (table["ranges"] as? [[Int]] ?? []).map { UInt32($0[0])...UInt32($0[1]) }
+        try expectEqual(ranges, Words.strongRightToLeft)
+        for (a, b) in zip(ranges, ranges.dropFirst()) { try expect(a.upperBound + 1 < b.lowerBound, "sorted, not touching at \(a)") }
+        // Each range's ends and the code points just outside them, through the rule.
+        for r in ranges {
+            for v in [r.lowerBound, r.upperBound] where v != 0x200F && v != 0x061C {
+                try expect(Words.hasRightToLeftLetter(String(Unicode.Scalar(v)!)), "U+\(String(v, radix: 16)) is R or AL")
+            }
+        }
+        // The decided cases: ؟ and ـ count, Arabic-Indic digits don't, and a direction mark never decides.
+        try expect(Words.hasRightToLeftLetter("؟") && Words.hasRightToLeftLetter("ـ"), "U+061F and U+0640 are AL")
+        try expect(!Words.hasRightToLeftLetter("١٢٣"), "Arabic-Indic digits are AN")
+        try expect(!Words.hasRightToLeftLetter("\u{200F}\u{061C}Refunds!"), "the marks alone decide nothing")
+        // An unmarked paragraph keeps a leading U+200E and loses a leading U+200F or U+061C.
+        try expectEqual(Words.drawn("\u{200E}10:30 – 11:00", rightToLeft: true), "\u{200E}10:30 – 11:00")
+        try expectEqual(Words.drawn("\u{200F}\u{200E}Refunds!\n\u{061C}Refunds!", rightToLeft: true), "\u{200E}Refunds!\nRefunds!")
+    },
     Test("contracts/flows/rtl-lines.json: each paragraph of a drawn line opens with U+200F exactly when the shared file says") {
         // The flow every app runs (kiff/tafs contracts/flows/rtl-lines.json, at the pin): the Mac's own drawn lines, through
         // `drawn` in the case's language's layout. A case added to the file fails here until the Mac draws it as the file says.

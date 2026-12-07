@@ -4,29 +4,24 @@ import Foundation
 /// letter, not by the window's direction, so an Arabic line that starts with a figure or a Latin word ("1 taf يعمل.")
 /// would read left to right. Each paragraph that has a right-to-left letter therefore starts with one U+200F RIGHT-TO-LEFT
 /// MARK, added at draw time only: the words lookup stays unmarked, so nothing copied, sent, signed or put in the Record
-/// carries it (docs/languages.md). The same rule as Linux's `in_layout`, Windows' `TakesLayoutDirection`, tafs cloud's
-/// Apple alerts (`inDirectionFor`) and Android's base direction.
+/// carries it (docs/languages.md). The same rule as every app's (contracts/flows/rtl-lines.json): Linux's `in_layout`,
+/// Windows' `TakesLayoutDirection`, tafs cloud's Apple alerts (`inDirectionFor`) and Android's base direction.
 extension Words {
-    /// Whether the text has a letter of a script written right to left: the same scripts as tafs cloud's alerts
-    /// (`RIGHT_TO_LEFT_LETTER`, kiff/tafs `runtime/src/cloud/push.ts`): Arabic, Hebrew, Syriac, Thaana, N'Ko, Samaritan,
-    /// Mandaic, Adlam and Hanifi Rohingya, by their Unicode blocks. A block holds that script's digits and punctuation too, so
-    /// a paragraph of Arabic-Indic digits alone counts here, as it does for the alerts; Linux and Android test the bidi class
-    /// (R/AL) instead, and differ only there, which no shipped line hits.
+    /// Whether the text holds a character of bidi class R or AL (Unicode's strong right to left, whatever its script,
+    /// letter or not: the Arabic question mark counts, Arabic-Indic digits don't), the one rule every app shares
+    /// (kiff/tafs contracts/flows/rtl-lines.json). Swift has no lookup for a character's bidi class, so it reads the table
+    /// generated from the Unicode Character Database (`strongRightToLeft`, contracts/unicode/bidi-r-al.json). A direction
+    /// mark never decides: U+200F is class R and U+061C AL, but they're the marks themselves, so they're skipped.
     static func hasRightToLeftLetter(_ text: String) -> Bool {
         text.unicodeScalars.contains { s in
-            switch s.value {
-            case 0x0591...0x05F4, 0xFB1D...0xFB4F: return true // Hebrew
-            case 0x0600...0x06FF, 0x0750...0x077F, 0x0870...0x08FF, 0xFB50...0xFDFF, 0xFE70...0xFEFF: return s.value != 0x061C // Arabic (not its mark)
-            case 0x10E60...0x10E7F, 0x10EC0...0x10EFF, 0x1EE00...0x1EEFF: return true // Arabic, further planes
-            case 0x0700...0x074F, 0x0860...0x086F: return true // Syriac
-            case 0x0780...0x07BF: return true // Thaana
-            case 0x07C0...0x07FF: return true // N'Ko
-            case 0x0800...0x083F: return true // Samaritan
-            case 0x0840...0x085F: return true // Mandaic
-            case 0x1E900...0x1E95F: return true // Adlam
-            case 0x10D00...0x10D3F: return true // Hanifi Rohingya
-            default: return false
+            let v = s.value
+            guard v != 0x200E, v != 0x200F, v != 0x061C else { return false }
+            var lo = 0, hi = strongRightToLeft.count - 1
+            while lo <= hi {
+                let mid = (lo + hi) / 2, range = strongRightToLeft[mid]
+                if v < range.lowerBound { hi = mid - 1 } else if v > range.upperBound { lo = mid + 1 } else { return true }
             }
+            return false
         }
     }
 
@@ -39,12 +34,27 @@ extension Words {
     /// its start is taken off first, so none is doubled. A paragraph with no such letter (an English fallback, a name alone)
     /// is left as it is, so its own direction stands. In a left-to-right layout nothing changes.
     static func drawn(_ line: String, rightToLeft: Bool) -> String {
-        guard rightToLeft, hasRightToLeftLetter(line) else { return line }
+        guard rightToLeft else { return line }
+        // A line with no mark to add and none of its own to tidy is drawn as it is.
+        guard hasRightToLeftLetter(line) || line.unicodeScalars.contains(where: { $0 == "\u{200F}" || $0 == "\u{061C}" }) else { return line }
         var out = String.UnicodeScalarView()
         var paragraph = String.UnicodeScalarView()
         func end() {
-            let bare = String(String.UnicodeScalarView(paragraph.drop { $0 == "\u{200F}" || $0 == "\u{200E}" }))
-            out.append(contentsOf: (hasRightToLeftLetter(bare) ? "\u{200F}" + bare : bare).unicodeScalars)
+            if hasRightToLeftLetter(String(paragraph)) {
+                // Marked: any mark at its start goes, then exactly one U+200F.
+                let bare = String(String.UnicodeScalarView(paragraph.drop { $0 == "\u{200F}" || $0 == "\u{200E}" || $0 == "\u{061C}" }))
+                out.append(contentsOf: ("\u{200F}" + bare).unicodeScalars)
+            } else {
+                // Not marked: a leading U+200F or U+061C, which would turn it right to left, goes; a leading U+200E stays,
+                // since in a paragraph of figures alone it's what keeps their order as written.
+                var lead = String.UnicodeScalarView(), rest = Substring.UnicodeScalarView(paragraph)
+                while let first = rest.first, first == "\u{200F}" || first == "\u{200E}" || first == "\u{061C}" {
+                    if first == "\u{200E}" { lead.append(first) }
+                    rest = rest.dropFirst()
+                }
+                out.append(contentsOf: lead)
+                out.append(contentsOf: rest)
+            }
             paragraph = String.UnicodeScalarView()
         }
         for scalar in line.unicodeScalars {
