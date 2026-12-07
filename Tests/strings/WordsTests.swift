@@ -303,4 +303,52 @@ let wordsTests: [Test] = [
         try expectEqual(Words.leftToRight("-12.50\u{200F}"), "\u{2066}-12.50\u{2069}")
         try expectEqual(Words.leftToRight("123-456"), "\u{2066}123-456\u{2069}")
     },
+    Test("contracts/flows/rtl-lines.json: each paragraph of a drawn line opens with U+200F exactly when the shared file says") {
+        // The flow every app runs (kiff/tafs contracts/flows/rtl-lines.json, at the pin): the Mac's own drawn lines, through
+        // `drawn` in the case's language's layout. A case added to the file fails here until the Mac draws it as the file says.
+        let flow = try JSONDecoder().decode(RightToLeftLinesFlow.self, from: Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/flows/rtl-lines.json")))
+        try expectEqual(flow.flow, "rtl-lines")
+        // The cases the Mac doesn't draw as the file says yet, each with why. Each must still fail, so the fix that closes one
+        // also takes it off this list.
+        let gaps: [String: String] = [:]
+        for id in gaps.keys { try expect(flow.cases.contains { $0.id == id }, "\(id) is one of the file's cases") }
+        let ids = flow.cases.map(\.id) + flow.open.map(\.id)
+        try expectEqual(Set(ids).count, ids.count)
+        let marks: Set<UInt32> = [0x200E, 0x200F, 0x061C]
+        func unmarked(_ s: String) -> String { String(String.UnicodeScalarView(s.unicodeScalars.filter { !marks.contains($0.value) })) }
+        // Split at bidi class B scalar by scalar, as the file's rule does: "\r\n" is two ends, with an empty paragraph between.
+        func opens(_ s: String) -> [Bool] {
+            var out: [Bool] = [], first: Unicode.Scalar? = nil, start = true
+            for scalar in s.unicodeScalars {
+                if Words.paragraphEnds.contains(scalar.value) {
+                    out.append(first == "\u{200F}"); first = nil; start = true
+                } else if start {
+                    first = scalar; start = false
+                }
+            }
+            out.append(first == "\u{200F}")
+            return out
+        }
+        for c in flow.cases {
+            let words = Words(language: c.lang, lines: [:])
+            let out = words.drawn(c.line)
+            let meets = opens(out) == c.marks && unmarked(out) == unmarked(c.line) && words.drawn(out) == out
+            if let why = gaps[c.id] {
+                try expect(!meets, "\(c.id) is drawn as the file says: take it off the gaps (\(why))")
+            } else {
+                try expect(meets, "\(c.id): \(out.unicodeScalars.map { String($0.value, radix: 16) }) opens \(opens(out)), the file says \(c.marks)")
+            }
+        }
+        // The open cases are the file's to decide: each names its question.
+        for o in flow.open { try expect(!o.question.isEmpty, "\(o.id) names its question") }
+    },
 ]
+
+/// contracts/flows/rtl-lines.json, as far as the Mac's runner reads it.
+private struct RightToLeftLinesFlow: Decodable {
+    struct Case: Decodable { let id: String; let lang: String; let line: String; let marks: [Bool] }
+    struct Open: Decodable { let id: String; let question: String }
+    let flow: String
+    let cases: [Case]
+    let open: [Open]
+}
