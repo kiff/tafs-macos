@@ -28,6 +28,10 @@ private let read = ["doors-covered.json", "door-case-concerns.json", "door-case.
                          // KIFF's can_buy.tiers as tafs cloud's balance.buy.tiers, read by the usage part's PlansTests.
                          "tafs-balance-buy-tiers.json"]
 private let notYet = [
+    "door-case-knock-gone.json": "a door case whose stranger's knock is gone (knock_gone, its line, close only), for the taf's case view: the Mac's next doors batch",
+    "door-case-unrecorded.json": "a door case whose reply went out but wasn't saved to it (unrecorded and its line), for the taf's case view: the Mac's next doors batch",
+    "welcome.json": "tafs cloud's first-run welcome (show once per person), for the welcome sheet: the Mac's welcome-once change, after the iPhone's",
+    "door-case-messages-cut.json": "a door case's oldest messages no longer kept (messages_cut and its line), for the taf's case view: the Mac's next doors batch",
     "voice-call.json": "a voice call's start and its refusals, for the Talk button's call screen: the Mac's voice call, after the iPhone's",
     "voice-call-socket.json": "a voice call's socket, for the Talk button's call screen: the Mac's voice call, after the iPhone's",
     "tax-ids.json": "a company's tax id by its country, with the Brand kit's VAT field (BrandCheck): its shape checked from this data, in the region batch",
