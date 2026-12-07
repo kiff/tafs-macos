@@ -74,13 +74,24 @@ let coachApprovalFlowTests: [Test] = [
     Test("contracts/flows/approval.json: this Mac signs only the Card's step, with its security key, never as a tap") {
         let data = try Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/flows/approval.json"))
         let flow = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        // Every part of the file is one this runner reads, or one a computer has no say in, named here: a key it doesn't
+        // know fails it, so a new case shape is read before it's passed.
+        // - `reports` are tafs cloud's codes for a report; its own runner checks them, and this Mac acts on none.
+        // - `open` is a question for the phones (what a phone does after `window_required`).
+        // - A card's `confirm_key`, `takes` and `phone` decide a phone's tap or fingerprint; a computer never taps, so
+        //   none of them changes what this Mac signs (`signsHere` reads the step alone).
+        try expectEqual(Set(flow.map { Array($0.keys) } ?? []), Set(["flow", "about", "rule", "cards", "reports", "open"]))
         let rule = flow?["rule"] as? String ?? ""
         try expect(rule.contains("A computer (macOS, Windows, Linux) never taps"), "the flow's rule for a computer")
         let cards = flow?["cards"] as? [[String: Any]] ?? []
         try expect(!cards.isEmpty, "the flow's cards")
         for card in cards {
             let id = card["id"] as? String ?? "?"
-            let step = (card["given"] as? [String: Any])?["step"] as? String ?? ""
+            let given = card["given"] as? [String: Any] ?? [:], expected = card["expect"] as? [String: Any] ?? [:]
+            try expect(Set(card.keys).isSubset(of: ["id", "given", "expect"]), "\(id): a card's parts")
+            try expect(Set(given.keys).isSubset(of: ["step", "confirm_key"]), "\(id): given \(given.keys.sorted())")
+            try expect(Set(expected.keys).isSubset(of: ["takes", "phone"]), "\(id): expect \(expected.keys.sorted())")
+            let step = given["step"] as? String ?? ""
             // The message this Mac would build for the step, if it were the Card's.
             let ask = SetupApproval.Decision.Ask(id: id, step: step, message: SetupApproval.cardsMessage(tenant: "t1", draft: "d1", version: "v7"),
                                                  reason: "", kiff: .init(draft: "d1", version: "v7"))
