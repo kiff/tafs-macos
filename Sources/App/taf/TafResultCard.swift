@@ -147,6 +147,9 @@ struct ReadAloudButton: View {
                 }
             }
             .font(.system(size: 12))
+            // ▶ can go away mid-speech (a run back to working): the speech stops with it, said here rather than left to
+            // the voice's release.
+            .onDisappear { voice.stop() }
         }
     }
 }
