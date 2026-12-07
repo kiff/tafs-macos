@@ -50,8 +50,12 @@ struct Words {
         return try JSONDecoder().decode(Languages.self, from: Data(contentsOf: folder.appendingPathComponent("languages.json"))).shipped
     }
 
-    /// The languages written right to left, by their language code. The window mirrors for them.
-    static let rightToLeft: Set<String> = ["ar", "he", "fa", "ur", "dv"]
+    /// Whether a language is written right to left, by CLDR's character order for it (Foundation's ICU data), never a
+    /// list of ours: a language the apps ship later is mirrored or not by the same data every other app reads. The window
+    /// mirrors for one that is.
+    static func writesRightToLeft(_ language: String) -> Bool {
+        Locale.characterDirection(forLanguage: language) == .rightToLeft
+    }
 
     /// A value set apart in a right-to-left line, as the iPad's `Words.isolated` (kiff/tafs `ios/Tafs/Design/Words.swift`):
     /// U+2068 FIRST STRONG ISOLATE … U+2069 POP DIRECTIONAL ISOLATE, so a taf's or person's name in Latin letters, or
@@ -67,7 +71,7 @@ struct Words {
     }
 
     /// Whether this language is written right to left.
-    var isRightToLeft: Bool { Self.rightToLeft.contains(String(language.split(separator: "-").first ?? "")) }
+    var isRightToLeft: Bool { Self.writesRightToLeft(language) }
 
     /// Each regional variant's base, as `languages.json` lists them ("pt-BR": "pt"); none when it lists none.
     static func variants(folder: URL) throws -> [String: String] {

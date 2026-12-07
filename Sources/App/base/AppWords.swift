@@ -35,7 +35,7 @@ extension EnvironmentValues {
 
 extension View {
     /// The app's words, and the direction and locale that go with their language: Arabic (and any
-    /// language in `Words.rightToLeft`) mirrors the view, as the iPad's does, and dates and numbers
+    /// language CLDR writes right to left, `Words.writesRightToLeft`) mirrors the view, as the iPad's does, and dates and numbers
     /// follow the app's language, not only the Mac's. The window and the screenshot tests both use it.
     func inLanguage(_ words: Words) -> some View {
         environment(\.words, words)

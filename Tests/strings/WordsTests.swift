@@ -277,7 +277,7 @@ let wordsTests: [Test] = [
         try expectEqual(Words.drawn("1 taf يعمل.", rightToLeft: false), "1 taf يعمل.")
         try expectEqual(Words.drawn("1 taf working.", rightToLeft: false), "1 taf working.")
         // Every shipped right-to-left language's lines with a right-to-left letter start with exactly one mark when drawn.
-        for language in try Words.shipped(folder: folder) where Words.rightToLeft.contains(String(language.split(separator: "-").first ?? "")) {
+        for language in try Words.shipped(folder: folder) where Words.writesRightToLeft(language) {
             for case (let key, .text(let text)) in try words(language).lines where Words.hasRightToLeftLetter(text) {
                 // Each paragraph on its own: one with a right-to-left letter starts with exactly one mark; one without
                 // (a placeholder alone, "«{note}»") gets none.
@@ -291,6 +291,20 @@ let wordsTests: [Test] = [
         for case (let key, .text(let text)) in try words("ar").lines {
             try expect(!text.hasPrefix(rlm), "ar \(key) is unmarked in the lookup")
         }
+    },
+    Test("a language's direction is CLDR's character order for it, never a list of ours") {
+        // The right-to-left languages the apps ship or may, and a script or region tag of one, read right to left.
+        for language in ["ar", "he", "fa", "ur", "dv", "ar-EG", "fa-AF"] {
+            try expect(Words.writesRightToLeft(language), "\(language) reads right to left")
+        }
+        // Left-to-right ones, a script tag and a region variant among them, don't.
+        for language in ["en", "fr", "de", "tr", "zh-Hant", "sr-Latn", "pt-BR", "hi", "ja"] {
+            try expect(!Words.writesRightToLeft(language), "\(language) reads left to right")
+        }
+        // Every shipped language is decided: Arabic among them reads right to left, English left to right.
+        let shipped = try Words.shipped(folder: folder)
+        try expect(shipped.contains("ar") && shipped.filter(Words.writesRightToLeft).contains("ar"), "Arabic is shipped and mirrored")
+        try expect(!shipped.filter(Words.writesRightToLeft).contains("en"), "English isn't mirrored")
     },
     Test("a served line is stripped of every direction mark and control first, then marked once; a letterless value is set apart left to right") {
         let rlm = "\u{200F}"
