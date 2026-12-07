@@ -23,7 +23,25 @@ private struct CasesContract: Decodable {
     let answer: Answer
 }
 
+/// One of tafs cloud's case-row fixtures (`{about, answer}`), read as the row.
+private func caseRow(_ file: String) throws -> DoorCaseRow {
+    let root = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/\(file)"))) as? [String: Any]
+    let answer = try (root?["answer"]).unwrap("\(file)'s answer")
+    return try AccountClient.decoder.decode(DoorCaseRow.self, from: JSONSerialization.data(withJSONObject: answer))
+}
+
 let tafDoorCasesTests: [Test] = [
+    Test("a row says what it can no longer show in tafs cloud's own sentence: a knock gone (Close only), messages cut, a reply unsaved") {
+        let gone = try caseRow("door-case-knock-gone.json")
+        try expectEqual(gone.notes, [try gone.knockGoneLine.unwrap("the knock's line")])
+        try expectEqual(gone.actions.map(\.id), ["close"])
+        let cut = try caseRow("door-case-messages-cut.json")
+        try expectEqual(cut.notes, [try cut.messagesCutLine.unwrap("the cut line")])
+        let unsaved = try caseRow("door-case-unrecorded.json")
+        try expectEqual(unsaved.notes, [try unsaved.unrecordedLine.unwrap("the unrecorded line")])
+        // A row with none of them has no notes, and nothing is worded here.
+        try expectEqual(try AccountClient.decoder.decode(DoorCaseRow.self, from: Data(#"{"id":"c","door":"email","from":"a@b.c","status":"handled","at":"2026-10-24T09:00:00.000Z"}"#.utf8)).notes, [])
+    },
     Test("tafs cloud's list contract reads: the rows (an open draft, an archived one) and each case (a reply with no id, a no_app draft)") {
         let c = try AccountClient.decoder.decode(CasesContract.self, from: Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/door-cases.json"))).answer
         try expectEqual(c.list.cases.count, 2)

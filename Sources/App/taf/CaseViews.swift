@@ -4,6 +4,7 @@ import SwiftUI
 /// cloud sends them. A thread waiting on the owner has the amber edge every "needs you" has; a click opens `CaseThreadView`
 /// (as the iPad's and Android's `CaseRowCard`).
 struct CaseRowCard: View {
+    @Environment(\.words) private var words
     let row: DoorCaseRow
     let open: () -> Void
 
@@ -13,6 +14,11 @@ struct CaseRowCard: View {
                 Text(verbatim: row.who).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink).lineLimit(1)
                 if let subject = row.subject, !subject.isEmpty {
                     Text(verbatim: subject).font(.system(size: 13)).foregroundColor(Theme.soft).lineLimit(1)
+                }
+                // What the row can no longer show, in tafs cloud's own words (a knock gone, messages cut, a reply unsaved).
+                ForEach(row.notes, id: \.self) { note in
+                    Text(verbatim: words.served(note)).font(.system(size: 12)).foregroundColor(Theme.dim)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
