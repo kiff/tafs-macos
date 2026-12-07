@@ -10,6 +10,18 @@ private func make(_ answers: [(Int, String)]) -> (ConnectAppsModel, CannedTransp
     return (ConnectAppsModel(cloud: CloudClient(transport: transport, session: session)), transport)
 }
 
+/// Answers each read in turn: a status and body, or the error the system gives a cancelled request.
+private final class CancellingTransport: Transport, @unchecked Sendable {
+    private let lock = NSLock()
+    private var queued: [Result<(Int, String), URLError>]
+    init(_ answers: [Result<(Int, String), URLError>]) { queued = answers }
+    func send(_ request: HTTPRequest) async throws -> (status: Int, body: Data) {
+        let next: Result<(Int, String), URLError> = { lock.lock(); defer { lock.unlock() }; return queued.isEmpty ? .success((500, "")) : queued.removeFirst() }()
+        let (status, body) = try next.get()
+        return (status, Data(body.utf8))
+    }
+}
+
 let connectAppsMacTests: [Test] = [
     Test("yours come first and apart from the catalog, and the next page lists no app twice", awaiting: { @MainActor in
         let (model, transport) = make([(200, appsPage), (200, second)])
@@ -32,6 +44,22 @@ let connectAppsMacTests: [Test] = [
         await unread.load()
         try expectEqual(unread.state, .unread(why: "502"))
         try expectEqual(unread.apps.count, 0)
+    }),
+    Test("a read the system cancelled keeps the list and says nothing; a real failure still says why", awaiting: { @MainActor in
+        let transport = CancellingTransport([.success((200, appsPage)), .failure(URLError(.cancelled)), .failure(URLError(.cancelled)),
+                                             .success((502, ""))])
+        let model = ConnectAppsModel(cloud: CloudClient(transport: transport, session: session))
+        await model.load()
+        let drawn = model.apps.map(\.name)
+        try expect(!drawn.isEmpty, "the first page is drawn")
+        await model.load()
+        let unread: (ConnectAppsModel.State) -> Bool = { if case .unread = $0 { return true } else { return false } }
+        try expect(!unread(model.state), "a cancelled read set Couldn't load: \(model.state)")
+        try expectEqual(model.apps.map(\.name), drawn)
+        await model.more()
+        try expect(!unread(model.state), "a cancelled next page set Couldn't load: \(model.state)")
+        await model.load()
+        try expectEqual(model.state, .unread(why: "502"))
     }),
     Test("Not listed? Ask Coach shows only while tafs cloud says Coach can connect by key; a new search asks again", awaiting: { @MainActor in
         let byKey = #"{"apps":[{"entry":"connector:p:slack","name":"Slack","state":"available"}],"by_key":true,"next_cursor":"c2"}"#
