@@ -159,6 +159,16 @@ struct TafItemPage: Decodable, Equatable {
     var items: [TafItem] = []
     var next: String? = nil
 
+    /// What More leaves drawn, and the cursor after it: the next page's items after those drawn, leaving out an id already
+    /// drawn (or repeated in the page), since items come newest change first and one changed between the reads can come
+    /// back. A page that couldn't be read (`read` nil) keeps what's drawn and its cursor, so More stays to click again.
+    static func more(drawn: [TafItem], next: String?, read: TafItemPage?) -> (items: [TafItem], next: String?) {
+        guard let read else { return (drawn, next) }
+        var seen = Set(drawn.map(\.id))
+        let added = read.items.filter { seen.insert($0.id).inserted }
+        return (drawn + added, read.next)
+    }
+
     enum CodingKeys: String, CodingKey { case items, next }
     init(items: [TafItem] = [], next: String? = nil) { self.items = items; self.next = next }
     init(from decoder: Decoder) throws {

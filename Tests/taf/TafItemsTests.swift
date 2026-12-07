@@ -123,6 +123,34 @@ let tafItemsTests: [Test] = [
         try expectEqual(none, TafItemPage())
         try expectEqual(transport.sent.map(\.path), ["/v1/tafs/taf%201/items", "/v1/tafs/taf_2/items"])
     }),
+    Test("More reads the next page by tafs cloud's cursor, 20 a page, until there's no next", awaiting: {
+        let session = Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: "dev_1")
+        let first = try JSONSerialization.data(withJSONObject: ["items": [try servedFixtures()[0].served], "next": "c/1 x"])
+        let second = try JSONSerialization.data(withJSONObject: ["items": [try servedFixtures()[1].served]])
+        let transport = CannedTransport([(200, String(decoding: first, as: UTF8.self)), (200, String(decoding: second, as: UTF8.self))])
+        let cloud = CloudClient(transport: transport, session: session)
+        let one = try await cloud.items("taf_1")
+        try expectEqual(one.next, "c/1 x")
+        let two = try await cloud.items("taf_1", after: one.next)
+        try expectEqual(two.next, nil)
+        try expectEqual(two.items.count, 1)
+        try expectEqual(transport.sent.map(\.path), ["/v1/tafs/taf_1/items", "/v1/tafs/taf_1/items?cursor=c%2F1%20x"])
+    }),
+    Test("More adds the next page after what's drawn, once per id; a failed read keeps More; no next ends it") {
+        let fixtures = try servedFixtures().prefix(3).map { try item($0.served) }
+        try expect(fixtures.count == 3 && Set(fixtures.map(\.id)).count == 3, "three distinct items")
+        let (a, b, c) = (fixtures[0], fixtures[1], fixtures[2])
+        // b changed between the reads and comes back on page 2, and c is repeated in it: each is drawn once.
+        let after = TafItemPage.more(drawn: [a, b], next: "c1", read: TafItemPage(items: [b, c, c], next: "c2"))
+        try expectEqual(after.items.map(\.id), [a.id, b.id, c.id])
+        try expectEqual(after.next, "c2")
+        // A page that couldn't be read keeps what's drawn and its cursor: More stays.
+        let failed = TafItemPage.more(drawn: [a], next: "c1", read: nil)
+        try expectEqual(failed.items.map(\.id), [a.id])
+        try expectEqual(failed.next, "c1")
+        // The last page names no next: More goes.
+        try expectEqual(TafItemPage.more(drawn: [a], next: "c1", read: TafItemPage(items: [c])).next, nil)
+    },
     Test("no source reads an item's kind or look: the card is drawn from what was served, the same for every kind") {
         var found: [String] = []
         let all = FileManager.default.enumerator(atPath: "Sources")?.compactMap { $0 as? String } ?? []
