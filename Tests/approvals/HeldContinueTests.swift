@@ -29,8 +29,8 @@ let approvalsHeldContinueTests: [Test] = [
     },
     Test("any other refusal, or tafs cloud not reached, says what didn't go through and why") {
         let refused = CloudRefusal(status: 500, body: Data(#"{"error":"the agents service didn't answer"}"#.utf8))
-        try expectEqual(HeldContinue.said(words, summary: "Refund", error: refused), "Refund didn't go through. the agents service didn't answer")
+        try expectEqual(HeldContinue.said(words, summary: "Refund", error: refused), "“Refund” didn't go through. the agents service didn't answer")
         try expectEqual(HeldContinue.said(words, summary: "Refund", error: URLError(.notConnectedToInternet)),
-                        "Refund didn't go through. It didn't reach the server. Try again once you're online.")
+                        "“Refund” didn't go through. It didn't reach the server. Try again once you're online.")
     },
 ]
