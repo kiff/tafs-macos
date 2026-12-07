@@ -78,7 +78,9 @@ let approvalsMacPushTests: [Test] = [
         let window = try String(contentsOf: URL(fileURLWithPath: "Sources/App/shell/SignedInView.swift"), encoding: .utf8)
         guard let start = window.range(of: "private func signOut(anyway: Bool = false) async {"),
               let run = window.range(of: "SignOutFlow.run(", range: start.upperBound..<window.endIndex),
-              window.range(of: "takeBack: { await alerts.syncPush(signingOut: true, tries: 3)", range: run.upperBound..<window.endIndex) != nil,
+              window.range(of: "anyway: anyway,", range: run.upperBound..<window.endIndex) != nil,
+              window.range(of: #"takeBack: { await alerts.syncPush(signingOut: true, tries: 3) ? nil : (alerts.takeBackFailed ?? "") },"#,
+                           range: run.upperBound..<window.endIndex) != nil,
               window.range(of: "endAtKIFF: { try await account.signOut() }", range: run.upperBound..<window.endIndex) != nil else {
             throw Failure(description: "no sign-out gate")
         }
