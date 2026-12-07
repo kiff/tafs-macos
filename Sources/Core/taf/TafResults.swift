@@ -125,14 +125,20 @@ struct RunResult: Decodable, Equatable, Identifiable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Keys.self)
         id = try c.decode(String.self, forKey: .id)
+        // An id that isn't a result's, or a state this Mac doesn't know, is no card: left out, as Linux and Android.
+        guard id.hasPrefix("result."), let read = State(rawValue: (try? c.decode(String.self, forKey: .state)) ?? "") else {
+            throw DecodingError.dataCorruptedError(forKey: .state, in: c, debugDescription: "not a result this Mac reads")
+        }
+        state = read
         at = (try? c.decode(String.self, forKey: .at)) ?? ""
         run = (try? c.decode(String.self, forKey: .run)) ?? ""
         from = (try? c.decode(String.self, forKey: .from)) ?? ""
-        // A state this Mac doesn't know draws as working: nothing more than "Reading it…" is claimed.
-        state = ((try? c.decode(String.self, forKey: .state)).flatMap(State.init(rawValue:))) ?? .working
         waitsOnApp = ((try? c.decodeIfPresent(String.self, forKey: .waitsOn)) ?? nil) == "app"
         result = (try? c.decodeIfPresent(TafResult.self, forKey: .result)) ?? nil
-        answer = (try? c.decodeIfPresent(String.self, forKey: .answer)) ?? nil
+        // An empty or blank answer is none, as Linux and Android read it.
+        answer = ((try? c.decodeIfPresent(String.self, forKey: .answer)) ?? nil).flatMap {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0
+        }
         answerCut = ((try? c.decodeIfPresent(Bool.self, forKey: .answerCut)) ?? nil) ?? false
     }
 
@@ -146,6 +152,10 @@ struct RunResult: Decodable, Equatable, Identifiable {
         case .done, .stopped: return answer == nil ? (state == .stopped ? "coach.stopped_part_way_before_finished" : nil) : nil
         }
     }
+
+    /// A run with nothing to show: done, with neither a result nor an answer. It draws no card at all, as Linux and the
+    /// iPhone, never an empty one.
+    var drawsNothing: Bool { result == nil && answer == nil && stateKey == nil }
 
     /// The results as served, one per id: a later item with an id already read replaces it, where it stood.
     static func unique(_ items: [RunResult]) -> [RunResult] {

@@ -23,7 +23,7 @@ struct TafChatExtras {
                    files: FilesModel? = nil) -> TafChatExtras {
         var extras: [Extra] = []
         // Each run's result card (`results`), at its time, one per id; a card with no time sits after the thread's items.
-        for result in thread?.results ?? [] {
+        for result in thread?.results ?? [] where !result.drawsNothing {
             let download: ((TafResult.File) -> Void)? = files.map { files in
                 { file in
                     let panel = NSSavePanel()

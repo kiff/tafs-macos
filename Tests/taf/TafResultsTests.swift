@@ -105,13 +105,32 @@ let tafResultsTests: [Test] = [
         let none = try JSONDecoder().decode(Thread.Page.self, from: Data(#"{"items":[],"working":false}"#.utf8))
         try expectEqual(none.results, [])
     },
-    Test("a card's line for its state is tafs cloud's catalog key, and a state this Mac doesn't know claims no more than reading") {
+    Test("a card's line for its state is tafs cloud's catalog key; an unknown state or a blank answer draws nothing") {
         try expectEqual(RunResult(id: "a", at: "", run: "r", from: "", state: .working).stateKey, "result.reading")
         try expectEqual(RunResult(id: "a", at: "", run: "r", from: "", state: .waiting).stateKey, "chat.waiting_for_you")
         try expectEqual(RunResult(id: "a", at: "", run: "r", from: "", state: .stopped).stateKey, "coach.stopped_part_way_before_finished")
         try expectEqual(RunResult(id: "a", at: "", run: "r", from: "", state: .stopped, answer: "x").stateKey, nil)
-        let odd = try JSONDecoder().decode(RunResult.self, from: Data(#"{"id":"result.x","state":"teleporting"}"#.utf8))
-        try expectEqual(odd.state, .working)
+        // A done run with neither a result nor an answer draws no card; every other state, an answer or a result does.
+        try expect(RunResult(id: "a", at: "", run: "r", from: "", state: .done).drawsNothing, "done with nothing: no card")
+        try expect(!RunResult(id: "a", at: "", run: "r", from: "", state: .done, answer: "x").drawsNothing, "an answer")
+        try expect(!RunResult(id: "a", at: "", run: "r", from: "", state: .stopped).drawsNothing, "stopped says so")
+        for state in [RunResult.State.working, .waiting] {
+            try expect(!RunResult(id: "a", at: "", run: "r", from: "", state: state).drawsNothing, "\(state)")
+        }
+        // A state this Mac doesn't know, or an id that isn't a result's, is left out of the thread, never drawn as reading.
+        let odd = #"""
+        {"items":[],"working":false,"results":[
+          {"id":"result.x","at":"","run":"x","from":"","state":"teleporting"},
+          {"id":"other.y","at":"","run":"y","from":"","state":"done","answer":"Hi."},
+          {"id":"result.z","at":"","run":"z","from":"","state":"done","answer":"   "},
+          {"id":"result.w","at":"","run":"w","from":"","state":"done","answer":"Kept."}
+        ]}
+        """#
+        let page = try JSONDecoder().decode(Thread.Page.self, from: Data(odd.utf8))
+        try expectEqual(page.results.map(\.id), ["result.z", "result.w"])
+        // A blank answer is none: that done run has nothing to show, so it draws no card.
+        try expectEqual(page.results[0].answer, nil)
+        try expect(page.results[0].drawsNothing, "a blank answer draws no card")
         // Every key the card shows is in the shared catalog, in English and Arabic.
         for language in ["en", "ar"] {
             let words = try Words(language: language, folder: URL(fileURLWithPath: ".shared/app/strings"))
