@@ -153,6 +153,10 @@ struct RunResult: Decodable, Equatable, Identifiable {
         }
     }
 
+    /// Whether ▶ reads this run's result: any run with a result that isn't still working, a waiting one included, as
+    /// Windows, Linux, Android and the iPhone.
+    var readsAloud: Bool { result != nil && state != .working }
+
     /// A run with nothing to show: done, with neither a result nor an answer. It draws no card at all, as Linux and the
     /// iPhone, never an empty one.
     var drawsNothing: Bool { result == nil && answer == nil && stateKey == nil }

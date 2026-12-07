@@ -110,6 +110,12 @@ let tafResultsTests: [Test] = [
         try expectEqual(RunResult(id: "a", at: "", run: "r", from: "", state: .waiting).stateKey, "chat.waiting_for_you")
         try expectEqual(RunResult(id: "a", at: "", run: "r", from: "", state: .stopped).stateKey, "coach.stopped_part_way_before_finished")
         try expectEqual(RunResult(id: "a", at: "", run: "r", from: "", state: .stopped, answer: "x").stateKey, nil)
+        // ▶ on every run with a result but a working one, a waiting one included (the four other apps' rule).
+        let kept = TafResult(kind: "summary", title: "T", spoken: .init(short: "S", more: nil), body: .summary(text: nil, fields: []))
+        for (state, reads) in [(RunResult.State.working, false), (.waiting, true), (.done, true), (.stopped, true)] {
+            try expectEqual(RunResult(id: "a", at: "", run: "r", from: "", state: state, result: kept).readsAloud, reads)
+        }
+        try expect(!RunResult(id: "a", at: "", run: "r", from: "", state: .done, answer: "x").readsAloud, "no result, no ▶")
         // A done run with neither a result nor an answer draws no card; every other state, an answer or a result does.
         try expect(RunResult(id: "a", at: "", run: "r", from: "", state: .done).drawsNothing, "done with nothing: no card")
         try expect(!RunResult(id: "a", at: "", run: "r", from: "", state: .done, answer: "x").drawsNothing, "an answer")
