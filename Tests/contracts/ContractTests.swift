@@ -10,6 +10,8 @@ private let read = ["doors-covered.json", "door-case-concerns.json", "door-case.
                          "kiff-agent-draft-from-hold.json",
                          // A held call's arguments under Details, read by the approvals part's HeldCallTests.
                          "held-arguments.json",
+                         // A taf's items, read by the taf part's TafItemsTests: the contract's lists and every fixture.
+                         "taf-item.json", "items-fixtures.json",
                          // Connect apps' first page, read by the connections part's AppsTests (every sign-in under Yours).
                          "connect-apps.json",
                          // A held purchase (Thune): its approval and the answer's signed line, read by the approvals part's
@@ -28,6 +30,7 @@ private let read = ["doors-covered.json", "door-case-concerns.json", "door-case.
                          // KIFF's can_buy.tiers as tafs cloud's balance.buy.tiers, read by the usage part's PlansTests.
                          "tafs-balance-buy-tiers.json"]
 private let notYet = [
+    "coach-replay-refused.json": "Coach's replayed chats' refusals, for tafs cloud's and kiff/agents' own tests: no app draws them",
     "door-case-knock-gone.json": "a door case whose stranger's knock is gone (knock_gone, its line, close only), for the taf's case view: the Mac's next doors batch",
     "door-case-unrecorded.json": "a door case whose reply went out but wasn't saved to it (unrecorded and its line), for the taf's case view: the Mac's next doors batch",
     "welcome.json": "tafs cloud's first-run welcome (show once per person), for the welcome sheet: the Mac's welcome-once change, after the iPhone's",
