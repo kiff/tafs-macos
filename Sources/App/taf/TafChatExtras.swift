@@ -19,8 +19,23 @@ struct TafChatExtras {
     /// knocks, and Needs you's held calls. Nothing here answers a call: a held call is answered in Needs you, with
     /// this Mac's key or on the phone.
     @MainActor
-    static func of(thread: Thread.Page?, activity: TafActivity?, doors: DoorsModel?, taf: Home.Taf, needsYou: NeedsYouModel?, words: Words) -> TafChatExtras {
+    static func of(thread: Thread.Page?, activity: TafActivity?, doors: DoorsModel?, taf: Home.Taf, needsYou: NeedsYouModel?, words: Words,
+                   files: FilesModel? = nil) -> TafChatExtras {
         var extras: [Extra] = []
+        // Each run's result card (`results`), at its time, one per id; a card with no time sits after the thread's items.
+        for result in thread?.results ?? [] where !result.drawsNothing {
+            let download: ((TafResult.File) -> Void)? = files.map { files in
+                { file in
+                    let panel = NSSavePanel()
+                    panel.nameFieldStringValue = file.name
+                    panel.canCreateDirectories = true
+                    guard panel.runModal() == .OK, let url = panel.url else { return }
+                    Task { await files.download(id: file.id, to: url) }
+                }
+            }
+            extras.append(Extra(id: "r|" + result.id, at: Thread.time(result.at) ?? .distantFuture,
+                                view: AnyView(TafResultCard(item: result, download: download))))
+        }
         // The chat's first message: no outcome before it, as the iPad's.
         let first = thread?.items.compactMap { item -> Date? in
             if case .message(let m, _) = item { return m.at }

@@ -315,7 +315,7 @@ struct TafView: View {
         if case .loaded(_, let page) = chat.state { thread = page } else { thread = nil }
         let activity: TafActivity?
         if let pages, case .loaded(let read) = pages.activity { activity = read } else { activity = nil }
-        return TafChatExtras.of(thread: thread, activity: activity, doors: doorsOffered ? doors : nil, taf: taf, needsYou: needsYou, words: words)
+        return TafChatExtras.of(thread: thread, activity: activity, doors: doorsOffered ? doors : nil, taf: taf, needsYou: needsYou, words: words, files: files)
     }
 
     /// The Activity, with the Card beside it in the same column as the chat's, as the iPad's

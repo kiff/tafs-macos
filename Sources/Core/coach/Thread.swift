@@ -379,10 +379,12 @@ enum Thread {
         let items: [Item]
         /// The taf is at work in this chat.
         let working: Bool
+        /// Each run's result card no person's chat started (`results`, `TafResult`), one per id, oldest first.
+        var results: [RunResult] = []
 
-        enum Keys: String, CodingKey { case items, working }
+        enum Keys: String, CodingKey { case items, working, results }
 
-        init(items: [Item], working: Bool) { self.items = items; self.working = working }
+        init(items: [Item], working: Bool, results: [RunResult] = []) { self.items = items; self.working = working; self.results = results }
         /// A new conversation, before its first message: nothing to read yet.
         static let empty = Page(items: [], working: false)
         enum ItemKeys: String, CodingKey { case type, message, card, held, drive }
@@ -604,6 +606,14 @@ enum Thread {
                 }
             }
             self.items = items
+            // Read item by item: one that doesn't read is left out, never the thread.
+            var read: [RunResult] = []
+            if var list = try? c.nestedUnkeyedContainer(forKey: .results) {
+                while !list.isAtEnd {
+                    if let r = try? list.decode(RunResult.self) { read.append(r) } else { _ = try? list.decode(Skipped.self) }
+                }
+            }
+            results = RunResult.unique(read)
         }
 
         private struct Skipped: Decodable {}
