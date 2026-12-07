@@ -72,14 +72,22 @@ let approvalsMacPushTests: [Test] = [
         try expect(MacPush.isBrief(["brief_kind": "urgent"]) && !MacPush.isBrief(["kind": "brief"]), "only brief_kind")
     },
     Test("sign-out stops before KIFF is asked when tafs cloud still alerts this Mac, unless signed out anyway; syncs run one at a time; the target only for who answers holds (sources)") {
+        // Sign-out goes through the shared flow (`SignOutFlow`, contracts/flows/sign-out.json): the screen hands it the
+        // alerts' take-back (three tries) and KIFF's sign-out; the flow stops before KIFF when the take-back fails, unless
+        // `anyway`. The flow's own order is run case by case in the account part (`accountSignOutFlowTests`).
         let window = try String(contentsOf: URL(fileURLWithPath: "Sources/App/shell/SignedInView.swift"), encoding: .utf8)
         guard let start = window.range(of: "private func signOut(anyway: Bool = false) async {"),
-              let ask = window.range(of: "if !anyway, !(await alerts.syncPush(signingOut: true, tries: 3)) {", range: start.upperBound..<window.endIndex),
-              let stop = window.range(of: "return", range: ask.upperBound..<window.endIndex),
-              let kiff = window.range(of: "try? await account.signOut()", range: start.upperBound..<window.endIndex) else {
+              let run = window.range(of: "SignOutFlow.run(", range: start.upperBound..<window.endIndex),
+              window.range(of: "anyway: anyway,", range: run.upperBound..<window.endIndex) != nil,
+              window.range(of: #"takeBack: { await alerts.syncPush(signingOut: true, tries: 3) ? nil : (alerts.takeBackFailed ?? "") },"#,
+                           range: run.upperBound..<window.endIndex) != nil,
+              window.range(of: "endAtKIFF: { try await account.signOut() }", range: run.upperBound..<window.endIndex) != nil else {
             throw Failure(description: "no sign-out gate")
         }
-        try expect(stop.lowerBound < kiff.lowerBound, "it stops before KIFF is asked")
+        let flow = try String(contentsOf: URL(fileURLWithPath: "Sources/Core/account/SignOutFlow.swift"), encoding: .utf8)
+        guard let ask = flow.range(of: "if !anyway, let left = await takeBack() { return .asks(why: left) }"),
+              let kiff = flow.range(of: "try await endAtKIFF()") else { throw Failure(description: "no take-back before KIFF in the flow") }
+        try expect(ask.lowerBound < kiff.lowerBound, "it stops before KIFF is asked")
         for key in ["alert.still_on_after_sign_out.title", "alert.still_on_after_sign_out.body", "alert.sign_out_anyway", "common.try_again"] {
             try expect(window.contains(#"words(""# + key) || window.contains(#"words.line(""# + key), "the question says \(key)")
         }
