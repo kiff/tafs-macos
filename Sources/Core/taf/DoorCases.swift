@@ -205,8 +205,20 @@ struct DoorCaseRow: Decodable, Equatable, Identifiable {
     /// How many messages the thread has.
     var messages: Int = 0
     var actions: [DoorCase.Action] = []
+    /// tafs cloud's sentences for what the row can no longer show, drawn as given, never worded here: the stranger's knock
+    /// nobody answered is gone (`knock_gone`, Close the one action left), the oldest messages aren't kept (`messages_cut`),
+    /// or a reply went out but wasn't saved to the case (`unrecorded`).
+    var knockGoneLine: String? = nil
+    var messagesCutLine: String? = nil
+    var unrecordedLine: String? = nil
 
-    enum CodingKeys: String, CodingKey { case id, door, app, label, from, name, subject, status, proposal, closed, at, messages, actions }
+    enum CodingKeys: String, CodingKey {
+        case id, door, app, label, from, name, subject, status, proposal, closed, at, messages, actions
+        case knockGoneLine = "knock_gone_line", messagesCutLine = "messages_cut_line", unrecordedLine = "unrecorded_line"
+    }
+
+    /// The sentences tafs cloud sent for this row, in its order: knock gone, messages cut, reply unrecorded.
+    var notes: [String] { [knockGoneLine, messagesCutLine, unrecordedLine].compactMap { $0 }.filter { !$0.isEmpty } }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -223,6 +235,9 @@ struct DoorCaseRow: Decodable, Equatable, Identifiable {
         at = try c.decode(String.self, forKey: .at)
         messages = try c.decodeIfPresent(Int.self, forKey: .messages) ?? 0
         actions = try c.decodeIfPresent([DoorCase.Action].self, forKey: .actions) ?? []
+        knockGoneLine = try c.decodeIfPresent(String.self, forKey: .knockGoneLine)
+        messagesCutLine = try c.decodeIfPresent(String.self, forKey: .messagesCutLine)
+        unrecordedLine = try c.decodeIfPresent(String.self, forKey: .unrecordedLine)
     }
 
     var who: String { name.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 } ?? from }
