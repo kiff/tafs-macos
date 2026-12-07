@@ -708,6 +708,7 @@ struct SignedInView: View {
         notSignedOut = nil
         let outcome = await SignOutFlow.run(
             anyway: anyway,
+            inSample: inSample,
             takeBack: { await alerts.syncPush(signingOut: true, tries: 3) ? nil : (alerts.takeBackFailed ?? "") },
             endAtKIFF: { try await account.signOut() },
             registerAgain: { _ = await alerts.syncPush(again: true) },

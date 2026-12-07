@@ -20,12 +20,15 @@ enum SignOutFlow {
         return (error as? KIFFError)?.endsSession == true
     }
 
+    /// - `inSample`: the sample is left at once, asking no one: it holds nothing of anyone's, has no session at KIFF, and
+    ///   its own answers refuse every write (`Sample.answer`), so asking would keep the person in it.
     /// - `takeBack`: takes this Mac's alerts back; nil when taken back (or none to take), else why not.
     /// - `endAtKIFF`: KIFF's sign-out (`POST /v1/auth/device/logout`).
     /// - `registerAgain`: registers this Mac's alerts again, after KIFF didn't end the session.
     @MainActor
-    static func run(anyway: Bool, takeBack: () async -> String?, endAtKIFF: () async throws -> Void,
+    static func run(anyway: Bool, inSample: Bool = false, takeBack: () async -> String?, endAtKIFF: () async throws -> Void,
                     registerAgain: () async -> Void, why: (Error) -> String) async -> Outcome {
+        if inSample { return .signedOut }
         if !anyway, let left = await takeBack() { return .asks(why: left) }
         do {
             try await endAtKIFF()
