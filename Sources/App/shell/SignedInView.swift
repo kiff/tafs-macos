@@ -422,10 +422,11 @@ struct SignedInView: View {
                               approver: PasskeyApprover(authenticator: FidoKey(), credentialID: securityKey, sha256: PasskeyCrypto.sha256))
     }
 
-    /// Coach's Start, on a Mac that may start it (`CoachStart.mayStart`); nil on one that can't
-    /// approve, whose Coach says so and follows the start made on the phone.
+    /// Coach's Start, on a Mac that may start it (`CoachStart.mayStart`), or on any Mac while tafs cloud's start is Coach
+    /// talking first (`CoachModel.talksFirst`, work#594); nil on one that can't approve, whose Coach says so and follows
+    /// the start made on the phone.
     private var coachStart: (() async -> Void)? {
-        guard CoachStart.mayStart(route: route, approval: passkeySession) else { return nil }
+        guard coach.talksFirst != nil || CoachStart.mayStart(route: route, approval: passkeySession) else { return nil }
         return { await startCoach() }
     }
 
@@ -434,6 +435,11 @@ struct SignedInView: View {
     /// key with no prompt (`signConfirmed`). planque's signer is armed only inside the enrolment,
     /// after the approval and its account check, and cleared when it ends (`AppModel.swift:7569-7575`).
     @MainActor private func startCoach() async {
+        // Coach talks first: its agent alone, with the device key; no PIN sheet, no planque yet.
+        if coach.talksFirst != nil {
+            await coach.startTalksFirst(account: account, words: words)
+            return
+        }
         guard let passkey = passkeySession else { return }
         let key = deviceKey, reason = words("coach.prompt.connect_tools_mac")
         await coach.startSetup(account: account, approval: passkey,

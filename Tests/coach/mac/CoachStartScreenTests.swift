@@ -45,6 +45,14 @@ private func typed(_ passkey: PasskeySession) -> (Data) async throws -> PasskeyS
     }
 }
 
+/// `GET /v1/setup` with no Coach and tafs cloud's talks-first start (`coachTalksFirst()`, work#594).
+private let talksFirstRead = #"{"setup":null,"start":{"state":"to_give","scheme":"kiff.request.v1","agent_id":"setup","talks_first":true,"requests":[{"id":"draft","method":"POST","path":"/v1/me/agent-drafts","body":{"agent_id":"setup","label":"Coach","no_tools":true}}]}}"#
+
+private func unwrapRange(_ range: Range<String.Index>?) throws -> Range<String.Index> {
+    guard let range else { throw Failure(description: "not found in the source") }
+    return range
+}
+
 let coachStartMacTests: [Test] = [
     Test("a Mac that can't approve follows the start made on the phone: Setup is read again until Coach is there", awaiting: { @MainActor in
         var waits: [TimeInterval] = []
@@ -124,6 +132,43 @@ let coachStartMacTests: [Test] = [
         try expectEqual(fromTaf, false)
         try expectEqual(tafSent.sent.count, 0)
         try expectEqual(key.pins.count, 0)
+    }),
+    Test("Coach talks first on a Mac that can't approve: its start is read, and Start sends Coach's agent alone with the device key", awaiting: { @MainActor in
+        let kiff = CannedTransport([(201, draft)])
+        var signed: [String] = []
+        let device = AccountClient(transport: kiff, session: session, sign: { r in signed.append(r.path); return "t=x,v1=DEVICE" })
+        let (model, transport) = coachModel([(200, talksFirstRead), (201, setupAnswer), (200, setupAnswer), (200, noChats), (200, threadAnswer)])
+        await model.load()
+        try expectEqual(model.state, .notStarted)
+        try expectEqual(model.talksFirst?.talksFirstStartable, true)
+        let started = await model.startTalksFirst(account: device, words: english())
+        try expectEqual(started, true)
+        try expectEqual(model.talksFirst, nil)
+        guard case .loaded(let coach, _) = model.state else { throw Failure(description: "Coach not read") }
+        try expectEqual(coach.id, "taf-coach")
+        try expectEqual(kiff.sent.map { $0.method + " " + $0.path }, ["POST /v1/me/agent-drafts"])
+        try expectEqual(String(decoding: kiff.sent[0].body, as: UTF8.self), #"{"agent_id":"setup","label":"Coach","no_tools":true}"#)
+        try expectEqual(kiff.sent[0].headers["KIFF-Passkey-Assertion"], nil)
+        try expectEqual(signed, ["/v1/me/agent-drafts"])
+        try expectEqual(transport.sent.map { $0.method + " " + $0.path }.prefix(2), ["GET /v1/setup", "POST /v1/setup"])
+    }),
+    Test("a start that isn't Coach's agent alone is never kept to start with the device key; Start goes to the security key's route", awaiting: { @MainActor in
+        let more = talksFirstRead.replacingOccurrences(of: #""no_tools":true"#, with: #""no_tools":true,"grants":[]"#)
+        let (model, _) = coachModel([(200, more)])
+        await model.load()
+        try expectEqual(model.state, .notStarted)
+        try expectEqual(model.talksFirst, nil)
+        let device = AccountClient(transport: CannedTransport([]), session: session, sign: { _ in "t=x,v1=DEVICE" })
+        let tried = await model.startTalksFirst(account: device, words: english())
+        try expectEqual(tried, false)
+        // The app offers Start from a talks-first start on any Mac, and sends it before any PIN sheet.
+        let app = try String(contentsOf: URL(fileURLWithPath: "Sources/App/shell/SignedInView.swift"), encoding: .utf8)
+        try expect(app.contains("guard coach.talksFirst != nil || CoachStart.mayStart("), "Start on any Mac while Coach talks first")
+        let start = try unwrapRange(app.range(of: "private func startCoach() async {"))
+        let rest = String(app[start.upperBound...])
+        let talks = try unwrapRange(rest.range(of: "await coach.startTalksFirst(account: account, words: words)"))
+        let key = try unwrapRange(rest.range(of: "guard let passkey = passkeySession else { return }"))
+        try expect(talks.lowerBound < key.lowerBound, "talks first before the security key")
     }),
     Test("a closed PIN sheet starts nothing and says nothing; Start stays", awaiting: { @MainActor in
         let device = AccountClient(transport: CannedTransport([]), session: session, sign: { _ in "t=x,v1=DEVICE" })

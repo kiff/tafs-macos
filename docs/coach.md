@@ -264,6 +264,16 @@ on Windows' passkey route (tafs-windows `CoachStart.StartAsync`), for an account
   signed in to your account." (`approval.device_can_not_approve_approve`), and **follows the start
   made on the phone**: Setup is read again every 10 seconds while it shows, and once the phone
   has started Coach its thread shows here. Only reads.
+- **Coach talks first** (`CoachStart.startTalksFirst`, `CoachModel.talksFirst`, as the iPad's
+  `startCoachTalksFirst`): while tafs cloud's start says `talks_first: true`, Start shows on any
+  Mac, its approvals on the phone or not, and it sends tafs cloud's draft of Coach's agent alone
+  with the Mac's device key: no PIN sheet, no security key, no planque yet. It grants nothing
+  (KIFF offers an agent only the tools a Card of its own covers); its Cards are asked for at the
+  first approval, where approvals go. Only the exact draft is sent this way
+  (`FirstStart.talksFirstStartable`): one `kiff.request.v1` `POST /v1/me/agent-drafts` for
+  agent `setup`, not through the gateway, with no Card, whose body holds only `agent_id`,
+  `label` and `no_tools: true`. Anything more is never kept to start this way, and Start goes
+  to the route below. Then tafs cloud claims it (`POST /v1/setup`) and Coach's thread is read.
 - **On a Mac that may**, Start, in Windows' order:
   1. no device key: "Sign in with KIFF again: this sign-in can't sign for the Mac."
      (`sign_in.again_to_sign_device`);

@@ -30,6 +30,30 @@ enum CoachStart {
 
     /// Where a draft is submitted (KIFF's API).
     static let draftPath = "/v1/me/agent-drafts"
+    /// Coach's own agent at KIFF (tafs cloud's `COACH_AGENT_ID`).
+    static let agentID = "setup"
+
+    /// Coach talks first (work#594): its agent alone, sent with this Mac's device key and no approval, then claimed by tafs
+    /// cloud as ever. It grants nothing (KIFF offers an agent only the tools a Card of its own covers), so it needs no
+    /// security key and works on any Mac, its approvals on the phone or not. Only tafs cloud's exact draft is sent
+    /// (`FirstStart.talksFirstStartable`); anything more stops before anything is sent.
+    @MainActor static func startTalksFirst(_ start: FirstStart, cloud: CloudClient, account: AccountClient,
+                                           ended: @escaping () -> Bool, words: Words) async -> Outcome {
+        guard start.talksFirstStartable, let draft = start.draft else { return .stopped(nil) }
+        guard account.sign != nil else { return .stopped(words("sign_in.again_to_sign_device", ["device": "Mac"])) }
+        do {
+            let answer = try await account.send("POST", draftPath, body: draft.body, signed: true)
+            guard !ended() else { return .stopped(nil) }
+            let made: AccountClient.AgentDraft = try account.read(answer)
+            guard let secret = made.claimSecret else { return .stopped(words("kiff.kiff_did_not_answer_expected")) }
+            let started = try await cloud.startSetup(draftID: made.id, claimSecret: secret)
+            guard !ended() else { return .stopped(nil) }
+            return .started(started)
+        } catch {
+            guard !ended() else { return .stopped(nil) }
+            return .stopped(words("coach.couldnt_start", ["why": why(error, words: words)]))
+        }
+    }
 
     /// Whether this Mac may start Coach, as Windows' `MayStart`: only on the security key's route,
     /// with the passkey session that approves the draft. Any other Mac (its approvals go to the
@@ -148,10 +172,29 @@ enum CoachStart {
             let gateway: Bool
             /// KIFF's words for the Cards the draft would issue: how many read.
             let cards: Int
+            /// The body as tafs cloud served it, written again with its keys in order: what a talks-first start sends.
+            var body = Data()
         }
         var state = "unknown"
         var scheme = ""
         var requests: [Request] = []
+        /// The agent the start is for.
+        var agentID = ""
+        /// Coach talks before its own Cards (`talks_first`, tafs cloud's `TAFS_COACH_TALKS_FIRST`, work#594): the start is
+        /// Coach's agent alone, a draft with no Cards, which any device sends with its device key, never an approval.
+        var talksFirst = false
+
+        /// A talks-first start this Mac may send with its device key alone, as the iPad's `talksFirstStartable`: exactly one
+        /// `kiff.request.v1` draft for Coach's own agent (`setup`), `POST /v1/me/agent-drafts` to KIFF's API, whose body asks
+        /// for an agent with no Card (`no_tools: true`) and carries nothing else. Anything more needs an approval.
+        var talksFirstStartable: Bool {
+            guard talksFirst, state == "to_give", scheme == "kiff.request.v1", requests.count == 1, let draft,
+                  draft.method == "POST", draft.path == CoachStart.draftPath, !draft.gateway, draft.cards == 0,
+                  agentID == CoachStart.agentID,
+                  let body = (try? JSONSerialization.jsonObject(with: draft.body)) as? [String: Any] else { return false }
+            return Set(body.keys).isSubset(of: ["agent_id", "label", "no_tools"]) && body["agent_id"] as? String == CoachStart.agentID
+                && body["no_tools"] as? Bool == true
+        }
 
         var connect: Request? { requests.first { $0.id == "connect" } }
         var draft: Request? { requests.first { $0.id == "draft" } }
@@ -173,6 +216,8 @@ enum CoachStart {
             var s = FirstStart()
             s.state = fields["state"] as? String ?? "unknown"
             s.scheme = fields["scheme"] as? String ?? ""
+            s.agentID = fields["agent_id"] as? String ?? ""
+            s.talksFirst = fields["talks_first"] as? Bool == true
             s.requests = (fields["requests"] as? [Any] ?? []).compactMap { item in
                 guard let f = item as? [String: Any], let id = f["id"] as? String, let method = f["method"] as? String,
                       let path = f["path"] as? String, f["body"] != nil else { return nil }
@@ -183,7 +228,8 @@ enum CoachStart {
                     let lines = (c["lines"] as? [Any])?.compactMap { $0 as? String } ?? []
                     return title != nil || !lines.isEmpty
                 }.count
-                return Request(id: id, method: method, path: path, gateway: f["gateway"] as? Bool ?? false, cards: cards)
+                let body = f["body"].flatMap { try? JSONSerialization.data(withJSONObject: $0, options: [.fragmentsAllowed, .sortedKeys]) } ?? Data()
+                return Request(id: id, method: method, path: path, gateway: f["gateway"] as? Bool ?? false, cards: cards, body: body)
             }
             return s
         }
