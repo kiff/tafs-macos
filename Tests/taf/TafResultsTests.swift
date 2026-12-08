@@ -14,10 +14,24 @@ private func read(_ served: Any) throws -> TafResult {
 }
 
 let tafResultsTests: [Test] = [
+    Test("vectors/taf-result.json: ▶ reads a run's result by the shared rule, every case (read_aloud)") {
+        let v = try vector()
+        let part = v["read_aloud"] as? [String: Any] ?? [:]
+        try expectEqual(part["rule"] as? String, "read_aloud = result present && state != working")
+        let cases = part["cases"] as? [[String: Any]] ?? []
+        try expectEqual(cases.count, 8)
+        let kept = TafResult(kind: "summary", title: "T", spoken: .init(short: "S", more: nil), body: .summary(text: "x", fields: []))
+        for c in cases {
+            let state = try (RunResult.State(rawValue: c["state"] as? String ?? "")).unwrap("a state the app reads: \(c)")
+            let item = RunResult(id: "r1", at: "2026-12-08T17:00:00Z", run: "run_1", from: "taf", state: state,
+                                 result: (c["result"] as? Bool) == true ? kept : nil)
+            try expect(item.readsAloud == (c["read_aloud"] as? Bool), "\(c["state"] ?? "?"), result \(c["result"] ?? "?"): \(c["why"] ?? "")")
+        }
+    },
     Test("vectors/taf-result.json: every result tafs cloud serves reads as its kind, with every part, word for word") {
         let v = try vector()
         // A part of the file this runner doesn't read fails it.
-        try expectEqual(Set(v.keys), Set(["about", "cases"]))
+        try expectEqual(Set(v.keys), Set(["about", "cases", "read_aloud"]))
         let cases = v["cases"] as? [[String: Any]] ?? []
         try expect(cases.count >= 10, "the vector's cases")
         var served = 0
