@@ -142,7 +142,7 @@ final class CoachModel: ObservableObject {
     /// Coach's tools as `GET /v1/setup` says them (`tools`), as the iPad's `coachTools`; nil from a
     /// tafs cloud that sends none.
     @Published private(set) var coachTools: CoachTools?
-    /// tafs cloud's talks-first start, while there's no Coach (work#594): Coach's agent alone, which a Mac whose session isn't
+    /// tafs cloud's talks-first start, while there's no Coach: Coach's agent alone, which a Mac whose session isn't
     /// view-only starts with its device key (`CoachStart.startTalksFirst`, `CoachStart.mayTalkFirst`). Kept only when it's exactly that (`talksFirstStartable`); nil otherwise.
     @Published private(set) var talksFirst: CoachStart.FirstStart?
     private let readGrants: (() async throws -> [AppConnections.Grant])?
@@ -1278,7 +1278,7 @@ final class CoachModel: ObservableObject {
         }
     }
 
-    /// Starts Coach as it talks first (work#594): tafs cloud's exact draft of Coach's agent alone, sent with this Mac's device
+    /// Starts Coach as it talks first: tafs cloud's exact draft of Coach's agent alone, sent with this Mac's device
     /// key and no approval (`CoachStart.startTalksFirst`), then Coach's thread is read. Its Cards are asked for later, at the
     /// first approval, where approvals go.
     @discardableResult

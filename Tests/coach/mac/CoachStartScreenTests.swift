@@ -45,7 +45,7 @@ private func typed(_ passkey: PasskeySession) -> (Data) async throws -> PasskeyS
     }
 }
 
-/// `GET /v1/setup` with no Coach and tafs cloud's talks-first start (`coachTalksFirst()`, work#594).
+/// `GET /v1/setup` with no Coach and tafs cloud's talks-first start (`coachTalksFirst()`).
 private let talksFirstRead = #"{"setup":null,"start":{"state":"to_give","scheme":"kiff.request.v1","agent_id":"setup","talks_first":true,"requests":[{"id":"draft","method":"POST","path":"/v1/me/agent-drafts","body":{"agent_id":"setup","label":"Coach","no_tools":true}}]}}"#
 
 private func unwrapRange(_ range: Range<String.Index>?) throws -> Range<String.Index> {

@@ -423,7 +423,7 @@ struct SignedInView: View {
     }
 
     /// Coach's Start, on a Mac that may start it (`CoachStart.mayStart`), or while tafs cloud's start is Coach talking
-    /// first on a session that isn't view-only (`talksFirst`, `CoachStart.mayTalkFirst`, work#594); nil on one that can't approve, whose Coach says so and follows
+    /// first on a session that isn't view-only (`talksFirst`, `CoachStart.mayTalkFirst`); nil on one that can't approve, whose Coach says so and follows
     /// the start made on the phone.
     private var coachStart: (() async -> Void)? {
         guard talksFirst || CoachStart.mayStart(route: route, approval: passkeySession) else { return nil }

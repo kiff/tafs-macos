@@ -42,7 +42,7 @@ enum CoachStart {
         viewOnly == false && (!softwareKey || securityKey)
     }
 
-    /// Coach talks first (work#594): its agent alone, sent with this Mac's device key and no approval, then claimed by tafs
+    /// Coach talks first: its agent alone, sent with this Mac's device key and no approval, then claimed by tafs
     /// cloud as ever. It grants nothing (KIFF offers an agent only the tools a Card of its own covers), so it needs no
     /// security key. It goes only to a session that isn't view-only (`mayTalkFirst`): KIFF refuses every draft from a
     /// view-only one, so a Mac whose approvals go to the phone follows the phone's start. Only tafs cloud's exact draft is sent
@@ -190,7 +190,7 @@ enum CoachStart {
         var requests: [Request] = []
         /// The agent the start is for.
         var agentID = ""
-        /// Coach talks before its own Cards (`talks_first`, tafs cloud's `TAFS_COACH_TALKS_FIRST`, work#594): the start is
+        /// Coach talks before its own Cards (`talks_first`, tafs cloud's `TAFS_COACH_TALKS_FIRST`): the start is
         /// Coach's agent alone, a draft with no Cards, which any device sends with its device key, never an approval.
         var talksFirst = false
         /// The draft's body as tafs cloud sent it, read value by value (`HeldArguments.parse`), so a JSON `true` is told
