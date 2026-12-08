@@ -13,6 +13,24 @@ struct ApprovalWindow: Decodable, Equatable {
     let expires: String
     /// Whether KIFF says it's open now.
     let open: Bool
+
+    /// The least a window must have left before an enrolment runs in it: the enrolment may mint a connector key and hand
+    /// it to planque, and a window that ends between the two leaves the key live in KIFF, which no device can revoke.
+    static let enrolRoom: TimeInterval = 60
+
+    /// Whether the window still has `room` seconds at `now`, by KIFF's own `expires`. An `expires` that doesn't read
+    /// counts as none.
+    func hasRoom(_ room: TimeInterval = ApprovalWindow.enrolRoom, now: Date = Date()) -> Bool {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime]
+        var ends = f.date(from: expires)
+        if ends == nil {
+            f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            ends = f.date(from: expires)
+        }
+        guard let ends else { return false }
+        return ends.timeIntervalSince(now) >= room
+    }
 }
 
 /// Opens an approval window with the security key: one fresh assertion over the exact `kiff.window.v1` opening, sent as

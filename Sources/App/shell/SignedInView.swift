@@ -218,7 +218,7 @@ struct SignedInView: View {
                 } catch PlanqueClient.PlanqueError.windowRequired {
                     // planque wants an approval window: a Mac that can open one does, on its security key, and asks once
                     // more inside it; any other Mac says to do it from the phone.
-                    guard await openWindow() else { throw PlanqueClient.PlanqueError.windowRequired }
+                    guard await openWindow() != nil else { throw PlanqueClient.PlanqueError.windowRequired }
                     defer { safePlanque.window = nil }
                     data = try await safePlanque.safe(.siteSignIn(grant: grant), signedBy: sign)
                 }
@@ -460,8 +460,11 @@ struct SignedInView: View {
                                    // planque wants an approval window (`PLANQUE_COMPUTER_WINDOW_REQUIRED`): a Mac that can open one
                                    // does, on its security key, and enrols once more inside it; any other Mac says to do it from
                                    // the phone.
-                                   guard stop == .notSetUp(why: .fromPhone), await openWindow() else { return stop }
+                                   // The window must have a minute left (`ApprovalWindow.enrolRoom`), or no key is minted in
+                                   // it: one that ended between the mint and the hand-over would leave the key live in KIFF.
+                                   guard stop == .notSetUp(why: .fromPhone), let window = await openWindow() else { return stop }
                                    defer { planque.window = nil }
+                                   guard window.hasRoom() else { return stop }
                                    return await PlanqueEnrolment.enrol(planque: planque, account: account, deviceKey: key, ended: ended)
                                },
                                words: words)
@@ -469,15 +472,15 @@ struct SignedInView: View {
 
     /// Opens an approval window on this Mac's security key (`WindowOpener`) for planque's routine calls, and holds its id on
     /// planque until the caller clears it. Only on the security key's route and never on a software-key Mac, which KIFF
-    /// opens no window for: false, and the call says to do it from the phone. False too when the PIN sheet is closed or
+    /// opens no window for: nil, and the call says to do it from the phone. Nil too when the PIN sheet is closed or
     /// KIFF refuses.
-    @MainActor private func openWindow() async -> Bool {
-        guard !softwareKey, let passkey = passkeySession else { return false }
+    @MainActor private func openWindow() async -> ApprovalWindow? {
+        guard !softwareKey, let passkey = passkeySession else { return nil }
         let opener = WindowOpener(transport: account.transport, session: account.session, approver: passkey.approver,
                                   language: account.language)
-        guard let window = try? await askSecurityKey(act: nil, why: nil, { pin in try await opener.open(pin: pin) }) else { return false }
+        guard let window = try? await askSecurityKey(act: nil, why: nil, { pin in try await opener.open(pin: pin) }) else { return nil }
         planque.window = window.id
-        return true
+        return window
     }
 
     /// One act approved by this Mac's security key (`KeyAct`, `PasskeySession.approved`), named in the PIN sheet; nil

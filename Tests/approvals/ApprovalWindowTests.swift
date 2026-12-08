@@ -62,6 +62,15 @@ let approvalsWindowTests: [Test] = [
             throw Failure(description: "a closed window was taken")
         } catch KIFFError.unreadable {}
     }),
+    Test("an enrolment runs in a window only with a minute left, by KIFF's expires: 30 s left mints nothing; one that doesn't read counts as none") {
+        let now = Date(timeIntervalSince1970: 1_796_767_200) // 2026-12-08T22:00:00Z
+        try expect(!ApprovalWindow(id: "win_a", expires: "2026-12-08T22:00:30Z", open: true).hasRoom(now: now), "30 s left")
+        try expect(ApprovalWindow(id: "win_a", expires: "2026-12-08T22:01:00Z", open: true).hasRoom(now: now), "exactly a minute")
+        try expect(ApprovalWindow(id: "win_a", expires: "2026-12-08T22:04:59.500Z", open: true).hasRoom(now: now), "fractional seconds read")
+        try expect(!ApprovalWindow(id: "win_a", expires: "2026-12-08T21:59:00Z", open: true).hasRoom(now: now), "already ended")
+        try expect(!ApprovalWindow(id: "win_a", expires: "soon", open: true).hasRoom(now: now), "unreadable")
+        try expectEqual(ApprovalWindow.enrolRoom, 60)
+    },
     Test("inside a window, planque's message is v2 with the window's id last, and the header names it (planque's MessageWindow, ParseHeader)") {
         try expectEqual(PlanqueClient.message(base: "https://planque.kiff.dev/", tenant: "t_01", method: "POST", uri: "/v1/accounts/t_01/enrolment",
                                               bodyHash: "ab", signedAt: "2026-12-08T22:00:00.000Z", window: "win_abc"),
