@@ -133,7 +133,7 @@ let coachStartMacTests: [Test] = [
         try expectEqual(tafSent.sent.count, 0)
         try expectEqual(key.pins.count, 0)
     }),
-    Test("Coach talks first on a Mac that can't approve: its start is read, and Start sends Coach's agent alone with the device key", awaiting: { @MainActor in
+    Test("Coach talks first: its start is read, and Start sends Coach's agent alone with the device key", awaiting: { @MainActor in
         let kiff = CannedTransport([(201, draft)])
         var signed: [String] = []
         let device = AccountClient(transport: kiff, session: session, sign: { r in signed.append(r.path); return "t=x,v1=DEVICE" })
@@ -141,6 +141,12 @@ let coachStartMacTests: [Test] = [
         await model.load()
         try expectEqual(model.state, .notStarted)
         try expectEqual(model.talksFirst?.talksFirstStartable, true)
+        // A sign-out forgets it.
+        let (other, _) = coachModel([(200, talksFirstRead)])
+        await other.load()
+        try expectEqual(other.talksFirst?.talksFirstStartable, true)
+        other.signedOut()
+        try expectEqual(other.talksFirst, nil)
         let started = await model.startTalksFirst(account: device, words: english())
         try expectEqual(started, true)
         try expectEqual(model.talksFirst, nil)
@@ -163,10 +169,12 @@ let coachStartMacTests: [Test] = [
         try expectEqual(tried, false)
         // The app offers Start from a talks-first start on any Mac, and sends it before any PIN sheet.
         let app = try String(contentsOf: URL(fileURLWithPath: "Sources/App/shell/SignedInView.swift"), encoding: .utf8)
-        try expect(app.contains("guard coach.talksFirst != nil || CoachStart.mayStart("), "Start on any Mac while Coach talks first")
+        try expect(app.contains("guard talksFirst || CoachStart.mayStart("), "Start while Coach talks first")
+        try expect(app.contains("CoachStart.mayTalkFirst(viewOnly: accountModel.me?.viewOnly, softwareKey: softwareKey, securityKey: passkeySession != nil)"),
+                   "only on a session KIFF takes drafts from")
         let start = try unwrapRange(app.range(of: "private func startCoach() async {"))
         let rest = String(app[start.upperBound...])
-        let talks = try unwrapRange(rest.range(of: "await coach.startTalksFirst(account: account, words: words)"))
+        let talks = try unwrapRange(rest.range(of: "if talksFirst {\n            await coach.startTalksFirst(account: account, words: words)"))
         let key = try unwrapRange(rest.range(of: "guard let passkey = passkeySession else { return }"))
         try expect(talks.lowerBound < key.lowerBound, "talks first before the security key")
     }),

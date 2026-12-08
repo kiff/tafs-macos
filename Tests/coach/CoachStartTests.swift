@@ -275,10 +275,22 @@ let coachStartTests: [Test] = [
         try expectEqual(start?.startable, false)
         try expectEqual(CoachStart.agentID, "setup")
     },
+    Test("the talks-first Start shows only on a session that isn't view-only, never a software key without a security key") {
+        try expectEqual(CoachStart.mayTalkFirst(viewOnly: false, softwareKey: false, securityKey: false), true)
+        try expectEqual(CoachStart.mayTalkFirst(viewOnly: false, softwareKey: true, securityKey: true), true)
+        try expectEqual(CoachStart.mayTalkFirst(viewOnly: true, softwareKey: false, securityKey: true), false)
+        try expectEqual(CoachStart.mayTalkFirst(viewOnly: nil, softwareKey: false, securityKey: false), false)
+        try expectEqual(CoachStart.mayTalkFirst(viewOnly: false, softwareKey: true, securityKey: false), false)
+    },
     Test("anything more than Coach's agent alone is never sent without an approval") {
         let cases: [(String, String)] = [
             ("the switch off", talksFirst(flag: "false")),
             ("talks_first not a boolean", talksFirst(flag: #""true""#)),
+            ("talks_first a number", talksFirst(flag: "1")),
+            ("no_tools a number", talksFirst(body: #"{"agent_id":"setup","label":"Coach","no_tools":1}"#)),
+            ("another label", talksFirst(body: #"{"agent_id":"setup","label":"Setup","no_tools":true}"#)),
+            ("a label not text", talksFirst(body: #"{"agent_id":"setup","label":1,"no_tools":true}"#)),
+            ("no label", talksFirst(body: #"{"agent_id":"setup","no_tools":true}"#)),
             ("already given", talksFirst(state: "given")),
             ("the pair's scheme", talksFirst(scheme: "kiff.requests.v1")),
             ("another agent", talksFirst(agent: "someone")),
@@ -310,6 +322,26 @@ let coachStartTests: [Test] = [
         try expectEqual(start.key.asked.count, 0)
         try expectEqual(start.cloud.sent.map { $0.method + " " + $0.path }, ["POST /v1/setup"])
         try expectEqual(String(decoding: start.cloud.sent[0].body, as: UTF8.self), #"{"claim_secret":"sec_1","draft_id":"drf_1"}"#)
+    }),
+    Test("Coach talks first after the send: KIFF's refusal, no claim secret and a failed claim each stop with why, and claim nothing more", awaiting: { @MainActor in
+        let w = try words()
+        let exact = try exact(CoachStart.FirstStart.read(Data(talksFirst().utf8)))
+        func go(_ start: Start) async -> CoachStart.Outcome {
+            await CoachStart.startTalksFirst(exact, cloud: CloudClient(transport: start.cloud, session: session), account: start.account,
+                                             ended: { false }, words: w)
+        }
+        let refused = Start(cloud: [], kiff: [(403, #"{"error":"view_only"}"#)])
+        let a = await go(refused)
+        try expectEqual(a, .stopped(w("coach.couldnt_start", ["why": w("error.not_allowed")])))
+        try expectEqual(refused.cloud.sent.count, 0)
+        let noSecret = Start(cloud: [], kiff: [(201, #"{"id":"drf_1"}"#)])
+        let b = await go(noSecret)
+        try expectEqual(b, .stopped(w("kiff.kiff_did_not_answer_expected")))
+        try expectEqual(noSecret.cloud.sent.count, 0)
+        let claimFails = Start(cloud: [(503, "{}")], kiff: [(201, draft)])
+        let outcome = await go(claimFails)
+        if case .stopped(let why?) = outcome { try expect(why.hasPrefix("Couldn't start."), why) } else { throw Failure(description: "should stop with why") }
+        try expectEqual(claimFails.cloud.sent.map { $0.method + " " + $0.path }, ["POST /v1/setup"])
     }),
     Test("Coach talks first sends nothing for a start that isn't exactly its agent alone, or with no device key", awaiting: { @MainActor in
         let w = try words()

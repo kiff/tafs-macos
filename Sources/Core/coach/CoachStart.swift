@@ -32,6 +32,15 @@ enum CoachStart {
     static let draftPath = "/v1/me/agent-drafts"
     /// Coach's own agent at KIFF (tafs cloud's `COACH_AGENT_ID`).
     static let agentID = "setup"
+    /// The talks-first draft's label, as Android and the iPad send it.
+    static let label = "Coach"
+
+    /// Whether the talks-first Start shows on this Mac: KIFF refuses every draft from a view-only session (`403
+    /// view_only`, `no_tools` included), so only a session that isn't view-only, once Account is read, and never one
+    /// signed with a software key and no security key. A Mac whose approvals go to the phone follows the phone's start.
+    static func mayTalkFirst(viewOnly: Bool?, softwareKey: Bool, securityKey: Bool) -> Bool {
+        viewOnly == false && (!softwareKey || securityKey)
+    }
 
     /// Coach talks first (work#594): its agent alone, sent with this Mac's device key and no approval, then claimed by tafs
     /// cloud as ever. It grants nothing (KIFF offers an agent only the tools a Card of its own covers), so it needs no
@@ -183,17 +192,19 @@ enum CoachStart {
         /// Coach talks before its own Cards (`talks_first`, tafs cloud's `TAFS_COACH_TALKS_FIRST`, work#594): the start is
         /// Coach's agent alone, a draft with no Cards, which any device sends with its device key, never an approval.
         var talksFirst = false
+        /// The draft's body as tafs cloud sent it, read value by value (`HeldArguments.parse`), so a JSON `true` is told
+        /// from a `1`; nil when there's no draft or it doesn't read.
+        var draftBodyRead: HeldArguments.Value?
 
-        /// A talks-first start this Mac may send with its device key alone, as the iPad's `talksFirstStartable`: exactly one
-        /// `kiff.request.v1` draft for Coach's own agent (`setup`), `POST /v1/me/agent-drafts` to KIFF's API, whose body asks
-        /// for an agent with no Card (`no_tools: true`) and carries nothing else. Anything more needs an approval.
+        /// A talks-first start this Mac may send with its device key alone, as the iPad's `talksFirstStartable` and
+        /// Android's: exactly one `kiff.request.v1` draft for Coach's own agent (`setup`), `POST /v1/me/agent-drafts` to
+        /// KIFF's API, whose body is exactly `agent_id: "setup"`, `label: "Coach"` and `no_tools: true` (JSON booleans and
+        /// strings, never a number in their place). Anything more needs an approval.
         var talksFirstStartable: Bool {
             guard talksFirst, state == "to_give", scheme == "kiff.request.v1", requests.count == 1, let draft,
                   draft.method == "POST", draft.path == CoachStart.draftPath, !draft.gateway, draft.cards == 0,
-                  agentID == CoachStart.agentID,
-                  let body = (try? JSONSerialization.jsonObject(with: draft.body)) as? [String: Any] else { return false }
-            return Set(body.keys).isSubset(of: ["agent_id", "label", "no_tools"]) && body["agent_id"] as? String == CoachStart.agentID
-                && body["no_tools"] as? Bool == true
+                  agentID == CoachStart.agentID, case .object(let body)? = draftBodyRead else { return false }
+            return body == ["agent_id": .text(CoachStart.agentID), "label": .text(CoachStart.label), "no_tools": .flag(true)]
         }
 
         var connect: Request? { requests.first { $0.id == "connect" } }
@@ -217,7 +228,16 @@ enum CoachStart {
             s.state = fields["state"] as? String ?? "unknown"
             s.scheme = fields["scheme"] as? String ?? ""
             s.agentID = fields["agent_id"] as? String ?? ""
-            s.talksFirst = fields["talks_first"] as? Bool == true
+            // `talks_first` and the draft's body are read from the bytes themselves: `JSONSerialization` takes a `1` for `true`.
+            if case .object(let root)? = HeldArguments.parse(answer), case .object(let start)? = root["start"] {
+                s.talksFirst = start["talks_first"] == .flag(true)
+                if case .list(let items)? = start["requests"] {
+                    s.draftBodyRead = items.lazy.compactMap { item -> HeldArguments.Value? in
+                        guard case .object(let f) = item, f["id"] == .text("draft") else { return nil }
+                        return f["body"]
+                    }.first
+                }
+            }
             s.requests = (fields["requests"] as? [Any] ?? []).compactMap { item in
                 guard let f = item as? [String: Any], let id = f["id"] as? String, let method = f["method"] as? String,
                       let path = f["path"] as? String, f["body"] != nil else { return nil }
