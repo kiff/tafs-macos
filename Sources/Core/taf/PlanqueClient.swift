@@ -61,6 +61,9 @@ final class PlanqueClient {
     var signer: ((String) throws -> String)?
     /// The SHA-256 of a body, in hex, for what is signed (the app's `Signing.sha256Hex`).
     var bodyHash: ((Data) -> String)?
+    /// The approval window this Mac's security key opened (`ApprovalWindow`, kiff/tafs#494): set while a routine call
+    /// runs in it, so it's signed `planque.request.v2` with the window's id. Nil signs v1, as before.
+    var window: String?
     /// planque's `code` on the last refusal, or nil when it sent none, as the iPad's
     /// `lastRefusalCode`: a 409 an older planque sent with no code at enrolment is another
     /// device's; today's planque names each of its own (`signature_replayed`, …).
@@ -70,10 +73,21 @@ final class PlanqueClient {
 
     /// What the device signs for a request to planque (planque's `device.Message`): seven lines,
     /// the base with no trailing slash, and the body's SHA-256 in hex.
-    static func message(base: String, tenant: String, method: String, uri: String, bodyHash: String, signedAt: String) -> String {
+    /// Inside an approval window (`window`), planque's `device.MessageWindow`: `planque.request.v2`, the same seven lines,
+    /// then the window's id.
+    static func message(base: String, tenant: String, method: String, uri: String, bodyHash: String, signedAt: String,
+                        window: String? = nil) -> String {
         var b = base
         while b.hasSuffix("/") { b.removeLast() }
-        return ["planque.request.v1", b, tenant, method, uri, bodyHash, signedAt].joined(separator: "\n")
+        guard let window else { return ["planque.request.v1", b, tenant, method, uri, bodyHash, signedAt].joined(separator: "\n") }
+        return ["planque.request.v2", b, tenant, method, uri, bodyHash, signedAt, window].joined(separator: "\n")
+    }
+
+    /// The `Planque-Device-Signature` header: `t=…,v1=…,d=…`, or inside a window `t=…,v2=…,w=…,d=…` (planque's
+    /// `device.ParseHeader`).
+    static func signatureHeader(signedAt: String, signature: String, device: String, window: String? = nil) -> String {
+        guard let window else { return "t=\(signedAt),v1=\(signature),d=\(device)" }
+        return "t=\(signedAt),v2=\(signature),w=\(window),d=\(device)"
     }
 
     // MARK: Enrolment
@@ -116,12 +130,14 @@ final class PlanqueClient {
         if deviceID == nil, let load = deviceLoader { deviceID = await load() }
         guard let device = deviceID else { throw PlanqueError.noDevice }
         let at = SigningTime.next()
-        let message = Self.message(base: baseURL, tenant: tenant, method: method, uri: uri, bodyHash: bodyHash(bytes), signedAt: at)
+        // The enrolment is planque-routine: inside a window, signed v2 with its id.
+        let message = Self.message(base: baseURL, tenant: tenant, method: method, uri: uri, bodyHash: bodyHash(bytes), signedAt: at,
+                                   window: window)
         let request = HTTPRequest(method: method, path: uri, headers: [
             "Accept": "application/json", "Content-Type": "application/json", "User-Agent": "tafs-macos",
             // This Mac's zone, for the times in planque's words; not part of what's signed.
             "X-Time-Zone": TimeZone.current.identifier,
-            "Planque-Device-Signature": "t=\(at),v1=\(try signer(message)),d=\(device)",
+            "Planque-Device-Signature": Self.signatureHeader(signedAt: at, signature: try signer(message), device: device, window: window),
         ], body: bytes)
         let (status, answer) = try await transport.send(request)
         guard (200..<300).contains(status) else {
@@ -224,6 +240,13 @@ final class PlanqueClient {
             return nil
         }
 
+        /// Whether planque counts the route as routine (`signed`, not `signedSafe`, in its `server.go`): only Sign in again.
+        /// A routine call is signed inside an approval window when one is open.
+        var routine: Bool {
+            if case .siteSignIn = self { return true }
+            return false
+        }
+
         /// The SHA-256 of `body`, in hex, as signed.
         var bodyHash: String { body == nil ? PlanqueClient.emptyBodyHash : PlanqueClient.emptyObjectHash }
 
@@ -247,10 +270,13 @@ final class PlanqueClient {
         guard let device = deviceID else { throw PlanqueError.noDevice }
         let uri = "/v1/accounts/\(CloudClient.escaped(tenant))/\(route.path)"
         let at = SigningTime.next()
-        let message = Self.message(base: baseURL, tenant: tenant, method: route.method, uri: uri, bodyHash: route.bodyHash, signedAt: at)
+        // Sign in again is planque-routine: inside a window, signed v2 with its id. The rest are planque-safe, signed v1.
+        let inWindow = route.routine ? window : nil
+        let message = Self.message(base: baseURL, tenant: tenant, method: route.method, uri: uri, bodyHash: route.bodyHash, signedAt: at,
+                                   window: inWindow)
         var headers = [
             "Accept": "application/json", "User-Agent": "tafs-macos", "X-Time-Zone": TimeZone.current.identifier,
-            "Planque-Device-Signature": "t=\(at),v1=\(try sign(message)),d=\(device)",
+            "Planque-Device-Signature": Self.signatureHeader(signedAt: at, signature: try sign(message), device: device, window: inWindow),
         ]
         if route.body != nil { headers["Content-Type"] = "application/json" }
         let request = HTTPRequest(method: route.method, path: uri, headers: headers, body: route.body ?? Data())
