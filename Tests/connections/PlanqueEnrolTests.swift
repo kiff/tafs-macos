@@ -136,6 +136,18 @@ let planqueEnrolTests: [Test] = [
         let changed = await Stubs(planque: [(409, #"{"code":"enrolment_changed","words":"Another device set this up just now."}"#)]).enrol()
         try expectEqual(changed, .notSetUp(why: .planque(status: 409, words: "Another device set this up just now.")))
     }),
+    Test("planque's 403 window_required (no approval window, which this Mac can't open) mints nothing and says to do it from the phone; any other 403 is planque's own", awaiting: {
+        let stubs = Stubs(planque: [(403, #"{"error":"this needs the phone's approval key, or its device key inside an open approval window","code":"window_required"}"#)], kiff: [(201, minted)])
+        let stop = await stubs.enrol()
+        try expectEqual(stubs.mints, 0)
+        try expectEqual(stop, .notSetUp(why: .fromPhone))
+        let words = try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))
+        try expectEqual(PlanqueEnrolment.Why.fromPhone.words(words), words("error.computer_do_on_phone"))
+        try expect(words("error.computer_do_on_phone") != "error.computer_do_on_phone", "the sentence is in the shared words")
+        try expect(PlanqueClient.refused(status: 403, code: "window_required", error: nil, words: nil) == .windowRequired, "403 window_required")
+        try expect(PlanqueClient.refused(status: 403, code: "halted", error: "e", words: "w") == .server(status: 403, message: "e", words: "w"), "another 403 is planque's")
+        try expect(PlanqueClient.refused(status: 409, code: "window_required", error: nil, words: nil) == .server(status: 409, message: "", words: nil), "only a 403")
+    }),
     Test("an older planque's code-less 409 is another device's enrolment, first or second, and mints nothing the first time", awaiting: {
         let first = Stubs(planque: [(409, #"{"error":"another phone is enrolled"}"#)], kiff: [(201, minted)])
         let got1 = await first.enrol()

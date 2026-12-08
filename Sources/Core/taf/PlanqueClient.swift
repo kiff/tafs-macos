@@ -20,6 +20,17 @@ final class PlanqueClient {
         /// planque refused: its status, its `error` for the log, and its own `words` for the
         /// person when it sends some, as the iPad's `PlanqueError.server`.
         case server(status: Int, message: String, words: String?)
+        /// planque wants this routine call signed inside an approval window (`403 window_required`, its switch
+        /// `PLANQUE_COMPUTER_WINDOW_REQUIRED`), and this Mac signed it with its device key alone: it's done from the
+        /// phone. Nothing was done.
+        case windowRequired
+    }
+
+    /// The error a refusal throws: `403 window_required` is `windowRequired`, the one planque refusal the Mac answers
+    /// with its own words (the phone does it); every other is planque's own (`server`).
+    static func refused(status: Int, code: String?, error: String?, words: String?) -> PlanqueError {
+        if status == 403, code == "window_required" { return .windowRequired }
+        return .server(status: status, message: error ?? "", words: words)
     }
 
     /// The only routes under the account `send` signs at planque: its enrolment. Never a
@@ -117,7 +128,7 @@ final class PlanqueClient {
             lastRefusalCode = Self.refusalCode(answer)
             if status == 409, lastRefusalCode == "needs_key" { throw PlanqueError.needsKey }
             let said = Self.refusal(answer)
-            throw PlanqueError.server(status: status, message: said.error ?? "", words: said.words)
+            throw Self.refused(status: status, code: lastRefusalCode, error: said.error, words: said.words)
         }
         guard let read = try? AccountClient.decoder.decode(Answer.self, from: answer) else { throw KIFFError.unreadable }
         return read
@@ -167,7 +178,7 @@ final class PlanqueClient {
         guard (200..<300).contains(status) else {
             lastRefusalCode = Self.refusalCode(answer)
             let said = Self.refusal(answer)
-            throw PlanqueError.server(status: status, message: said.error ?? "", words: said.words)
+            throw Self.refused(status: status, code: lastRefusalCode, error: said.error, words: said.words)
         }
     }
 
@@ -246,7 +257,7 @@ final class PlanqueClient {
         let (status, answer) = try await transport.send(request)
         guard (200..<300).contains(status) else {
             let said = Self.refusal(answer)
-            throw PlanqueError.server(status: status, message: said.error ?? "", words: said.words)
+            throw Self.refused(status: status, code: Self.refusalCode(answer), error: said.error, words: said.words)
         }
         return answer
     }

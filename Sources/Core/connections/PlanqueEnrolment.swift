@@ -43,6 +43,8 @@ enum PlanqueEnrolment {
         case unreadable
         /// Not reached, with the system's own words.
         case other(String)
+        /// planque wants an approval window this Mac can't open (`window_required`): it's done from the phone.
+        case fromPhone
 
         init(_ error: Error) {
             switch error {
@@ -51,6 +53,7 @@ enum PlanqueEnrolment {
             case PlanqueClient.PlanqueError.needsKey: self = .planque(status: 409, words: nil)
             case PlanqueClient.PlanqueError.notSigning: self = .notSigning
             case PlanqueClient.PlanqueError.noDevice: self = .noDevice
+            case PlanqueClient.PlanqueError.windowRequired: self = .fromPhone
             // The mint with no device key to sign it: the same as planque with no signer.
             case KIFFError.refused(_, "no_device_key"): self = .notSigning
             case KIFFError.refused(let status, _): self = .kiff(status: status)
@@ -68,6 +71,7 @@ enum PlanqueEnrolment {
             case .noDevice: return say("error.no_device_name")
             case .unreadable: return say("error.ours")
             case .other(let words): return words
+            case .fromPhone: return say("error.computer_do_on_phone")
             }
         }
     }
