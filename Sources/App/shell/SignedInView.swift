@@ -212,7 +212,16 @@ struct SignedInView: View {
             // asked for with the device key, fresh each time.
             let siteSignIn: (String) async throws -> SiteSignInView = { [account, safePlanque] grant in
                 guard let sign = account.signMessage else { throw PlanqueClient.PlanqueError.notSigning }
-                let data = try await safePlanque.safe(.siteSignIn(grant: grant), signedBy: sign)
+                let data: Data
+                do {
+                    data = try await safePlanque.safe(.siteSignIn(grant: grant), signedBy: sign)
+                } catch PlanqueClient.PlanqueError.windowRequired {
+                    // planque wants an approval window: a Mac that can open one does, on its security key, and asks once
+                    // more inside it; any other Mac says to do it from the phone.
+                    guard await openWindow() else { throw PlanqueClient.PlanqueError.windowRequired }
+                    defer { safePlanque.window = nil }
+                    data = try await safePlanque.safe(.siteSignIn(grant: grant), signedBy: sign)
+                }
                 return try JSONDecoder().decode(SiteSignInView.self, from: data)
             }
             connect.siteSignIn = siteSignIn
@@ -447,9 +456,28 @@ struct SignedInView: View {
                                    planque.bodyHash = Signing.sha256Hex
                                    planque.transport = NetworkTransport(base: URL(string: PlanqueClient.baseURL)!)
                                    defer { planque.signer = nil }
+                                   let stop = await PlanqueEnrolment.enrol(planque: planque, account: account, deviceKey: key, ended: ended)
+                                   // planque wants an approval window (`PLANQUE_COMPUTER_WINDOW_REQUIRED`): a Mac that can open one
+                                   // does, on its security key, and enrols once more inside it; any other Mac says to do it from
+                                   // the phone.
+                                   guard stop == .notSetUp(why: .fromPhone), await openWindow() else { return stop }
+                                   defer { planque.window = nil }
                                    return await PlanqueEnrolment.enrol(planque: planque, account: account, deviceKey: key, ended: ended)
                                },
                                words: words)
+    }
+
+    /// Opens an approval window on this Mac's security key (`WindowOpener`) for planque's routine calls, and holds its id on
+    /// planque until the caller clears it. Only on the security key's route and never on a software-key Mac, which KIFF
+    /// opens no window for: false, and the call says to do it from the phone. False too when the PIN sheet is closed or
+    /// KIFF refuses.
+    @MainActor private func openWindow() async -> Bool {
+        guard !softwareKey, let passkey = passkeySession else { return false }
+        let opener = WindowOpener(transport: account.transport, session: account.session, approver: passkey.approver,
+                                  language: account.language)
+        guard let window = try? await askSecurityKey(act: nil, why: nil, { pin in try await opener.open(pin: pin) }) else { return false }
+        planque.window = window.id
+        return true
     }
 
     /// One act approved by this Mac's security key (`KeyAct`, `PasskeySession.approved`), named in the PIN sheet; nil
