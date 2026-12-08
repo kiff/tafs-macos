@@ -61,7 +61,62 @@ struct TafItem: Decodable, Equatable, Identifiable {
         case text(Said)
         case table(columns: [String], rows: [[String]], by: String)
         case picture(src: String, alt: String)
+        /// A product search's picks (`type: "products"`): the ranked ones by rank, then the late finds, with the line on how
+        /// they were picked. No pick buys: buying starts with the taf's offer.
+        case products(picks: [Pick], how: Said?)
         case unknown
+    }
+
+    /// One pick as the contract allows it (contracts/items-products.json), as the iPhone's and Android's: a product, its
+    /// title, its price as the shop gives it, the shop; a rank from 1 to 8 or a late find, never both; the earlier price only
+    /// where the shop states one, in the price's own currency.
+    struct Pick: Equatable {
+        let product: String
+        let rank: Int?
+        let title: Said
+        let price: String
+        let from: Bool
+        let shop: String
+        let was: String?
+    }
+
+    struct RawPick: Decodable {
+        struct Money: Decodable { var currency: String? = nil }
+        struct Price: Decodable { var value: Money? = nil; var display: String? = nil; var from: Bool? = nil }
+        var product: String? = nil
+        var rank: Int? = nil
+        var late: Bool? = nil
+        var title: Said? = nil
+        var price: Price? = nil
+        var shop_domain: String? = nil
+        var was: Price? = nil
+
+        /// The pick, or nil for one the contract doesn't allow.
+        var pick: Pick? {
+            guard let product, !product.isEmpty, let title, !title.text.isEmpty, let price, let display = price.display,
+                  !display.isEmpty, let currency = price.value?.currency, !currency.isEmpty, let shop = shop_domain, !shop.isEmpty
+            else { return nil }
+            let isLate = late == true
+            if let rank { guard (1...8).contains(rank), !isLate else { return nil } } else { guard isLate else { return nil } }
+            let was = was.flatMap { w -> String? in
+                guard let d = w.display, !d.isEmpty, w.value?.currency == currency else { return nil }
+                return d
+            }
+            return Pick(product: product, rank: rank, title: title, price: display, from: price.from == true, shop: shop, was: was)
+        }
+    }
+
+    /// One element of a list read on its own: one that doesn't read is nil, never a failed list.
+    struct Lenient<T: Decodable>: Decodable {
+        let value: T?
+        init(from decoder: Decoder) throws { value = try? T(from: decoder) }
+    }
+
+    /// The picks drawn: ranked by rank, then the late finds as served. Nil when none is left.
+    static func picks(_ raw: [RawPick?]) -> [Pick]? {
+        let all = raw.compactMap { $0?.pick }
+        let picks = all.filter { $0.rank != nil }.sorted { ($0.rank ?? 0) < ($1.rank ?? 0) } + all.filter { $0.rank == nil }
+        return picks.isEmpty ? nil : picks
     }
 
     let id: String
@@ -100,6 +155,8 @@ struct TafItem: Decodable, Equatable, Identifiable {
         var rows: [[String]]? = nil
         var src: String? = nil
         var alt: String? = nil
+        var items: [Lenient<RawPick>]? = nil
+        var how: Said? = nil
     }
 
     /// As tafs cloud serves one item: a list it leaves out is empty, and a preview of a type this app doesn't know reads
@@ -125,6 +182,10 @@ struct TafItem: Decodable, Equatable, Identifiable {
             case "text" where raw.text != nil: preview = .text(Said(text: raw.text ?? "", by: raw.by ?? "taf"))
             case "table" where raw.columns != nil: preview = .table(columns: raw.columns ?? [], rows: raw.rows ?? [], by: raw.by ?? "taf")
             case "image", "chart": preview = raw.src.map { .picture(src: $0, alt: raw.alt ?? "") } ?? .unknown
+            case "products":
+                if let picks = Self.picks((raw.items ?? []).map(\.value)) {
+                    preview = .products(picks: picks, how: raw.how.flatMap { $0.text.isEmpty ? nil : $0 })
+                } else { preview = .unknown }
             default: preview = .unknown
             }
         }

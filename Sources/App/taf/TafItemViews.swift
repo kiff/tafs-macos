@@ -145,6 +145,35 @@ struct TafItemCardView: View {
         case .picture(_, let alt):
             // The picture's bytes come through tafs cloud's preview route; until it's read here, its words stand for it.
             Label(words.served(alt), systemImage: "photo").font(.system(size: 13)).foregroundColor(Theme.soft)
+        case .products(let picks, let how):
+            // As frame 2 (design/product-cards-mockup) and the iPhone's: each pick's title plain bold, its price as the shop
+            // gives it ("from …"), the shop, and the shop's earlier price only where it states one. No pick buys.
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array(picks.enumerated()), id: \.offset) { _, pick in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: words.served(pick.title.text)).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                        HStack(spacing: 6) {
+                            Text(verbatim: pick.from ? words("commerce.price_from", ["price": pick.price]) : pick.price)
+                                .font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink)
+                            Text(verbatim: words.served(pick.shop)).font(.system(size: 13)).foregroundColor(Theme.soft)
+                        }
+                        if let was = pick.was {
+                            Text(verbatim: words("commerce.price_was", ["price": was])).font(.system(size: 12)).foregroundColor(Theme.dim)
+                        }
+                    }
+                    // Each pick its own rounded card, as frame 2 draws them (the picture comes once tafs cloud's thumbnails are
+                    // read here).
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    // Panel with a line, as frame 2: the secondary lines keep their 4.5:1 on it, light and dark.
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Theme.panel))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.line))
+                    .accessibilityElement(children: .combine)
+                }
+                if let how { said(how, size: 12, weight: .regular, color: Theme.dim) }
+            }
+            .accessibilityIdentifier("item-products")
         case .unknown:
             EmptyView()
         }

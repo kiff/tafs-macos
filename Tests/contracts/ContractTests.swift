@@ -8,6 +8,8 @@ private let folder = URL(fileURLWithPath: ".shared/contracts")
 private let read = ["doors-covered.json", "door-case-knock-gone.json", "door-case-messages-cut.json", "door-case-unrecorded.json", "door-case-concerns.json", "door-case.json", "door-cases.json", "door-case-reason.json", "ai-consent.json", "home.json", "home-paused.json", "recipes-home.json", "taf-runs.json", "taf-run-report.json", "taf-run-report-running.json", "taf-run-report-terminated.json", "taf-activity.json", "taf-setup.json", "taf-setup-connected.json", "taf-setup-reconnect.json", "coach-wider.json",
                          // KIFF's "Allow this from now on" draft: its keys and its change, read by the approvals part's HoldAllowTests.
                          "kiff-agent-draft-from-hold.json",
+                         // A product search's picks, read by the taf part's ProductPicksTests.
+                         "items-products.json",
                          // A held call's arguments under Details, read by the approvals part's HeldCallTests.
                          "held-arguments.json",
                          // A taf's items, read by the taf part's TafItemsTests: the contract's lists and every fixture.
@@ -30,7 +32,6 @@ private let read = ["doors-covered.json", "door-case-knock-gone.json", "door-cas
                          // KIFF's can_buy.tiers as tafs cloud's balance.buy.tiers, read by the usage part's PlansTests.
                          "tafs-balance-buy-tiers.json"]
 private let notYet = [
-    "items-products.json": "the products item kind (the purchase companion's picks), for the product cards: the Mac's, after Android's",
     "setup-start-items.json": "Coach's first start with the item tools in its batch (X-Tafs-Item-Tools): the Mac doesn't give Coach's tools (that approval is the phone's), so it sends no such header; read when the Mac gives Coach's tools",
     "coach-replay-refused.json": "Coach's replayed chats' refusals, for tafs cloud's and kiff/agents' own tests: no app draws them",
     "welcome.json": "tafs cloud's first-run welcome (show once per person), for the welcome sheet: the Mac's welcome-once change, after the iPhone's",
