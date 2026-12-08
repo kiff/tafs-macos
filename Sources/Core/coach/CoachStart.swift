@@ -44,7 +44,8 @@ enum CoachStart {
 
     /// Coach talks first (work#594): its agent alone, sent with this Mac's device key and no approval, then claimed by tafs
     /// cloud as ever. It grants nothing (KIFF offers an agent only the tools a Card of its own covers), so it needs no
-    /// security key and works on any Mac, its approvals on the phone or not. Only tafs cloud's exact draft is sent
+    /// security key. It goes only to a session that isn't view-only (`mayTalkFirst`): KIFF refuses every draft from a
+    /// view-only one, so a Mac whose approvals go to the phone follows the phone's start. Only tafs cloud's exact draft is sent
     /// (`FirstStart.talksFirstStartable`); anything more stops before anything is sent.
     @MainActor static func startTalksFirst(_ start: FirstStart, cloud: CloudClient, account: AccountClient,
                                            ended: @escaping () -> Bool, words: Words) async -> Outcome {

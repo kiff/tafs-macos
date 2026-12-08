@@ -142,8 +142,8 @@ final class CoachModel: ObservableObject {
     /// Coach's tools as `GET /v1/setup` says them (`tools`), as the iPad's `coachTools`; nil from a
     /// tafs cloud that sends none.
     @Published private(set) var coachTools: CoachTools?
-    /// tafs cloud's talks-first start, while there's no Coach (work#594): Coach's agent alone, which any Mac starts with its
-    /// device key (`CoachStart.startTalksFirst`). Kept only when it's exactly that (`talksFirstStartable`); nil otherwise.
+    /// tafs cloud's talks-first start, while there's no Coach (work#594): Coach's agent alone, which a Mac whose session isn't
+    /// view-only starts with its device key (`CoachStart.startTalksFirst`, `CoachStart.mayTalkFirst`). Kept only when it's exactly that (`talksFirstStartable`); nil otherwise.
     @Published private(set) var talksFirst: CoachStart.FirstStart?
     private let readGrants: (() async throws -> [AppConnections.Grant])?
     private let readDraft: ((String) async throws -> AccountClient.Draft)?
