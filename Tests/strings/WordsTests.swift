@@ -316,6 +316,11 @@ let wordsTests: [Test] = [
             for v in [r.lowerBound, r.upperBound] where v != 0x200F && v != 0x061C {
                 try expect(Words.hasRightToLeftLetter(String(Unicode.Scalar(v)!)), "U+\(String(v, radix: 16)) is R or AL")
             }
+            // Just outside: an off-by-one at a range's end fails here. The ranges don't touch, so neither is in another.
+            for v in [r.lowerBound &- 1, r.upperBound &+ 1] where r.lowerBound > 0 || v == r.upperBound &+ 1 {
+                guard let scalar = Unicode.Scalar(v) else { continue }
+                try expect(!Words.hasRightToLeftLetter(String(scalar)), "U+\(String(v, radix: 16)), just outside \(r), isn't R or AL")
+            }
         }
         // The decided cases: ؟ and ـ count, Arabic-Indic digits don't, and a direction mark never decides.
         try expect(Words.hasRightToLeftLetter("؟") && Words.hasRightToLeftLetter("ـ"), "U+061F and U+0640 are AL")
