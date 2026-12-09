@@ -124,4 +124,31 @@ let accountDownloadMyDataTests: [Test] = [
         try expectEqual(DownloadMyDataRow.size(nil), "")
         try expect(!DownloadMyDataRow.size(12_400_000).isEmpty, "a size")
     },
+    Test("a place that can't be written: the zip isn't left in its temporary file, and the row says why", awaiting: { @MainActor in
+        let (model, _, folder) = make([(200, ready)])
+        var temps: [URL] = []
+        model.download = { link in let got = try downloaded(200, link); temps.append(got.0); return got }
+        // A plain file where the folder should be: making the folder throws, before the zip is moved.
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let blocked = folder.appendingPathComponent("not-a-folder")
+        try Data("x".utf8).write(to: blocked)
+        let saved = await model.fetch(to: blocked.appendingPathComponent("z.zip"), words: words)
+        try expectEqual(saved, false)
+        try expectEqual(temps.count, 1)
+        try expect(!FileManager.default.fileExists(atPath: temps[0].path), "the temporary zip is deleted")
+        try expectEqual(model.why, "Your data couldn't be prepared.")
+        try? FileManager.default.removeItem(at: folder)
+    }),
+    Test("the zip's session follows no redirect: its delegate is NoRedirects, and NoRedirects answers none") {
+        try expect(DataExportModel.session.delegate is NoRedirects, "the session's delegate")
+        let from = URL(string: "https://exports.example/z.zip")!
+        let response = HTTPURLResponse(url: from, statusCode: 302, httpVersion: nil, headerFields: ["Location": "https://elsewhere.example/z.zip"])!
+        var answered: URLRequest?? = .none
+        let task = URLSession(configuration: .ephemeral).dataTask(with: from)
+        NoRedirects().urlSession(DataExportModel.session, task: task, willPerformHTTPRedirection: response,
+                                 newRequest: URLRequest(url: URL(string: "https://elsewhere.example/z.zip")!)) { answered = .some($0) }
+        task.cancel()
+        try expect(answered != nil, "the delegate answered")
+        try expectEqual(answered!, nil)
+    },
 ]

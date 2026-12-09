@@ -109,19 +109,24 @@ final class DataExportModel: ObservableObject {
             return nil
         }
         let place = placeFor(read)
+        // The zip once it's here, until it's at its place: whatever stops it on the way, it's deleted, never left behind.
+        var temp: URL?
         do {
-            let (temp, response) = try await download(link)
+            let (file, response) = try await download(link)
+            temp = file
             // Signed out while it came, or not the zip: it's deleted, never kept or shown after.
             guard !ended, (response as? HTTPURLResponse)?.statusCode == 200 else {
-                try? FileManager.default.removeItem(at: temp)
+                try? FileManager.default.removeItem(at: file)
                 if !ended { why = words.line("export.download_failed") }
                 return nil
             }
             try FileManager.default.createDirectory(at: place.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? FileManager.default.removeItem(at: place)
-            try FileManager.default.moveItem(at: temp, to: place)
+            try FileManager.default.moveItem(at: file, to: place)
+            temp = nil
             return place
         } catch {
+            if let temp { try? FileManager.default.removeItem(at: temp) }
             if !ended { why = words.line("export.download_failed") }
             return nil
         }
