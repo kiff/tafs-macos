@@ -68,6 +68,7 @@ let approvalsReplyWaitingTests: [Test] = [
     },
     Test("a choice answers the question as data, with the chat it waits in, as tafs cloud's answer route takes it", awaiting: {
         let all = try questions()
+        guard all.count == 3 else { throw Failure(description: "the chat keeps its taf's questions: \(all.count) of 3 read") }
         let transport = CannedTransport([(200, "{}")])
         let client = CloudClient(transport: transport, session: session)
         try await client.answer(all[0], with: all[0].options[1], in: "taf-aaaa0000000000000000")
