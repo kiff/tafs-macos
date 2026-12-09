@@ -380,6 +380,16 @@ let wordsTests: [Test] = [
             try expect(c.side == "right" || c.side == "left", "\(c.id): a side the file knows")
             try expectEqual(Words(language: c.lang, lines: [:]).isRightToLeft, c.side == "right")
         }
+        // The only views pinned left to right are the key and code sheets: a new pin anywhere else fails here, so a line
+        // never sits on the wrong side without this test saying so.
+        var pins: [String] = []
+        let app = URL(fileURLWithPath: "Sources/App")
+        for case let file as URL in FileManager.default.enumerator(at: app, includingPropertiesForKeys: nil) ?? FileManager.DirectoryEnumerator()
+            where file.pathExtension == "swift" {
+            let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")
+            for line in lines where line.contains(".environment(\\.layoutDirection, .leftToRight)") { pins.append(file.lastPathComponent) }
+        }
+        try expectEqual(pins.sorted(), ["APIDoorPanel.swift", "IssuedKeySheet.swift", "IssuedKeySheet.swift"])
     },
 ]
 
