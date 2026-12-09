@@ -38,6 +38,12 @@ final class ConnectAppsModel: ObservableObject {
     var siteSignIn: ((String) async throws -> SiteSignInView)?
     /// The sign-in view open now, and the words when it couldn't be opened.
     @Published var signInView: OpenSignIn?
+    /// Watch the run (Coach step 4b), as the iPhone's: a link to watch a hosted browser connection's runs, signed by this
+    /// Mac's device key, and one poll of it. Nil sends nothing and offers no Watch the run.
+    var startWatch: ((String) async throws -> URL)?
+    var watchFrame: ((URL) async throws -> RunWatchFrame)?
+    /// The connection whose run is being watched, by its grant.
+    @Published var watching: WatchedGrant?
     @Published private(set) var signInProblem: [String: String] = [:]
 
     /// A sign-in view to show, by the grant it's for.
@@ -374,6 +380,11 @@ struct ConnectAppsView: View {
                          }, cancel: { connecting = nil })
                 .environment(\.words, words)
         }
+        .sheet(item: $model.watching) { watched in
+            if let start = model.startWatch, let frame = model.watchFrame {
+                RunWatchSheet(grant: watched.id, start: start, frame: frame)
+            }
+        }
         .sheet(item: $model.signInView) { open in
             SiteSignInSheet(view: open.view) { Task { await model.signInClosed() } }
                 .environment(\.words, words)
@@ -681,6 +692,7 @@ struct WayCard: View {
 /// A cloud browser connection's saved sign-ins (browser batch 2, frame 2c): each site with its health line in tafs cloud's
 /// words, amber when it needs the owner soon and red when it stopped, and Why? with how tafs knows.
 struct SavedSignIns: View {
+    @Environment(\.words) private var appWords
     let signIns: [BrowserWays.SavedSignIn]
     @ObservedObject var model: ConnectAppsModel
     @State private var why: String?
@@ -719,6 +731,14 @@ struct SavedSignIns: View {
             Spacer(minLength: 8)
             // Sign in again, tafs cloud's words: on every saved sign-in it offers, so a sign-in can be refreshed before it
             // breaks; in the accent when it needs the owner.
+            // Watch the run: a saved sign-in is a hosted browser connection's, and planque answers its owner alone.
+            if model.startWatch != nil, model.watchFrame != nil {
+                Button(appWords("watch_run.open")) { model.watching = WatchedGrant(id: site.grant) }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundColor(Theme.soft)
+                    .accessibilityIdentifier("connect.site.watch")
+            }
             if let title = site.signIn, model.siteSignIn != nil {
                 Button(title) { Task { await model.signIn(site) } }
                     .buttonStyle(.plain)
@@ -763,3 +783,6 @@ struct SavedSignIns: View {
         }
     }
 }
+
+/// The connection whose run is being watched, by its grant.
+struct WatchedGrant: Identifiable, Equatable { let id: String }

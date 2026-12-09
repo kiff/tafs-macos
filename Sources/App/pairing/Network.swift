@@ -21,6 +21,15 @@ struct NetworkTransport: Transport {
         try await perform(try urlRequest(request, ignoringCache: true))
     }
 
+    /// A read with the answer's headers named in `named`, never a cached copy.
+    func read(_ request: HTTPRequest, headers named: [String]) async throws -> (status: Int, body: Data, headers: [String: String]) {
+        let (body, response) = try await session.data(for: try urlRequest(request, ignoringCache: true))
+        guard let http = response as? HTTPURLResponse else { throw KIFFError.unreadable }
+        var headers: [String: String] = [:]
+        for name in named { if let value = http.value(forHTTPHeaderField: name) { headers[name] = value } }
+        return (http.statusCode, body, headers)
+    }
+
     /// The request for `request`, to KIFF's own host over HTTPS only.
     func urlRequest(_ request: HTTPRequest, ignoringCache: Bool) throws -> URLRequest {
         guard let url = URL(string: request.path, relativeTo: base), url.host == base.host, url.scheme == "https" else {

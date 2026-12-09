@@ -197,20 +197,25 @@ final class PlanqueClient {
         /// fresh each time with the device's signature. It grants nothing: the owner signs in to the site themselves, in
         /// the view (Sign in again, browser batch 2).
         case siteSignIn(grant: String)
+        /// A link to watch a hosted browser connection's runs, as the iPhone's `startRunWatch`: good for 15 minutes, for the
+        /// grant's owner only, and asking again ends the one before. Signed by the device key, like Sign in again.
+        case startWatch(grant: String)
 
         var method: String {
             switch self {
             case .chromes, .chromeShots, .chromeShot: return "GET"
             case .unpairChrome: return "DELETE"
             case .deleteTrigger: return "DELETE"
-            case .siteSignIn: return "POST"
+            case .siteSignIn, .startWatch: return "POST"
             }
         }
 
         /// The body sent and signed: `{}` for the sign-in view, as Android sends it; none for the rest.
         var body: Data? {
-            if case .siteSignIn = self { return Data("{}".utf8) }
-            return nil
+            switch self {
+            case .siteSignIn, .startWatch: return Data("{}".utf8)
+            default: return nil
+            }
         }
 
         /// The SHA-256 of `body`, in hex, as signed.
@@ -225,8 +230,41 @@ final class PlanqueClient {
             case .chromeShot(let step): return "chromes/screenshots/\(CloudClient.escaped(step))"
             case .deleteTrigger(let grant, let trigger): return "grants/\(CloudClient.escaped(grant))/triggers/\(CloudClient.escaped(trigger))"
             case .siteSignIn(let grant): return "grants/\(CloudClient.escaped(grant))/sign-in"
+            case .startWatch(let grant): return "grants/\(CloudClient.escaped(grant))/watch"
             }
         }
+    }
+
+    // MARK: Watching a run
+
+    /// The watch link from `startWatch`'s answer, when it's planque's own `/browser/watch/{token}` on its own origin, with
+    /// no query or fragment; any other is refused, never read.
+    func watchLink(_ answer: Data) -> URL? {
+        struct Answer: Decodable { let watch: String }
+        guard let raw = try? JSONDecoder().decode(Answer.self, from: answer), let url = URL(string: raw.watch) else { return nil }
+        return ownsWatchLink(url) ? url : nil
+    }
+
+    /// planque's own watch link: its scheme, host and port, the path `/browser/watch/{token}`, no query or fragment.
+    func ownsWatchLink(_ url: URL) -> Bool {
+        guard let base = URL(string: baseURL) else { return false }
+        let parts = url.pathComponents
+        return url.scheme == base.scheme && url.host == base.host && url.port == base.port && url.query == nil
+            && url.fragment == nil && parts.count == 4 && parts[1] == "browser" && parts[2] == "watch" && !parts[3].isEmpty
+    }
+
+    /// One poll of a watch link (`GET {link}/frame`), as the iPhone's `runWatchFrame`. Not signed: the link's token is the
+    /// proof. Never cached. An answer that isn't planque's is an error, so the sheet counts it as a failed poll.
+    func watchFrame(_ link: URL) async throws -> RunWatchFrame {
+        guard ownsWatchLink(link) else { return .ended }
+        guard let transport else { throw PlanqueError.notSigning }
+        let request = HTTPRequest(method: "GET", path: link.path + "/frame", headers: ["User-Agent": "tafs-macos"])
+        let (status, body, headers) = try await transport.read(request, headers: ["Content-Type", "Watch-Step", "Watch-At"])
+        guard let frame = RunWatchFrame.read(status: status, contentType: headers["Content-Type"], step: headers["Watch-Step"],
+                                             at: headers["Watch-At"], body: body) else {
+            throw PlanqueError.server(status: status, message: "watch_unreadable", words: nil)
+        }
+        return frame
     }
 
     /// One safe route, signed by `sign` (the device key) for this one request. planque's answer, else its refusal.
@@ -384,4 +422,37 @@ struct SiteSignInView: Decodable, Equatable {
 
     /// Whether this view may be opened: its URL is on planque's own https origin.
     var opens: Bool { Self.sameHTTPSOrigin(view, Self.planque) }
+}
+
+/// What a watch's poll answers, as the iPhone's `PlanqueClient.RunWatchFrame`: the picture of the page the run's latest
+/// step ended on, with every password, card and code field and every other site's frame covered; why it's withheld;
+/// nothing running now; or the link is no longer good. planque's step words are drawn as sent.
+enum RunWatchFrame: Equatable {
+    case picture(Data, step: String, at: Date?)
+    /// `look_payment` for a page that takes a payment, else the worker's reason (`look_uncovered`…).
+    case held(why: String, step: String?)
+    case idle
+    case ended
+
+    /// The most a picture may weigh: planque sends none over 300 KB.
+    static let largest = 300 * 1024
+
+    /// planque's answer, or nil when it isn't one of these: a picture that isn't a JPEG is never shown, and one too big is
+    /// held (`look_too_big`), so the watch goes on to the next step's.
+    static func read(status: Int, contentType: String?, step: String?, at: String?, body: Data) -> RunWatchFrame? {
+        if status == 404 { return .ended }
+        guard status == 200 else { return nil }
+        if contentType?.lowercased().hasPrefix("image/jpeg") == true {
+            guard body.count >= 3, body.prefix(2) == Data([0xFF, 0xD8]) else { return nil }
+            let words = step.flatMap { Data(base64Encoded: $0) }.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+            guard body.count <= largest else { return .held(why: "look_too_big", step: words.isEmpty ? nil : words) }
+            return .picture(body, step: words, at: at.flatMap { ISO8601DateFormatter().date(from: $0) })
+        }
+        struct Raw: Decodable { let held: String?; let step: String?; let idle: Bool?; let ended: Bool? }
+        guard let raw = try? JSONDecoder().decode(Raw.self, from: body) else { return nil }
+        if raw.ended == true { return .ended }
+        if let why = raw.held { return .held(why: why, step: raw.step) }
+        if raw.idle == true { return .idle }
+        return nil
+    }
 }
