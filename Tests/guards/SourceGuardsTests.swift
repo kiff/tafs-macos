@@ -26,7 +26,7 @@ enum PlanqueBan {
     static let siteSignIn = #"case .siteSignIn(let grant): return "grants/\(CloudClient.escaped(grant))/sign-in""#
     /// The second named sub-route, in `PlanqueClient` alone, this exact line: Watch the run (`POST …/grants/{id}/watch`,
     /// planque's `startWatch`), a signed POST of `{}` that grants nothing: it answers a view-only link to the covered
-    /// picture of a hosted browser run, for the grant's owner alone (Coach step 4b, the owner's `PLANQUE_WATCH`, qa-kiff's
+    /// picture of a hosted browser run, for the grant's owner alone (Coach step 4b, the owner's `PLANQUE_WATCH`, its security
     /// read). It approves, confirms and connects nothing, and adds no tool or scope. Nothing wider.
     static let startWatch = #"case .startWatch(let grant): return "grants/\(CloudClient.escaped(grant))/watch""#
     /// Not planque's at all: tafs cloud's Later on a Needs you sign-in item (`POST /v1/needs-you/sign-in/{grant}/{site}/later`,
