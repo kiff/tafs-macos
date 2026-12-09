@@ -733,7 +733,7 @@ struct SavedSignIns: View {
             // breaks; in the accent when it needs the owner.
             // Watch the run: a saved sign-in is a hosted browser connection's, and planque answers its owner alone.
             if model.startWatch != nil, model.watchFrame != nil {
-                Button(appWords("watch_run.open")) { model.watching = WatchedGrant(id: site.grant) }
+                Button(appWords.line("watch_run.open")) { model.watching = WatchedGrant(id: site.grant) }
                     .buttonStyle(.plain)
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundColor(Theme.soft)

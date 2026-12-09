@@ -258,7 +258,7 @@ final class PlanqueClient {
     func watchFrame(_ link: URL) async throws -> RunWatchFrame {
         guard ownsWatchLink(link) else { return .ended }
         guard let transport else { throw PlanqueError.notSigning }
-        let request = HTTPRequest(method: "GET", path: link.path + "/frame", headers: ["User-Agent": "tafs-macos"])
+        let request = HTTPRequest(method: "GET", path: link.appendingPathComponent("frame").path, headers: ["User-Agent": "tafs-macos"])
         let (status, body, headers) = try await transport.read(request, headers: ["Content-Type", "Watch-Step", "Watch-At"])
         guard let frame = RunWatchFrame.read(status: status, contentType: headers["Content-Type"], step: headers["Watch-Step"],
                                              at: headers["Watch-At"], body: body) else {
