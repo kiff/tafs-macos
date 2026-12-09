@@ -60,6 +60,33 @@ struct CoachWaitingCard: View {
     }
 }
 
+/// A taf's question waiting on its person (`replies_waiting`), as Android's `ReplyWaitingPanel`: tafs cloud's line and its way
+/// in, which opens the taf on the chat its run waits in. A reply there, typed or a choice, answers it.
+struct ReplyWaitingCard: View {
+    let waiting: ReplyWaiting
+    var open: (ReplyWaiting) -> Void = { _ in }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 10) {
+                Image(systemName: "questionmark.bubble").foregroundColor(Theme.amberText).accessibilityHidden(true)
+                Text(verbatim: waiting.words.line).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            Button { open(waiting) } label: { Text(verbatim: waiting.words.open) }
+                .buttonStyle(PrimaryButtonStyle())
+                .accessibilityIdentifier("reply-waiting.open")
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Look.panelRadius, style: .continuous).fill(Theme.panel))
+        .overlay(RoundedRectangle(cornerRadius: Look.panelRadius, style: .continuous).stroke(Theme.amber.opacity(0.4)))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("reply-waiting." + waiting.run)
+    }
+}
+
 /// "Set all aside" (`coach_waiting_clear`), above two or more waiting Coach chats, as the iPad's
 /// `SetAllAsideButton` (NeedsYouView.swift:580-600): it asks once, in tafs cloud's words (the
 /// title names the count it ends), then sets every one aside in one call.

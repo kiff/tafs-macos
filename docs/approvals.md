@@ -551,13 +551,29 @@ confirm) is listed by Home (`coach_waiting`), oldest first, and counted in Needs
   cloud's words above the chats.
 - **The chat open in Coach** is left out of the rows and the count while Coach shows it.
 
+### A taf's question (`ReplyWaiting`, `ReplyWaitingCard`)
+
+As Android's `ReplyWaiting` and `AskOwnerCard` (kiff/tafs `docs/chat.md`, "A taf's question"). A taf that can't go on
+without a word or a choice from the person its run acts for asks with kiff/agents' `ask_owner` card, and its run waits in
+its chat for a day at most. tafs cloud turns it on with `TAFS_ASK_OWNER`.
+
+- **In the taf's chat** it's a card like a confirm (`Thread.Card.isQuestion`): the taf's own words, then one pill per
+  choice with the taf's own label. A choice answers it as data (`POST /v1/tafs/{taf}/components/{id}/answer`, the
+  option's value, with the question's own chat, `session`), never a signature. With no choices, it waits for a reply,
+  and the person's message in that chat is the answer. Answered, it folds to its answer.
+- **In Needs you** Home's `replies_waiting` is read leniently: only a row with its taf, run, chat and both of tafs
+  cloud's lines (`words.line`, `words.open`), one per run, in tafs cloud's order (oldest first). It's drawn after
+  Coach's waiting chats, on an amber-edged panel: tafs cloud's line, then **Open**, which opens the taf on that chat.
+  A taf this Mac doesn't list opens nothing.
+- **Decided by** the card's type and Home's list, never by what the question says: the same for every taf and language.
+
 ### Needs you's count
 
 The sidebar's number, the Overview's NEEDS YOU and the brief's link are the iPad's
 `needsYouCount` (`AppModel.swift:73-84`, `NeedsYouCount`): tafs cloud's `needs_you.count` when
 it sends one, less the steps answered here it still counts and the Coach chats left out; else
 the app's own count of held calls, Card unit requests (`card_unit_exceptions`), steps, "Did
-this happen?" and Coach's waiting chats. Its line is tafs cloud's words while they still say
+this happen?", Coach's waiting chats and a taf's questions (Home's count already holds them). Its line is tafs cloud's words while they still say
 what's counted, else "N need you." or "Nothing needs you.". What the brief doesn't show counts
 Card unit requests and Coach's chats too, as the iPad's `briefNeedsYouLine` (`:2478-2483`).
 
