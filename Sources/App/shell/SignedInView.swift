@@ -16,6 +16,7 @@ struct SignedInView: View {
     @StateObject private var people: PeopleModel
     @StateObject private var accountHalt: HaltModel
     @StateObject private var exportChats: ExportChatsModel
+    @StateObject private var dataExport: DataExportModel
     /// Files, the account's: Account's row opens them.
     @StateObject private var files: FilesModel
     /// Account › Brand: the account's brand kit, read from tafs cloud.
@@ -112,6 +113,13 @@ struct SignedInView: View {
         _people = StateObject(wrappedValue: PeopleModel(account: account))
         _accountHalt = StateObject(wrappedValue: HaltModel(cloud: cloud, taf: nil))
         _exportChats = StateObject(wrappedValue: ExportChatsModel(cloud: cloud))
+        // Download my data: planque's export reads signed by the device key with no prompt (they read, they grant
+        // nothing), as the iPhone's `exportProofs`; nil when this Mac can't sign for planque.
+        _dataExport = StateObject(wrappedValue: DataExportModel(cloud: cloud, proofs: { [account, planque] wholeAccount in
+            guard let sign = account.signMessage else { return nil }
+            planque.tenant = account.session.tenant
+            return try? await planque.exportProofs(account: wholeAccount, signedBy: sign)
+        }))
         _files = StateObject(wrappedValue: FilesModel(cloud: cloud))
         _brand = StateObject(wrappedValue: BrandModel(cloud: cloud))
         // Account › Chrome: planque's safe routes, each signed by the device key for that one request; the enrolment's
@@ -189,7 +197,11 @@ struct SignedInView: View {
         // A screen chosen from elsewhere (a notification) closes it too. Coach, over it, stays.
         .onChange(of: selection) { _ in openTaf = nil }
         // Who is signed in is read once, whatever screen is open.
-        .task { await accountModel.load() }
+        .task {
+            // The account's part of Download my data goes only to whom KIFF lets export the account.
+            dataExport.exportsAccount = { [accountModel] in accountModel.me?.capabilities?.contains("account.export") ?? false }
+            await accountModel.load()
+        }
         // Alerts with tafs closed, in a build made with PUSH=1: this Mac's token given again at each launch while alerts are on.
         .task { await alerts.syncPush(again: true) }
         // KIFF's alert target is asked for only by someone who answers held calls (`AlertsModel.answersHolds`).
@@ -261,6 +273,7 @@ struct SignedInView: View {
             pinSheet?.cancel()
             brief.endSession()
             connect.endSession()
+            dataExport.end()
         }
         .task {
             // KIFF's and tafs cloud's lists are read again while the window is open, each on its own schedule, with jitter,
@@ -296,7 +309,7 @@ struct SignedInView: View {
             // A taf's knocks are answered on its Activity, so its row opens there.
             case .needsYou: return AnyView(BriefScreen(model: brief, needsYou: NeedsYouView(model: needsYou, tafs: overview.tafs, answersHolds: accountModel.me?.answersHolds ?? true, managesCards: accountModel.me?.managesCards ?? true, allowIsLive: accountModel.me?.allowIsLive ?? false,
                                                                                             openKnocks: { open($0, on: .activity) }, answered: { await needsYou.load(); await readTafs() },
-                                                                                            mayUseCoach: mayUseCoach, openCoach: openCoachWaiting, setAsideDone: { coach.setAside(chats: $0); await readTafs() },
+                                                                                            mayUseCoach: mayUseCoach, openCoach: openCoachWaiting, openReply: openReplyWaiting, setAsideDone: { coach.setAside(chats: $0); await readTafs() },
                                                                                             alerts: alerts),
                                                        beyond: briefBeyond, tafs: overview.tafs, zone: accountModel.me?.timeZone, startNextMove: mayUseCoach ? startNextMove : nil))
             case .overview: return AnyView(OverviewView(model: overview, held: heldRows, openNeedsYou: { selection = .needsYou }, openTaf: open,
@@ -407,6 +420,15 @@ struct SignedInView: View {
         let session = waiting.session
         let chat = coach
         Task { await panel.openWaiting(session, in: chat) }
+    }
+
+    /// Needs you's Open on a taf's question, as Android's: the taf on the chat its run waits in, where a reply answers it.
+    /// A taf this Mac doesn't list opens nothing.
+    private func openReplyWaiting(_ waiting: ReplyWaiting) {
+        guard let target = ReplyWaitingOpen.target(waiting, in: overview.tafs) else { return }
+        open(target.taf, on: target.tab)
+        guard let chat = tafChat else { return }
+        Task { await chat.open(chat: target.session) }
     }
 
     /// The brief's next move, in Coach's box to edit and send, as the iPad's `startNextMove`.
@@ -694,7 +716,7 @@ struct SignedInView: View {
     }
 
     private var accountScreen: some View {
-        AccountView(model: accountModel, devices: devices, people: people, exportChats: exportChats, alerts: alerts, files: files, chrome: chromes, brand: brand,
+        AccountView(model: accountModel, devices: devices, people: people, exportChats: exportChats, dataExport: inSample ? nil : dataExport, alerts: alerts, files: files, chrome: chromes, brand: brand,
                     tafName: { agent in overview.tafs.first { $0.id == agent }?.name },
                     open: { selection = $0 }, addThisMac: addThisMac, softwareKey: softwareKey, route: route, mayUseCoach: mayUseCoach, inSample: inSample, signOut: {
             Task { await signOut() }

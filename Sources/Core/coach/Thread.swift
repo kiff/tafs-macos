@@ -294,9 +294,14 @@ enum Thread {
         }
         var planDone: Int { plan.filter { $0.status == "done" }.count }
 
-        var waitsForPerson: Bool { waits == "owner" && answerState == nil }
-        /// A choice between a few answers, which grants nothing: the only kind answered here.
-        var isChoice: Bool { type == "confirm" && !options.isEmpty }
+        /// A taf's own question to the person its run acts for (kiff/agents' `ask_owner`; kiff/tafs `docs/chat.md` "A taf's
+        /// question"): its words and the taf's own choices. Words, never an approval: a typed reply in its chat answers it too.
+        var isQuestion: Bool { type == "ask_owner" }
+        /// Waits on the person: one tafs cloud marks so, or a taf's question not answered yet.
+        var waitsForPerson: Bool { (waits == "owner" || isQuestion) && answerState == nil }
+        /// A choice between a few answers, which grants nothing: the only kind answered here. A taf's question with its own
+        /// choices is one.
+        var isChoice: Bool { (type == "confirm" || isQuestion) && !options.isEmpty }
         /// A card whose answer is a signature: approving a connection or a Card.
         var grants: Bool { type == "approval" || type == "sign_in" }
         /// A card drawn as what it asks, with its pills or "Needs you · a question": a card with

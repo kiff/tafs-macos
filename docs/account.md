@@ -230,7 +230,7 @@ As the iPad's `AccountView` (`SignInView.swift:404-450`), from Account's KIFF ac
 - **Time zone**, which opens the picker, and **Use this Mac's: {zone}** when the Mac's zone isn't
   the account's (`AccountZone.offersDevice`); under them, the shared footer
   (`settings.time_zone.uses_this`).
-- **Export my chats**, as on Account.
+- **Export my chats**, as on Account, or **Download my data** in its place where tafs cloud offers it.
 - **Delete account…**, in red, apart, with what it deletes under it
   (`sign_in.deletes_every_taf_runs_chats`), only for someone KIFF lets delete it
   (`account.delete`). On the iPad deleting is signed by the device key behind Face ID, then
@@ -285,6 +285,28 @@ trials and notes, for their rights of access and portability.
   (`SignInModel`), as the iPad's `removeOpenedFiles` in `useSession` and `forgetSession`
   (`AppModel.swift:879`, `:1334`). So a person's chats never stay on the Mac after them.
 
+
+## Download my data
+
+As the iPhone's `DownloadMyDataSection` and `AppModel+DataExport` (kiff/tafs `design/download-my-data-mockup`, frame 1;
+tafs `docs/data.md`): one .zip of what tafs, KIFF and planque keep about the person, built by tafs cloud after the click
+and kept 24 hours for them alone (`DataExportModel`, `DownloadMyDataRow`, `Core/account/DataExport.swift`).
+- **Where:** it takes Export my chats' place, on Account and on the KIFF account page, wherever tafs cloud answers
+  `GET /v1/me/data-export`. A 404 (`data_export_off`, or a tafs cloud from before it) keeps Export my chats as it is.
+- **The row:** its title and what it carries, then its state: Download my data; Preparing your data… (the person can
+  leave; it's read again every 5 seconds while the row shows); Ready · {size}, with Save and Share; or that it couldn't
+  be prepared, with Try again.
+- **The click** sends `POST /v1/me/data-export` with planque's proofs for its own export reads, signed by the device key
+  with no prompt (they read, they grant nothing): the person's own (`export/mine`), and the account's (`export`) only
+  for someone KIFF lets export the account (`account.export`). Without a proof, planque's part is left out and the
+  zip's README says so.
+- **Save** asks where, named `tafs-data-{day}.zip` (the day of the click, in the Mac's zone), reads a fresh link (each
+  lasts a minute), and downloads straight there. **Share** downloads into Export my chats' folder and opens macOS's
+  share menu. The download follows no redirect, a status other than 200 keeps nothing, and the zip never passes
+  through memory.
+- **Sessions:** the model belongs to one session. When it ends (a sign-out, another account, a pairing), nothing it
+  still fetches is kept or started, and the zip waiting for the share menu is removed, with Export my chats' folder at
+  every session change.
 
 ## Account › Chrome (`ChromesModel`, `ChromesView`, `PlanqueClient.Safe`)
 

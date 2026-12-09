@@ -8,6 +8,8 @@ struct KiffAccountPage: View {
     @ObservedObject var model: AccountModel
     /// Export my chats; nil leaves it out.
     var exportChats: ExportChatsModel? = nil
+    /// Download my data; nil leaves Export my chats alone.
+    var dataExport: DataExportModel? = nil
     let openZone: () -> Void
     /// Delete account was clicked: deleting is signed by the device key on the iPad, which this
     /// Mac doesn't do, so it says where to do it, and sends nothing.
@@ -21,7 +23,9 @@ struct KiffAccountPage: View {
                 AccountGroup(nil) { names }
                 AccountGroup(nil) { zone }
                 AccountRow.footer(words.line("settings.time_zone.uses_this"))
-                if let exportChats {
+                if let exportChats, let dataExport {
+                    YourDataRows(download: dataExport, exportChats: exportChats)
+                } else if let exportChats {
                     AccountGroup(nil) { ExportChatsRow(model: exportChats) }
                     AccountRow.footer(words.line("export.own_chats_each_taf_coach"))
                 }
