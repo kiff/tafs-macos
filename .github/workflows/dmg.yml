@@ -51,6 +51,16 @@ jobs:
         run: scripts/build.sh
       - name: Pack the image, signed ad hoc, and open it
         run: scripts/dmg.sh
+      # The release's two steps, ad hoc: the app signed alone, then packed as it is. Packed with STAPLED=1, an app that
+      # carries no ticket is refused, so a release can't go out with the app's staple missing.
+      - name: Sign, then pack, as the release does; an app with no ticket is refused
+        run: |
+          STEP=sign scripts/dmg.sh
+          STEP=pack scripts/dmg.sh
+          if STEP=pack STAPLED=1 scripts/dmg.sh; then
+            echo "::error::an app with no ticket stapled to it was packed with STAPLED=1"
+            exit 1
+          fi
       - name: The push profile's script type-checks
         run: swiftc -typecheck scripts/push-profile.swift
 
@@ -128,9 +138,42 @@ jobs:
           ASC_KEY_PATH="$RUNNER_TEMP/AuthKey.p8" swift scripts/push-profile.swift "$CERT_SHA1" "$RUNNER_TEMP/push.provisionprofile"
           echo "PROFILE=$RUNNER_TEMP/push.provisionprofile" >> "$GITHUB_ENV"
 
-      - name: Sign the app and pack the image
+      - name: Sign the app
         env:
           PUSH: ${{ inputs.push && '1' || '0' }}
+          STEP: sign
+        run: scripts/dmg.sh
+
+      # The app's own ticket, stapled to it before it's packed: once a person copies it out of the image, it opens
+      # without Gatekeeper checking it online (until v0.1-13, only the image carried one).
+      - name: Notarize the app and staple its ticket
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          umask 077
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
+          ditto -c -k --keepParent build/tafs.app "$RUNNER_TEMP/tafs-app.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/tafs-app.zip" --key "$RUNNER_TEMP/AuthKey.p8" --key-id "$ASC_KEY_ID" \
+            --issuer "$ASC_ISSUER_ID" --wait --timeout 30m --output-format json > "$RUNNER_TEMP/notary-app.json" || true
+          status=$(plutil -extract status raw -o - "$RUNNER_TEMP/notary-app.json" 2>/dev/null || echo unknown)
+          id=$(plutil -extract id raw -o - "$RUNNER_TEMP/notary-app.json" 2>/dev/null || echo "")
+          echo "notarization $id (the app): $status"
+          if [ "$status" != "Accepted" ]; then
+            [ -n "$id" ] && xcrun notarytool log "$id" --key "$RUNNER_TEMP/AuthKey.p8" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID" || true
+            echo "::error::Apple didn't accept the app ($status)"
+            exit 1
+          fi
+          rm -f "$RUNNER_TEMP/tafs-app.zip"
+          xcrun stapler staple build/tafs.app
+          xcrun stapler validate build/tafs.app
+
+      - name: Pack the image
+        env:
+          PUSH: ${{ inputs.push && '1' || '0' }}
+          STEP: pack
+          STAPLED: "1"
         run: scripts/dmg.sh
 
       - name: Notarize the image and staple its ticket
@@ -171,9 +214,18 @@ jobs:
             echo "::error::$tag is already released. Raise the version or build in App/Info.plist."
             exit 1
           fi
+          # The team line, then the release's notes in the 8 languages (release-notes/<tag>.md), as a person reads them on
+          # the release page: a release without its notes stops here, it isn't drafted bare.
+          notes="release-notes/$tag.md"
+          [ -f "$notes" ] || { echo "::error::No $notes: write the release's notes before its build."; exit 1; }
+          {
+            echo "For the team: signed with Developer ID, notarized, the app and the image each stapled. macOS 12 or later, Intel and Apple silicon. SHA-256: $(shasum -a 256 "$dmg" | cut -d' ' -f1)"
+            echo
+            cat "$notes"
+          } > "$RUNNER_TEMP/notes.md"
           gh release create "$tag" "$dmg" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
             --title "tafs for macOS $tag" \
-            --notes "For the team: signed with Developer ID, notarized and stapled. macOS 12 or later, Intel and Apple silicon. SHA-256: $(shasum -a 256 "$dmg" | cut -d' ' -f1)"
+            --notes-file "$RUNNER_TEMP/notes.md"
 
       - name: Remove the keychain and the key
         if: always()

@@ -316,6 +316,11 @@ let wordsTests: [Test] = [
             for v in [r.lowerBound, r.upperBound] where v != 0x200F && v != 0x061C {
                 try expect(Words.hasRightToLeftLetter(String(Unicode.Scalar(v)!)), "U+\(String(v, radix: 16)) is R or AL")
             }
+            // Just outside: an off-by-one at a range's end fails here. The ranges don't touch, so neither is in another.
+            for v in [r.lowerBound &- 1, r.upperBound &+ 1] where r.lowerBound > 0 || v == r.upperBound &+ 1 {
+                guard let scalar = Unicode.Scalar(v) else { continue }
+                try expect(!Words.hasRightToLeftLetter(String(scalar)), "U+\(String(v, radix: 16)), just outside \(r), isn't R or AL")
+            }
         }
         // The decided cases: ؟ and ـ count, Arabic-Indic digits don't, and a direction mark never decides.
         try expect(Words.hasRightToLeftLetter("؟") && Words.hasRightToLeftLetter("ـ"), "U+061F and U+0640 are AL")
@@ -364,13 +369,40 @@ let wordsTests: [Test] = [
         // The open cases are the file's to decide: each names its question.
         for o in flow.open { try expect(!o.question.isEmpty, "\(o.id) names its question") }
     },
+    Test("contracts/flows/rtl-lines.json align: a line sits on the side its screen's language reads from, never by its own letters") {
+        // The side comes from the app's language alone: `inLanguage` (AppWords.swift) sets the whole window's layout
+        // direction from `isRightToLeft`, and the Mac's text views lay out at `.leading`, so a line sits at the right in a
+        // right-to-left language whatever its letters. The only views pinned left to right are the app's own: the key and
+        // code sheets (`APIDoorPanel`, `IssuedKeySheet`), where a key reads left to right in every language.
+        let flow = try JSONDecoder().decode(RightToLeftLinesFlow.self, from: Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/flows/rtl-lines.json")))
+        try expect(!flow.align.cases.isEmpty, "the file has align cases")
+        for c in flow.align.cases {
+            try expect(c.side == "right" || c.side == "left", "\(c.id): a side the file knows")
+            try expectEqual(Words(language: c.lang, lines: [:]).isRightToLeft, c.side == "right")
+        }
+        // The only views pinned left to right are the key and code sheets: a new pin anywhere else fails here, so a line
+        // never sits on the wrong side without this test saying so.
+        var pins: [String] = []
+        let app = URL(fileURLWithPath: "Sources/App")
+        for case let file as URL in FileManager.default.enumerator(at: app, includingPropertiesForKeys: nil) ?? FileManager.DirectoryEnumerator()
+            where file.pathExtension == "swift" {
+            let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")
+            for line in lines where line.contains(".environment(\\.layoutDirection, .leftToRight)") { pins.append(file.lastPathComponent) }
+        }
+        try expectEqual(pins.sorted(), ["APIDoorPanel.swift", "IssuedKeySheet.swift", "IssuedKeySheet.swift"])
+    },
 ]
 
 /// contracts/flows/rtl-lines.json, as far as the Mac's runner reads it.
 private struct RightToLeftLinesFlow: Decodable {
     struct Case: Decodable { let id: String; let lang: String; let line: String; let marks: [Bool] }
     struct Open: Decodable { let id: String; let question: String }
+    struct Align: Decodable {
+        struct Case: Decodable { let id: String; let lang: String; let line: String; let side: String }
+        let cases: [Case]
+    }
     let flow: String
     let cases: [Case]
     let open: [Open]
+    let align: Align
 }
