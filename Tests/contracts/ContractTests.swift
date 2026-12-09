@@ -30,6 +30,8 @@ private let read = ["doors-covered.json", "door-case-knock-gone.json", "door-cas
                          // KIFF's can_buy.tiers as tafs cloud's balance.buy.tiers, read by the usage part's PlansTests.
                          "tafs-balance-buy-tiers.json"]
 private let notYet = [
+    "data-export.json": "Download my data's state and start (GET and POST /v1/me/data-export): the Mac's Download my data, on its own branch, which reads it once this pin is in",
+    "home-refusals.json": "the refusals Home lists for the person, for Needs you: the Mac's, after the iPhone's and Android's",
     "items-products.json": "the products item kind (the purchase companion's picks), for the product cards: the Mac's, after Android's",
     "setup-start-items.json": "Coach's first start with the item tools in its batch (X-Tafs-Item-Tools): the Mac doesn't give Coach's tools (that approval is the phone's), so it sends no such header; read when the Mac gives Coach's tools",
     "coach-replay-refused.json": "Coach's replayed chats' refusals, for tafs cloud's and kiff/agents' own tests: no app draws them",
