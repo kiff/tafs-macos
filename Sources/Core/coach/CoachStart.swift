@@ -30,12 +30,53 @@ enum CoachStart {
 
     /// Where a draft is submitted (KIFF's API).
     static let draftPath = "/v1/me/agent-drafts"
+    /// Coach's own agent at KIFF (tafs cloud's `COACH_AGENT_ID`).
+    static let agentID = "setup"
+    /// The talks-first draft's label, as Android and the iPad send it.
+    static let label = "Coach"
+
+    /// Whether the talks-first Start shows on this Mac: KIFF refuses every draft from a view-only session (`403
+    /// view_only`, `no_tools` included), so only a session that isn't view-only, once Account is read, and never one
+    /// signed with a software key and no security key. A Mac whose approvals go to the phone follows the phone's start.
+    static func mayTalkFirst(viewOnly: Bool?, softwareKey: Bool, securityKey: Bool) -> Bool {
+        viewOnly == false && (!softwareKey || securityKey)
+    }
+
+    /// Coach talks first: its agent alone, sent with this Mac's device key and no approval, then claimed by tafs
+    /// cloud as ever. It grants nothing (KIFF offers an agent only the tools a Card of its own covers), so it needs no
+    /// security key. It goes only to a session that isn't view-only (`mayTalkFirst`): KIFF refuses every draft from a
+    /// view-only one, so a Mac whose approvals go to the phone follows the phone's start. Only tafs cloud's exact draft is sent
+    /// (`FirstStart.talksFirstStartable`); anything more stops before anything is sent.
+    @MainActor static func startTalksFirst(_ start: FirstStart, cloud: CloudClient, account: AccountClient,
+                                           ended: @escaping () -> Bool, words: Words) async -> Outcome {
+        guard start.talksFirstStartable else { return .stopped(nil) }
+        guard account.sign != nil else { return .stopped(words("sign_in.again_to_sign_device", ["device": "Mac"])) }
+        do {
+            // The body checked, built here, as the phones build theirs: never bytes read some other way from the answer.
+            let answer = try await account.send("POST", draftPath, body: talksFirstBody(), signed: true)
+            guard !ended() else { return .stopped(nil) }
+            let made: AccountClient.AgentDraft = try account.read(answer)
+            guard let secret = made.claimSecret else { return .stopped(words("kiff.kiff_did_not_answer_expected")) }
+            let started = try await cloud.startSetup(draftID: made.id, claimSecret: secret)
+            guard !ended() else { return .stopped(nil) }
+            return .started(started)
+        } catch {
+            guard !ended() else { return .stopped(nil) }
+            return .stopped(words("coach.couldnt_start", ["why": why(error, words: words)]))
+        }
+    }
 
     /// Whether this Mac may start Coach, as Windows' `MayStart`: only on the security key's route,
     /// with the passkey session that approves the draft. Any other Mac (its approvals go to the
     /// phone) never starts it: Coach is started on the phone, and this Mac follows it.
     static func mayStart(route: ApprovalRoute, approval: PasskeySession?) -> Bool {
         route == .passkey && approval != nil
+    }
+
+    /// A talks-first start's draft, built by this Mac from the very values `FirstStart.talksFirstStartable` checks, as the
+    /// iPhone's (`KIFFClient`) and Android's build theirs: what's checked is exactly what's sent.
+    static func talksFirstBody() -> Data {
+        Data(#"{"agent_id":"\#(agentID)","label":"\#(label)","no_tools":true}"#.utf8)
     }
 
     /// Setup's draft, as the iPad's `submitNoToolsDraft(agentID: "setup", label: "Setup")`: the
@@ -148,10 +189,35 @@ enum CoachStart {
             let gateway: Bool
             /// KIFF's words for the Cards the draft would issue: how many read.
             let cards: Int
+            /// The body as tafs cloud served it, written again with its keys in order: what a talks-first start sends.
+            var body = Data()
         }
         var state = "unknown"
         var scheme = ""
         var requests: [Request] = []
+        /// The agent the start is for.
+        var agentID = ""
+        /// Coach talks before its own Cards (`talks_first`, tafs cloud's `TAFS_COACH_TALKS_FIRST`): the start is
+        /// Coach's agent alone, a draft with no Cards, which any device sends with its device key, never an approval.
+        var talksFirst = false
+        /// The draft's body as tafs cloud sent it, read value by value (`HeldArguments.parse`), so a JSON `true` is told
+        /// from a `1`; nil when there's no draft or it doesn't read.
+        var draftBodyRead: HeldArguments.Value?
+        /// How many entries tafs cloud listed in `requests`, each one, whether this Mac reads it or not.
+        var listed = 0
+
+        /// A talks-first start this Mac may send with its device key alone, as the iPad's `talksFirstStartable` and
+        /// Android's: exactly one `kiff.request.v1` draft for Coach's own agent (`setup`), `POST /v1/me/agent-drafts` to
+        /// KIFF's API, whose body is exactly `agent_id: "setup"`, `label: "Coach"` and `no_tools: true` (JSON booleans and
+        /// strings, never a number in their place). Anything more needs an approval.
+        var talksFirstStartable: Bool {
+            // Exactly one request listed, counted before any is read, as Windows' `Listed == 1`: one this Mac can't read
+            // never leaves another to be sent in its place.
+            guard talksFirst, state == "to_give", scheme == "kiff.request.v1", listed == 1, requests.count == 1, let draft,
+                  draft.method == "POST", draft.path == CoachStart.draftPath, !draft.gateway, draft.cards == 0,
+                  agentID == CoachStart.agentID, case .object(let body)? = draftBodyRead else { return false }
+            return body == ["agent_id": .text(CoachStart.agentID), "label": .text(CoachStart.label), "no_tools": .flag(true)]
+        }
 
         var connect: Request? { requests.first { $0.id == "connect" } }
         var draft: Request? { requests.first { $0.id == "draft" } }
@@ -173,6 +239,18 @@ enum CoachStart {
             var s = FirstStart()
             s.state = fields["state"] as? String ?? "unknown"
             s.scheme = fields["scheme"] as? String ?? ""
+            s.agentID = fields["agent_id"] as? String ?? ""
+            // `talks_first` and the draft's body are read from the bytes themselves: `JSONSerialization` takes a `1` for `true`.
+            if case .object(let root)? = HeldArguments.parse(answer), case .object(let start)? = root["start"] {
+                s.talksFirst = start["talks_first"] == .flag(true)
+                if case .list(let items)? = start["requests"] {
+                    s.draftBodyRead = items.lazy.compactMap { item -> HeldArguments.Value? in
+                        guard case .object(let f) = item, f["id"] == .text("draft") else { return nil }
+                        return f["body"]
+                    }.first
+                }
+            }
+            s.listed = (fields["requests"] as? [Any])?.count ?? 0
             s.requests = (fields["requests"] as? [Any] ?? []).compactMap { item in
                 guard let f = item as? [String: Any], let id = f["id"] as? String, let method = f["method"] as? String,
                       let path = f["path"] as? String, f["body"] != nil else { return nil }
@@ -183,7 +261,8 @@ enum CoachStart {
                     let lines = (c["lines"] as? [Any])?.compactMap { $0 as? String } ?? []
                     return title != nil || !lines.isEmpty
                 }.count
-                return Request(id: id, method: method, path: path, gateway: f["gateway"] as? Bool ?? false, cards: cards)
+                let body = f["body"].flatMap { try? JSONSerialization.data(withJSONObject: $0, options: [.fragmentsAllowed, .sortedKeys]) } ?? Data()
+                return Request(id: id, method: method, path: path, gateway: f["gateway"] as? Bool ?? false, cards: cards, body: body)
             }
             return s
         }

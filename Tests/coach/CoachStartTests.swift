@@ -88,6 +88,18 @@ private final class Start {
     }
 }
 
+/// `GET /v1/setup`'s `start` as tafs cloud's `coachTalksFirst()` serves it, with one part replaced where a test changes it.
+private func exact(_ start: CoachStart.FirstStart?) throws -> CoachStart.FirstStart {
+    guard let start else { throw Failure(description: "the start didn't read") }
+    return start
+}
+
+private func talksFirst(state: String = "to_give", scheme: String = "kiff.request.v1", agent: String = "setup", flag: String = "true",
+                        method: String = "POST", path: String = "/v1/me/agent-drafts",
+                        body: String = #"{"label":"Coach","no_tools":true,"agent_id":"setup"}"#, cards: String = "", extra: String = "") -> String {
+    #"{"setup":null,"start":{"state":"\#(state)","scheme":"\#(scheme)","agent_id":"\#(agent)","talks_first":\#(flag),"requests":[{"id":"draft","method":"\#(method)","path":"\#(path)","body":\#(body)\#(cards)}\#(extra)]}}"#
+}
+
 private func words(_ language: String = "en") throws -> Words { try Words(language: language, folder: URL(fileURLWithPath: ".shared/app/strings")) }
 
 let coachStartTests: [Test] = [
@@ -254,6 +266,118 @@ let coachStartTests: [Test] = [
             try expectEqual(start.passkeyKIFF.sent.count, drafts)
             try expectEqual(start.cloud.sent.count - 1, claims)
         }
+    }),
+    Test("Coach talks first: tafs cloud's exact start reads as one this Mac sends with its device key") {
+        let start = CoachStart.FirstStart.read(Data(talksFirst().utf8))
+        try expectEqual(start?.talksFirst, true)
+        try expectEqual(start?.talksFirstStartable, true)
+        // Never the one-approval start: there's no Card to read or approve.
+        try expectEqual(start?.startable, false)
+        try expectEqual(CoachStart.agentID, "setup")
+    },
+    Test("the talks-first Start shows only on a session that isn't view-only, never a software key without a security key") {
+        try expectEqual(CoachStart.mayTalkFirst(viewOnly: false, softwareKey: false, securityKey: false), true)
+        try expectEqual(CoachStart.mayTalkFirst(viewOnly: false, softwareKey: true, securityKey: true), true)
+        try expectEqual(CoachStart.mayTalkFirst(viewOnly: true, softwareKey: false, securityKey: true), false)
+        try expectEqual(CoachStart.mayTalkFirst(viewOnly: nil, softwareKey: false, securityKey: false), false)
+        try expectEqual(CoachStart.mayTalkFirst(viewOnly: false, softwareKey: true, securityKey: false), false)
+    },
+    Test("anything more than Coach's agent alone is never sent without an approval") {
+        let cases: [(String, String)] = [
+            ("the switch off", talksFirst(flag: "false")),
+            ("talks_first not a boolean", talksFirst(flag: #""true""#)),
+            ("talks_first a number", talksFirst(flag: "1")),
+            ("no_tools a number", talksFirst(body: #"{"agent_id":"setup","label":"Coach","no_tools":1}"#)),
+            ("another label", talksFirst(body: #"{"agent_id":"setup","label":"Setup","no_tools":true}"#)),
+            ("a label not text", talksFirst(body: #"{"agent_id":"setup","label":1,"no_tools":true}"#)),
+            ("no label", talksFirst(body: #"{"agent_id":"setup","no_tools":true}"#)),
+            ("already given", talksFirst(state: "given")),
+            ("the pair's scheme", talksFirst(scheme: "kiff.requests.v1")),
+            ("another agent", talksFirst(agent: "someone")),
+            ("the draft for another agent", talksFirst(body: #"{"agent_id":"someone","label":"Coach","no_tools":true}"#)),
+            ("no_tools false", talksFirst(body: #"{"agent_id":"setup","label":"Coach","no_tools":false}"#)),
+            ("no_tools missing", talksFirst(body: #"{"agent_id":"setup","label":"Coach"}"#)),
+            ("a Card in the body", talksFirst(body: #"{"agent_id":"setup","label":"Coach","no_tools":true,"cards":[{"id":"x"}]}"#)),
+            ("another key in the body", talksFirst(body: #"{"agent_id":"setup","label":"Coach","no_tools":true,"grants":[]}"#)),
+            ("KIFF's words for a Card", talksFirst(cards: #","cards":[{"title":"Coach's reads","lines":["Read your tafs"]}]"#)),
+            ("another path", talksFirst(path: "/v1/me/agents")),
+            ("another method", talksFirst(method: "PUT")),
+            ("through the gateway", talksFirst(cards: #","gateway":true"#)),
+            ("a second request", talksFirst(extra: #",{"id":"connect","method":"POST","path":"/v1/connections/batch","gateway":true,"body":{}}"#)),
+        ]
+        for (what, json) in cases {
+            try expect(CoachStart.FirstStart.read(Data(json.utf8))?.talksFirstStartable == false, what)
+        }
+    },
+    Test("Coach talks first: one device-signed draft with tafs cloud's body, no security key, then claimed", awaiting: { @MainActor in
+        let start = Start(cloud: [(201, coachRead)], kiff: [(201, draft)])
+        let first = try exact(CoachStart.FirstStart.read(Data(talksFirst().utf8)))
+        let outcome = await CoachStart.startTalksFirst(first, cloud: CloudClient(transport: start.cloud, session: session),
+                                                       account: start.account, ended: { false }, words: try words())
+        try expectEqual(outcome, .started(Coach(id: "taf_setup", name: "Setup")))
+        try expectEqual(start.kiff.sent.map { $0.method + " " + $0.path }, ["POST /v1/me/agent-drafts"])
+        try expectEqual(String(decoding: start.kiff.sent[0].body, as: UTF8.self), #"{"agent_id":"setup","label":"Coach","no_tools":true}"#)
+        try expectEqual(start.deviceSigned, ["/v1/me/agent-drafts"])
+        try expectEqual(start.passkeyKIFF.sent.count, 0)
+        try expectEqual(start.key.asked.count, 0)
+        try expectEqual(start.cloud.sent.map { $0.method + " " + $0.path }, ["POST /v1/setup"])
+        try expectEqual(String(decoding: start.cloud.sent[0].body, as: UTF8.self), #"{"claim_secret":"sec_1","draft_id":"drf_1"}"#)
+    }),
+    Test("Coach talks first sends the very body it checked: a list this Mac can't read cleanly sends nothing", awaiting: { @MainActor in
+        // The first "draft" has the exact body but no method, so it's not one of the requests this Mac reads; a second
+        // "draft", well formed, carries another key. Checked and sent must never be two different requests.
+        let split = #"{"setup":null,"start":{"state":"to_give","scheme":"kiff.request.v1","agent_id":"setup","talks_first":true,"requests":[{"id":"draft","path":"/v1/me/agent-drafts","body":{"label":"Coach","no_tools":true,"agent_id":"setup"}},{"id":"draft","method":"POST","path":"/v1/me/agent-drafts","body":{"label":"Coach","no_tools":true,"agent_id":"setup","grants":["all"]}}]}}"#
+        let read = try exact(CoachStart.FirstStart.read(Data(split.utf8)))
+        try expectEqual(read.listed, 2)
+        try expectEqual(read.talksFirstStartable, false)
+        let start = Start(cloud: [(201, coachRead)], kiff: [(201, draft)])
+        let outcome = await CoachStart.startTalksFirst(read, cloud: CloudClient(transport: start.cloud, session: session),
+                                                       account: start.account, ended: { false }, words: try words())
+        try expectEqual(outcome, .stopped(nil))
+        try expectEqual(start.kiff.sent.count, 0)
+        // And where it does start, the bytes sent are the body this Mac builds from what it checked.
+        try expectEqual(CoachStart.talksFirstBody(), Data(#"{"agent_id":"setup","label":"Coach","no_tools":true}"#.utf8))
+        let source = try String(contentsOf: URL(fileURLWithPath: "Sources/Core/coach/CoachStart.swift"), encoding: .utf8)
+        try expect(source.contains(#"account.send("POST", draftPath, body: talksFirstBody(), signed: true)"#), "the send uses the built body")
+    }),
+    Test("Coach talks first after the send: KIFF's refusal, no claim secret and a failed claim each stop with why, and claim nothing more", awaiting: { @MainActor in
+        let w = try words()
+        let exact = try exact(CoachStart.FirstStart.read(Data(talksFirst().utf8)))
+        func go(_ start: Start) async -> CoachStart.Outcome {
+            await CoachStart.startTalksFirst(exact, cloud: CloudClient(transport: start.cloud, session: session), account: start.account,
+                                             ended: { false }, words: w)
+        }
+        let refused = Start(cloud: [], kiff: [(403, #"{"error":"view_only"}"#)])
+        let a = await go(refused)
+        try expectEqual(a, .stopped(w("coach.couldnt_start", ["why": w("error.not_allowed")])))
+        try expectEqual(refused.cloud.sent.count, 0)
+        let noSecret = Start(cloud: [], kiff: [(201, #"{"id":"drf_1"}"#)])
+        let b = await go(noSecret)
+        try expectEqual(b, .stopped(w("kiff.kiff_did_not_answer_expected")))
+        try expectEqual(noSecret.cloud.sent.count, 0)
+        let claimFails = Start(cloud: [(503, "{}")], kiff: [(201, draft)])
+        let outcome = await go(claimFails)
+        if case .stopped(let why?) = outcome { try expect(why.hasPrefix("Couldn't start."), why) } else { throw Failure(description: "should stop with why") }
+        try expectEqual(claimFails.cloud.sent.map { $0.method + " " + $0.path }, ["POST /v1/setup"])
+    }),
+    Test("Coach talks first sends nothing for a start that isn't exactly its agent alone, or with no device key", awaiting: { @MainActor in
+        let w = try words()
+        let start = Start(cloud: [], kiff: [(201, draft)])
+        let more = try exact(CoachStart.FirstStart.read(Data(talksFirst(agent: "someone").utf8)))
+        let a = await CoachStart.startTalksFirst(more, cloud: CloudClient(transport: start.cloud, session: session),
+                                                 account: start.account, ended: { false }, words: w)
+        try expectEqual(a, .stopped(nil))
+        let exact = try exact(CoachStart.FirstStart.read(Data(talksFirst().utf8)))
+        let b = await CoachStart.startTalksFirst(exact, cloud: CloudClient(transport: start.cloud, session: session),
+                                                 account: AccountClient(transport: start.kiff, session: session), ended: { false }, words: w)
+        try expectEqual(b, .stopped(w("sign_in.again_to_sign_device", ["device": "Mac"])))
+        try expectEqual(start.kiff.sent.count + start.cloud.sent.count, 0)
+        // A session that ends once the draft is sent claims nothing and says nothing.
+        let ends = Start(cloud: [(201, coachRead)], kiff: [(201, draft)])
+        let c = await CoachStart.startTalksFirst(exact, cloud: CloudClient(transport: ends.cloud, session: session),
+                                                 account: ends.account, ended: { true }, words: w)
+        try expectEqual(c, .stopped(nil))
+        try expectEqual(ends.cloud.sent.count, 0)
     }),
     Test("the first start reads as startable only as the iPad's, case by case") {
         func first(_ json: String) -> CoachStart.FirstStart? { CoachStart.FirstStart.read(Data(json.utf8)) }

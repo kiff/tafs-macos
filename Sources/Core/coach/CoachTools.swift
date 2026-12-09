@@ -127,9 +127,16 @@ extension CloudClient {
     /// The account's Coach and its tools, from one `GET /v1/setup`: the same read as `coach()`, its
     /// answer's `tools` read too. A plain read: it sends no time zone, so it changes nothing.
     func coachAndTools() async throws -> (Coach?, CoachTools?) {
+        let (coach, tools, _) = try await coachToolsAndStart()
+        return (coach, tools)
+    }
+
+    /// The same read, with the start tafs cloud built while there's no Coach (`start`, read only then), so a talks-first
+    /// start is offered from it (`CoachStart.FirstStart.talksFirstStartable`).
+    func coachToolsAndStart() async throws -> (Coach?, CoachTools?, CoachStart.FirstStart?) {
         struct Answer: Decodable { let setup: Coach? }
         let body = try await read("/v1/setup")
         let answer: Answer = try decoded(body)
-        return (answer.setup, CoachTools.read(body))
+        return (answer.setup, CoachTools.read(body), answer.setup == nil ? CoachStart.FirstStart.read(body) : nil)
     }
 }

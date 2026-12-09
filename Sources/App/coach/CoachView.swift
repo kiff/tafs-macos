@@ -142,6 +142,9 @@ final class CoachModel: ObservableObject {
     /// Coach's tools as `GET /v1/setup` says them (`tools`), as the iPad's `coachTools`; nil from a
     /// tafs cloud that sends none.
     @Published private(set) var coachTools: CoachTools?
+    /// tafs cloud's talks-first start, while there's no Coach: Coach's agent alone, which a Mac whose session isn't
+    /// view-only starts with its device key (`CoachStart.startTalksFirst`, `CoachStart.mayTalkFirst`). Kept only when it's exactly that (`talksFirstStartable`); nil otherwise.
+    @Published private(set) var talksFirst: CoachStart.FirstStart?
     private let readGrants: (() async throws -> [AppConnections.Grant])?
     private let readDraft: ((String) async throws -> AccountClient.Draft)?
     private let readProfileWords: ((JCS.Value) async throws -> ProfileWords)?
@@ -1225,6 +1228,7 @@ final class CoachModel: ObservableObject {
         drafts = [:]
         profileWords = [:]
         coachTools = nil
+        talksFirst = nil
         files = ChatFiles()
         fileNotice = nil
         Self.removeOpenedFiles()
@@ -1267,6 +1271,32 @@ final class CoachModel: ObservableObject {
         case .firstStart:
             // tafs cloud's first start, signed once with Coach's tools: not on this Mac yet.
             setupError = words("approval.device_can_not_approve_approve")
+            return false
+        case .stopped(let why):
+            if let why { setupError = why }
+            return false
+        }
+    }
+
+    /// Starts Coach as it talks first: tafs cloud's exact draft of Coach's agent alone, sent with this Mac's device
+    /// key and no approval (`CoachStart.startTalksFirst`), then Coach's thread is read. Its Cards are asked for later, at the
+    /// first approval, where approvals go.
+    @discardableResult
+    func startTalksFirst(account: AccountClient, words: Words) async -> Bool {
+        guard isCoach, !startingSetup, let start = talksFirst else { return false }
+        startingSetup = true
+        defer { startingSetup = false }
+        let gen = accountGeneration
+        let outcome = await CoachStart.startTalksFirst(start, cloud: cloud, account: account,
+                                                       ended: { [weak self] in self?.accountGeneration != gen }, words: words)
+        guard gen == accountGeneration else { return false }
+        switch outcome {
+        case .started:
+            setupError = nil
+            talksFirst = nil
+            await load()
+            return true
+        case .firstStart:
             return false
         case .stopped(let why):
             if let why { setupError = why }
@@ -1319,9 +1349,10 @@ final class CoachModel: ObservableObject {
                 found = fixed
             } else {
                 // Coach's tools come with the same read, as the iPad's `setupRead`'s `tools`.
-                let (setup, tools) = try await cloud.coachAndTools()
+                let (setup, tools, start) = try await cloud.coachToolsAndStart()
                 found = setup
                 coachTools = tools
+                talksFirst = start?.talksFirstStartable == true ? start : nil
             }
             guard let coach = found else { state = .notStarted; return }
             // Coach opens on its newest chat, as the iPad's `loadSetupThread`; without the list,
