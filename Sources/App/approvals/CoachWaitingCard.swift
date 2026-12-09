@@ -69,7 +69,7 @@ struct ReplyWaitingCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 10) {
-                Image(systemName: "questionmark.bubble").foregroundColor(Theme.amberText).accessibilityHidden(true)
+                Image(systemName: "questionmark.circle").foregroundColor(Theme.amberText).accessibilityHidden(true)
                 Text(verbatim: waiting.words.line).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
