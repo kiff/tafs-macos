@@ -323,6 +323,23 @@ let coachStartTests: [Test] = [
         try expectEqual(start.cloud.sent.map { $0.method + " " + $0.path }, ["POST /v1/setup"])
         try expectEqual(String(decoding: start.cloud.sent[0].body, as: UTF8.self), #"{"claim_secret":"sec_1","draft_id":"drf_1"}"#)
     }),
+    Test("Coach talks first sends the very body it checked: a list this Mac can't read cleanly sends nothing", awaiting: { @MainActor in
+        // The first "draft" has the exact body but no method, so it's not one of the requests this Mac reads; a second
+        // "draft", well formed, carries another key. Checked and sent must never be two different requests.
+        let split = #"{"setup":null,"start":{"state":"to_give","scheme":"kiff.request.v1","agent_id":"setup","talks_first":true,"requests":[{"id":"draft","path":"/v1/me/agent-drafts","body":{"label":"Coach","no_tools":true,"agent_id":"setup"}},{"id":"draft","method":"POST","path":"/v1/me/agent-drafts","body":{"label":"Coach","no_tools":true,"agent_id":"setup","grants":["all"]}}]}}"#
+        let read = try exact(CoachStart.FirstStart.read(Data(split.utf8)))
+        try expectEqual(read.listed, 2)
+        try expectEqual(read.talksFirstStartable, false)
+        let start = Start(cloud: [(201, coachRead)], kiff: [(201, draft)])
+        let outcome = await CoachStart.startTalksFirst(read, cloud: CloudClient(transport: start.cloud, session: session),
+                                                       account: start.account, ended: { false }, words: try words())
+        try expectEqual(outcome, .stopped(nil))
+        try expectEqual(start.kiff.sent.count, 0)
+        // And where it does start, the bytes sent are the body this Mac builds from what it checked.
+        try expectEqual(CoachStart.talksFirstBody(), Data(#"{"agent_id":"setup","label":"Coach","no_tools":true}"#.utf8))
+        let source = try String(contentsOf: URL(fileURLWithPath: "Sources/Core/coach/CoachStart.swift"), encoding: .utf8)
+        try expect(source.contains(#"account.send("POST", draftPath, body: talksFirstBody(), signed: true)"#), "the send uses the built body")
+    }),
     Test("Coach talks first after the send: KIFF's refusal, no claim secret and a failed claim each stop with why, and claim nothing more", awaiting: { @MainActor in
         let w = try words()
         let exact = try exact(CoachStart.FirstStart.read(Data(talksFirst().utf8)))

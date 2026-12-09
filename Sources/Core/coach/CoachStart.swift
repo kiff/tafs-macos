@@ -49,10 +49,11 @@ enum CoachStart {
     /// (`FirstStart.talksFirstStartable`); anything more stops before anything is sent.
     @MainActor static func startTalksFirst(_ start: FirstStart, cloud: CloudClient, account: AccountClient,
                                            ended: @escaping () -> Bool, words: Words) async -> Outcome {
-        guard start.talksFirstStartable, let draft = start.draft else { return .stopped(nil) }
+        guard start.talksFirstStartable else { return .stopped(nil) }
         guard account.sign != nil else { return .stopped(words("sign_in.again_to_sign_device", ["device": "Mac"])) }
         do {
-            let answer = try await account.send("POST", draftPath, body: draft.body, signed: true)
+            // The body checked, built here, as the phones build theirs: never bytes read some other way from the answer.
+            let answer = try await account.send("POST", draftPath, body: talksFirstBody(), signed: true)
             guard !ended() else { return .stopped(nil) }
             let made: AccountClient.AgentDraft = try account.read(answer)
             guard let secret = made.claimSecret else { return .stopped(words("kiff.kiff_did_not_answer_expected")) }
@@ -70,6 +71,12 @@ enum CoachStart {
     /// phone) never starts it: Coach is started on the phone, and this Mac follows it.
     static func mayStart(route: ApprovalRoute, approval: PasskeySession?) -> Bool {
         route == .passkey && approval != nil
+    }
+
+    /// A talks-first start's draft, built by this Mac from the very values `FirstStart.talksFirstStartable` checks, as the
+    /// iPhone's (`KIFFClient`) and Android's build theirs: what's checked is exactly what's sent.
+    static func talksFirstBody() -> Data {
+        Data(#"{"agent_id":"\#(agentID)","label":"\#(label)","no_tools":true}"#.utf8)
     }
 
     /// Setup's draft, as the iPad's `submitNoToolsDraft(agentID: "setup", label: "Setup")`: the
@@ -196,13 +203,17 @@ enum CoachStart {
         /// The draft's body as tafs cloud sent it, read value by value (`HeldArguments.parse`), so a JSON `true` is told
         /// from a `1`; nil when there's no draft or it doesn't read.
         var draftBodyRead: HeldArguments.Value?
+        /// How many entries tafs cloud listed in `requests`, each one, whether this Mac reads it or not.
+        var listed = 0
 
         /// A talks-first start this Mac may send with its device key alone, as the iPad's `talksFirstStartable` and
         /// Android's: exactly one `kiff.request.v1` draft for Coach's own agent (`setup`), `POST /v1/me/agent-drafts` to
         /// KIFF's API, whose body is exactly `agent_id: "setup"`, `label: "Coach"` and `no_tools: true` (JSON booleans and
         /// strings, never a number in their place). Anything more needs an approval.
         var talksFirstStartable: Bool {
-            guard talksFirst, state == "to_give", scheme == "kiff.request.v1", requests.count == 1, let draft,
+            // Exactly one request listed, counted before any is read, as Windows' `Listed == 1`: one this Mac can't read
+            // never leaves another to be sent in its place.
+            guard talksFirst, state == "to_give", scheme == "kiff.request.v1", listed == 1, requests.count == 1, let draft,
                   draft.method == "POST", draft.path == CoachStart.draftPath, !draft.gateway, draft.cards == 0,
                   agentID == CoachStart.agentID, case .object(let body)? = draftBodyRead else { return false }
             return body == ["agent_id": .text(CoachStart.agentID), "label": .text(CoachStart.label), "no_tools": .flag(true)]
@@ -239,6 +250,7 @@ enum CoachStart {
                     }.first
                 }
             }
+            s.listed = (fields["requests"] as? [Any])?.count ?? 0
             s.requests = (fields["requests"] as? [Any] ?? []).compactMap { item in
                 guard let f = item as? [String: Any], let id = f["id"] as? String, let method = f["method"] as? String,
                       let path = f["path"] as? String, f["body"] != nil else { return nil }
