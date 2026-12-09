@@ -124,13 +124,15 @@ enum NeedsYouCount {
         /// Coach's waiting chats Needs you draws, and those Home listed that it leaves out.
         var coachWaiting = 0
         var coachWaitingHidden = 0
+        /// The taf questions Needs you lists (`replies_waiting`): already in Home's count, so only Home-less counts add them.
+        var questions = 0
         /// Of tafs cloud's count, the steps answered here that it still counts.
         var answeredStillCounted = 0
     }
 
     static func count(_ p: Parts) -> Int {
         if let home = p.home { return max(0, home - p.answeredStillCounted - p.coachWaitingHidden) }
-        return p.held + p.cardUnits + p.steps + p.unproven + p.coachWaiting
+        return p.held + p.cardUnits + p.steps + p.unproven + p.coachWaiting + p.questions
     }
 
     /// Home's line: tafs cloud's words while they still say what's counted, else the app's own.

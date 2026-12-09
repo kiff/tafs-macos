@@ -39,6 +39,8 @@ final class NeedsYouModel: ObservableObject {
     /// Coach's chats waiting on the person, as Home last listed them (`coach_waiting`), and its
     /// "Set all aside" (`coach_waiting_clear`).
     @Published private(set) var coachWaitingListed: [CoachWaiting] = []
+    /// The taf questions waiting on the person (`replies_waiting`), as Home lists them: each opens its taf's chat.
+    @Published private(set) var repliesWaiting: [ReplyWaiting] = []
     /// The saved sign-ins that need the owner, as Home lists them (`sign_ins`), less those put off here just now.
     @Published private(set) var signIns: [SignInNeed] = []
     /// Asks planque for a cloud connection's live sign-in view, signed by this Mac's device key; nil where it can't.
@@ -159,6 +161,7 @@ final class NeedsYouModel: ObservableObject {
         showSteps(page.yourSteps)
         coachWaitingListed = page.coachWaiting
         coachWaitingClear = page.coachWaitingClear
+        repliesWaiting = page.repliesWaiting
         signIns = page.signIns
         homeCount = page.needsYouCount
         homeWords = page.needsYouWords
@@ -212,7 +215,7 @@ final class NeedsYouModel: ObservableObject {
         let shown = coachWaiting(onScreen: onScreen).count
         return NeedsYouCount.Parts(home: homeCount, homeWords: homeWords, held: count, cardUnits: cardUnits, steps: steps.count,
                                    unproven: unproven.count, coachWaiting: shown, coachWaitingHidden: coachWaitingListed.count - shown,
-                                   answeredStillCounted: answeredStillCounted)
+                                   questions: repliesWaiting.count, answeredStillCounted: answeredStillCounted)
     }
 
     /// Needs you's number in the sidebar and on the Overview, as the iPad's `needsYouCount`.
@@ -552,6 +555,8 @@ struct NeedsYouView: View {
     var mayUseCoach = false
     /// Opens Coach on a waiting chat.
     var openCoach: (CoachWaiting) -> Void = { _ in }
+    /// Open on a taf's question: the taf, on the chat its run waits in.
+    var openReply: (ReplyWaiting) -> Void = { _ in }
     /// What follows chats set aside: Coach leaves them, and the lists are read again.
     var setAsideDone: (Set<String>) async -> Void = { _ in }
     /// Alerts on this Mac: in a `PUSH=1` build, `AlertsCard` offers them while they're off.
@@ -578,7 +583,11 @@ struct NeedsYouView: View {
                 ForEach(model.steps) { YourStepCard(model: model, step: $0, answersHolds: answersHolds, answered: answered) }
                 // Coach waits on the person in a chat, after the steps, as on the iPad
                 // (NeedsYouView.swift:16-19): Set all aside above them, with two or more.
-                coachWaiting
+                Group {
+                    coachWaiting
+                    // A taf's question waits on its person in its chat, oldest first: tafs cloud's line, and Open.
+                    ForEach(model.repliesWaiting) { ReplyWaitingCard(waiting: $0, open: openReply) }
+                }
                 // A saved sign-in that needs the owner: soon, or stopped and holding a run (browser batch 2).
                 ForEach(model.signIns) { SignInNeedCard(model: model, need: $0, reread: answered) }
                 // A money call whose outcome KIFF can't prove: the owner says whether it happened.
@@ -589,7 +598,7 @@ struct NeedsYouView: View {
                 case .unread(let why):
                     Text(words.line("needs_you.request_not_read", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
                 case .loaded(let calls) where calls.isEmpty && knocked.isEmpty && model.heldUnread == 0:
-                    if model.unproven.isEmpty, model.steps.isEmpty, model.coachWaiting().isEmpty, model.signIns.isEmpty { nothing }
+                    if model.unproven.isEmpty, model.steps.isEmpty, model.coachWaiting().isEmpty, model.repliesWaiting.isEmpty, model.signIns.isEmpty { nothing }
                 case .loaded(let calls):
                     ForEach(calls) { card($0) }
                     // Held calls this Mac couldn't read: how many, and that none goes ahead without the owner.

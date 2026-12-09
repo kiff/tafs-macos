@@ -60,6 +60,46 @@ struct CoachWaitingCard: View {
     }
 }
 
+/// Where Needs you's Open on a taf's question goes, as Android's `TafQuestionOpensChatTest` pins it: the question's taf,
+/// on its chat, at the chat its run waits in. Nil when this Mac doesn't list that taf: Open then opens nothing.
+struct ReplyWaitingOpen: Equatable {
+    let taf: Home.Taf
+    let tab: TafView.Tab
+    let session: String
+
+    static func target(_ waiting: ReplyWaiting, in tafs: [Home.Taf]) -> ReplyWaitingOpen? {
+        guard let taf = tafs.first(where: { $0.tafID == waiting.taf }) else { return nil }
+        return ReplyWaitingOpen(taf: taf, tab: .chat, session: waiting.session)
+    }
+}
+
+/// A taf's question waiting on its person (`replies_waiting`), as Android's `ReplyWaitingPanel`: tafs cloud's line and its way
+/// in, which opens the taf on the chat its run waits in. A reply there, typed or a choice, answers it.
+struct ReplyWaitingCard: View {
+    let waiting: ReplyWaiting
+    var open: (ReplyWaiting) -> Void = { _ in }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 10) {
+                Image(systemName: "questionmark.circle").foregroundColor(Theme.amberText).accessibilityHidden(true)
+                Text(verbatim: waiting.words.line).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            Button { open(waiting) } label: { Text(verbatim: waiting.words.open) }
+                .buttonStyle(PrimaryButtonStyle())
+                .accessibilityIdentifier("reply-waiting.open")
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Look.panelRadius, style: .continuous).fill(Theme.panel))
+        .overlay(RoundedRectangle(cornerRadius: Look.panelRadius, style: .continuous).stroke(Theme.amber.opacity(0.4)))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("reply-waiting." + waiting.run)
+    }
+}
+
 /// "Set all aside" (`coach_waiting_clear`), above two or more waiting Coach chats, as the iPad's
 /// `SetAllAsideButton` (NeedsYouView.swift:580-600): it asks once, in tafs cloud's words (the
 /// title names the count it ends), then sets every one aside in one call.
