@@ -14,6 +14,8 @@ protocol Transport {
     func send(_ request: HTTPRequest) async throws -> (status: Int, body: Data)
     /// The same, with the answer's `ETag`, for a read asked again with `If-None-Match`.
     func exchange(_ request: HTTPRequest) async throws -> (status: Int, body: Data, etag: String?)
+    /// The same, never cached, with the answer's headers named in `named` (a run watch's `Watch-Step`).
+    func read(_ request: HTTPRequest, headers named: [String]) async throws -> (status: Int, body: Data, headers: [String: String])
 }
 
 extension Transport {
@@ -21,6 +23,12 @@ extension Transport {
     func exchange(_ request: HTTPRequest) async throws -> (status: Int, body: Data, etag: String?) {
         let (status, body) = try await send(request)
         return (status, body, nil)
+    }
+
+    /// A transport that doesn't read headers answers none.
+    func read(_ request: HTTPRequest, headers named: [String]) async throws -> (status: Int, body: Data, headers: [String: String]) {
+        let (status, body) = try await send(request)
+        return (status, body, [:])
     }
 }
 
