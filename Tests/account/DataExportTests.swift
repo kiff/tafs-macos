@@ -3,6 +3,21 @@ import Foundation
 private let session = Session(accessToken: "tok", expiresIn: 60, tenant: "acme-1", subject: "u1", deviceID: "dev_1")
 
 let accountDataExportTests: [Test] = [
+    Test("contracts/data-export.json: each answer tafs cloud gives reads as its status, a ready one with its size and its link") {
+        let data = try Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/data-export.json"))
+        let answers = (try JSONSerialization.jsonObject(with: data) as? [String: Any])?["answer"] as? [String: [String: Any]] ?? [:]
+        try expectEqual(Set(answers.keys), ["off", "none", "preparing", "ready", "failed"])
+        for (name, answer) in answers where answer["status"] as? Int == 200 {
+            let body = try JSONSerialization.data(withJSONObject: answer["body"] ?? [:])
+            try expectEqual(DataExport.read(body).status.rawValue, name)
+        }
+        let ready = DataExport.read(try JSONSerialization.data(withJSONObject: answers["ready"]?["body"] ?? [:]))
+        try expectEqual(ready.size, 48_213_504)
+        try expectEqual(ready.url, URL(string: "https://s3.example/t_acme/u_ana/exp_1"))
+        // Off is a 404 with data_export_off: Download my data isn't shown, and Export my chats stays.
+        try expectEqual(answers["off"]?["status"] as? Int, 404)
+        try expectEqual((answers["off"]?["body"] as? [String: String])?["error"], "data_export_off")
+    },
     Test("Download my data's state is read leniently, as the iPhone's: ready only with an https link, a size only as a whole number") {
         func read(_ json: String) -> DataExport { DataExport.read(Data(json.utf8)) }
         try expectEqual(read(#"{"status":"preparing","at":"2026-12-08T17:00:00Z"}"#), DataExport(status: .preparing, at: "2026-12-08T17:00:00Z"))
