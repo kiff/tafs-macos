@@ -116,6 +116,8 @@ struct AccountView: View {
     var people: PeopleModel? = nil
     /// Export my chats; nil leaves it out.
     var exportChats: ExportChatsModel? = nil
+    /// Download my data; nil leaves Export my chats alone.
+    var dataExport: DataExportModel? = nil
     /// Alerts on this Mac, for this account; nil leaves its row out.
     var alerts: AlertsModel? = nil
     /// Files, every file the account's tafs delivered; nil leaves its row out.
@@ -163,7 +165,7 @@ struct AccountView: View {
         case .people: if let people { PeopleView(model: people, me: model.me, tafName: tafName) }
         case .devices: DevicesView(model: devices, signOutThisMac: signOut, addThisMac: addsThisMac ? addThisMac : nil,
                                    managesPasskeys: model.me?.managesPasskeys ?? false)
-        case .kiffAccount: KiffAccountPage(model: model, exportChats: exportChats, openZone: { pages.append(.timeZone) })
+        case .kiffAccount: KiffAccountPage(model: model, exportChats: exportChats, dataExport: dataExport, openZone: { pages.append(.timeZone) })
         case .timeZone: TimeZonePicker(model: model)
         case .files: if let files { FilesView(model: files, zone: model.me?.timeZone.flatMap(TimeZone.init(identifier:)) ?? .current) }
         case .chrome: if let chrome { ChromesView(model: chrome) }
@@ -313,7 +315,9 @@ struct AccountView: View {
         // The account's time zone, which a Card's day ends by, and its picker.
         group(nil) { AccountRow.link(words.line("settings.time_zone_title"), value: model.zone) { pages.append(.timeZone) } }
         // Their own copy, for their rights of access and portability, as the iPad's.
-        if let exportChats {
+        if let exportChats, let dataExport {
+            YourDataRows(download: dataExport, exportChats: exportChats)
+        } else if let exportChats {
             group(nil) { ExportChatsRow(model: exportChats) }
             AccountRow.footer(words.line("export.own_chats_each_taf_coach"))
         }
