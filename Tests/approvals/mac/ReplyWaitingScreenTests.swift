@@ -39,6 +39,19 @@ let approvalsReplyWaitingMacTests: [Test] = [
         try expectEqual(opened.map(\.taf), ["taf-aaaa0000000000000000"])
         try expectEqual(opened.map(\.session), ["sess_2"])
     }),
+    Test("Open goes to the question's own taf, on its chat, at the chat its run waits in; a taf this Mac doesn't list opens nothing") {
+        let page = try page()
+        let target = ReplyWaitingOpen.target(page.repliesWaiting[1], in: page.tafs)
+        try expectEqual(target?.taf.tafID, "taf-aaaa0000000000000000")
+        try expectEqual(target?.tab, .chat)
+        try expectEqual(target?.session, "sess_2")
+        let elsewhere = ReplyWaiting(taf: "taf-bbbb0000000000000000", run: "run_9", session: "sess_9", words: .init(line: "l", open: "Open"))
+        try expectEqual(ReplyWaitingOpen.target(elsewhere, in: page.tafs), nil)
+        // Needs you's Open goes through it, and nowhere around it.
+        let source = try String(contentsOf: URL(fileURLWithPath: "Sources/App/shell/SignedInView.swift"), encoding: .utf8)
+        try expect(source.contains("ReplyWaitingOpen.target(waiting, in: overview.tafs)"), "Open uses the target")
+        try expect(source.contains("open(target.taf, on: target.tab)") && source.contains("chat.open(chat: target.session)"), "the tab and the chat are the target's")
+    },
     Test("the screenshots: Needs you with a taf's questions, light and dark", awaiting: { @MainActor in
         let model = model([(200, noCalls)])
         await model.load()

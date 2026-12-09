@@ -412,11 +412,10 @@ struct SignedInView: View {
     /// Needs you's Open on a taf's question, as Android's: the taf on the chat its run waits in, where a reply answers it.
     /// A taf this Mac doesn't list opens nothing.
     private func openReplyWaiting(_ waiting: ReplyWaiting) {
-        guard let taf = overview.tafs.first(where: { $0.tafID == waiting.taf }) else { return }
-        open(taf, on: .chat)
-        let session = waiting.session
+        guard let target = ReplyWaitingOpen.target(waiting, in: overview.tafs) else { return }
+        open(target.taf, on: target.tab)
         guard let chat = tafChat else { return }
-        Task { await chat.open(chat: session) }
+        Task { await chat.open(chat: target.session) }
     }
 
     /// The brief's next move, in Coach's box to edit and send, as the iPad's `startNextMove`.

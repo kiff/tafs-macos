@@ -60,6 +60,19 @@ struct CoachWaitingCard: View {
     }
 }
 
+/// Where Needs you's Open on a taf's question goes, as Android's `TafQuestionOpensChatTest` pins it: the question's taf,
+/// on its chat, at the chat its run waits in. Nil when this Mac doesn't list that taf: Open then opens nothing.
+struct ReplyWaitingOpen: Equatable {
+    let taf: Home.Taf
+    let tab: TafView.Tab
+    let session: String
+
+    static func target(_ waiting: ReplyWaiting, in tafs: [Home.Taf]) -> ReplyWaitingOpen? {
+        guard let taf = tafs.first(where: { $0.tafID == waiting.taf }) else { return nil }
+        return ReplyWaitingOpen(taf: taf, tab: .chat, session: waiting.session)
+    }
+}
+
 /// A taf's question waiting on its person (`replies_waiting`), as Android's `ReplyWaitingPanel`: tafs cloud's line and its way
 /// in, which opens the taf on the chat its run waits in. A reply there, typed or a choice, answers it.
 struct ReplyWaitingCard: View {
