@@ -6,7 +6,7 @@ import Foundation
 /// typed reply or a choice answers it. Every word is tafs cloud's or the taf's own: the app reads none to decide anything.
 struct ReplyWaiting: Decodable, Equatable, Identifiable {
     struct Words: Decodable, Equatable {
-        /// "Which size should I order: Rae is waiting for your answer since 11 Nov."
+        /// "Which size should I order: Rae has been waiting for your answer since 11 Nov."
         var line = ""
         /// The way in: "Open".
         var open = ""
