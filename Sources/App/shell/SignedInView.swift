@@ -216,6 +216,14 @@ struct SignedInView: View {
                 return try JSONDecoder().decode(SiteSignInView.self, from: data)
             }
             connect.siteSignIn = siteSignIn
+            // Watch the run on a hosted browser connection: the link signed by the device key, then planque's unsigned polls.
+            connect.startWatch = { [account, safePlanque] grant in
+                guard let sign = account.signMessage else { throw PlanqueClient.PlanqueError.notSigning }
+                let data = try await safePlanque.safe(.startWatch(grant: grant), signedBy: sign)
+                guard let link = safePlanque.watchLink(data) else { throw KIFFError.unreadable }
+                return link
+            }
+            connect.watchFrame = { [safePlanque] link in try await safePlanque.watchFrame(link) }
             needsYou.siteSignIn = siteSignIn
             // The pictures a paired Chrome kept before a step: planque's safe reads, signed by the device key.
             record.chromeShots = { [account, safePlanque] operation in

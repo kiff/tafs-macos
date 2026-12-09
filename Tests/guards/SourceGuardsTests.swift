@@ -24,6 +24,11 @@ enum PlanqueBan {
     /// themselves. The owner's browser batch 2, with the security read's yes (one exception, nothing wider). Every other
     /// sub-route stays banned, `/sign-in` anywhere else or in any other shape included.
     static let siteSignIn = #"case .siteSignIn(let grant): return "grants/\(CloudClient.escaped(grant))/sign-in""#
+    /// The second named sub-route, in `PlanqueClient` alone, this exact line: Watch the run (`POST …/grants/{id}/watch`,
+    /// planque's `startWatch`), a signed POST of `{}` that grants nothing: it answers a view-only link to the covered
+    /// picture of a hosted browser run, for the grant's owner alone (Coach step 4b, the owner's `PLANQUE_WATCH`, its security
+    /// read). It approves, confirms and connects nothing, and adds no tool or scope. Nothing wider.
+    static let startWatch = #"case .startWatch(let grant): return "grants/\(CloudClient.escaped(grant))/watch""#
     /// Not planque's at all: tafs cloud's Later on a Needs you sign-in item (`POST /v1/needs-you/sign-in/{grant}/{site}/later`,
     /// the person's own session, docs/api.md), in `SignInNeed` alone, this exact line. It names no grant's route at planque;
     /// it only matches the sub-route pattern's `/sign-in`.
@@ -113,12 +118,15 @@ let guardsPlanqueTests: [Test] = [
         let naming = all.filter { $0.text.contains("grants/") }
         try expectEqual(naming.map { URL(fileURLWithPath: $0.path).lastPathComponent }, ["PlanqueClient.swift"])
         let client = naming[0].text
-        // Three times: the DELETE's path; a Slack door's subscription stopped on planque's safe route (`Safe.deleteTrigger`,
-        // deleting a trigger, which takes authority away and is the device key's); and Sign in again's live view
-        // (`PlanqueBan.siteSignIn`, the one named exception), each this exact line and no other.
-        try expectEqual(client.components(separatedBy: "grants/").count - 1, 3)
+        // Four times: the DELETE's path; a Slack door's subscription stopped on planque's safe route (`Safe.deleteTrigger`,
+        // deleting a trigger, which takes authority away and is the device key's); Sign in again's live view
+        // (`PlanqueBan.siteSignIn`, a named exception); and Watch the run's view-only link (`PlanqueBan.startWatch`, the
+        // other named exception), each this exact line and no other.
+        try expectEqual(client.components(separatedBy: "grants/").count - 1, 4)
         try expect(client.contains(PlanqueBan.siteSignIn), "the third is Sign in again's, exactly")
         try expectEqual(all.filter { $0.text.contains(PlanqueBan.siteSignIn) }.map { URL(fileURLWithPath: $0.path).lastPathComponent }, ["PlanqueClient.swift"])
+        try expect(client.contains(PlanqueBan.startWatch), "the fourth is Watch the run's, exactly")
+        try expectEqual(all.filter { $0.text.contains(PlanqueBan.startWatch) }.map { URL(fileURLWithPath: $0.path).lastPathComponent }, ["PlanqueClient.swift"])
         try expect(client.contains(#"case .deleteTrigger(let grant, let trigger): return "grants/\(CloudClient.escaped(grant))/triggers/\(CloudClient.escaped(trigger))""#),
                    "the second is the trigger's DELETE")
         try expect(client.contains(#""/v1/accounts/\(CloudClient.escaped(tenant))/grants/\(CloudClient.escaped(grantID))""#), "the DELETE's path, the grant's id last")
