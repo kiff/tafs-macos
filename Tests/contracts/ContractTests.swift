@@ -30,6 +30,7 @@ private let read = ["data-export.json", "doors-covered.json", "door-case-knock-g
                          // KIFF's can_buy.tiers as tafs cloud's balance.buy.tiers, read by the usage part's PlansTests.
                          "tafs-balance-buy-tiers.json"]
 private let notYet = [
+    "approval-may-do.json": "an approval card's \"What this taf may do\" (`may_do`, served while TAFS_MAY_DO is on): the Mac's approval card, once the flag is on, after the phones'",
     "home-refusals.json": "the refusals Home lists for the person, for Needs you: the Mac's, after the iPhone's and Android's",
     "items-products.json": "the products item kind (the purchase companion's picks), for the product cards: the Mac's, after Android's",
     "setup-start-items.json": "Coach's first start with the item tools in its batch (X-Tafs-Item-Tools): the Mac doesn't give Coach's tools (that approval is the phone's), so it sends no such header; read when the Mac gives Coach's tools",
