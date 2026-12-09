@@ -248,7 +248,7 @@ struct ShellView: View {
     /// dim is under 4.5:1 on the raised ground.
     private func tafRow(_ taf: Home.Taf) -> some View {
         HStack(spacing: 12) {
-            TafAvatar(name: taf.name, color: taf.color, size: 34)
+            TafRowMascot(taf: taf, size: 34)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: taf.name).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink).lineLimit(1)
                 // As the iPad's `tafRow`: what went wrong last, red when failing and amber
