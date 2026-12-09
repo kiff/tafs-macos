@@ -1,0 +1,127 @@
+import Foundation
+
+private let session = Session(accessToken: "tok", expiresIn: 60, tenant: "acme-1", subject: "u1", deviceID: "dev_1")
+private let ready = #"{"status":"ready","at":"2026-12-08T17:00:00Z","size":12400000,"url":"https://exports.example/z.zip"}"#
+
+@MainActor
+private func make(_ answers: [(Int, String)], proofs: ((Bool) async -> (mine: String, account: String?)?)? = nil) -> (DataExportModel, CannedTransport, URL) {
+    let transport = CannedTransport(answers)
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("data-export-\(UUID().uuidString)", isDirectory: true)
+    let model = DataExportModel(cloud: CloudClient(transport: transport, session: session), proofs: proofs ?? { _ in ("M", nil) }, folder: folder)
+    return (model, transport, folder)
+}
+
+/// A zip in a temporary file, as `URLSession.download` leaves one, with the status given.
+private func downloaded(_ status: Int, _ link: URL) throws -> (URL, URLResponse) {
+    let temp = FileManager.default.temporaryDirectory.appendingPathComponent("dl-\(UUID().uuidString)")
+    try Data("PK zip".utf8).write(to: temp)
+    return (temp, HTTPURLResponse(url: link, statusCode: status, httpVersion: nil, headerFields: nil)!)
+}
+
+private var words: Words { Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["en"]) }
+
+let accountDownloadMyDataTests: [Test] = [
+    Test("off at tafs cloud (404), the row isn't offered and Export my chats stays; on, it is", awaiting: { @MainActor in
+        let (off, _, _) = make([(404, #"{"error":"data_export_off"}"#)])
+        await off.load()
+        try expectEqual(off.on, false)
+        try expectEqual(off.state, nil)
+        let (on, _, _) = make([(200, #"{"status":"none"}"#)])
+        await on.load()
+        try expectEqual(on.on, true)
+        try expectEqual(on.state?.status, DataExport.Status.none)
+        // A failed read keeps what was shown.
+        let (kept, _, _) = make([(200, #"{"status":"preparing"}"#), (503, "")])
+        await kept.load()
+        await kept.load()
+        try expectEqual(kept.state?.status, .preparing)
+    }),
+    Test("the click sends planque's proofs, the account's only for whom KIFF lets export the account", awaiting: { @MainActor in
+        var asked: [Bool] = []
+        let (model, transport, _) = make([(200, #"{"status":"preparing"}"#), (200, #"{"status":"preparing"}"#)], proofs: { account in
+            asked.append(account)
+            return ("M", account ? "A" : nil)
+        })
+        await model.start(words: words)
+        model.exportsAccount = { true }
+        await model.start(words: words)
+        try expectEqual(asked, [false, true])
+        try expectEqual(model.state?.status, .preparing)
+        let bodies = transport.sent.map { (try? JSONSerialization.jsonObject(with: $0.body)) as? [String: Any] }
+        try expectEqual(bodies[0]?["planque_signatures"] as? [String: String], ["mine": "M"])
+        try expectEqual(bodies[1]?["planque_signatures"] as? [String: String], ["mine": "M", "account": "A"])
+    }),
+    Test("a refused start says tafs cloud's words, else the row's own", awaiting: { @MainActor in
+        let (model, _, _) = make([(429, #"{"error":"busy","words":"One download at a time."}"#), (500, "")])
+        await model.start(words: words)
+        try expectEqual(model.why, "One download at a time.")
+        await model.start(words: words)
+        try expectEqual(model.why, "Your data couldn't be prepared.")
+        try expectEqual(model.starting, false)
+    }),
+    Test("Save reads a fresh link, then puts the zip where the person picked, with nothing left in a temporary file", awaiting: { @MainActor in
+        let (model, transport, folder) = make([(200, ready)])
+        var fetched: [URL] = []
+        var temps: [URL] = []
+        model.download = { link in fetched.append(link); let got = try downloaded(200, link); temps.append(got.0); return got }
+        let place = folder.appendingPathComponent("picked/tafs-data.zip")
+        let saved = await model.fetch(to: place, words: words)
+        try expectEqual(saved, true)
+        try expectEqual(transport.sent.map(\.method), ["GET"])
+        try expectEqual(fetched, [URL(string: "https://exports.example/z.zip")!])
+        try expectEqual(try Data(contentsOf: place), Data("PK zip".utf8))
+        try expectEqual(temps.map { FileManager.default.fileExists(atPath: $0.path) }, [false])
+        try expectEqual(model.why, nil)
+        try? FileManager.default.removeItem(at: folder)
+    }),
+    Test("a download that isn't the zip (not 200), or no link, keeps nothing and says why", awaiting: { @MainActor in
+        let (model, _, folder) = make([(200, ready), (200, #"{"status":"ready"}"#)])
+        var temps: [URL] = []
+        model.download = { link in let got = try downloaded(302, link); temps.append(got.0); return got }
+        let place = folder.appendingPathComponent("tafs-data.zip")
+        let got1 = await model.fetch(to: place, words: words)
+        try expectEqual(got1, false)
+        try expectEqual(FileManager.default.fileExists(atPath: place.path), false)
+        try expectEqual(temps.map { FileManager.default.fileExists(atPath: $0.path) }, [false])
+        try expectEqual(model.why, "Your data couldn't be prepared.")
+        // Ready with no link reads failed: no download is tried.
+        let got2 = await model.fetch(to: place, words: words)
+        try expectEqual(got2, false)
+        try expectEqual(temps.count, 1)
+        try? FileManager.default.removeItem(at: folder)
+    }),
+    Test("Share puts the zip, named for the day, in the session's folder and opens the share menu for it", awaiting: { @MainActor in
+        let (model, _, folder) = make([(200, ready)])
+        model.download = { try downloaded(200, $0) }
+        await model.share(words: words)
+        let name = DataExport.fileName("2026-12-08T17:00:00Z")
+        try expectEqual(model.sharing, [folder.appendingPathComponent(name)])
+        try expect(FileManager.default.fileExists(atPath: folder.appendingPathComponent(name).path), "the zip waits for the menu")
+        // The session ends: the zip goes, and nothing shows for the next person.
+        model.end()
+        try expectEqual(FileManager.default.fileExists(atPath: folder.path), false)
+        try expectEqual(model.sharing, nil)
+        try expectEqual(model.on, false)
+    }),
+    Test("a session that ended while the zip came keeps nothing and starts nothing", awaiting: { @MainActor in
+        let (model, transport, folder) = make([(200, ready), (200, #"{"status":"preparing"}"#)])
+        model.download = { link in
+            await MainActor.run { model.end() }
+            return try downloaded(200, link)
+        }
+        let place = folder.appendingPathComponent("tafs-data.zip")
+        let got3 = await model.fetch(to: place, words: words)
+        try expectEqual(got3, false)
+        try expectEqual(FileManager.default.fileExists(atPath: place.path), false)
+        try expectEqual(model.why, nil)
+        // Ended: the click starts nothing, and no read goes out.
+        await model.start(words: words)
+        await model.load()
+        try expectEqual(transport.sent.count, 1)
+        try expectEqual(model.state, nil)
+    }),
+    Test("the size reads as the system writes a file's, and is empty when tafs cloud didn't say") {
+        try expectEqual(DownloadMyDataRow.size(nil), "")
+        try expect(!DownloadMyDataRow.size(12_400_000).isEmpty, "a size")
+    },
+]

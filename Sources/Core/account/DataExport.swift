@@ -1,0 +1,88 @@
+import Foundation
+
+/// Download my data (kiff/tafs `docs/data.md`, `design/download-my-data-mockup`), as the iPhone's
+/// `TafsCloud.DataExport`: one .zip of what tafs, KIFF and planque keep about the person, built by tafs cloud
+/// after the click and kept 24 hours for them alone. `GET` reads its state; `POST` starts it.
+struct DataExport: Equatable {
+    enum Status: String { case none, preparing, ready, failed }
+    var status: Status
+    var at: String? = nil
+    /// The zip's size in bytes, once ready.
+    var size: Int? = nil
+    /// A minute's link for this person's session alone, once ready: read again for each Save or Share.
+    var url: URL? = nil
+
+    /// Read leniently: an unknown status is none, and ready counts only with an https link (else it reads failed, so the
+    /// person can start again rather than wait on a link that won't come). A size that isn't a whole number is left out.
+    static func read(_ data: Data) -> DataExport {
+        struct Lenient: Decodable {
+            let status: String?, at: String?, size: Int?, url: String?
+            enum CodingKeys: String, CodingKey { case status, at, size, url }
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                status = (try? c.decodeIfPresent(String.self, forKey: .status)) ?? nil
+                at = (try? c.decodeIfPresent(String.self, forKey: .at)) ?? nil
+                size = (try? c.decodeIfPresent(Int.self, forKey: .size)) ?? nil
+                url = (try? c.decodeIfPresent(String.self, forKey: .url)) ?? nil
+            }
+        }
+        guard let o = try? JSONDecoder().decode(Lenient.self, from: data) else { return DataExport(status: .none) }
+        let status = o.status.flatMap(Status.init(rawValue:)) ?? .none
+        guard status == .ready else { return DataExport(status: status, at: o.at) }
+        guard let s = o.url, let url = URL(string: s), url.scheme == "https", url.host != nil else {
+            return DataExport(status: .failed, at: o.at)
+        }
+        return DataExport(status: .ready, at: o.at, size: o.size, url: url)
+    }
+
+    /// The zip's day for its name: the day of the click that made it (tafs cloud's `at`), else today, in the Mac's zone.
+    static func day(_ at: String?, now: Date = Date(), zone: TimeZone = .current) -> String {
+        let when = at.flatMap { ISO8601DateFormatter().date(from: $0) } ?? now
+        return ISO8601DateFormatter.string(from: when, timeZone: zone, formatOptions: [.withFullDate])
+    }
+
+    /// The zip's file name, as the iPhone's and Android's.
+    static func fileName(_ at: String?, now: Date = Date(), zone: TimeZone = .current) -> String {
+        "tafs-data-\(day(at, now: now, zone: zone)).zip"
+    }
+
+    static let path = "/v1/me/data-export"
+}
+
+extension CloudClient {
+    /// The person's download as tafs cloud keeps it; nil where it's off (404 `data_export_off`, or a tafs cloud from
+    /// before it), so the Mac keeps Export my chats.
+    func dataExport() async throws -> DataExport? {
+        do {
+            return DataExport.read(try await read(DataExport.path))
+        } catch KIFFError.refused(status: 404, code: _) {
+            return nil
+        }
+    }
+
+    /// Starts it, or answers the one already preparing. `mine` and `account` are this Mac's device-key proofs for
+    /// planque's own export reads (`account` only for an admin); without `mine`, planque's part is left out and the
+    /// zip's README says so.
+    func startDataExport(mine: String?, account: String?) async throws -> DataExport? {
+        struct Signatures: Encodable { let mine: String?; let account: String? }
+        struct Start: Encodable { let planque_signatures: Signatures? }
+        let signatures = mine == nil && account == nil ? nil : Signatures(mine: mine, account: account)
+        do {
+            return DataExport.read(try await post(DataExport.path, body: Start(planque_signatures: signatures)))
+        } catch let refusal as CloudRefusal where refusal.status == 404 {
+            return nil
+        }
+    }
+}
+
+extension PlanqueClient {
+    /// Download my data's proofs for planque's own export reads, signed by the device key, which tafs cloud passes on
+    /// once, as the iPhone's `exportProofs`: the person's own (`export/mine`), and the account's (`export`) only for an
+    /// admin (KIFF's `account.export`).
+    func exportProofs(account: Bool, signedBy sign: (String) throws -> String) async throws -> (mine: String, account: String?) {
+        guard let tenant else { throw PlanqueError.notSigning }
+        let base = "/v1/accounts/\(CloudClient.escaped(tenant))/export"
+        let mine = try await readProof(base + "/mine", signedBy: sign)
+        return (mine, account ? try await readProof(base, signedBy: sign) : nil)
+    }
+}

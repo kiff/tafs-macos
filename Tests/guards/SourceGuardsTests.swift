@@ -84,8 +84,10 @@ let guardsPlanqueTests: [Test] = [
         // A KIFF draft's Card term keys, the one other line that names "grants": once, in `HoldAllow`.
         try expectEqual(all.filter { $0.text.contains(PlanqueBan.kiffCardTermKeys) }.map { URL(fileURLWithPath: $0.path).lastPathComponent }, ["HoldAllow.swift"])
         // Every line of code that names planque's account routes or a grants list, exactly: the
-        // enrolment's root, the grants read (its proof and the source's), the DELETE's path, and
-        // KIFF's read of a taf's shares. A line built from any of them is a new line, and fails here.
+        // enrolment's root, the grants read (its proof and the source's), the DELETE's path, KIFF's
+        // read of a taf's shares, and Download my data's two export reads (`export/mine`, and `export`
+        // for an admin), which only this device's proof names: tafs cloud makes the reads.
+        // A line built from any of them is a new line, and fails here.
         func code(_ needle: String) -> [String] {
             all.flatMap { file in
                 file.text.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
@@ -95,11 +97,12 @@ let guardsPlanqueTests: [Test] = [
         }
         try expectEqual(code("/v1/accounts/"), [
             #"AppConnections.swift: var path: String { "/v1/accounts/\(CloudClient.escaped(tenant))/grants" }"#,
+            #"DataExport.swift: let base = "/v1/accounts/\(CloudClient.escaped(tenant))/export""#,
             #"PlanqueClient.swift: "/v1/accounts/\(CloudClient.escaped(tenant))/grants/\(CloudClient.escaped(grantID))""#,
             #"PlanqueClient.swift: let account = "/v1/accounts/\(CloudClient.escaped(tenant))""#,
-            #"PlanqueClient.swift: let path = "/v1/accounts/\(CloudClient.escaped(tenant))/grants""#,
             // Account › Chrome's safe routes (#173): `GET chromes` and `DELETE chromes/{id}`, built from `Safe.path`.
             #"PlanqueClient.swift: let uri = "/v1/accounts/\(CloudClient.escaped(tenant))/\(route.path)""#,
+            #"PlanqueClient.swift: return try await readProof("/v1/accounts/\(CloudClient.escaped(tenant))/grants", signedBy: sign)"#,
         ])
         try expectEqual(code("/grants"), [
             #"AppConnections.swift: var path: String { "/v1/accounts/\(CloudClient.escaped(tenant))/grants" }"#,
@@ -107,7 +110,7 @@ let guardsPlanqueTests: [Test] = [
             #"KeyApproval.swift: case .share(let agent, _): return "/v1/agents/\(CloudClient.escaped(agent))/grants""#,
             #"KeyApproval.swift: return "/v1/agents/\(CloudClient.escaped(agent))/grants?\(query)""#,
             #"PlanqueClient.swift: "/v1/accounts/\(CloudClient.escaped(tenant))/grants/\(CloudClient.escaped(grantID))""#,
-            #"PlanqueClient.swift: let path = "/v1/accounts/\(CloudClient.escaped(tenant))/grants""#,
+            #"PlanqueClient.swift: return try await readProof("/v1/accounts/\(CloudClient.escaped(tenant))/grants", signedBy: sign)"#,
             #"Shares.swift: let list: List = try read(try await send("GET", "/v1/agents/\(agent.addingPercentEncoding(withAllowedCharacters: allowed) ?? agent)/grants"))"#,
         ])
         // The two grants reads are read as paths, never added to: nothing follows them but a GET.
