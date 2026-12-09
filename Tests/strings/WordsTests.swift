@@ -369,13 +369,30 @@ let wordsTests: [Test] = [
         // The open cases are the file's to decide: each names its question.
         for o in flow.open { try expect(!o.question.isEmpty, "\(o.id) names its question") }
     },
+    Test("contracts/flows/rtl-lines.json align: a line sits on the side its screen's language reads from, never by its own letters") {
+        // The side comes from the app's language alone: `inLanguage` (AppWords.swift) sets the whole window's layout
+        // direction from `isRightToLeft`, and the Mac's text views lay out at `.leading`, so a line sits at the right in a
+        // right-to-left language whatever its letters. The only views pinned left to right are the app's own: the key and
+        // code sheets (`APIDoorPanel`, `IssuedKeySheet`), where a key reads left to right in every language.
+        let flow = try JSONDecoder().decode(RightToLeftLinesFlow.self, from: Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/flows/rtl-lines.json")))
+        try expect(!flow.align.cases.isEmpty, "the file has align cases")
+        for c in flow.align.cases {
+            try expect(c.side == "right" || c.side == "left", "\(c.id): a side the file knows")
+            try expectEqual(Words(language: c.lang, lines: [:]).isRightToLeft, c.side == "right")
+        }
+    },
 ]
 
 /// contracts/flows/rtl-lines.json, as far as the Mac's runner reads it.
 private struct RightToLeftLinesFlow: Decodable {
     struct Case: Decodable { let id: String; let lang: String; let line: String; let marks: [Bool] }
     struct Open: Decodable { let id: String; let question: String }
+    struct Align: Decodable {
+        struct Case: Decodable { let id: String; let lang: String; let line: String; let side: String }
+        let cases: [Case]
+    }
     let flow: String
     let cases: [Case]
     let open: [Open]
+    let align: Align
 }
