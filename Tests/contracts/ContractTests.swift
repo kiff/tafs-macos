@@ -80,6 +80,8 @@ private let notYet = [
     "coach-wording.json": "Coach's wording rules, for tafs cloud's Setup and kiff/agents: no app draws a screen from it",
     "chrome-welcome.json": "planque's welcome to a Chrome, for the Chrome extension: no desktop app reads it",
     "chrome-connections.json": "planque's list of a Chrome's connections, for the Chrome extension: no desktop app reads it",
+    "sealed-claim-v1.json": "KIFF's claim sealed to tafs cloud, opened only there: the Mac sends it to /v1/setup as it came, never opens it",
+    "hpke-rfc9180-base-x25519-sha256-aes256gcm.json": "RFC 9180's vector for the sealed claim's suite, for tafs cloud's opener: no app opens a seal",
 ]
 
 /// A fixture's cases (`{about, cases: [{name, status, body}]}`), each body as the bytes the app would read.
