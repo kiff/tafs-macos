@@ -159,6 +159,12 @@ let tafVoiceSessionTests: [Test] = [
               let about = call.range(of: #"words.line("voice.call.about")"#),
               let end = call.range(of: #"words.line("voice.call.end_call")"#) else { throw Failure(description: "the call's About voice") }
         try expect(gate.upperBound <= about.lowerBound && about.upperBound <= end.lowerBound, "About voice inside the check, before End call")
+        // Inside the check's own block: from its opening brace to About voice, the braces never close it.
+        var depth = 1
+        for character in call[gate.upperBound..<about.lowerBound] {
+            if character == "{" { depth += 1 } else if character == "}" { depth -= 1 }
+            try expect(depth > 0, "About voice inside consent A's check, not after it")
+        }
         try expect(call.contains("VoiceAboutSheet(voice: voice)"), "it opens the sheet")
         // The sheet shows consent A's words and Done, and asks or sends nothing.
         let sheet = try body("VoiceAboutSheet")
@@ -168,6 +174,9 @@ let tafVoiceSessionTests: [Test] = [
         for acting in ["allow(", "giveVoiceConsent", "withdraw", "talk(", "Task {", "askFromAccount"] {
             try expect(!sheet.contains(acting), "the sheet acts: \(acting)")
         }
+        // One button, Done's, and Esc closes the sheet alone.
+        try expectEqual(sheet.components(separatedBy: "Button(").count, 2)
+        try expect(sheet.contains(".keyboardShortcut(.cancelAction)"), "Done is the sheet's Esc")
     },
     Test("a start that isn't whole is never dialled") {
         // Checked off the main actor through the start itself: `open` ends a start that isn't `openable` before dialling.
