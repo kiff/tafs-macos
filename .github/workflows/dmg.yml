@@ -49,7 +49,9 @@ jobs:
     # outside contributors does, and the cloud Mac's loop makes a runner only while every queued cloud-mac-ci job's
     # run has this repository as its head. ci.yml evaluates this line for each kind of run.
     runs-on: ${{ vars.CLOUD_MAC == 'on' && github.event.pull_request.head.repo.full_name == github.repository && fromJSON('["cloud-mac-ci","ui-ax"]') || 'macos-15' }}
-    timeout-minutes: 20
+    # The two-architecture build alone took 18 minutes on a busy hosted runner (10 Dec), and 20 cut the sign-and-pack
+    # step off a minute in. 45 leaves the build room and still stops a real hang.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

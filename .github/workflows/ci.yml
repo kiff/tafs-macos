@@ -36,13 +36,17 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: The rule runs every part on the Mac for a pin move, shared code, a script or a release
+      - name: The rule runs every part on the Mac for a pin move, shared code, a script or a release's version, and only the checks for its notes
         run: |
-          for path in shared.pin Sources/Core/base/Palette.swift Tests/Runner/Runner.swift scripts/test.sh App/Info.plist release-notes/v0.1-9.md; do
+          for path in shared.pin Sources/Core/base/Palette.swift Tests/Runner/Runner.swift scripts/test.sh App/Info.plist; do
             out=$(printf '%s\n' "$path" | scripts/parts.sh)
             echo "$out" | grep -qx 'mac=true' || { echo "$path doesn't run the Mac"; exit 1; }
             echo "$out" | grep -q '^parts=.*shell' || { echo "$path doesn't run every part"; exit 1; }
           done
+          # A release's notes alone are words no test reads: only the checks every change runs, and no Mac.
+          out=$(printf 'release-notes/v0.1-9.md\n' | scripts/parts.sh)
+          echo "$out" | grep -qx 'mac=false' || { echo "notes alone ran the Mac"; exit 1; }
+          echo "$out" | grep -qx 'parts=contracts guards strings' || { echo "notes alone ran: $out"; exit 1; }
           # A change in one part alone still runs that part only, and on Linux only.
           out=$(printf 'Sources/Core/usage/Usage.swift\n' | scripts/parts.sh)
           echo "$out" | grep -qx 'mac=false' || { echo "a core-only change ran the Mac"; exit 1; }

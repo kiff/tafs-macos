@@ -30,6 +30,7 @@ private let read = ["voice-call.json", "voice-call-socket.json", "data-export.js
                          // KIFF's can_buy.tiers as tafs cloud's balance.buy.tiers, read by the usage part's PlansTests.
                          "tafs-balance-buy-tiers.json"]
 private let notYet = [
+    "door-case-holding.json": "a case whose taf's run waits on a call KIFF holds for the owner (holding, holding_line, no action): the Mac's cases list draws it once the case card in an item's shape is in, after the iPhone's and Android's",
     "approval-may-do.json": "an approval card's \"What this taf may do\" (`may_do`, served while TAFS_MAY_DO is on): the Mac's approval card, once the flag is on, after the phones'",
     "home-refusals.json": "the refusals Home lists for the person, for Needs you: the Mac's, after the iPhone's and Android's",
     "items-products.json": "the products item kind (the purchase companion's picks), for the product cards: the Mac's, after Android's",
