@@ -45,40 +45,56 @@ final class VoiceCalls: ObservableObject {
     /// Which account's calls these are: a sign-out moves it on, so an answer that comes back after it (a start, a yes, a
     /// read) is dropped, never opened or kept for the next person.
     private var generation = 0
-    /// Whether the app is in front: a start that lands while it isn't (another app active, or the app hidden) opens no
-    /// microphone, so no call starts unseen. Set from the app's own notifications (`watch`), whatever screen is up; a
-    /// call already open goes on while another app is in front, and ends when the app is hidden (`VoiceCallScreen`).
+    /// Whether the app is in front: a start that lands while it isn't opens no microphone, so no call starts unseen. Set
+    /// from the app's and the system's own notifications (`watch`), whatever screen is up. A call already open goes on
+    /// while another app is in front (the iPhone's inactive), and ends when the app is hidden, its window minimized, the
+    /// screens sleep or the session is locked or switched (the iPhone's background).
     private(set) var onScreen = true
     private var watching: Set<AnyCancellable> = []
-    /// How many views that draw consent A and the call (`VoiceSurfaces`) are up. A start opens only while one is, so
-    /// leaving a taf's chat before its start answers opens nothing; the last one going ends a call it drew.
-    private(set) var surfaces = 0
+    /// The views up that draw consent A and the call (`VoiceSurfaces`), by the taf whose chat each is (tafs cloud's id;
+    /// nil for Account). A start opens only while its own taf's chat is up, so leaving it, or moving to another taf's,
+    /// before the start answers opens nothing; the call ends once no chat of its taf is up.
+    private(set) var surfaces: [String?] = []
 
     init(cloud: @escaping () -> CloudClient, dialer: @escaping @MainActor () -> VoiceDialer = { URLSessionVoiceDialer() },
          audio: @escaping @MainActor () -> VoiceAudio = { MacVoiceAudio() },
          microphone: @escaping () async -> Bool = { await MacVoiceAudio.microphoneAllowed() },
          language: @escaping () -> String = { Locale.current.identifier.replacingOccurrences(of: "_", with: "-") },
-         notifications: NotificationCenter = .default) {
+         notifications: NotificationCenter = .default, workspace: NotificationCenter = NSWorkspace.shared.notificationCenter) {
         self.cloud = cloud
         self.dialer = dialer
         self.audio = audio
         self.microphone = microphone
         self.language = language
-        watch(notifications)
+        watch(notifications, workspace: workspace)
     }
 
-    /// Follows the app in and out of the front: resigning active or hiding takes it off screen, becoming active puts it
-    /// back.
-    private func watch(_ notifications: NotificationCenter) {
-        let away: [Notification.Name] = [NSApplication.didResignActiveNotification, NSApplication.didHideNotification]
-        for name in away {
-            notifications.publisher(for: name)
-                .sink { [weak self] _ in Task { @MainActor [weak self] in self?.onScreen = false } }
-                .store(in: &watching)
+    /// Follows the app in and out of view. Another app in front takes it off screen. Hidden, minimized, the screens
+    /// asleep, or the session locked or switched also end a call. Becoming active, a window back from the Dock, the
+    /// screens awake or the session back put it on screen again.
+    private func watch(_ notifications: NotificationCenter, workspace: NotificationCenter) {
+        // Held weakly through a box, a constant: Swift 5.7 refuses a weak `self`, a var, read by a Task. The box is read on
+        // the main actor.
+        let me = WeakBox(self)
+        func on(_ center: NotificationCenter, _ names: [Notification.Name], _ act: @escaping @MainActor (VoiceCalls) -> Void) {
+            for name in names {
+                center.publisher(for: name)
+                    .sink { _ in Task { @MainActor in if let calls = me.object { act(calls) } } }
+                    .store(in: &watching)
+            }
         }
-        notifications.publisher(for: NSApplication.didBecomeActiveNotification)
-            .sink { [weak self] _ in Task { @MainActor [weak self] in self?.onScreen = true } }
-            .store(in: &watching)
+        on(notifications, [NSApplication.didResignActiveNotification]) { $0.onScreen = false }
+        on(notifications, [NSApplication.didHideNotification, NSWindow.didMiniaturizeNotification]) { $0.gone() }
+        on(workspace, [NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification]) { $0.gone() }
+        on(notifications, [NSApplication.didBecomeActiveNotification, NSWindow.didDeminiaturizeNotification]) { $0.onScreen = true }
+        on(workspace, [NSWorkspace.screensDidWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification]) { $0.onScreen = true }
+    }
+
+    /// Out of view: nothing starts, and a call ends, as the iPhone's does in the background.
+    private func gone() {
+        onScreen = false
+        hangUp()
+        close()
     }
 
     /// Talk shows only where tafs cloud turned calls on, and consent A is given or can be drawn whole.
@@ -190,16 +206,18 @@ final class VoiceCalls: ObservableObject {
         self.call = nil
     }
 
-    /// A view that draws consent A and the call is up.
-    func surfaceShown() { surfaces += 1 }
+    /// A view that draws consent A and the call is up: a taf's chat (tafs cloud's id for the taf), or Account (nil).
+    func surfaceShown(taf: String?) { surfaces.append(taf) }
 
-    /// A view that drew them went: with none left, the call hangs up and nothing is asked, since nothing would show it.
-    func surfaceGone() {
-        surfaces = max(0, surfaces - 1)
-        guard surfaces == 0 else { return }
-        asking = nil
-        hangUp()
-        close()
+    /// A view that drew them went. Once no chat of the call's taf is up, the call hangs up; with none up at all, nothing
+    /// is asked either, since nothing would show it.
+    func surfaceGone(taf: String?) {
+        if let i = surfaces.firstIndex(where: { $0 == taf }) { surfaces.remove(at: i) }
+        if let call, !surfaces.contains(call.cloudID) {
+            hangUp()
+            close()
+        }
+        if surfaces.isEmpty { asking = nil }
     }
 
     /// Clears a refusal shown on the chat.
@@ -247,8 +265,9 @@ final class VoiceCalls: ObservableObject {
         // Signed out, or another account, while the start was on its way: its call is never opened.
         guard gen == generation else { return }
         busy = false
-        // Left the chat, or the app, while the start was on its way: nothing is opened, so no microphone runs unseen.
-        guard onScreen, surfaces > 0, started.openable else { return }
+        // Left the chat, moved to another taf's, or left the app while the start was on its way: nothing is opened, so no
+        // microphone runs unseen or over another taf's chat.
+        guard onScreen, surfaces.contains(cloudID), started.openable else { return }
         let session = VoiceSession(start: started, dialer: dialer(), audio: audio())
         self.session = session
         call = Call(cloudID: cloudID, name: name, state: session.state)

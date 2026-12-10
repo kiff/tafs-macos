@@ -63,8 +63,10 @@ struct VoiceErrorLine: View {
 /// The voice sheets where there are calls to show; nothing where there aren't.
 struct OptionalVoiceSurfaces: ViewModifier {
     let voice: VoiceCalls?
+    /// tafs cloud's id for the taf whose chat this is.
+    let taf: String?
     func body(content: Content) -> some View {
-        if let voice { content.modifier(VoiceSurfaces(voice: voice)) } else { content }
+        if let voice { content.modifier(VoiceSurfaces(voice: voice, taf: taf)) } else { content }
     }
 }
 
@@ -72,6 +74,8 @@ struct OptionalVoiceSurfaces: ViewModifier {
 struct VoiceSurfaces: ViewModifier {
     @Environment(\.words) private var words
     @ObservedObject var voice: VoiceCalls
+    /// tafs cloud's id for the taf whose chat this is; nil for Account.
+    var taf: String? = nil
 
     func body(content: Content) -> some View {
         content
@@ -81,8 +85,8 @@ struct VoiceSurfaces: ViewModifier {
             .sheet(isPresented: Binding(get: { voice.call != nil }, set: { shown in if !shown { voice.hangUp(); voice.close() } })) {
                 VoiceCallScreen(voice: voice).environment(\.words, words)
             }
-            .onAppear { voice.surfaceShown() }
-            .onDisappear { voice.surfaceGone() }
+            .onAppear { voice.surfaceShown(taf: taf) }
+            .onDisappear { voice.surfaceGone(taf: taf) }
     }
 }
 
@@ -188,12 +192,8 @@ struct VoiceCallScreen: View {
         .frame(minWidth: 420, idealWidth: 460, minHeight: 520, idealHeight: 560)
         .background(Self.ground)
         .environment(\.colorScheme, .dark)
-        // No call runs unseen: the app hidden ends it (the iPhone's background), and the chat is what's there on return.
-        // Another app in front isn't hidden (the iPhone's inactive), so the call goes on.
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didHideNotification)) { _ in
-            voice.hangUp()
-            voice.close()
-        }
+        // No call runs unseen: `VoiceCalls` ends it when the app is hidden, minimized, asleep or locked (the iPhone's
+        // background), and the chat is what's there on return. Another app in front (the iPhone's inactive) doesn't.
     }
 }
 

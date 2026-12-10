@@ -292,7 +292,7 @@ struct TafView: View {
             }
             cardColumn
         }
-        .modifier(OptionalVoiceSurfaces(voice: voice))
+        .modifier(OptionalVoiceSurfaces(voice: voice, taf: taf.tafID))
         .task {
             await pages?.loadTrial()
             // What the chat places among its messages, as the iPad's `chatItems`: the Record's outcomes (the taf's
