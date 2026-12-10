@@ -19,6 +19,8 @@ struct SignedInView: View {
     @StateObject private var dataExport: DataExportModel
     /// Files, the account's: Account's row opens them.
     @StateObject private var files: FilesModel
+    /// Talk with a taf (kiff/tafs docs/voice.md): calls, consent A and their refusals, as the iPhone's `VoiceCalls`.
+    @StateObject private var voice: VoiceCalls
     /// Account › Brand: the account's brand kit, read from tafs cloud.
     @StateObject private var brand: BrandModel
     /// Account › Chrome, on planque's safe routes.
@@ -121,6 +123,7 @@ struct SignedInView: View {
             return try? await planque.exportProofs(account: wholeAccount, signedBy: sign)
         }))
         _files = StateObject(wrappedValue: FilesModel(cloud: cloud))
+        _voice = StateObject(wrappedValue: VoiceCalls(cloud: { cloud }))
         _brand = StateObject(wrappedValue: BrandModel(cloud: cloud))
         // Account › Chrome: planque's safe routes, each signed by the device key for that one request; the enrolment's
         // armed signer is never used for them (`PlanqueClient.Safe`).
@@ -209,6 +212,7 @@ struct SignedInView: View {
         // Account's Chrome row shows once planque lists Chromes: read once with the window.
         .task { await chromes.load() }
         .task { await brand.load() }
+        .task { await voice.load() }
         // Signing another device out is approved by this Mac's security key, when it has one (kiff/cloud#96).
         .onAppear {
             devices.approveWithKey = approveWithKey
@@ -274,6 +278,7 @@ struct SignedInView: View {
             brief.endSession()
             connect.endSession()
             dataExport.end()
+            voice.signedOut()
         }
         .task {
             // KIFF's and tafs cloud's lists are read again while the window is open, each on its own schedule, with jitter,
@@ -687,7 +692,7 @@ struct SignedInView: View {
                                myEmail: accountModel.me?.email,
                                shareLine: ShareLine(agent: taf.kiffAgent, account: account, people: people, email: accountModel.me?.email,
                                                     taf: taf.name, approveWithKey: approveWithKey),
-                               dictation: dictation, improveInCoach: improving(taf), askCoach: askingCoach(taf),
+                               dictation: dictation, voice: voice, improveInCoach: improving(taf), askCoach: askingCoach(taf),
                                openConnect: { self.openTaf = nil; self.selection = .connectApps }, files: files,
                                record: record, tafs: overview.tafs, timeZone: accountModel.me?.timeZone,
                                needsYou: needsYou, answersHolds: accountModel.me?.answersHolds ?? true,
