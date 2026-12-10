@@ -1,0 +1,146 @@
+import Foundation
+
+// One voice call on the Mac, as the iPhone's VoiceCallTests check theirs: the hello goes first, then the microphone; a
+// message the contract doesn't name ends the call; a socket that fails before it opens is dialled once more; a hello
+// that doesn't go, or a microphone that won't start, ends it; only whole frames play; and a hang-up is sent once.
+
+@MainActor private final class Line: VoiceLine {
+    var texts: [String] = []
+    var frames: [Data] = []
+    var closed = false
+    /// Sends that fail, by their message: the line answers `failed` for them, as a socket whose send errored.
+    var failing: Set<String> = []
+    func text(_ message: String, failed: (@MainActor @Sendable () -> Void)?) {
+        texts.append(message)
+        if failing.contains(where: { message.contains($0) }) { failed?() }
+    }
+    func audio(_ pcm: Data) { frames.append(pcm) }
+    func close() { closed = true }
+}
+
+@MainActor private final class Dialer: VoiceDialer {
+    let line = Line()
+    var dialed: [URL] = []
+    func dial(_ url: URL, listener: VoiceLineListener) -> VoiceLine {
+        dialed.append(url)
+        return line
+    }
+}
+
+@MainActor private final class Sound: VoiceAudio {
+    var micAllowed = true
+    var micOn = false
+    var played: [Data] = []
+    var flushed = 0
+    var stopped = 0
+    func startMic(_ onPCM: @escaping @Sendable (Data) -> Void) -> Bool { micOn = micAllowed; return micAllowed }
+    func play(_ pcm: Data) { played.append(pcm) }
+    func flush() { flushed += 1 }
+    func stop() { micOn = false; stopped += 1 }
+}
+
+private let start = VoiceStart(call: "call_1", url: "wss://voice.test/v1/call", ticket: "tkt_secret", voiceSession: "vs_secret",
+                               maxSeconds: 600, dayLeftSeconds: 1800, includedSecondsLeft: 600, creditsPerMinute: 20)
+
+let tafVoiceSessionTests: [Test] = [
+    Test("the hello goes first, then the microphone, and a message the contract doesn't name ends the call", awaiting: { @MainActor in
+        let dialer = Dialer(), sound = Sound()
+        let session = VoiceSession(start: start, dialer: dialer, audio: sound)
+        session.open()
+        try expectEqual(dialer.dialed.first?.absoluteString, "wss://voice.test/v1/call")
+        try expect(!sound.micOn, "no microphone before the socket opens")
+        session.lineOpened()
+        let hello = try JSONSerialization.jsonObject(with: Data((dialer.line.texts.first ?? "").utf8)) as? [String: String]
+        try expectEqual(hello, ["type": "hello", "ticket": "tkt_secret", "voice_session": "vs_secret"])
+        try expect(sound.micOn, "the microphone after the hello")
+        session.lineText(#"{"type":"state","state":"listening"}"#)
+        try expectEqual(session.state.phase, .open)
+        session.lineText(#"{"type":"surprise"}"#)
+        try expect(session.over, "an unknown message ends it")
+        try expect(dialer.line.closed, "the socket closes")
+        try expect(!sound.micOn, "the microphone stops")
+    }),
+
+    Test("a socket that fails before it opens is dialled once more, a second later; once open, a failure ends it", awaiting: { @MainActor in
+        let dialer = Dialer()
+        let session = VoiceSession(start: start, dialer: dialer, audio: Sound())
+        session.open()
+        session.lineGone()
+        try expect(!session.over, "the relay may be waking: one redial")
+        try expectEqual(dialer.dialed.count, 1)
+        try await Task.sleep(nanoseconds: VoiceRelay.redialAfter + 300_000_000)
+        try expectEqual(dialer.dialed.count, 2)
+        session.lineGone()
+        try expect(session.over, "a second failure before it opens ends it")
+        let open = Dialer()
+        let call = VoiceSession(start: start, dialer: open, audio: Sound())
+        call.open()
+        call.lineOpened()
+        call.lineGone()
+        try expect(call.over, "opened, then gone: no redial")
+        try expectEqual(open.dialed.count, 1)
+        try expectEqual(VoiceRelay.connectWithin, 30)
+    }),
+
+    Test("a hello that doesn't go ends the call before the microphone; a microphone that won't start hangs up", awaiting: { @MainActor in
+        let dialer = Dialer(), sound = Sound()
+        dialer.line.failing = ["hello"]
+        let session = VoiceSession(start: start, dialer: dialer, audio: sound)
+        session.open()
+        session.lineOpened()
+        try expect(session.over && !sound.micOn && dialer.line.closed, "no microphone without the hello")
+        let other = Dialer(), deaf = Sound()
+        deaf.micAllowed = false
+        let refused = VoiceSession(start: start, dialer: other, audio: deaf)
+        refused.open()
+        refused.lineOpened()
+        try expectEqual(refused.state.phase, .micRefused)
+        try expectEqual(other.line.texts.last, VoiceRelay.hangup)
+        try expect(other.line.closed, "closed")
+    }),
+
+    Test("only whole frames are played, a flush stops the voice, and recorded sound goes in frames only while open", awaiting: { @MainActor in
+        let dialer = Dialer(), sound = Sound()
+        let session = VoiceSession(start: start, dialer: dialer, audio: sound)
+        session.open()
+        session.recorded(Data(count: 480))
+        try expect(dialer.line.frames.isEmpty, "nothing goes before the socket opens")
+        session.lineOpened()
+        session.lineAudio(Data(count: 3))
+        session.lineAudio(Data(count: VoiceRelay.maxFrameBytes + 2))
+        session.lineAudio(Data(count: 480))
+        try expectEqual(sound.played.map(\.count), [480])
+        session.lineText(#"{"type":"flush"}"#)
+        try expectEqual(sound.flushed, 1)
+        session.recorded(Data(count: VoiceRelay.maxFrameBytes + 3))
+        try expectEqual(dialer.line.frames.map(\.count), [VoiceRelay.maxFrameBytes, 2])
+    }),
+
+    Test("the relay's end says why, and hanging up sends hangup once, never after the relay ended it", awaiting: { @MainActor in
+        let words = try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))
+        let dialer = Dialer()
+        let session = VoiceSession(start: start, dialer: dialer, audio: Sound())
+        session.open()
+        session.lineOpened()
+        session.lineText(#"{"type":"ended","reason":"credits"}"#)
+        try expectEqual(session.state.phase, .ended)
+        try expectEqual(session.state.stateWords(words), words.line("voice.call.ended_credits", [:]))
+        session.hangUp()
+        try expect(!dialer.line.texts.contains(VoiceRelay.hangup), "a call the relay ended isn't hung up again")
+        let other = Dialer()
+        let open = VoiceSession(start: start, dialer: other, audio: Sound())
+        open.open()
+        open.lineOpened()
+        open.hangUp()
+        open.hangUp()
+        try expectEqual(other.line.texts.filter { $0 == VoiceRelay.hangup }.count, 1)
+        try expectEqual(open.state.stateWords(words), words.line("voice.call.ended", [:]))
+    }),
+
+    Test("a start that isn't whole is never dialled") {
+        // Checked off the main actor through the start itself: `open` ends a start that isn't `openable` before dialling.
+        var plain = start
+        plain.url = "ws://voice.test/v1/call"
+        try expect(!plain.openable, "wss:// only")
+    },
+]

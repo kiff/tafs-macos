@@ -121,6 +121,8 @@ struct TafView: View {
     var shareLine: ShareLine? = nil
     /// The signed-in app's one dictation, for the taf's chat.
     var dictation: Dictation? = nil
+    /// Talk with this taf: on its chat, where tafs cloud says calls are on (`VoiceCalls.talkable`).
+    var voice: VoiceCalls? = nil
     /// Coach on this taf, a new conversation, as the iPad's `improveTaf` with `coachOpen`: only
     /// for someone who manages the taf and may use Coach; nil draws no Improve in Coach.
     var improveInCoach: (() -> Void)? = nil
@@ -284,11 +286,13 @@ struct TafView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                CoachView(model: chat, openUsage: openUsage, embedded: true, dictation: dictation, askCoach: askCoach, onScroll: fold, extras: chatExtras)
+                CoachView(model: chat, openUsage: openUsage, embedded: true, dictation: dictation, askCoach: askCoach, onScroll: fold, extras: chatExtras,
+                          talk: voice.flatMap { v in taf.tafID.map { TalkTarget(voice: v, cloudID: $0, name: taf.name) } })
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             cardColumn
         }
+        .modifier(OptionalVoiceSurfaces(voice: voice))
         .task {
             await pages?.loadTrial()
             // What the chat places among its messages, as the iPad's `chatItems`: the Record's outcomes (the taf's

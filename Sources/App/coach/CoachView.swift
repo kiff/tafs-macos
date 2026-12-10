@@ -1448,6 +1448,8 @@ struct CoachView: View {
     /// In a taf's chat, what it draws besides tafs cloud's thread, as the iPad's `chatItems`: its Record outcomes and
     /// its door's knocks by time, and KIFF's held calls where the taf made them. Nil in Coach's own chat.
     var extras: TafChatExtras? = nil
+    /// Talk with this chat's taf, beside the microphone (a taf's chat only, never Coach's).
+    var talk: TalkTarget? = nil
     @State private var scrollFold = ScrollFold()
     /// Whether the thread follows what arrives, and its ↓ (the iPad's `atBottom`, `following`, `unseen`).
     @State private var follow = ChatFollow()
@@ -1771,6 +1773,8 @@ struct CoachView: View {
                     .padding(.horizontal, 26).padding(.top, 8)
                     .accessibilityIdentifier("coach.improve-no-files")
             }
+            // A call that didn't start says why, above this taf's box only.
+            if let talk, !model.isCoach { VoiceErrorLine(voice: talk.voice, cloudID: talk.cloudID) }
             VStack(alignment: .leading, spacing: 4) {
                 // While Coach or the taf works, the box asks for the next message, as on the iPad.
                 TextField(placeholder, text: $model.draft)
@@ -1782,6 +1786,7 @@ struct CoachView: View {
                     if model.filesTarget != nil { AttachButton(model: model) }
                     Spacer()
                     // Speak instead of typing, as the iPad's: the words wait in the box, unsent.
+                    if let talk, !model.isCoach { TalkSlot(target: talk) }
                     if let dictation {
                         MicButton(dictation: dictation, text: $model.draft, hints: hints.isEmpty ? Dictating.hints(tafs: []) : hints)
                     }

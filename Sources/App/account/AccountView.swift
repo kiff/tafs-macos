@@ -126,6 +126,8 @@ struct AccountView: View {
     var chrome: ChromesModel? = nil
     /// Account › Brand: its row shows once tafs cloud's read has come, titled in tafs cloud's words.
     var brand: BrandModel? = nil
+    /// Account › Voice: the switch for talking to tafs, once tafs cloud says calls are on; nil leaves it out.
+    var voice: VoiceCalls? = nil
     /// A taf's name by its KIFF agent, for what each group uses.
     var tafName: (String) -> String? = { _ in nil }
     /// Opens another screen of the sidebar from its row.
@@ -249,6 +251,7 @@ struct AccountView: View {
         // The Plan card always, as on the iPad: tafs cloud's plan line in its tone's
         // colour when it is read, else Plan & usage alone.
         group(words("settings.plan")) { plan }
+        if let voice { VoiceAccountGroup(voice: voice) }
         // What a new Coach conversation offers, as tafs cloud keeps it, where the iPad keeps it:
         // for the people who may use Coach, once it's read.
         if mayUseCoach, let shown = model.suggestions {
