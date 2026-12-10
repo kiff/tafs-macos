@@ -2,7 +2,7 @@ import AppKit
 import Foundation
 import SwiftUI
 
-// The batch's new screens, drawn as the run's screenshots beside their frames (core rule 15), light and dark:
+// The batch's new screens, drawn as the run's screenshots beside their frames, light and dark:
 // a taf's items as cards and one opened (design/typed-items-mockup frames 2 and 3), a run's result card with its record's
 // count, and Talk: the button on a taf's chat, consent A, the call and Account › Voice (design/voice-f-mockup). Example
 // data only: the items are the frames' own, in the served shape; the voice screens are answered from
@@ -83,7 +83,43 @@ private let voiceSession = Session(accessToken: "tok", expiresIn: 60, tenant: "t
                       distributed: NotificationCenter(), isActive: { true })
 }
 
+/// contracts/home.json's first taf, named and in `state`: a taf as tafs cloud serves it.
+private func homeTaf(_ name: String, _ state: String) throws -> Home.Taf {
+    let root = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/home.json"))) as? [String: Any]
+    guard var first = ((root?["answer"] as? [String: Any])?["tafs"] as? [[String: Any]])?.first else {
+        throw Failure(description: "contracts/home.json has no taf")
+    }
+    first["state"] = state
+    first["name"] = name
+    return try JSONDecoder().decode(Home.Taf.self, from: JSONSerialization.data(withJSONObject: first))
+}
+
 let tafBatchScreenMacTests: [Test] = [
+    Test("the screenshots: the sidebar's taf rows with the mascot's still for each state (voice-f \"Home, ten tafs\"), light and dark", awaiting: { @MainActor in
+        // The stills as the app bundles them (build.sh), from the pin.
+        let folder = URL(fileURLWithPath: "build/mascot-stills")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for face in ["idle", "working", "needs-you"] {
+            let still = folder.appendingPathComponent("mascot-\(face).png")
+            try? FileManager.default.removeItem(at: still)
+            try FileManager.default.copyItem(at: URL(fileURLWithPath: ".shared/ios/Tafs/Assets.xcassets/mascot-\(face).imageset/mascot-\(face).png"), to: still)
+        }
+        let kept = TafRowMascot.folder
+        TafRowMascot.folder = folder
+        defer { TafRowMascot.folder = kept }
+        let tafs = [try homeTaf("Inbox summaries", "working"), try homeTaf("Refunds", "waiting"), try homeTaf("Weekly sales", "idle")]
+        for taf in tafs { try expect(TafRowMascot.still(taf.rowFace) != nil, "\(taf.rowFace): its still reads") }
+        for dark in [false, true] {
+            try shot(VStack(alignment: .leading, spacing: 14) {
+                ForEach(tafs, id: \.name) { taf in
+                    HStack(spacing: 12) {
+                        TafRowMascot(taf: taf, size: 34)
+                        Text(verbatim: taf.name).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
+                    }
+                }
+            }, "taf-rows", width: 320, dark: dark)
+        }
+    }),
     Test("the screenshots: a taf's items as cards and one opened, beside typed-items frames 2 and 3, light and dark", awaiting: { @MainActor in
         let items = try frameItems.map { try JSONDecoder().decode(TafItem.self, from: Data($0.utf8)) }
         try expectEqual(items.count, 4)
