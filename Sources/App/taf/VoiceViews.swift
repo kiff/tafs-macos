@@ -33,8 +33,8 @@ struct TalkButton: View {
     var body: some View {
         Button { Task { await voice.talk(cloudID: cloudID, name: name) } } label: {
             VStack(spacing: 2) {
-                // At the approved design's size, as the iPhone's (docs/voice.md): 56 points.
-                Mascot(size: 56)
+                // At the approved design's size, as the iPhone's (docs/voice.md): `MascotTiming.buttonFrame`.
+                Mascot(size: CGFloat(MascotTiming.buttonFrame))
                 Text(words.line("voice.bubble.talk")).font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.ink)
             }
             .contentShape(Rectangle())
@@ -161,9 +161,9 @@ struct VoiceCallScreen: View {
                         Text(verbatim: language).font(.system(size: 12)).foregroundColor(Self.soft).padding(.top, 4)
                             .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                     }
-                    // The mascot at the call's size, as the approved design and the iPhone's (220 points): clicking it is the
-                    // stop.
-                    Button { voice.stop() } label: { Mascot(size: 220).contentShape(Circle()) }
+                    // The mascot at the call's size, as the approved design and the iPhone's (`MascotTiming.callFrame`):
+                    // clicking it is the stop.
+                    Button { voice.stop() } label: { Mascot(size: CGFloat(MascotTiming.callFrame)).contentShape(Circle()) }
                         .buttonStyle(.plain)
                         .disabled(state.over)
                         .padding(.top, 24).padding(.bottom, 10)
