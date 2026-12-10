@@ -458,8 +458,8 @@ struct SignedInView: View {
     }
 
     /// Coach's Start, on a Mac that may start it (`CoachStart.mayStart`), or while tafs cloud's start is Coach talking
-    /// first on a session that isn't view-only (`talksFirst`, `CoachStart.mayTalkFirst`); nil on one that can't approve, whose Coach says so and follows
-    /// the start made on the phone.
+    /// first (`talksFirst`, `CoachStart.mayTalkFirst`), on any Mac once Account is read; nil otherwise, whose Coach says so
+    /// and follows the start made on the phone.
     private var coachStart: (() async -> Void)? {
         guard talksFirst || CoachStart.mayStart(route: route, approval: passkeySession) else { return nil }
         return { await startCoach() }
@@ -468,7 +468,7 @@ struct SignedInView: View {
     /// tafs cloud's start is Coach talking first, and this Mac's session may send it (`CoachStart.mayTalkFirst`).
     private var talksFirst: Bool {
         coach.talksFirst != nil
-            && CoachStart.mayTalkFirst(viewOnly: accountModel.me?.viewOnly, softwareKey: softwareKey, securityKey: passkeySession != nil)
+            && CoachStart.mayTalkFirst(viewOnly: accountModel.me?.viewOnly)
     }
 
     /// Starts Coach on the security key's route, as Windows' `StartAsync`: Setup's draft approved

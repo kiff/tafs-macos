@@ -35,18 +35,20 @@ enum CoachStart {
     /// The talks-first draft's label, as Android and the iPad send it.
     static let label = "Coach"
 
-    /// Whether the talks-first Start shows on this Mac: KIFF refuses every draft from a view-only session (`403
-    /// view_only`, `no_tools` included), so only a session that isn't view-only, once Account is read, and never one
-    /// signed with a software key and no security key. A Mac whose approvals go to the phone follows the phone's start.
-    static func mayTalkFirst(viewOnly: Bool?, softwareKey: Bool, securityKey: Bool) -> Bool {
-        viewOnly == false && (!softwareKey || securityKey)
+    /// Whether the talks-first Start shows on this Mac, once Account is read: on any Mac, its key in software or not,
+    /// view-only or not (kiff/tafs docs/coach.md, "A device that approves nothing starts Coach too"). Talking to Coach is
+    /// no act. tafs cloud offers it to a view-only session only while it holds the key KIFF seals that session's claim
+    /// to, so whether it's offered is tafs cloud's, and this Mac follows `start.talks_first`.
+    static func mayTalkFirst(viewOnly: Bool?) -> Bool {
+        viewOnly != nil
     }
 
     /// Coach talks first: its agent alone, sent with this Mac's device key and no approval, then claimed by tafs
     /// cloud as ever. It grants nothing (KIFF offers an agent only the tools a Card of its own covers), so it needs no
-    /// security key. It goes only to a session that isn't view-only (`mayTalkFirst`): KIFF refuses every draft from a
-    /// view-only one, so a Mac whose approvals go to the phone follows the phone's start. Only tafs cloud's exact draft is sent
-    /// (`FirstStart.talksFirstStartable`); anything more stops before anything is sent.
+    /// security key. KIFF answers a session that approves with `claim_secret`, and one that approves nothing with
+    /// `sealed_claim`, sealed to tafs cloud so this Mac never holds what mints Coach's key: exactly one of them goes on
+    /// to `POST /v1/setup`, as it came. Only tafs cloud's exact draft is sent (`FirstStart.talksFirstStartable`);
+    /// anything more stops before anything is sent.
     @MainActor static func startTalksFirst(_ start: FirstStart, cloud: CloudClient, account: AccountClient,
                                            ended: @escaping () -> Bool, words: Words) async -> Outcome {
         guard start.talksFirstStartable else { return .stopped(nil) }
@@ -56,8 +58,13 @@ enum CoachStart {
             let answer = try await account.send("POST", draftPath, body: talksFirstBody(), signed: true)
             guard !ended() else { return .stopped(nil) }
             let made: AccountClient.AgentDraft = try account.read(answer)
-            guard let secret = made.claimSecret else { return .stopped(words("kiff.kiff_did_not_answer_expected")) }
-            let started = try await cloud.startSetup(draftID: made.id, claimSecret: secret)
+            let started: Coach
+            switch (made.claimSecret, made.sealedClaim) {
+            case (let secret?, nil): started = try await cloud.startSetup(draftID: made.id, claimSecret: secret)
+            case (nil, let sealed?): started = try await cloud.startSetup(draftID: made.id, sealedClaim: sealed)
+            // Neither, or both: not KIFF's answer, so nothing is claimed.
+            default: return .stopped(words("kiff.kiff_did_not_answer_expected"))
+            }
             guard !ended() else { return .stopped(nil) }
             return .started(started)
         } catch {
@@ -298,6 +305,19 @@ extension CloudClient {
         guard let answer = try? AccountClient.decoder.decode(Answer.self, from: body) else { throw KIFFError.unreadable }
         return answer.setup
     }
+
+    /// Starts Coach from a device that approves nothing: KIFF's `sealed_claim` for Setup's draft, sent as it came. Only
+    /// tafs cloud opens it (kiff/tafs docs/coach.md); this Mac never reads it.
+    func startSetup(draftID: String, sealedClaim: String) async throws -> Coach {
+        struct Body: Encodable {
+            let draftID: String, sealedClaim: String
+            enum CodingKeys: String, CodingKey { case draftID = "draft_id", sealedClaim = "sealed_claim" }
+        }
+        struct Answer: Decodable { let setup: Coach }
+        let body = try await post("/v1/setup", body: Body(draftID: draftID, sealedClaim: sealedClaim))
+        guard let answer = try? AccountClient.decoder.decode(Answer.self, from: body) else { throw KIFFError.unreadable }
+        return answer.setup
+    }
 }
 
 extension AccountClient {
@@ -306,7 +326,9 @@ extension AccountClient {
     struct AgentDraft: Decodable, Equatable {
         let id: String
         let claimSecret: String?
-        enum CodingKeys: String, CodingKey { case id, claimSecret = "claim_secret" }
+        /// From a session that approves nothing, in place of `claimSecret`: the claim sealed to tafs cloud.
+        var sealedClaim: String? = nil
+        enum CodingKeys: String, CodingKey { case id, claimSecret = "claim_secret", sealedClaim = "sealed_claim" }
     }
 }
 
