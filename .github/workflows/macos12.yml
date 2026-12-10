@@ -25,8 +25,7 @@
 #   4. A dedicated Mac or VM, run as a standard user (not an admin) with no keychain items, no
 #      SSH keys, no signing identity and no gh, cloud or other sign-ins.
 #
-# The one exception, on the owner's word of 10 Dec ("Allocate one more mac2.metal and that you put
-# only that to be handled with our mac aws"): dmg.yml's `check` (and kiff/tafs's iOS `ui-tests`)
+# The one exception, for the Apple jobs GitHub's runners can't place: dmg.yml's `check` (and kiff/tafs's iOS `ui-tests`)
 # may run a pull request from a branch of this repository on the AWS cloud Mac labelled
 # `cloud-mac-ci` + `ui-ax`, while the CLOUD_MAC variable is on. On GitHub's free plan the runner
 # group can't be limited to a workflow, so its form is: (1) as above, which is what stops a fork,

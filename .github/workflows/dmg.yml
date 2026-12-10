@@ -42,7 +42,7 @@ jobs:
   check:
     if: github.event_name == 'pull_request'
     # On our AWS cloud Mac (`cloud-mac-ci` + `ui-ax`) while this repository's CLOUD_MAC variable is on, for a pull
-    # request from a branch of this repository: the owner's exception of 10 Dec to macos12.yml's rule, for the Apple
+    # request from a branch of this repository: the one exception to macos12.yml's rule, for the Apple
     # jobs GitHub's runners can't place (see that file's note). The check uses no secret and no environment. Anything
     # else, a fork's pull request included, stays on GitHub's macos-15. This test keeps an ordinary fork pull request
     # away; it isn't what stops a fork, which runs its own copy of this file: the repository's approval for all
