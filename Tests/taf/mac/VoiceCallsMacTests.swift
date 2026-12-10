@@ -52,11 +52,16 @@ private final class Cloud: Transport, @unchecked Sendable {
     func stop() {}
 }
 
+/// Whether the app is the active one, as the test sets it (set and read on the main actor only).
+private final class Active: @unchecked Sendable { var now = true }
+
 @MainActor private func calls(_ cloud: Transport, dialer: Dialer, microphone: Bool = true,
                               notifications: NotificationCenter = NotificationCenter(),
-                              workspace: NotificationCenter = NotificationCenter()) -> VoiceCalls {
+                              workspace: NotificationCenter = NotificationCenter(),
+                              distributed: NotificationCenter = NotificationCenter(), active: Active = Active()) -> VoiceCalls {
     let calls = VoiceCalls(cloud: { CloudClient(transport: cloud, session: session) }, dialer: { dialer }, audio: { Sound() },
-                           microphone: { microphone }, language: { "en-GB" }, notifications: notifications, workspace: workspace)
+                           microphone: { microphone }, language: { "en-GB" }, notifications: notifications, workspace: workspace,
+                           distributed: distributed, isActive: { active.now })
     // The taf's chat is up, as when Talk is clicked.
     calls.surfaceShown(taf: "taf_cloud_1")
     return calls
@@ -142,18 +147,20 @@ let tafVoiceCallsMacTests: [Test] = [
         try cloud.answer("POST session", 200, try startAnswer())
         // The app's and the system's own notifications, whatever screen is up: each way out of view keeps a start from
         // opening, and each but another app in front ends a call that's open; back in view, a start opens.
-        let app = NotificationCenter(), system = NotificationCenter()
-        let away = calls(cloud, dialer: dialer, notifications: app, workspace: system)
+        let app = NotificationCenter(), system = NotificationCenter(), shared = NotificationCenter(), active = Active()
+        let away = calls(cloud, dialer: dialer, notifications: app, workspace: system, distributed: shared, active: active)
         await away.load()
-        let back: [(NotificationCenter, Notification.Name)] = [(app, NSApplication.didBecomeActiveNotification),
-                                                              (app, NSWindow.didDeminiaturizeNotification),
+        // These come back whatever app is in front: on screen only while this app is the active one.
+        let back: [(NotificationCenter, Notification.Name)] = [(app, NSWindow.didDeminiaturizeNotification),
                                                               (system, NSWorkspace.screensDidWakeNotification),
                                                               (system, NSWorkspace.sessionDidBecomeActiveNotification)]
         let ending: [(NotificationCenter, Notification.Name)] = [(app, NSApplication.didHideNotification),
                                                                 (app, NSWindow.didMiniaturizeNotification),
                                                                 (system, NSWorkspace.screensDidSleepNotification),
-                                                                (system, NSWorkspace.sessionDidResignActiveNotification)]
+                                                                (system, NSWorkspace.sessionDidResignActiveNotification),
+                                                                (shared, VoiceCalls.screenLocked)]
         for (center, name) in ending + [(app, NSApplication.didResignActiveNotification)] {
+            shared.post(name: VoiceCalls.screenUnlocked, object: nil)
             app.post(name: NSApplication.didBecomeActiveNotification, object: nil)
             await settle()
             center.post(name: name, object: nil)
@@ -162,15 +169,42 @@ let tafVoiceCallsMacTests: [Test] = [
             await away.talk(cloudID: "taf_cloud_1", name: "Inbox summaries")
             try expect(away.call == nil && dialer.dialed.isEmpty, "\(name.rawValue): no microphone runs unseen")
         }
+        shared.post(name: VoiceCalls.screenUnlocked, object: nil)
         for (center, name) in back {
-            app.post(name: NSApplication.didResignActiveNotification, object: nil)
-            await settle()
+            for isActive in [false, true] {
+                app.post(name: NSApplication.didResignActiveNotification, object: nil)
+                await settle()
+                active.now = isActive
+                center.post(name: name, object: nil)
+                await settle()
+                try expect(away.onScreen == isActive, "\(name.rawValue), active \(isActive)")
+            }
+        }
+        // Locked: nothing comes back on screen until the unlock, and then only for the active app.
+        shared.post(name: VoiceCalls.screenLocked, object: nil)
+        await settle()
+        active.now = true
+        for (center, name) in back + [(app, NSApplication.didBecomeActiveNotification)] {
             center.post(name: name, object: nil)
             await settle()
-            try expect(away.onScreen, "\(name.rawValue): back on screen")
+            try expect(!away.onScreen, "\(name.rawValue) behind the lock: off screen")
         }
+        active.now = false
+        shared.post(name: VoiceCalls.screenUnlocked, object: nil)
+        await settle()
+        try expect(!away.onScreen, "unlocked with another app in front: off screen")
+        app.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+        await settle()
+        try expect(away.onScreen, "unlocked, then active: on screen")
+        shared.post(name: VoiceCalls.screenLocked, object: nil)
+        await settle()
+        active.now = true
+        shared.post(name: VoiceCalls.screenUnlocked, object: nil)
+        await settle()
+        try expect(away.onScreen, "unlocked as the active app: on screen")
         // A call that's open ends on each way out of view but another app in front.
         for (center, name) in ending {
+            shared.post(name: VoiceCalls.screenUnlocked, object: nil)
             app.post(name: NSApplication.didBecomeActiveNotification, object: nil)
             await settle()
             await away.talk(cloudID: "taf_cloud_1", name: "Inbox summaries")
@@ -179,6 +213,7 @@ let tafVoiceCallsMacTests: [Test] = [
             await settle()
             try expect(away.call == nil, "\(name.rawValue): the call ends out of view")
         }
+        shared.post(name: VoiceCalls.screenUnlocked, object: nil)
         app.post(name: NSApplication.didBecomeActiveNotification, object: nil)
         await settle()
         await away.talk(cloudID: "taf_cloud_1", name: "Inbox summaries")

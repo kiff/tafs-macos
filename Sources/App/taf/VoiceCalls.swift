@@ -50,6 +50,12 @@ final class VoiceCalls: ObservableObject {
     /// while another app is in front (the iPhone's inactive), and ends when the app is hidden, its window minimized, the
     /// screens sleep or the session is locked or switched (the iPhone's background).
     private(set) var onScreen = true
+    /// The screen is locked (`com.apple.screenIsLocked`, until `screenIsUnlocked`): nothing is on screen however the app
+    /// stands behind the lock, so only the unlock, or the app becoming active after it, puts it back.
+    private(set) var locked = false
+    /// Whether this app is the active one, asked when the window, the screens or the session come back: they come back
+    /// whatever app is in front, so they put the app on screen only if it's active.
+    private let isActive: @MainActor () -> Bool
     private var watching: Set<AnyCancellable> = []
     /// The views up that draw consent A and the call (`VoiceSurfaces`), by the taf whose chat each is (tafs cloud's id;
     /// nil for Account). A start opens only while its own taf's chat is up, so leaving it, or moving to another taf's,
@@ -60,19 +66,23 @@ final class VoiceCalls: ObservableObject {
          audio: @escaping @MainActor () -> VoiceAudio = { MacVoiceAudio() },
          microphone: @escaping () async -> Bool = { await MacVoiceAudio.microphoneAllowed() },
          language: @escaping () -> String = { Locale.current.identifier.replacingOccurrences(of: "_", with: "-") },
-         notifications: NotificationCenter = .default, workspace: NotificationCenter = NSWorkspace.shared.notificationCenter) {
+         notifications: NotificationCenter = .default, workspace: NotificationCenter = NSWorkspace.shared.notificationCenter,
+         distributed: NotificationCenter = DistributedNotificationCenter.default(),
+         isActive: @escaping @MainActor () -> Bool = { NSApp.isActive }) {
         self.cloud = cloud
         self.dialer = dialer
         self.audio = audio
         self.microphone = microphone
         self.language = language
-        watch(notifications, workspace: workspace)
+        self.isActive = isActive
+        watch(notifications, workspace: workspace, distributed: distributed)
     }
 
     /// Follows the app in and out of view. Another app in front takes it off screen. Hidden, minimized, the screens
-    /// asleep, or the session locked or switched also end a call. Becoming active, a window back from the Dock, the
-    /// screens awake or the session back put it on screen again.
-    private func watch(_ notifications: NotificationCenter, workspace: NotificationCenter) {
+    /// asleep, the screen locked or the session switched also end a call. Becoming active puts it back unless the screen
+    /// is locked; a window back from the Dock, the screens awake, the session back or the unlock put it back only if it's
+    /// the active app and the screen isn't locked.
+    private func watch(_ notifications: NotificationCenter, workspace: NotificationCenter, distributed: NotificationCenter) {
         // Held weakly through a box, a constant: Swift 5.7 refuses a weak `self`, a var, read by a Task. The box is read on
         // the main actor.
         let me = WeakBox(self)
@@ -86,9 +96,19 @@ final class VoiceCalls: ObservableObject {
         on(notifications, [NSApplication.didResignActiveNotification]) { $0.onScreen = false }
         on(notifications, [NSApplication.didHideNotification, NSWindow.didMiniaturizeNotification]) { $0.gone() }
         on(workspace, [NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification]) { $0.gone() }
-        on(notifications, [NSApplication.didBecomeActiveNotification, NSWindow.didDeminiaturizeNotification]) { $0.onScreen = true }
-        on(workspace, [NSWorkspace.screensDidWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification]) { $0.onScreen = true }
+        on(distributed, [Self.screenLocked]) { $0.locked = true; $0.gone() }
+        on(notifications, [NSApplication.didBecomeActiveNotification]) { $0.onScreen = !$0.locked }
+        on(notifications, [NSWindow.didDeminiaturizeNotification]) { $0.cameBack() }
+        on(workspace, [NSWorkspace.screensDidWakeNotification, NSWorkspace.sessionDidBecomeActiveNotification]) { $0.cameBack() }
+        on(distributed, [Self.screenUnlocked]) { $0.locked = false; $0.cameBack() }
     }
+
+    /// The screen's lock and unlock, as the system announces them to every app.
+    static let screenLocked = Notification.Name("com.apple.screenIsLocked")
+    static let screenUnlocked = Notification.Name("com.apple.screenIsUnlocked")
+
+    /// A window, the screens or the session back: on screen only for the active app, and never behind the lock.
+    private func cameBack() { onScreen = !locked && isActive() }
 
     /// Out of view: nothing starts, and a call ends, as the iPhone's does in the background.
     private func gone() {
