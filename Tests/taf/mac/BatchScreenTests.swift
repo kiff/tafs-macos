@@ -150,7 +150,8 @@ let tafBatchScreenMacTests: [Test] = [
         for dark in [false, true] {
             try shot(TalkSlot(target: TalkTarget(voice: given, cloudID: "taf_cloud_1", name: "Inbox summaries")), "talk", dark: dark)
             try shot(VoiceConsentSheet(voice: asking), "voice-consent", dark: dark)
-            try shot(VoiceCallScreen(voice: given), "voice-call", width: 460, dark: dark)
+            try shot(VoiceCallScreen(voice: given).frame(height: 660), "voice-call", width: 460, dark: dark)
+            try shot(VoiceAboutSheet(voice: given) {}, "voice-about", dark: dark)
             try shot(VoiceAccountGroup(voice: given), "account-voice", dark: dark)
         }
         given.hangUp()

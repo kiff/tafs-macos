@@ -33,7 +33,8 @@ struct TalkButton: View {
     var body: some View {
         Button { Task { await voice.talk(cloudID: cloudID, name: name) } } label: {
             VStack(spacing: 2) {
-                Mascot(size: 34)
+                // At the approved design's size, as the iPhone's (docs/voice.md): 56 points.
+                Mascot(size: 56)
                 Text(words.line("voice.bubble.talk")).font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.ink)
             }
             .contentShape(Rectangle())
@@ -134,6 +135,8 @@ struct VoiceConsentSheet: View {
 struct VoiceCallScreen: View {
     @Environment(\.words) private var words
     @ObservedObject var voice: VoiceCalls
+    /// About voice: consent A's words again, one click away on every call, as the iPhone's.
+    @State private var about = false
 
     /// The call's own dark, in every theme, as the design draws it.
     static let ground = Color(red: 0x11 / 255, green: 0x13 / 255, blue: 0x1A / 255)
@@ -158,8 +161,9 @@ struct VoiceCallScreen: View {
                         Text(verbatim: language).font(.system(size: 12)).foregroundColor(Self.soft).padding(.top, 4)
                             .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                     }
-                    // The mascot at the call's size: clicking it is the stop.
-                    Button { voice.stop() } label: { Mascot(size: 120).contentShape(Circle()) }
+                    // The mascot at the call's size, as the approved design and the iPhone's (220 points): clicking it is the
+                    // stop.
+                    Button { voice.stop() } label: { Mascot(size: 220).contentShape(Circle()) }
                         .buttonStyle(.plain)
                         .disabled(state.over)
                         .padding(.top, 24).padding(.bottom, 10)
@@ -175,25 +179,65 @@ struct VoiceCallScreen: View {
                             .multilineTextAlignment(.center).padding(.top, 4)
                     }
                     Spacer(minLength: 24)
-                    // One End call: it hangs up and goes back to the chat, where the results are.
-                    Button { voice.hangUp(); voice.close() } label: {
-                        Text(words.line("voice.call.end_call")).font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
-                            .frame(maxWidth: 220, minHeight: 44)
-                            .background(Capsule().fill(Self.end))
+                    VStack(spacing: 8) {
+                        // The whole of consent A, to read again during the call: only where it can be drawn whole.
+                        if voice.read?.drawable(sha256: VoiceCalls.sha256) == true {
+                            Button { about = true } label: {
+                                Text(words.line("voice.call.about")).underline().font(.system(size: 13)).foregroundColor(Self.soft)
+                                    .frame(minHeight: 32).padding(.horizontal, 16)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("voice-call.about")
+                        }
+                        // One End call: it hangs up and goes back to the chat, where the results are.
+                        Button { voice.hangUp(); voice.close() } label: {
+                            Text(words.line("voice.call.end_call")).font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
+                                .frame(maxWidth: 220, minHeight: 44)
+                                .background(Capsule().fill(Self.end))
+                        }
+                        .buttonStyle(.plain)
+                        .keyboardShortcut(.cancelAction)
                     }
-                    .buttonStyle(.plain)
-                    .keyboardShortcut(.cancelAction)
                 }
                 .padding(.horizontal, 24).padding(.top, 28).padding(.bottom, 22)
             } else {
                 Color.clear
             }
         }
-        .frame(minWidth: 420, idealWidth: 460, minHeight: 520, idealHeight: 560)
+        .frame(minWidth: 420, idealWidth: 460, minHeight: 620, idealHeight: 660)
         .background(Self.ground)
         .environment(\.colorScheme, .dark)
+        .sheet(isPresented: $about) { VoiceAboutSheet(voice: voice) { about = false }.environment(\.words, words) }
         // No call runs unseen: `VoiceCalls` ends it when the app is hidden, minimized, asleep or locked (the iPhone's
         // background), and the chat is what's there on return. Another app in front (the iPhone's inactive) doesn't.
+    }
+}
+
+/// About voice, from the call: consent A's words as given, to read again, as the iPhone's `VoiceAboutSheet`. Nothing is
+/// asked or sent here.
+struct VoiceAboutSheet: View {
+    @Environment(\.words) private var words
+    @ObservedObject var voice: VoiceCalls
+    let done: () -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if let read = voice.read, read.drawable(sha256: VoiceCalls.sha256) {
+                    Text(verbatim: read.words.title).font(Theme.display(22)).foregroundColor(Theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(verbatim: read.words.body).font(.system(size: 15)).foregroundColor(Theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Button(words.line("common.done"), action: done)
+                    .buttonStyle(OutlineButtonStyle())
+                    .keyboardShortcut(.cancelAction)
+            }
+            .padding(28)
+        }
+        .frame(minWidth: 460, idealWidth: 520, minHeight: 420, idealHeight: 560)
+        .background(Theme.background)
     }
 }
 
