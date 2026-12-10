@@ -26,6 +26,8 @@ struct TafItem: Decodable, Equatable, Identifiable {
         let label: Said
         let display: String
         var by: String? = nil
+        /// tafs cloud's mark on the facts a card shows (`card: true`, the first four); the rest show once it's opened.
+        var card: Bool? = nil
     }
 
     struct Step: Decodable, Equatable {
@@ -33,7 +35,9 @@ struct TafItem: Decodable, Equatable, Identifiable {
         let by: String
         let state: State
         var atDisplay: String? = nil
-        enum CodingKeys: String, CodingKey { case text, by, state, atDisplay = "at_display" }
+        /// tafs cloud's mark on the step under way (`current: true`): the first not done, none once all are.
+        var current: Bool? = nil
+        enum CodingKeys: String, CodingKey { case text, by, state, atDisplay = "at_display", current }
     }
 
     struct Link: Decodable, Equatable {
@@ -210,6 +214,20 @@ struct TafItemCard: Equatable {
     let stepsLine: String?
     let links: [TafItem.Link]
     let actions: [TafItem.Action]
+
+    /// The facts the card shows: those tafs cloud marks `card`, or every fact while it marks none (as before the mark).
+    /// The opened item shows `facts`, all of them.
+    var cardFacts: [TafItem.Value] { facts.contains { $0.card == true } ? facts.filter { $0.card == true } : facts }
+    /// The step under way, as tafs cloud marks it; none when it marks none. The app never picks one.
+    var currentStep: TafItem.Step? { steps.first { $0.current == true } }
+    /// An item waiting on the person (its state's tone `waiting_on_you`) outlines its card.
+    var waiting: Bool { tone == "waiting_on_you" }
+    /// The steps bar's line: tafs cloud's `steps_line`, then the step it marks under way, each through `served`; nil
+    /// when it serves neither.
+    func barLine(served: (String) -> String) -> String? {
+        let parts = [stepsLine.map(served), currentStep.map { served($0.text) }].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
 
     /// A value's `display` as the card draws it: exactly as served, its direction marks inside the line kept, with only
     /// the one-mark-per-paragraph rule on top (`Words.drawn`, contracts/flows/rtl-lines.json). Never `served`, which would
