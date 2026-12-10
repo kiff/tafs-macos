@@ -137,6 +137,52 @@ let tafVoiceSessionTests: [Test] = [
         try expectEqual(open.state.stateWords(words), words.line("voice.call.ended", [:]))
     }),
 
+    Test("the call keeps About voice behind consent A's check, its sheet only reads, and Talk and the call are at MascotTiming's sizes (sources)") {
+        let views = try String(contentsOf: URL(fileURLWithPath: "Sources/App/taf/VoiceViews.swift"), encoding: .utf8)
+        func body(_ name: String) throws -> String {
+            guard let start = views.range(of: "struct \(name): View {") else { throw Failure(description: "no \(name)") }
+            let rest = views[start.upperBound...]
+            return String(rest[..<(rest.range(of: "\n}\n")?.lowerBound ?? rest.endIndex)])
+        }
+        // The sizes come from MascotTiming, the iPhone's numbers, never a literal.
+        try expectEqual(MascotTiming.buttonFrame, 56)
+        try expectEqual(MascotTiming.callFrame, 220)
+        try expect(try body("TalkButton").contains("Mascot(size: CGFloat(MascotTiming.buttonFrame))"), "Talk at buttonFrame")
+        try expect(try body("VoiceCallScreen").contains("Mascot(size: CGFloat(MascotTiming.callFrame))"), "the call at callFrame")
+        for name in ["TalkButton", "VoiceCallScreen"] {
+            try expect(try body(name).range(of: #"Mascot\(size: [0-9]"#, options: .regularExpression) == nil, "\(name): no literal size")
+        }
+        // About voice, once, and only inside consent A's check.
+        let call = try body("VoiceCallScreen")
+        try expectEqual(call.components(separatedBy: #"words.line("voice.call.about")"#).count, 2)
+        guard let gate = call.range(of: "if voice.read?.drawable(sha256: VoiceCalls.sha256) == true {"),
+              let about = call.range(of: #"words.line("voice.call.about")"#),
+              let end = call.range(of: #"words.line("voice.call.end_call")"#) else { throw Failure(description: "the call's About voice") }
+        try expect(gate.upperBound <= about.lowerBound && about.upperBound <= end.lowerBound, "About voice inside the check, before End call")
+        // Inside the check's own block: from its opening brace to About voice, the braces never close it.
+        var depth = 1
+        for character in call[gate.upperBound..<about.lowerBound] {
+            if character == "{" { depth += 1 } else if character == "}" { depth -= 1 }
+            try expect(depth > 0, "About voice inside consent A's check, not after it")
+        }
+        try expect(call.contains("VoiceAboutSheet(voice: voice)"), "it opens the sheet")
+        // The sheet shows consent A's words and Done, and asks or sends nothing.
+        // Its code only: a line comment never counts as code.
+        let sheet = try body("VoiceAboutSheet").components(separatedBy: "\n").map { line in
+            line.range(of: "//").map { String(line[..<$0.lowerBound]) } ?? line
+        }.joined(separator: "\n")
+        for shown in ["read.words.title", "read.words.body", #"words.line("common.done")"#, "read.drawable(sha256: VoiceCalls.sha256)"] {
+            try expect(sheet.contains(shown), "the sheet: \(shown)")
+        }
+        for acting in ["allow(", "giveVoiceConsent", "withdraw", "talk(", "Task {", "askFromAccount", "hangUp(", "stop(", "close(", "end("] {
+            try expect(!sheet.contains(acting), "the sheet acts: \(acting)")
+        }
+        // One button, Done's, and Esc closes the sheet alone.
+        // Any form: Button(…), Button { … } label:, Button\n{.
+        let buttons = try NSRegularExpression(pattern: "\\bButton\\s*[({]")
+        try expectEqual(buttons.numberOfMatches(in: sheet, range: NSRange(sheet.startIndex..., in: sheet)), 1)
+        try expect(sheet.contains(".keyboardShortcut(.cancelAction)"), "Done is the sheet's Esc")
+    },
     Test("a start that isn't whole is never dialled") {
         // Checked off the main actor through the start itself: `open` ends a start that isn't `openable` before dialling.
         var plain = start
