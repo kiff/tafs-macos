@@ -32,7 +32,7 @@ final class AppLogoImages: @unchecked Sendable {
     }
 
     private func keep(_ data: Data, _ path: String) -> NSImage? {
-        guard let image = NSImage(data: data), image.isValid else { return nil }
+        guard let image = PictureBound.image(data, PictureBound.delivered), image.isValid else { return nil }
         lock.lock()
         images[path] = image
         lock.unlock()

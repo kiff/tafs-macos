@@ -21,6 +21,9 @@ final class VoiceCalls: ObservableObject {
     @Published private(set) var errorTaf: String?
     /// The call on screen: its taf's name and its state, until it's closed.
     @Published private(set) var call: Call?
+    /// The latest call that ended, by its taf, counted: a chat of that taf reads its thread again and lands at its newest
+    /// once for each (`CallLanding`).
+    @Published private(set) var ended: CallLanding.Ended?
 
     enum Asking: Equatable {
         case taf(cloudID: String, name: String)
@@ -217,13 +220,36 @@ final class VoiceCalls: ObservableObject {
     func stop() { session?.stop() }
 
     /// The person's hang-up, or leaving the call.
-    func hangUp() { session?.hangUp() }
+    func hangUp() {
+        hungUp = true
+        session?.hangUp()
+    }
+
+    /// The person hung up this call: its end closes the window with no line, since they chose it.
+    private var hungUp = false
+
+    /// Every change of the call on screen, from its session. A call that ended without the person hanging up (the relay
+    /// ended it, the line went, the microphone was refused) closes its window by itself and says why on its taf's chat,
+    /// as the iPhone's: the person is back in the chat, with Talk to click again, never left on a dead call.
+    func changed(_ state: VoiceCallState, cloudID: String) {
+        guard call?.cloudID == cloudID else { return }
+        let wasOver = call?.state.over == true
+        call?.state = state
+        guard state.over, !wasOver else { return }
+        ended = CallLanding.Ended(cloudID: cloudID, count: (ended?.count ?? 0) + 1)
+        if !hungUp {
+            error = state.stateWords(Words.app)
+            errorTaf = cloudID
+        }
+        close()
+    }
 
     /// The call's window closes once the call is over.
     func close() {
         guard let call, call.state.over else { return }
         session = nil
         self.call = nil
+        hungUp = false
     }
 
     /// A view that draws consent A and the call is up: a taf's chat (tafs cloud's id for the taf), or Account (nil).
@@ -291,10 +317,23 @@ final class VoiceCalls: ObservableObject {
         let session = VoiceSession(start: started, dialer: dialer(), audio: audio())
         self.session = session
         call = Call(cloudID: cloudID, name: name, state: session.state)
-        session.onChange = { [weak self] state in
-            guard let self, self.call?.cloudID == cloudID else { return }
-            self.call?.state = state
-        }
+        hungUp = false
+        session.onChange = { [weak self] state in self?.changed(state, cloudID: cloudID) }
         session.open()
+    }
+}
+
+/// When a taf's chat lands after a call: once for each call with its taf that ended, read from `VoiceCalls.ended`, which
+/// gives its latest value again whenever the chat subscribes.
+enum CallLanding {
+    struct Ended: Equatable {
+        let cloudID: String
+        let count: Int
+    }
+
+    /// Whether the chat of the taf behind `cloudID`, which last landed for `landed`, lands for `ended`.
+    static func lands(_ ended: Ended?, chat cloudID: String?, landed: Int?) -> Bool {
+        guard let ended, let cloudID, ended.cloudID == cloudID else { return false }
+        return ended.count != landed
     }
 }

@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 @MainActor
@@ -1152,6 +1153,13 @@ final class CoachModel: ObservableObject {
         if ownsPending, pending?.failed == nil { pending = nil }
     }
 
+    /// A call with this chat's taf ended: its thread is read again now, so what was said in the call is there as its window
+    /// closes, as the iPhone's and Windows'.
+    func callEnded() async {
+        guard case .loaded(let shown, _) = state else { return }
+        await reload(shown)
+    }
+
     private func reload(_ coach: Coach) async {
         let mine = conversation
         guard let page = try? await read(coach), mine == conversation else { return }
@@ -1453,6 +1461,8 @@ struct CoachView: View {
     @State private var scrollFold = ScrollFold()
     /// Whether the thread follows what arrives, and its ↓ (the iPad's `atBottom`, `following`, `unseen`).
     @State private var follow = ChatFollow()
+    /// The last call end this chat landed for (`CallLanding`).
+    @State private var landedCall: Int?
     /// The thread's visible height, for where its end sits.
     @State private var threadHeight: CGFloat = 0
     @State private var planOpen = false
@@ -1694,6 +1704,17 @@ struct CoachView: View {
         // What arrives is followed while the end shows; read back up, nothing moves and the ↓ gets its dot.
         .onChange(of: arrivals) { _ in
             if follow.arrived() { proxy.scrollTo(Self.threadEnd, anchor: .bottom) }
+        }
+        // A call with this chat's taf that ends lands the chat at its newest message, read again (docs/voice.md): the
+        // words of the call are this chat's messages, and the voice says the rest is in the chat.
+        .onReceive(talk?.voice.$ended.eraseToAnyPublisher() ?? Just(nil).eraseToAnyPublisher()) { ended in
+            guard CallLanding.lands(ended, chat: talk?.cloudID, landed: landedCall) else { return }
+            landedCall = ended?.count
+            follow.jumped()
+            Task {
+                await model.callEnded()
+                proxy.scrollTo(Self.threadEnd, anchor: .bottom)
+            }
         }
         .overlay(alignment: .bottom) {
             if follow.showsJump {

@@ -273,7 +273,7 @@ struct BrandLogoImage: View {
         .task(id: sha256) {
             image = nil
             verified = false
-            guard let data = await model.logoBytes(sha256), let read = NSImage(data: data) else { return }
+            guard let data = await model.logoBytes(sha256), let read = PictureBound.image(data, PictureBound.delivered) else { return }
             image = read
             verified = true
         }

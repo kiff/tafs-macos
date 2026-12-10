@@ -73,7 +73,15 @@ private final class VoiceSocket: NSObject, VoiceLine, URLSessionWebSocketDelegat
             Task { @MainActor in failed() }
         }
     }
-    func audio(_ pcm: Data) { task?.send(.data(pcm)) { _ in } }
+    /// Frames handed to the socket, and sends it reported failed, for the `mic` message.
+    private let sends = SendCounts()
+    func audio(_ pcm: Data) {
+        guard let task else { return }
+        sends.sent()
+        let sends = sends
+        task.send(.data(pcm)) { error in if error != nil { sends.failed() } }
+    }
+    func sendCounts() -> (sent: Int, failed: Int) { sends.line }
 
     func close() {
         gone = true
@@ -132,30 +140,83 @@ final class MacVoiceAudio: VoiceAudio {
         }
     }
 
+    /// This call's microphone, counted, for the `mic` message.
+    private var counts = VoiceMicCounts()
+    /// The microphone's way into the engine's graph, muted: input that's part of no graph isn't pulled on every device
+    /// with voice processing on, and its tap then hears nothing (the iPad's calls of the same build, as the iPhone's).
+    private let sink = AVAudioMixerNode()
+    private var onPCM: (@Sendable (Data) -> Void)?
+    /// Whether the system's voice processing (echo cancelling, noise suppression) is on for this capture.
+    private(set) var processed = true
+    private var watch: Task<Void, Never>?
+    /// How long the microphone may hear nothing at all before the capture starts again without voice processing.
+    static let silentFor: UInt64 = 3_000_000_000
+
+    func micCounts() -> VoiceRelay.MicCounts { counts.counted(processed: processed) }
+
     func startMic(_ onPCM: @escaping @Sendable (Data) -> Void) -> Bool {
         guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else { return false }
         do {
-            let input = engine.inputNode
-            try? input.setVoiceProcessingEnabled(true)
-            let inFormat = input.outputFormat(forBus: 0)
-            guard inFormat.sampleRate > 0, let converter = AVAudioConverter(from: inFormat, to: wire) else {
-                stop()
-                return false
-            }
+            self.onPCM = onPCM
+            counts = VoiceMicCounts()
+            processed = true
             engine.attach(player)
             engine.connect(player, to: engine.mainMixerNode, format: playFormat)
-            let box = ConverterBox(converter: converter, wire: wire)
-            input.installTap(onBus: 0, bufferSize: 2048, format: inFormat) { buffer, _ in
-                if let data = box.convert(buffer) { onPCM(data) }
+            guard capture(processed: true) else {
+                stop()
+                return false
             }
             running = true
             engine.prepare()
             try engine.start()
             player.play()
+            watchForNothing()
             return true
         } catch {
             stop()
             return false
+        }
+    }
+
+    /// Taps the microphone, with voice processing on or off: its format read after the switch, the input joined to the
+    /// graph through the muted sink, and each buffer converted to the wire. Voice processing can hand the tap several
+    /// channels; the processed voice is on the first, and a converter left to itself turns such a layout into silence,
+    /// so the first channel is mapped to the mono wire, as the iPhone's.
+    private func capture(processed: Bool) -> Bool {
+        let input = engine.inputNode
+        try? input.setVoiceProcessingEnabled(processed)
+        let inFormat = input.outputFormat(forBus: 0)
+        counts.input(channels: Int(inFormat.channelCount), rate: inFormat.sampleRate)
+        guard inFormat.sampleRate > 0, inFormat.channelCount > 0, let converter = AVAudioConverter(from: inFormat, to: wire),
+              let onPCM else { return false }
+        if inFormat.channelCount > 1 { converter.channelMap = [0] }
+        if sink.engine == nil { engine.attach(sink) }
+        sink.outputVolume = 0
+        engine.connect(input, to: sink, format: inFormat)
+        engine.connect(sink, to: engine.mainMixerNode, format: nil)
+        let box = ConverterBox(converter: converter, wire: wire)
+        let counts = counts
+        input.installTap(onBus: 0, bufferSize: 2048, format: inFormat) { buffer, _ in
+            let data = box.convert(buffer)
+            counts.buffer(data)
+            if let data { onPCM(data) }
+        }
+        return true
+    }
+
+    /// A microphone that has heard nothing at all a few seconds in, with voice processing on, is captured again with it
+    /// off. Without processing the voice may hear itself on the speakers; headphones avoid that.
+    private func watchForNothing() {
+        watch = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: Self.silentFor)
+            guard let self, !Task.isCancelled, self.running, self.processed, self.counts.heardNothing else { return }
+            self.engine.inputNode.removeTap(onBus: 0)
+            self.engine.stop()
+            self.processed = false
+            guard self.capture(processed: false) else { return self.stop() }
+            self.engine.prepare()
+            do { try self.engine.start() } catch { return self.stop() }
+            self.player.play()
         }
     }
 
@@ -171,6 +232,8 @@ final class MacVoiceAudio: VoiceAudio {
     }
 
     func stop() {
+        watch?.cancel()
+        watch = nil
         if running { engine.inputNode.removeTap(onBus: 0) }
         running = false
         player.stop()
@@ -201,6 +264,8 @@ private final class ConverterBox: @unchecked Sendable {
 
     /// The microphone's sound as the wire takes it: 16-bit integers, mono, 24 kHz.
     func convert(_ buffer: AVAudioPCMBuffer) -> Data? {
+        // An empty buffer is nothing heard: never fed, so the resampler's held tail doesn't pass as sound.
+        guard buffer.frameLength > 0 else { return nil }
         let ratio = wire.sampleRate / buffer.format.sampleRate
         let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 32
         guard let out = AVAudioPCMBuffer(pcmFormat: wire, frameCapacity: capacity) else { return nil }
@@ -218,4 +283,14 @@ private final class ConverterBox: @unchecked Sendable {
         guard status != .error, error == nil, out.frameLength > 0, let samples = out.int16ChannelData else { return nil }
         return Data(bytes: samples[0], count: Int(out.frameLength) * MemoryLayout<Int16>.size)
     }
+}
+
+/// A socket's audio sends, counted from URLSession's own callbacks (any thread).
+private final class SendCounts: @unchecked Sendable {
+    private let lock = NSLock()
+    private var out = 0
+    private var bad = 0
+    func sent() { lock.lock(); out += 1; lock.unlock() }
+    func failed() { lock.lock(); bad += 1; lock.unlock() }
+    var line: (sent: Int, failed: Int) { lock.lock(); defer { lock.unlock() }; return (out, bad) }
 }

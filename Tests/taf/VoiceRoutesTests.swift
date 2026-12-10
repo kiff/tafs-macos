@@ -77,6 +77,29 @@ let tafVoiceRoutesTests: [Test] = [
         try expect(!read.ticket.isEmpty && !read.voiceSession.isEmpty, "the one-time credentials read")
     }),
 
+    Test("a call's start and a taf's message carry this Mac's time zone, as every tafs cloud request does", awaiting: {
+        // Dates and times are said where the person is, never in UTC: tafs cloud reads X-Time-Zone, else the account's.
+        let before = CloudClient.deviceTimeZone
+        CloudClient.deviceTimeZone = { "Pacific/Kiritimati" }
+        defer { CloudClient.deviceTimeZone = before }
+        let answer = try contract()
+        let start = try (answer["start"] as? [String: Any]).unwrap("start")
+        let wire = try Answering(body: try (start["answer"] as? [String: Any]).unwrap("start.answer"))
+        let client = CloudClient(transport: wire, session: session)
+        _ = try await client.startVoice(cloudID: "taf_1", lang: "en")
+        try expectEqual(wire.sent.first?.headers["X-Time-Zone"], "Pacific/Kiritimati")
+        try expectEqual(client.streamRequest("What's on today?", to: "taf_1")?.headers["X-Time-Zone"], "Pacific/Kiritimati")
+        try expectEqual(client.resumeRequest("taf_1", run: "run_1")?.headers["X-Time-Zone"], "Pacific/Kiritimati")
+        // Every request CloudClient builds sets the zone where it sets the language.
+        for file in ["Sources/Core/base/CloudClient.swift", "Sources/Core/coach/Stream.swift"] {
+            let source = try String(contentsOf: URL(fileURLWithPath: file), encoding: .utf8)
+            let language = source.components(separatedBy: "\"Accept-Language\": language,").count - 1
+            let zone = source.components(separatedBy: "\"X-Time-Zone\": CloudClient.deviceTimeZone(),").count - 1
+            try expect(language >= 2, "\(file) read: \(language)")
+            try expectEqual(zone, language)
+        }
+    }),
+
     Test("a refused start throws tafs cloud's refusal, with its own line", awaiting: {
         let refused = try (try contract()["refused"] as? [[String: Any]]).unwrap("refused")
         let coach = try (refused.first { $0["code"] as? String == "coach" }).unwrap("coach refusal")
