@@ -79,7 +79,9 @@ jobs:
           top = re.search(r"^permissions:\n((?:  .*\n)+)", text, re.M).group(1)
           assert [l.strip() for l in top.splitlines()] == ["contents: read"], top
           body = "\n".join(l for l in check.splitlines() if not l.strip().startswith("#"))
-          assert "environment:" not in body and "secrets." not in body, "the check holds no environment or secret"
+          # A job's own permissions replace the workflow's: the check keeps the top-level, read-only ones.
+          assert "environment:" not in body and "secrets." not in body and "permissions:" not in body, \
+              "the check holds no environment, no secret and no permissions of its own"
           print("dmg.yml check: every row lands where it should")
           EOF
       - name: The parts this change touches
