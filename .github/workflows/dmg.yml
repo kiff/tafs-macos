@@ -41,10 +41,7 @@ concurrency:
 jobs:
   check:
     if: github.event_name == 'pull_request'
-    # On GitHub's macOS runners, or on our cloud Mac's CI runner while this repo's CHECK_ON_CLOUD_MAC variable is "on"
-    # (when GitHub's hosted macOS capacity can't take the job). The check uses no secret and no environment: it builds
-    # and packs ad hoc, so it is safe on a CI runner. Any other value, or none, keeps it on GitHub.
-    runs-on: ${{ vars.CHECK_ON_CLOUD_MAC == 'on' && 'cloud-mac-ci' || 'macos-15' }}
+    runs-on: macos-15
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
