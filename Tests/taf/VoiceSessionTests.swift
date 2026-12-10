@@ -174,7 +174,7 @@ let tafVoiceSessionTests: [Test] = [
         for shown in ["read.words.title", "read.words.body", #"words.line("common.done")"#, "read.drawable(sha256: VoiceCalls.sha256)"] {
             try expect(sheet.contains(shown), "the sheet: \(shown)")
         }
-        for acting in ["allow(", "giveVoiceConsent", "withdraw", "talk(", "Task {", "askFromAccount"] {
+        for acting in ["allow(", "giveVoiceConsent", "withdraw", "talk(", "Task {", "askFromAccount", "hangUp(", "stop(", "close(", "end("] {
             try expect(!sheet.contains(acting), "the sheet acts: \(acting)")
         }
         // One button, Done's, and Esc closes the sheet alone.
