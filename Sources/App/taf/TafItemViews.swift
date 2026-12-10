@@ -17,77 +17,157 @@ struct TafItemsPanel: View {
     }
 }
 
-/// One item as the generic card: its icon and kind, its title, its state with its tone, the line saying where it comes
-/// from, then its headline, facts, preview, steps and links. Every word is tafs cloud's line, drawn through `served`
-/// (stripped of any mark of its own, then marked in this language's direction); words the taf quoted from someone
-/// else are drawn as a quotation.
+/// One item as a card that leads with what it holds (design/typed-items-mockup, frame 2): its layout follows the fields
+/// the item fills, never its kind, so any kind a taf makes gets it too. The icon, kind and state pill; the title and the
+/// state's note; a headline, large; the preview at the card's full width; the steps folded into a bar with tafs cloud's
+/// `steps_line` and the step under way; the facts tafs cloud marks for the card, in two columns; the source line last.
+/// An item waiting on the person is outlined. A click opens the whole item (`whole`, frame 3): every fact, every step
+/// with its time, its links and its source, as `read_item` gives the taf. Every word is tafs cloud's line, drawn through
+/// `served`; words the taf quoted from someone else are drawn as a quotation. An item that fills only a title and a
+/// state draws as before.
 struct TafItemCardView: View {
     @Environment(\.words) private var words
     @Environment(\.openURL) private var openURL
+    @Environment(\.dismiss) private var dismiss
     let card: TafItemCard
+    /// The opened item (frame 3), in its own sheet, in place of the card.
+    var whole = false
+    @State private var opened = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: Self.symbol(card.icon)).font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(Self.color(card.tone)).accessibilityHidden(true)
-                Text(verbatim: words.served(card.kindLabel.text)).font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.dim)
-                Spacer(minLength: 8)
-                if let label = card.stateLabel {
-                    Text(verbatim: words.served(label)).font(.system(size: 12, weight: .semibold)).foregroundColor(Self.color(card.tone))
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(Capsule().fill(Self.color(card.tone).opacity(0.14)))
-                }
+        if whole { wholeItem } else { cardView }
+    }
+
+    private var cardView: some View {
+        Button { opened = true } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                header
+                said(card.title, size: 16, weight: .semibold)
+                if let note = card.note { said(note, size: 13, weight: .regular, color: Theme.soft) }
+                if let headline = card.headline { headlineView(headline) }
+                if let preview = card.preview { previewView(preview) }
+                if !card.steps.isEmpty { stepsBar }
+                if !card.cardFacts.isEmpty { factsView(card.cardFacts) }
+                Text(verbatim: words.served(card.source)).font(.system(size: 12)).foregroundColor(Theme.dim)
             }
-            said(card.title, size: 16, weight: .semibold)
-            if let note = card.note { said(note, size: 13, weight: .regular, color: Theme.soft) }
-            if let headline = card.headline {
-                HStack(alignment: .firstTextBaseline) {
-                    said(headline.label, size: 13, weight: .regular, color: Theme.soft)
-                    Spacer(minLength: 8)
-                    value(headline.display, by: headline.by, size: 18, weight: .bold)
-                }
-            }
-            ForEach(Array(card.facts.enumerated()), id: \.offset) { _, fact in
-                HStack(alignment: .firstTextBaseline) {
-                    said(fact.label, size: 13, weight: .regular, color: Theme.soft)
-                    Spacer(minLength: 8)
-                    value(fact.display, by: fact.by, size: 13, weight: .regular)
-                }
-            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: Look.panelRadius, style: .continuous)
+                .fill(card.waiting ? Self.color(card.tone).opacity(0.06) : Color.clear).background(
+                    RoundedRectangle(cornerRadius: Look.panelRadius, style: .continuous).fill(Theme.panel)))
+            .overlay(RoundedRectangle(cornerRadius: Look.panelRadius, style: .continuous)
+                .stroke(card.waiting ? Self.color(card.tone) : Color.clear, lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .sheet(isPresented: $opened) {
+            ScrollView { TafItemCardView(card: card, whole: true) }
+                .frame(minWidth: 520, idealWidth: 560, minHeight: 420, idealHeight: 640)
+                .background(Theme.background)
+                .environment(\.words, words)
+        }
+    }
+
+    private var wholeItem: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            header
+            said(card.title, size: 22, weight: .bold)
+            if let note = card.note { said(note, size: 14, weight: .regular, color: Theme.soft) }
             if let preview = card.preview { previewView(preview) }
-            if !card.steps.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    if let line = card.stepsLine {
-                        Text(verbatim: words.served(line)).font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.dim)
-                    }
-                    ForEach(Array(card.steps.enumerated()), id: \.offset) { _, step in
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Circle().fill(Self.color(TafItem.drawnTone(step.state.tone))).frame(width: 7, height: 7).accessibilityHidden(true)
-                            said(TafItem.Said(text: step.text, by: step.by), size: 13, weight: .regular)
-                            Spacer(minLength: 8)
-                            if let at = step.atDisplay { Text(verbatim: drawn(at)).font(.system(size: 12)).foregroundColor(Theme.dim) }
-                        }
-                    }
-                }
-            }
+            if let headline = card.headline { headlineView(headline) }
+            if !card.facts.isEmpty { factsView(card.facts) }
+            if !card.steps.isEmpty { everyStep }
             ForEach(Array(card.links.enumerated()), id: \.offset) { _, link in
                 // https only, to the host the item names: anything else draws as text, never opens.
                 if let url = Self.opened(link) {
                     Button { openURL(url) } label: {
-                        Label(words.served(link.text), systemImage: "arrow.up.forward.square").font(.system(size: 13))
+                        Label(words.served(link.text), systemImage: "arrow.up.forward.square").font(.system(size: 14))
                     }
                     .buttonStyle(.link).help(link.host)
                 } else {
-                    Text(verbatim: words.served(link.text)).font(.system(size: 13)).foregroundColor(Theme.soft)
+                    Text(verbatim: words.served(link.text)).font(.system(size: 14)).foregroundColor(Theme.soft)
                 }
             }
             Text(verbatim: words.served(card.source)).font(.system(size: 12)).foregroundColor(Theme.dim)
+            HStack {
+                Spacer()
+                Button(words.line("common.close")) { dismiss() }.keyboardShortcut(.cancelAction)
+            }
         }
-        .padding(16)
+        .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Look.panelRadius, style: .continuous).fill(Theme.panel))
-        .accessibilityElement(children: .combine)
+    }
+
+    /// The item's icon on a tinted square, its kind, and its state pill in the state's tone.
+    private var header: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: Self.symbol(card.icon)).font(.system(size: 14, weight: .semibold)).foregroundColor(Self.color(card.tone))
+                .frame(width: 30, height: 30)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.raised))
+                .accessibilityHidden(true)
+            Text(verbatim: words.served(card.kindLabel.text)).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.dim)
+            Spacer(minLength: 8)
+            if let label = card.stateLabel {
+                Text(verbatim: words.served(label)).font(.system(size: 12, weight: .semibold)).foregroundColor(Self.color(card.tone))
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .background(Capsule().fill(Self.color(card.tone).opacity(0.14)))
+            }
+        }
+    }
+
+    /// The headline: its label small, its `display` large under it, as served.
+    private func headlineView(_ headline: TafItem.Value) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            said(headline.label, size: 13, weight: .regular, color: Theme.soft)
+            value(headline.display, by: headline.by, size: 26, weight: .bold)
+        }
+    }
+
+    /// Facts in two columns, each its label small over its `display`.
+    private func factsView(_ facts: [TafItem.Value]) -> some View {
+        LazyVGrid(columns: [GridItem(.flexible(), alignment: .topLeading), GridItem(.flexible(), alignment: .topLeading)],
+                  alignment: .leading, spacing: 10) {
+            ForEach(Array(facts.enumerated()), id: \.offset) { _, fact in
+                VStack(alignment: .leading, spacing: 2) {
+                    said(fact.label, size: 12, weight: .regular, color: Theme.soft)
+                    value(fact.display, by: fact.by, size: 14, weight: .regular)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    /// The steps folded: one segment a step in its state's tone, then `steps_line` and the step under way.
+    private var stepsBar: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 4) {
+                ForEach(Array(card.steps.enumerated()), id: \.offset) { _, step in
+                    Capsule().fill(Self.color(TafItem.drawnTone(step.state.tone))).frame(height: 4)
+                }
+            }
+            .accessibilityHidden(true)
+            if let line = card.barLine(served: words.served) {
+                Text(verbatim: line).font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.dim)
+            }
+        }
+    }
+
+    /// Every step with its time, as the opened item shows them.
+    private var everyStep: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let line = card.stepsLine {
+                Text(verbatim: words.served(line)).font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.dim)
+            }
+            ForEach(Array(card.steps.enumerated()), id: \.offset) { _, step in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Circle().fill(Self.color(TafItem.drawnTone(step.state.tone))).frame(width: 7, height: 7).accessibilityHidden(true)
+                    said(TafItem.Said(text: step.text, by: step.by), size: 14, weight: step.current == true ? .semibold : .regular)
+                    Spacer(minLength: 8)
+                    if let at = step.atDisplay { Text(verbatim: drawn(at)).font(.system(size: 12)).foregroundColor(Theme.dim) }
+                }
+            }
+        }
     }
 
     /// A value's `display` exactly as served (`TafItemCard.display`), as a quotation when the taf quoted it (`by: them`).
