@@ -6,8 +6,8 @@
 #   scripts/parts.sh approvals      one part, as workflow_dispatch's input
 # A part is a folder of Tests/, with its code in Sources/Core/<part> and Sources/App/<part>.
 # Code outside a part, the scripts, the workflow and the shared pin run every part, on the
-# Mac too, and so does a release (`App/Info.plist`, where the version and build are, or its notes):
-# a test anywhere may read the version. Strings, contracts and the Sources-wide guards always run.
+# Mac too, and so does a release's `App/Info.plist`, where the version and build are: a test anywhere may read
+# the version. Its notes are words that no test reads: they run only the checks every change runs, and no Mac. Strings, contracts and the Sources-wide guards always run.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -28,7 +28,7 @@ fi
 PARTS=""; MAC=false; EVERY=false
 while IFS= read -r path; do
     case "$path" in
-        scripts/*|.github/workflows/*|App/Info.plist|release-notes/*) MAC=true; EVERY=true ;;
+        scripts/*|.github/workflows/*|App/Info.plist) MAC=true; EVERY=true ;;
         Tests/*/mac/*|Sources/App/*|App/*) MAC=true ;;
     esac
     case "$path" in
