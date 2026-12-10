@@ -44,6 +44,8 @@ done
 # shellcheck disable=SC2086
 lipo -create $SLICES -output "$APP/Contents/MacOS/tafs"
 cp App/Info.plist "$APP/Contents/Info.plist"
+# The system's permission prompts (microphone, speech, camera) in every language the app declares.
+python3 scripts/infoplist-strings.py "$APP/Contents/Resources"
 
 # The shared words of each shipped language and the mascot, as kiff/tafs has them at the pin.
 STRINGS="$APP/Contents/Resources/strings"
