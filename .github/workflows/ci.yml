@@ -47,6 +47,29 @@ jobs:
           out=$(printf 'Sources/Core/usage/Usage.swift\n' | scripts/parts.sh)
           echo "$out" | grep -qx 'mac=false' || { echo "a core-only change ran the Mac"; exit 1; }
           echo "$out" | grep -qx 'parts=contracts guards strings usage' || { echo "a core-only change ran: $out"; exit 1; }
+      - name: The image check reaches the cloud Mac only for this repository's pull requests
+        # dmg.yml's check runs-on, evaluated for each kind of run: GitHub's && and || return an operand, as Python's
+        # and/or do. A fork's pull request, or CLOUD_MAC off or unset, gets GitHub's macos-15.
+        run: |
+          python3 - <<'EOF'
+          import re
+          text = open(".github/workflows/dmg.yml").read()
+          check = text[text.index("\n  check:\n"):text.index("\n  release:\n")]
+          expr = re.search(r"^    runs-on: \$\{\{ (.*) \}\}$", check, re.M).group(1)
+          py = (expr.replace("&&", " and ").replace("||", " or ")
+                .replace("fromJSON('[\"cloud-mac-ci\",\"ui-ax\"]')", "MAC")
+                .replace("vars.CLOUD_MAC", "cloud_mac")
+                .replace("github.event.pull_request.head.repo.full_name", "head_repo")
+                .replace("github.repository", "repo"))
+          mac, hosted = ["cloud-mac-ci", "ui-ax"], "macos-15"
+          rows = [(("on", "kiff/tafs-macos"), mac), (("on", "someone/tafs-macos"), hosted),
+                  (("off", "kiff/tafs-macos"), hosted), ((None, "kiff/tafs-macos"), hosted)]
+          for (cloud_mac, head_repo), want in rows:
+              got = eval(py, {}, {"cloud_mac": cloud_mac, "head_repo": head_repo, "repo": "kiff/tafs-macos", "MAC": mac})
+              assert got == want, ((cloud_mac, head_repo), got)
+          assert "if: github.event_name == 'pull_request'" in check, "the check is a pull request job only"
+          print("dmg.yml check: every row lands where it should")
+          EOF
       - name: The parts this change touches
         id: parts
         env:
