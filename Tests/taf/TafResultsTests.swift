@@ -119,6 +119,25 @@ let tafResultsTests: [Test] = [
         let none = try JSONDecoder().decode(Thread.Page.self, from: Data(#"{"items":[],"working":false}"#.utf8))
         try expectEqual(none.results, [])
     },
+    Test("a run's record count reads as tafs cloud says it, and ▶ reads it last, after the result; a blank one is none") {
+        let json = #"""
+        {"items":[],"working":false,"results":[
+          {"id":"result.r1","at":"2026-12-07T09:00:00Z","session":"s","run":"r1","from":"Its schedule","state":"waiting",
+           "result":{"kind":"list","title":"Refunds","spoken":{"short":"Three refunds went."},"body":{"items":["a","b"]}},
+           "counted":"From the Record — done: 1 · waiting for you: 2"},
+          {"id":"result.r2","at":"2026-12-07T09:01:00Z","session":"s","run":"r2","from":"Run now","state":"done",
+           "result":{"kind":"summary","title":"Mail","spoken":{"short":"Two."},"body":{"text":"Two."}},"counted":"  "},
+          {"id":"result.r3","at":"2026-12-07T09:02:00Z","session":"s","run":"r3","from":"Run now","state":"working"}
+        ]}
+        """#
+        let page = try JSONDecoder().decode(Thread.Page.self, from: Data(json.utf8))
+        try expectEqual(page.results[0].counted, "From the Record — done: 1 · waiting for you: 2")
+        try expectEqual(page.results[0].readAloud(asFile: "x"), ["Three refunds went.", "a", "b", "From the Record — done: 1 · waiting for you: 2"])
+        try expectEqual(page.results[1].counted, nil)
+        try expectEqual(page.results[1].readAloud(asFile: "x"), ["Two."])
+        try expectEqual(page.results[2].counted, nil)
+        try expectEqual(page.results[2].readAloud(asFile: "x"), [])
+    },
     Test("a card's line for its state is tafs cloud's catalog key; an unknown state or a blank answer draws nothing") {
         try expectEqual(RunResult(id: "a", at: "", run: "r", from: "", state: .working).stateKey, "result.reading")
         try expectEqual(RunResult(id: "a", at: "", run: "r", from: "", state: .waiting).stateKey, "chat.waiting_for_you")
