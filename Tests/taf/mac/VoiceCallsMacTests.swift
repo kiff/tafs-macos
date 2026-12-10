@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 // The Mac's voice calls (`VoiceCalls`), as the iPhone's VoiceCallTests check theirs, against kiff/tafs
@@ -51,9 +52,20 @@ private final class Cloud: Transport, @unchecked Sendable {
     func stop() {}
 }
 
-@MainActor private func calls(_ cloud: Cloud, dialer: Dialer, microphone: Bool = true) -> VoiceCalls {
-    VoiceCalls(cloud: { CloudClient(transport: cloud, session: session) }, dialer: { dialer }, audio: { Sound() },
-               microphone: { microphone }, language: { "en-GB" })
+@MainActor private func calls(_ cloud: Cloud, dialer: Dialer, microphone: Bool = true,
+                              notifications: NotificationCenter = NotificationCenter()) -> VoiceCalls {
+    let calls = VoiceCalls(cloud: { CloudClient(transport: cloud, session: session) }, dialer: { dialer }, audio: { Sound() },
+                           microphone: { microphone }, language: { "en-GB" }, notifications: notifications)
+    // A taf's chat is up, as when Talk is clicked.
+    calls.surfaceShown()
+    return calls
+}
+
+/// Lets the app's notifications reach `VoiceCalls`, which takes them on the main actor.
+@MainActor private func settle() async {
+    for _ in 0..<4 { await Task.yield() }
+    try? await Task.sleep(nanoseconds: 20_000_000)
+    for _ in 0..<4 { await Task.yield() }
 }
 
 /// The contract's start, with a relay address that opens.
@@ -103,16 +115,35 @@ let tafVoiceCallsMacTests: [Test] = [
         try expect(voice.call == nil && dialer.dialed.isEmpty, "nothing opens")
     }),
 
-    Test("a start answered after a sign-out, or while the window is away, opens nothing", awaiting: { @MainActor in
+    Test("a start answered after a sign-out, with another app in front, hidden, or after the chat went, opens nothing", awaiting: { @MainActor in
         let c = try contract()
         let cloud = Cloud(), dialer = Dialer()
         try cloud.answer("GET /v1/me/voice", 200, try (c["consent_given"] as Any?).unwrap("consent_given"))
         try cloud.answer("POST session", 200, try startAnswer())
-        let away = calls(cloud, dialer: dialer)
+        // The app's own notifications, whatever screen is up: another app in front, then the app hidden, each keep a
+        // start from opening; back in front, it opens.
+        let app = NotificationCenter()
+        let away = calls(cloud, dialer: dialer, notifications: app)
         await away.load()
-        away.onScreen = false
+        for name in [NSApplication.didResignActiveNotification, NSApplication.didHideNotification] {
+            app.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+            await settle()
+            app.post(name: name, object: nil)
+            await settle()
+            try expect(!away.onScreen, "\(name.rawValue): off screen")
+            await away.talk(cloudID: "taf_cloud_1", name: "Inbox summaries")
+            try expect(away.call == nil && dialer.dialed.isEmpty, "\(name.rawValue): no microphone runs unseen")
+        }
+        app.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+        await settle()
         await away.talk(cloudID: "taf_cloud_1", name: "Inbox summaries")
-        try expect(away.call == nil && dialer.dialed.isEmpty, "off screen: no microphone runs unseen")
+        try expectEqual(dialer.dialed.count, 1)
+        // Leaving the chat ends the call it drew, and a start that answers after the chat went opens nothing.
+        away.surfaceGone()
+        try expect(away.call == nil, "the call ends with the last view that drew it")
+        await away.talk(cloudID: "taf_cloud_1", name: "Inbox summaries")
+        try expectEqual(dialer.dialed.count, 1)
+        dialer.dialed = []
         let signedOut = calls(cloud, dialer: dialer)
         await signedOut.load()
         signedOut.signedOut()

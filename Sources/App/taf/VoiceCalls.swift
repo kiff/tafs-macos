@@ -1,3 +1,5 @@
+import AppKit
+import Combine
 import CryptoKit
 import Foundation
 
@@ -43,19 +45,40 @@ final class VoiceCalls: ObservableObject {
     /// Which account's calls these are: a sign-out moves it on, so an answer that comes back after it (a start, a yes, a
     /// read) is dropped, never opened or kept for the next person.
     private var generation = 0
-    /// Whether the Mac's window is on screen and active: a start that lands while it isn't opens no microphone. No call
-    /// runs unseen.
-    var onScreen = true
+    /// Whether the app is in front: a start that lands while it isn't (another app active, or the app hidden) opens no
+    /// microphone, so no call starts unseen. Set from the app's own notifications (`watch`), whatever screen is up; a
+    /// call already open goes on while another app is in front, and ends when the app is hidden (`VoiceCallScreen`).
+    private(set) var onScreen = true
+    private var watching: Set<AnyCancellable> = []
+    /// How many views that draw consent A and the call (`VoiceSurfaces`) are up. A start opens only while one is, so
+    /// leaving a taf's chat before its start answers opens nothing; the last one going ends a call it drew.
+    private(set) var surfaces = 0
 
     init(cloud: @escaping () -> CloudClient, dialer: @escaping @MainActor () -> VoiceDialer = { URLSessionVoiceDialer() },
          audio: @escaping @MainActor () -> VoiceAudio = { MacVoiceAudio() },
          microphone: @escaping () async -> Bool = { await MacVoiceAudio.microphoneAllowed() },
-         language: @escaping () -> String = { Locale.current.identifier.replacingOccurrences(of: "_", with: "-") }) {
+         language: @escaping () -> String = { Locale.current.identifier.replacingOccurrences(of: "_", with: "-") },
+         notifications: NotificationCenter = .default) {
         self.cloud = cloud
         self.dialer = dialer
         self.audio = audio
         self.microphone = microphone
         self.language = language
+        watch(notifications)
+    }
+
+    /// Follows the app in and out of the front: resigning active or hiding takes it off screen, becoming active puts it
+    /// back.
+    private func watch(_ notifications: NotificationCenter) {
+        let away: [Notification.Name] = [NSApplication.didResignActiveNotification, NSApplication.didHideNotification]
+        for name in away {
+            notifications.publisher(for: name)
+                .sink { [weak self] _ in Task { @MainActor [weak self] in self?.onScreen = false } }
+                .store(in: &watching)
+        }
+        notifications.publisher(for: NSApplication.didBecomeActiveNotification)
+            .sink { [weak self] _ in Task { @MainActor [weak self] in self?.onScreen = true } }
+            .store(in: &watching)
     }
 
     /// Talk shows only where tafs cloud turned calls on, and consent A is given or can be drawn whole.
@@ -167,6 +190,18 @@ final class VoiceCalls: ObservableObject {
         self.call = nil
     }
 
+    /// A view that draws consent A and the call is up.
+    func surfaceShown() { surfaces += 1 }
+
+    /// A view that drew them went: with none left, the call hangs up and nothing is asked, since nothing would show it.
+    func surfaceGone() {
+        surfaces = max(0, surfaces - 1)
+        guard surfaces == 0 else { return }
+        asking = nil
+        hangUp()
+        close()
+    }
+
     /// Clears a refusal shown on the chat.
     func clearError() { error = nil; errorTaf = nil }
 
@@ -212,8 +247,8 @@ final class VoiceCalls: ObservableObject {
         // Signed out, or another account, while the start was on its way: its call is never opened.
         guard gen == generation else { return }
         busy = false
-        // Left the window while the start was on its way: nothing is opened, so no microphone runs unseen.
-        guard onScreen, started.openable else { return }
+        // Left the chat, or the app, while the start was on its way: nothing is opened, so no microphone runs unseen.
+        guard onScreen, surfaces > 0, started.openable else { return }
         let session = VoiceSession(start: started, dialer: dialer(), audio: audio())
         self.session = session
         call = Call(cloudID: cloudID, name: name, state: session.state)

@@ -81,6 +81,8 @@ struct VoiceSurfaces: ViewModifier {
             .sheet(isPresented: Binding(get: { voice.call != nil }, set: { shown in if !shown { voice.hangUp(); voice.close() } })) {
                 VoiceCallScreen(voice: voice).environment(\.words, words)
             }
+            .onAppear { voice.surfaceShown() }
+            .onDisappear { voice.surfaceGone() }
     }
 }
 
@@ -189,12 +191,8 @@ struct VoiceCallScreen: View {
         // No call runs unseen: the app hidden ends it (the iPhone's background), and the chat is what's there on return.
         // Another app in front isn't hidden (the iPhone's inactive), so the call goes on.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didHideNotification)) { _ in
-            voice.onScreen = false
             voice.hangUp()
             voice.close()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didUnhideNotification)) { _ in
-            voice.onScreen = true
         }
     }
 }
