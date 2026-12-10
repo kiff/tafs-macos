@@ -70,7 +70,10 @@ let coachDictatingTests: [Test] = [
         let plist = try Data(contentsOf: URL(fileURLWithPath: "App/Info.plist"))
         guard let info = try PropertyListSerialization.propertyList(from: plist, format: nil) as? [String: Any] else { throw Failure(description: "no plist") }
         let words = try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))
-        try expectEqual(info["NSMicrophoneUsageDescription"] as? String, words("voice.tafs_turns_your_voice_into"))
+        // The microphone, in the iPhone's words (its project.yml): dictating stays on the Mac, and a voice call goes
+        // through tafs cloud's relay, so "isn't sent anywhere" would be untrue once Talk is on.
+        try expectEqual(info["NSMicrophoneUsageDescription"] as? String,
+                        "When you dictate, tafs turns your voice into text on this device. When you talk to a taf, what you say goes through tafs cloud's relay to Microsoft Azure in the European Union.")
         try expectEqual(info["NSSpeechRecognitionUsageDescription"] as? String, words("voice.tafs_turns_your_voice_into"))
         // The camera, for Take photo, in the iPad's words (its project.yml) without the pairing code, which a Mac never reads.
         try expectEqual(info["NSCameraUsageDescription"] as? String,

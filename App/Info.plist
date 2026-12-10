@@ -73,7 +73,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>tafs takes a photo to attach to your message. A photo goes only with that message, to your own chat.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>tafs turns your voice into text on this device. Your voice isn't sent anywhere.</string>
+	<string>When you dictate, tafs turns your voice into text on this device. When you talk to a taf, what you say goes through tafs cloud's relay to Microsoft Azure in the European Union.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>tafs turns your voice into text on this device. Your voice isn't sent anywhere.</string>
 	<key>NSHighResolutionCapable</key>
