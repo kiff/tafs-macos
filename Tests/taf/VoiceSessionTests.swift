@@ -167,7 +167,10 @@ let tafVoiceSessionTests: [Test] = [
         }
         try expect(call.contains("VoiceAboutSheet(voice: voice)"), "it opens the sheet")
         // The sheet shows consent A's words and Done, and asks or sends nothing.
-        let sheet = try body("VoiceAboutSheet")
+        // Its code only: a line comment never counts as code.
+        let sheet = try body("VoiceAboutSheet").components(separatedBy: "\n").map { line in
+            line.range(of: "//").map { String(line[..<$0.lowerBound]) } ?? line
+        }.joined(separator: "\n")
         for shown in ["read.words.title", "read.words.body", #"words.line("common.done")"#, "read.drawable(sha256: VoiceCalls.sha256)"] {
             try expect(sheet.contains(shown), "the sheet: \(shown)")
         }
@@ -175,7 +178,9 @@ let tafVoiceSessionTests: [Test] = [
             try expect(!sheet.contains(acting), "the sheet acts: \(acting)")
         }
         // One button, Done's, and Esc closes the sheet alone.
-        try expectEqual(sheet.components(separatedBy: "Button(").count, 2)
+        // Any form: Button(…), Button { … } label:, Button\n{.
+        let buttons = try NSRegularExpression(pattern: "\\bButton\\s*[({]")
+        try expectEqual(buttons.numberOfMatches(in: sheet, range: NSRange(sheet.startIndex..., in: sheet)), 1)
         try expect(sheet.contains(".keyboardShortcut(.cancelAction)"), "Done is the sheet's Esc")
     },
     Test("a start that isn't whole is never dialled") {
