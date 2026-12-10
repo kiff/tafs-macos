@@ -42,7 +42,9 @@ jobs:
   check:
     if: github.event_name == 'pull_request'
     runs-on: macos-15
-    timeout-minutes: 20
+    # The two-architecture build alone took 18 minutes on a busy hosted runner (10 Dec), and 20 cut the sign-and-pack
+    # step off a minute in. 45 leaves the build room and still stops a real hang.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
