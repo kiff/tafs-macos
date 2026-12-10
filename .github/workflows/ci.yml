@@ -51,6 +51,39 @@ jobs:
           out=$(printf 'Sources/Core/usage/Usage.swift\n' | scripts/parts.sh)
           echo "$out" | grep -qx 'mac=false' || { echo "a core-only change ran the Mac"; exit 1; }
           echo "$out" | grep -qx 'parts=contracts guards strings usage' || { echo "a core-only change ran: $out"; exit 1; }
+      - name: The image check reaches the cloud Mac only for this repository's pull requests
+        # dmg.yml's check runs-on, evaluated for each kind of run: GitHub's && and || return an operand, as Python's
+        # and/or do. A fork's pull request, or CLOUD_MAC off or unset, gets GitHub's macos-15.
+        run: |
+          python3 - <<'EOF'
+          import re
+          text = open(".github/workflows/dmg.yml").read()
+          check = text[text.index("\n  check:\n"):text.index("\n  release:\n")]
+          expr = re.search(r"^    runs-on: \$\{\{ (.*) \}\}$", check, re.M).group(1)
+          py = (expr.replace("&&", " and ").replace("||", " or ")
+                .replace("fromJSON('[\"cloud-mac-ci\",\"ui-ax\"]')", "MAC")
+                .replace("vars.CLOUD_MAC", "cloud_mac")
+                .replace("github.event.pull_request.head.repo.full_name", "head_repo")
+                .replace("github.repository", "repo"))
+          mac, hosted = ["cloud-mac-ci", "ui-ax"], "macos-15"
+          rows = [(("on", "kiff/tafs-macos"), mac), (("on", "someone/tafs-macos"), hosted),
+                  (("off", "kiff/tafs-macos"), hosted), ((None, "kiff/tafs-macos"), hosted)]
+          for (cloud_mac, head_repo), want in rows:
+              got = eval(py, {}, {"cloud_mac": cloud_mac, "head_repo": head_repo, "repo": "kiff/tafs-macos", "MAC": mac})
+              assert got == want, ((cloud_mac, head_repo), got)
+          assert "if: github.event_name == 'pull_request'" in check, "the check is a pull request job only"
+          # The one pull request job that can run on our own Mac holds nothing worth taking: the workflow starts only
+          # on a pull request or a dispatch, its token only reads, and the check names no environment and no secret.
+          on = re.search(r"^on:\n((?:  .*\n|    .*\n|\n)*?)(?=^\S)", text, re.M).group(1)
+          assert re.findall(r"^  ([a-z_]+):", on, re.M) == ["pull_request", "workflow_dispatch"], on
+          top = re.search(r"^permissions:\n((?:  .*\n)+)", text, re.M).group(1)
+          assert [l.strip() for l in top.splitlines()] == ["contents: read"], top
+          body = "\n".join(l for l in check.splitlines() if not l.strip().startswith("#"))
+          # A job's own permissions replace the workflow's: the check keeps the top-level, read-only ones.
+          assert "environment:" not in body and "secrets." not in body and "permissions:" not in body, \
+              "the check holds no environment, no secret and no permissions of its own"
+          print("dmg.yml check: every row lands where it should")
+          EOF
       - name: The parts this change touches
         id: parts
         env:
