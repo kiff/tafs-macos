@@ -41,7 +41,11 @@ concurrency:
 jobs:
   check:
     if: github.event_name == 'pull_request'
-    runs-on: macos-15
+    # On our AWS cloud Mac (host 4, `ui-ax`) while CLOUD_MAC is on, for a pull request from a branch of this repository:
+    # the owner's exception of 10 Dec to macos12.yml's rule, for the Apple jobs GitHub's runners can't place (see that
+    # file's note). The check uses no secret and no environment. A fork's pull request never runs on our self-hosted
+    # Macs: it stays on GitHub's macos-15, as everything does while CLOUD_MAC is off.
+    runs-on: ${{ vars.CLOUD_MAC == 'on' && github.event.pull_request.head.repo.full_name == github.repository && fromJSON('["cloud-mac-ci","ui-ax"]') || 'macos-15' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

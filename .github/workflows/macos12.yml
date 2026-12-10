@@ -24,6 +24,15 @@
 #   3. Registered `--ephemeral`, so each job starts on a clean runner.
 #   4. A dedicated Mac or VM, run as a standard user (not an admin) with no keychain items, no
 #      SSH keys, no signing identity and no gh, cloud or other sign-ins.
+#
+# The one exception, on the owner's word of 10 Dec ("Allocate one more mac2.metal and that you put
+# only that to be handled with our mac aws"): dmg.yml's `check` (and kiff/tafs's iOS `ui-tests`)
+# may run a pull request from a branch of this repository on the AWS cloud Mac labelled
+# `cloud-mac-ci` + `ui-ax`, while the CLOUD_MAC variable is on. On GitHub's free plan the runner
+# group can't be limited to a workflow, so its form is: (1) as above; (2) a one-job JIT runner
+# made for this repository alone, plus a same-repository guard in the job's own `runs-on`, so a
+# fork's pull request stays on GitHub's runners; (3) and (4) as above, with each job as a new CI
+# user, deleted after. Nothing that signs, and no secret or environment, reaches that host.
 
 name: macOS 12 build
 
