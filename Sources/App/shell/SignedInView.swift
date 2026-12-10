@@ -721,7 +721,7 @@ struct SignedInView: View {
     }
 
     private var accountScreen: some View {
-        AccountView(model: accountModel, devices: devices, people: people, exportChats: exportChats, dataExport: inSample ? nil : dataExport, alerts: alerts, files: files, chrome: chromes, brand: brand,
+        AccountView(model: accountModel, devices: devices, people: people, exportChats: exportChats, dataExport: inSample ? nil : dataExport, alerts: alerts, files: files, chrome: chromes, brand: brand, voice: inSample ? nil : voice,
                     tafName: { agent in overview.tafs.first { $0.id == agent }?.name },
                     open: { selection = $0 }, addThisMac: addThisMac, softwareKey: softwareKey, route: route, mayUseCoach: mayUseCoach, inSample: inSample, signOut: {
             Task { await signOut() }

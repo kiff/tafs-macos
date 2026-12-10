@@ -198,3 +198,36 @@ struct VoiceCallScreen: View {
         }
     }
 }
+
+/// Account › Voice (kiff/tafs docs/voice.md), as the iPhone's `VoiceAccountSection`: a switch, on while consent A is
+/// given. Turning it off withdraws consent A, which ends a call at once; turning it on shows consent A, with no call
+/// after it. Nothing shows until tafs cloud says calls are on.
+struct VoiceAccountGroup: View {
+    @Environment(\.words) private var words
+    @ObservedObject var voice: VoiceCalls
+
+    var body: some View {
+        Group {
+            if let read = voice.read, read.on, read.given || read.drawable(sha256: VoiceCalls.sha256) {
+                AccountGroup(words("account.voice.title")) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Toggle(words.line("account.voice.switch"), isOn: Binding(get: { read.given }, set: { on in
+                            if on { voice.askFromAccount() } else { Task { await voice.withdraw() } }
+                        }))
+                        .toggleStyle(.switch)
+                        .disabled(voice.busy)
+                        Text(words.line("account.voice.about")).font(.system(size: 13)).foregroundColor(Theme.soft)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let why = voice.error, voice.errorTaf == nil, voice.asking == nil {
+                            Text(verbatim: why).font(.system(size: 13)).foregroundColor(Theme.no)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .padding(.vertical, 12)
+                }
+            }
+        }
+        .modifier(VoiceSurfaces(voice: voice))
+        .task { await voice.load() }
+    }
+}
