@@ -113,13 +113,20 @@ struct RunResult: Decodable, Equatable, Identifiable {
     /// With no result, a done or stopped run's plain answer, and whether it was cut.
     var answer: String?
     var answerCut: Bool
+    /// The run's count from its record, in tafs cloud's words and the person's language ("From the Record — done: 1 ·
+    /// waiting for you: 2"), on a run that waits or ended (kiff/tafs docs/api.md, "A run's result"). The result is the
+    /// taf's own words, so a total it got wrong would read as the run's: it's drawn under the card, never inside them,
+    /// and read after the result.
+    var counted: String?
 
-    private enum Keys: String, CodingKey { case id, at, run, from, state, waitsOn = "waits_on", result, answer, answerCut = "answer_cut" }
+    private enum Keys: String, CodingKey {
+        case id, at, run, from, state, waitsOn = "waits_on", result, answer, answerCut = "answer_cut", counted
+    }
 
     init(id: String, at: String, run: String, from: String, state: State, waitsOnApp: Bool = false, result: TafResult? = nil,
-         answer: String? = nil, answerCut: Bool = false) {
+         answer: String? = nil, answerCut: Bool = false, counted: String? = nil) {
         self.id = id; self.at = at; self.run = run; self.from = from; self.state = state; self.waitsOnApp = waitsOnApp
-        self.result = result; self.answer = answer; self.answerCut = answerCut
+        self.result = result; self.answer = answer; self.answerCut = answerCut; self.counted = counted
     }
 
     init(from decoder: Decoder) throws {
@@ -140,6 +147,16 @@ struct RunResult: Decodable, Equatable, Identifiable {
             $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0
         }
         answerCut = ((try? c.decodeIfPresent(Bool.self, forKey: .answerCut)) ?? nil) ?? false
+        // A blank count is none, as a blank answer is.
+        counted = ((try? c.decodeIfPresent(String.self, forKey: .counted)) ?? nil).flatMap {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0
+        }
+    }
+
+    /// What ▶ reads for this run: the result's own lines (`TafResult.readAloud`), then the record's count, last.
+    func readAloud(asFile: String) -> [String] {
+        guard let result else { return [] }
+        return result.readAloud(asFile: asFile) + (counted.map { [$0] } ?? [])
     }
 
     /// The line under the card's title for its state, by catalog key (the words Windows and Linux draw too): nil

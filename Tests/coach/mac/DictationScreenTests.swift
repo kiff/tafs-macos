@@ -44,9 +44,13 @@ private final class StandInSpeech: SpeechEngine {
     func end(_ why: String? = nil) { onEnd?(why) }
 }
 
-/// Lets the main actor run what the recognizer handed it.
+/// Lets the main actor run what the recognizer handed it. A fixed count of yields alone depends on how much else is
+/// queued on the main actor, which any new main-actor type in the app can shift; a short real pause between two rounds of
+/// yields lets every hop the recognizer started land, whatever else the app holds.
 @MainActor
 private func settle() async {
+    for _ in 0..<4 { await Task.yield() }
+    try? await Task.sleep(nanoseconds: 20_000_000)
     for _ in 0..<4 { await Task.yield() }
 }
 

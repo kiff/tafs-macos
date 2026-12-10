@@ -1,0 +1,231 @@
+import AppKit
+import SwiftUI
+
+/// Which taf a chat's Talk calls: tafs cloud's id for it and its name, with the account's calls.
+struct TalkTarget {
+    let voice: VoiceCalls
+    let cloudID: String
+    let name: String
+}
+
+/// Talk's place beside the microphone: drawn once tafs cloud's read says calls are on and consent A can be given or is
+/// (`VoiceCalls.talkable`). It watches the calls itself, so Talk comes and goes as the read changes.
+struct TalkSlot: View {
+    let target: TalkTarget
+    @ObservedObject private var voice: VoiceCalls
+    init(target: TalkTarget) { self.target = target; voice = target.voice }
+
+    var body: some View {
+        if voice.talkable { TalkButton(voice: voice, cloudID: target.cloudID, name: target.name) }
+    }
+}
+
+/// Talk on a taf's chat, beside the message box, as the iPhone's `TalkButton`: the mascot as the call button, with the word
+/// "Talk" under it. Drawn only where tafs cloud says calls are on and consent A is given or can be drawn whole
+/// (`VoiceCalls.talkable`), and only on a taf's chat, never Coach's.
+struct TalkButton: View {
+    @Environment(\.words) private var words
+    @ObservedObject var voice: VoiceCalls
+    /// tafs cloud's id for the taf, as the chat's reads send it.
+    let cloudID: String
+    let name: String
+
+    var body: some View {
+        Button { Task { await voice.talk(cloudID: cloudID, name: name) } } label: {
+            VStack(spacing: 2) {
+                Mascot(size: 34)
+                Text(words.line("voice.bubble.talk")).font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.ink)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(voice.busy || voice.call != nil)
+        .accessibilityLabel(words.line("voice.bubble.label", ["taf": name]))
+    }
+}
+
+/// tafs cloud's words for a call that didn't start, or the app's for the microphone, above the message box: only on the
+/// chat of the taf it's about.
+struct VoiceErrorLine: View {
+    @ObservedObject var voice: VoiceCalls
+    /// tafs cloud's id for this chat's taf.
+    let cloudID: String?
+
+    var body: some View {
+        if let error = voice.error, cloudID != nil, voice.errorTaf == cloudID, voice.asking == nil, voice.call == nil {
+            Text(verbatim: error).font(.system(size: 13)).foregroundColor(Theme.no)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.bottom, 4)
+        }
+    }
+}
+
+/// The voice sheets where there are calls to show; nothing where there aren't.
+struct OptionalVoiceSurfaces: ViewModifier {
+    let voice: VoiceCalls?
+    /// tafs cloud's id for the taf whose chat this is.
+    let taf: String?
+    func body(content: Content) -> some View {
+        if let voice { content.modifier(VoiceSurfaces(voice: voice, taf: taf)) } else { content }
+    }
+}
+
+/// Consent A's sheet and the call's window, on the view that shows Talk.
+struct VoiceSurfaces: ViewModifier {
+    @Environment(\.words) private var words
+    @ObservedObject var voice: VoiceCalls
+    /// tafs cloud's id for the taf whose chat this is; nil for Account.
+    var taf: String? = nil
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(isPresented: Binding(get: { voice.asking != nil }, set: { shown in if !shown { voice.notNow() } })) {
+                VoiceConsentSheet(voice: voice).environment(\.words, words)
+            }
+            .sheet(isPresented: Binding(get: { voice.call != nil }, set: { shown in if !shown { voice.hangUp(); voice.close() } })) {
+                VoiceCallScreen(voice: voice).environment(\.words, words)
+            }
+            .onAppear { voice.surfaceShown(taf: taf) }
+            .onDisappear { voice.surfaceGone(taf: taf) }
+    }
+}
+
+/// Consent A (kiff/tafs docs/voice.md): tafs cloud's words, as sent, then Allow and Not now. It's drawn only whole, so
+/// Allow always names the words on the screen. Every word is tafs cloud's.
+struct VoiceConsentSheet: View {
+    @ObservedObject var voice: VoiceCalls
+
+    var body: some View {
+        if let read = voice.read, read.drawable(sha256: VoiceCalls.sha256) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(verbatim: read.words.title).font(Theme.display(24)).foregroundColor(Theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(verbatim: read.words.body).font(.system(size: 15)).foregroundColor(Theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let why = voice.error {
+                        Text(verbatim: why).font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Button(read.words.allow) { Task { await voice.allow() } }
+                        .buttonStyle(PrimaryButtonStyle())
+                        .disabled(voice.busy)
+                    Button(read.words.notNow) { voice.notNow() }
+                        .buttonStyle(OutlineButtonStyle())
+                        .disabled(voice.busy)
+                        .keyboardShortcut(.cancelAction)
+                }
+                .padding(28)
+            }
+            .frame(minWidth: 480, idealWidth: 520, minHeight: 420, idealHeight: 560)
+            .background(Theme.background)
+        } else {
+            // Words that aren't whole aren't drawn: the sheet goes, and nothing is sent.
+            Color.clear.frame(width: 1, height: 1).onAppear { voice.notNow() }
+        }
+    }
+}
+
+/// A call, as the approved voice design draws it (kiff/tafs design/voice-f-mockup): the taf's name, the line on where the
+/// voice goes, the minutes, the mascot (clicking it is the stop), the status right under it (Listening, Thinking,
+/// Speaking, or why it ended), the latest words under that and the voice's note, then one End call, which hangs up and
+/// goes back to the chat, where the results are as cards. Hiding the app ends the call: no microphone listens while
+/// the app isn't seen.
+struct VoiceCallScreen: View {
+    @Environment(\.words) private var words
+    @ObservedObject var voice: VoiceCalls
+
+    /// The call's own dark, in every theme, as the design draws it.
+    static let ground = Color(red: 0x11 / 255, green: 0x13 / 255, blue: 0x1A / 255)
+    static let text = Color(red: 0xE9 / 255, green: 0xEC / 255, blue: 0xF3 / 255)
+    static let status = Color(red: 0xCF / 255, green: 0xE9 / 255, blue: 0xFF / 255)
+    static let soft = Color(red: 0xC9 / 255, green: 0xCE / 255, blue: 0xDE / 255)
+    static let end = Color(red: 0xD6 / 255, green: 0x45 / 255, blue: 0x45 / 255)
+
+    var body: some View {
+        Group {
+            if let call = voice.call {
+                let state = call.state
+                VStack(spacing: 0) {
+                    Text(verbatim: call.name).font(.system(size: 18, weight: .semibold)).foregroundColor(Self.text)
+                        .multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
+                    Text(words.line("voice.call.line")).font(.system(size: 12)).foregroundColor(Self.soft)
+                        .multilineTextAlignment(.center).padding(.top, 6).fixedSize(horizontal: false, vertical: true)
+                    if !state.over, let minutes = state.minutesLine(words) {
+                        Text(verbatim: minutes).font(.system(size: 12)).foregroundColor(Self.soft).padding(.top, 4)
+                    }
+                    if !state.over, let language = state.languageLine {
+                        Text(verbatim: language).font(.system(size: 12)).foregroundColor(Self.soft).padding(.top, 4)
+                            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    }
+                    // The mascot at the call's size: clicking it is the stop.
+                    Button { voice.stop() } label: { Mascot(size: 120).contentShape(Circle()) }
+                        .buttonStyle(.plain)
+                        .disabled(state.over)
+                        .padding(.top, 24).padding(.bottom, 10)
+                        .accessibilityLabel(state.stateWords(words))
+                    Text(verbatim: state.stateWords(words)).font(.system(size: 15, weight: .semibold)).foregroundColor(Self.status)
+                        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    if !state.heard.isEmpty {
+                        Text(verbatim: state.heard).font(.system(size: 13)).foregroundColor(Self.soft)
+                            .multilineTextAlignment(.center).padding(.top, 6)
+                    }
+                    if !state.note.isEmpty {
+                        Text(verbatim: state.note).italic().font(.system(size: 13)).foregroundColor(Self.soft)
+                            .multilineTextAlignment(.center).padding(.top, 4)
+                    }
+                    Spacer(minLength: 24)
+                    // One End call: it hangs up and goes back to the chat, where the results are.
+                    Button { voice.hangUp(); voice.close() } label: {
+                        Text(words.line("voice.call.end_call")).font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
+                            .frame(maxWidth: 220, minHeight: 44)
+                            .background(Capsule().fill(Self.end))
+                    }
+                    .buttonStyle(.plain)
+                    .keyboardShortcut(.cancelAction)
+                }
+                .padding(.horizontal, 24).padding(.top, 28).padding(.bottom, 22)
+            } else {
+                Color.clear
+            }
+        }
+        .frame(minWidth: 420, idealWidth: 460, minHeight: 520, idealHeight: 560)
+        .background(Self.ground)
+        .environment(\.colorScheme, .dark)
+        // No call runs unseen: `VoiceCalls` ends it when the app is hidden, minimized, asleep or locked (the iPhone's
+        // background), and the chat is what's there on return. Another app in front (the iPhone's inactive) doesn't.
+    }
+}
+
+/// Account › Voice (kiff/tafs docs/voice.md), as the iPhone's `VoiceAccountSection`: a switch, on while consent A is
+/// given. Turning it off withdraws consent A, which ends a call at once; turning it on shows consent A, with no call
+/// after it. Nothing shows until tafs cloud says calls are on.
+struct VoiceAccountGroup: View {
+    @Environment(\.words) private var words
+    @ObservedObject var voice: VoiceCalls
+
+    var body: some View {
+        Group {
+            if let read = voice.read, read.on, read.given || read.drawable(sha256: VoiceCalls.sha256) {
+                AccountGroup(words("account.voice.title")) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Toggle(words.line("account.voice.switch"), isOn: Binding(get: { read.given }, set: { on in
+                            if on { voice.askFromAccount() } else { Task { await voice.withdraw() } }
+                        }))
+                        .toggleStyle(.switch)
+                        .disabled(voice.busy)
+                        Text(words.line("account.voice.about")).font(.system(size: 13)).foregroundColor(Theme.soft)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let why = voice.error, voice.errorTaf == nil, voice.asking == nil {
+                            Text(verbatim: why).font(.system(size: 13)).foregroundColor(Theme.no)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .padding(.vertical, 12)
+                }
+            }
+        }
+        .modifier(VoiceSurfaces(voice: voice))
+        .task { await voice.load() }
+    }
+}

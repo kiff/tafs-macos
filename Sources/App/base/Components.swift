@@ -109,6 +109,32 @@ struct TafAvatar: View {
     }
 }
 
+/// A taf's row in the tafs list (the sidebar's Your tafs, as the iPad's sidebar): the mascot's still for the taf's state, in
+/// place of its initial (design/voice-f-mockup "Home, ten tafs"; `Home.Taf.rowFace`), as the iPhone's `TafRowMascot`. It
+/// never moves. Bare, as the frame draws it: the still alone at the row's size, with no tile, rim or line, one shape on
+/// every device. With no picture to read, the initial, as before. Every other screen keeps `TafAvatar`.
+struct TafRowMascot: View {
+    let taf: Home.Taf
+    var size: CGFloat = 40
+    /// Where the stills are: the app's resources, or a test's folder.
+    static var folder = Bundle.main.resourceURL
+
+    /// The still for a face, or nil when it can't be read.
+    static func still(_ face: String) -> NSImage? {
+        folder.flatMap { NSImage(contentsOf: $0.appendingPathComponent("mascot-\(face).png")) }
+    }
+
+    var body: some View {
+        if let image = Self.still(taf.rowFace) {
+            Image(nsImage: image).resizable().scaledToFit()
+                .frame(width: size, height: size)
+                .accessibilityHidden(true)
+        } else {
+            TafAvatar(name: taf.name, color: taf.color, size: size)
+        }
+    }
+}
+
 /// The iPad's main button (`PrimaryLook`): 16 semibold on the brand fill, at least 54 high;
 /// while disabled, a neutral fill with the soft ink, so it stays readable on any ground.
 struct PrimaryButtonStyle: ButtonStyle {

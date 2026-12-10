@@ -170,8 +170,8 @@ let coachStartMacTests: [Test] = [
         // The app offers Start from a talks-first start on any Mac, and sends it before any PIN sheet.
         let app = try String(contentsOf: URL(fileURLWithPath: "Sources/App/shell/SignedInView.swift"), encoding: .utf8)
         try expect(app.contains("guard talksFirst || CoachStart.mayStart("), "Start while Coach talks first")
-        try expect(app.contains("CoachStart.mayTalkFirst(viewOnly: accountModel.me?.viewOnly, softwareKey: softwareKey, securityKey: passkeySession != nil)"),
-                   "only on a session KIFF takes drafts from")
+        // On any Mac once Account is read: a Mac that approves nothing too, its claim sealed to tafs cloud by KIFF.
+        try expect(app.contains("CoachStart.mayTalkFirst(viewOnly: accountModel.me?.viewOnly)"), "once Account is read")
         let start = try unwrapRange(app.range(of: "private func startCoach() async {"))
         let rest = String(app[start.upperBound...])
         let talks = try unwrapRange(rest.range(of: "if talksFirst {\n            await coach.startTalksFirst(account: account, words: words)"))

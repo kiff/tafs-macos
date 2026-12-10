@@ -23,6 +23,12 @@ struct TafResultCard: View {
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: Look.panelRadius, style: .continuous).fill(Theme.panel))
+            // The record's count, under the card and outside the taf's words: tafs cloud's line, drawn as it came.
+            if let counted = item.counted {
+                Text(verbatim: words.served(counted)).font(.system(size: 12)).foregroundColor(Theme.soft)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("result.counted")
+            }
         }
     }
 
@@ -43,7 +49,7 @@ struct TafResultCard: View {
                 .accessibilityHidden(true)
             Text(verbatim: header(result)).font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.dim)
             Spacer(minLength: 8)
-            if item.readsAloud { ReadAloudButton(result: result) }
+            if item.readsAloud { ReadAloudButton(item: item, result: result) }
         }
         Text(verbatim: words.served(result.title)).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
             .fixedSize(horizontal: false, vertical: true)
@@ -134,6 +140,7 @@ struct TafResultCard: View {
 struct ReadAloudButton: View {
     @Environment(\.words) private var words
     @StateObject private var voice = ResultVoice()
+    let item: RunResult
     let result: TafResult
 
     var body: some View {
@@ -142,7 +149,7 @@ struct ReadAloudButton: View {
                 if voice.offersMore, let more = result.spoken.more {
                     Button(words.line("result.want_more")) { voice.say([more], language: words.language) }
                 }
-                Button { voice.speaking ? voice.stop() : voice.say(result.readAloud(asFile: words("result.in_chat_as_file")), language: words.language, more: result.spoken.more != nil) } label: {
+                Button { voice.speaking ? voice.stop() : voice.say(item.readAloud(asFile: words("result.in_chat_as_file")), language: words.language, more: result.spoken.more != nil) } label: {
                     Label(words.line("result.read_aloud"), systemImage: voice.speaking ? "stop.fill" : "play.fill")
                 }
             }

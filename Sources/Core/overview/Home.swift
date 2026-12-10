@@ -72,6 +72,16 @@ enum Home {
         let status: String
         /// Paused on tafs cloud, as the iPad's `CloudTaf.paused`.
         var paused: Bool { status == "paused" }
+        /// The mascot's still on the taf's row in the tafs list, by tafs cloud's `state`: `working` while it runs,
+        /// `needs-you` while it waits, else `idle`, as the iPhone's, Android's and Windows' rows and Talk's face. It names
+        /// the picture (`mascot-<face>.png`); nothing in the list moves.
+        var rowFace: String {
+            switch state {
+            case "working": return "working"
+            case "waiting": return "needs-you"
+            default: return "idle"
+            }
+        }
         /// Its calls held for the person.
         let waiting: Int
         /// What it does, in words.

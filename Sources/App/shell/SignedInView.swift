@@ -19,6 +19,8 @@ struct SignedInView: View {
     @StateObject private var dataExport: DataExportModel
     /// Files, the account's: Account's row opens them.
     @StateObject private var files: FilesModel
+    /// Talk with a taf (kiff/tafs docs/voice.md): calls, consent A and their refusals, as the iPhone's `VoiceCalls`.
+    @StateObject private var voice: VoiceCalls
     /// Account › Brand: the account's brand kit, read from tafs cloud.
     @StateObject private var brand: BrandModel
     /// Account › Chrome, on planque's safe routes.
@@ -121,6 +123,7 @@ struct SignedInView: View {
             return try? await planque.exportProofs(account: wholeAccount, signedBy: sign)
         }))
         _files = StateObject(wrappedValue: FilesModel(cloud: cloud))
+        _voice = StateObject(wrappedValue: VoiceCalls(cloud: { cloud }))
         _brand = StateObject(wrappedValue: BrandModel(cloud: cloud))
         // Account › Chrome: planque's safe routes, each signed by the device key for that one request; the enrolment's
         // armed signer is never used for them (`PlanqueClient.Safe`).
@@ -209,6 +212,7 @@ struct SignedInView: View {
         // Account's Chrome row shows once planque lists Chromes: read once with the window.
         .task { await chromes.load() }
         .task { await brand.load() }
+        .task { await voice.load() }
         // Signing another device out is approved by this Mac's security key, when it has one (kiff/cloud#96).
         .onAppear {
             devices.approveWithKey = approveWithKey
@@ -274,6 +278,7 @@ struct SignedInView: View {
             brief.endSession()
             connect.endSession()
             dataExport.end()
+            voice.signedOut()
         }
         .task {
             // KIFF's and tafs cloud's lists are read again while the window is open, each on its own schedule, with jitter,
@@ -453,8 +458,8 @@ struct SignedInView: View {
     }
 
     /// Coach's Start, on a Mac that may start it (`CoachStart.mayStart`), or while tafs cloud's start is Coach talking
-    /// first on a session that isn't view-only (`talksFirst`, `CoachStart.mayTalkFirst`); nil on one that can't approve, whose Coach says so and follows
-    /// the start made on the phone.
+    /// first (`talksFirst`, `CoachStart.mayTalkFirst`), on any Mac once Account is read; nil otherwise, whose Coach says so
+    /// and follows the start made on the phone.
     private var coachStart: (() async -> Void)? {
         guard talksFirst || CoachStart.mayStart(route: route, approval: passkeySession) else { return nil }
         return { await startCoach() }
@@ -463,7 +468,7 @@ struct SignedInView: View {
     /// tafs cloud's start is Coach talking first, and this Mac's session may send it (`CoachStart.mayTalkFirst`).
     private var talksFirst: Bool {
         coach.talksFirst != nil
-            && CoachStart.mayTalkFirst(viewOnly: accountModel.me?.viewOnly, softwareKey: softwareKey, securityKey: passkeySession != nil)
+            && CoachStart.mayTalkFirst(viewOnly: accountModel.me?.viewOnly)
     }
 
     /// Starts Coach on the security key's route, as Windows' `StartAsync`: Setup's draft approved
@@ -687,7 +692,7 @@ struct SignedInView: View {
                                myEmail: accountModel.me?.email,
                                shareLine: ShareLine(agent: taf.kiffAgent, account: account, people: people, email: accountModel.me?.email,
                                                     taf: taf.name, approveWithKey: approveWithKey),
-                               dictation: dictation, improveInCoach: improving(taf), askCoach: askingCoach(taf),
+                               dictation: dictation, voice: voice, improveInCoach: improving(taf), askCoach: askingCoach(taf),
                                openConnect: { self.openTaf = nil; self.selection = .connectApps }, files: files,
                                record: record, tafs: overview.tafs, timeZone: accountModel.me?.timeZone,
                                needsYou: needsYou, answersHolds: accountModel.me?.answersHolds ?? true,
@@ -716,7 +721,7 @@ struct SignedInView: View {
     }
 
     private var accountScreen: some View {
-        AccountView(model: accountModel, devices: devices, people: people, exportChats: exportChats, dataExport: inSample ? nil : dataExport, alerts: alerts, files: files, chrome: chromes, brand: brand,
+        AccountView(model: accountModel, devices: devices, people: people, exportChats: exportChats, dataExport: inSample ? nil : dataExport, alerts: alerts, files: files, chrome: chromes, brand: brand, voice: inSample ? nil : voice,
                     tafName: { agent in overview.tafs.first { $0.id == agent }?.name },
                     open: { selection = $0 }, addThisMac: addThisMac, softwareKey: softwareKey, route: route, mayUseCoach: mayUseCoach, inSample: inSample, signOut: {
             Task { await signOut() }

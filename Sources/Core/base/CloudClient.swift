@@ -93,7 +93,8 @@ struct CloudRefusal: Error, Equatable {
     /// tafs cloud's `error`, as sent; nil when it sent none.
     let error: String?
     let code: String?
-    /// tafs cloud's line in the person's language, as sent; nil when it sent none.
+    /// tafs cloud's line in the person's language, as sent (`words`, or a voice route's `line`, as the iPhone's
+    /// `CloudError.line`); nil when it sent neither.
     let words: String?
     /// The AI-data consent's words, when the refusal is for want of it.
     let consent: TafsCloud.AIConsent?
@@ -102,13 +103,13 @@ struct CloudRefusal: Error, Equatable {
 
     init(status: Int, body: Data) {
         struct Run: Decodable {}
-        struct Body: Decodable { let words: String?; let error: String?; let blocking: [Run]? }
+        struct Body: Decodable { let words: String?; let line: String?; let error: String?; let blocking: [Run]? }
         let refusal = TafsCloud.Refusal(status: status, body: body)
         let read = try? JSONDecoder().decode(Body.self, from: body)
         self.status = status
         error = read?.error
         code = refusal.code ?? read?.error
-        words = read?.words
+        words = read?.words ?? read?.line
         consent = refusal.consent
         blocks = read?.blocking?.isEmpty == false
     }
