@@ -7,6 +7,12 @@ protocol VoiceLine: AnyObject {
     func text(_ message: String, failed: (@MainActor @Sendable () -> Void)?)
     func audio(_ pcm: Data)
     func close()
+    /// Frames handed to the socket so far, and sends it reported failed.
+    func sendCounts() -> (sent: Int, failed: Int)
+}
+
+extension VoiceLine {
+    func sendCounts() -> (sent: Int, failed: Int) { (0, 0) }
 }
 
 /// What the socket tells the session: open, a text message, an audio frame, or gone (closed or failed).
@@ -34,6 +40,65 @@ protocol VoiceAudio: AnyObject {
     /// Stops playing now: what's queued is dropped.
     func flush()
     func stop()
+    /// What the microphone heard and converted so far, and its input's channels and rate.
+    func micCounts() -> VoiceRelay.MicCounts
+}
+
+extension VoiceAudio {
+    func micCounts() -> VoiceRelay.MicCounts { VoiceRelay.MicCounts() }
+}
+
+/// A call's microphone, counted from the audio thread: buffers heard, converted or not, the wire bytes, the input's
+/// channels and rate, and the loudest sample. Numbers only, never the sound.
+final class VoiceMicCounts: @unchecked Sendable {
+    private let lock = NSLock()
+    private var heard = 0
+    private var turned = 0
+    private var bytes = 0
+    private var missed = 0
+    private var channels = 0
+    private var rate = 0
+    private var loudest = 0
+
+    func input(channels: Int, rate: Double) {
+        lock.lock(); defer { lock.unlock() }
+        self.channels = channels
+        self.rate = Int(rate)
+    }
+
+    /// One buffer the tap heard, and what it became: its wire bytes, or nil when the converter gave nothing.
+    func buffer(_ converted: Data?) {
+        let top = converted.map(Self.peak) ?? 0
+        lock.lock(); defer { lock.unlock() }
+        heard += 1
+        if let converted { turned += 1; bytes += converted.count } else { missed += 1 }
+        loudest = max(loudest, top)
+    }
+
+    /// The loudest 16-bit little-endian sample's magnitude in `pcm`.
+    static func peak(_ pcm: Data) -> Int {
+        pcm.withUnsafeBytes { raw in
+            var top = 0
+            for i in 0..<(raw.count / 2) {
+                top = max(top, abs(Int(Int16(littleEndian: raw.loadUnaligned(fromByteOffset: i * 2, as: Int16.self)))))
+            }
+            return top
+        }
+    }
+
+    /// Nothing heard to send: no buffer converted, or only exact silence. A microphone that's on hears its room, never
+    /// exact zeros for seconds.
+    var heardNothing: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return turned == 0 || loudest == 0
+    }
+
+    /// The counts for the `mic` message, with voice processing on (1) or off (0).
+    func counted(processed: Bool) -> VoiceRelay.MicCounts {
+        lock.lock(); defer { lock.unlock() }
+        return VoiceRelay.MicCounts(buffers: heard, converted: turned, failed: missed, bytes: bytes, channels: channels,
+                                    rate: rate, processed: processed ? 1 : 0, peak: loudest)
+    }
 }
 
 /// One call, from the start's answer to its end, as the iPhone's (kiff/tafs docs/voice.md): the socket opens on the
@@ -58,6 +123,9 @@ final class VoiceSession: VoiceLineListener {
     private var redialed = false
     private var redial: Task<Void, Never>?
     private(set) var over = false
+    /// The `mic` message's timer, while the call is open; tests make it quicker.
+    private var micTimer: Task<Void, Never>?
+    var micEvery = VoiceRelay.micEvery
 
     init(start: VoiceStart, dialer: VoiceDialer, audio: VoiceAudio) {
         self.start = start
@@ -105,7 +173,9 @@ final class VoiceSession: VoiceLineListener {
         if over {
             // Ended while the microphone was starting: it never stays on.
             audio.stop()
-        } else if !mic {
+        } else if mic {
+            countMic()
+        } else {
             state.phase = .micRefused
             line?.text(VoiceRelay.hangup, failed: nil)
             end()
@@ -153,9 +223,31 @@ final class VoiceSession: VoiceLineListener {
     }
 
     /// Ends once: a call already ended, or refused the microphone, keeps that; anything else is ended here.
+    /// While the call is open, the microphone's and the socket's counts go to the relay every `micEvery` (`mic`).
+    private func countMic() {
+        micTimer = Task { @MainActor [weak self] in
+            while true {
+                guard let every = self?.micEvery else { return }
+                try? await Task.sleep(nanoseconds: every)
+                guard let self, !Task.isCancelled, !self.over else { return }
+                self.line?.text(VoiceRelay.mic(self.counted()), failed: nil)
+            }
+        }
+    }
+
+    /// The microphone's counts with the socket's sends.
+    func counted() -> VoiceRelay.MicCounts {
+        var counts = audio.micCounts()
+        let sends = line?.sendCounts() ?? (sent: 0, failed: 0)
+        counts.sent = sends.sent
+        counts.sendFailed = sends.failed
+        return counts
+    }
+
     private func end() {
         guard !over else { return }
         over = true
+        micTimer?.cancel()
         helloTimer?.cancel()
         redial?.cancel()
         audio.stop()

@@ -16,6 +16,7 @@ import Foundation
     }
     func audio(_ pcm: Data) { frames.append(pcm) }
     func close() { closed = true }
+    func sendCounts() -> (sent: Int, failed: Int) { (frames.count, 1) }
 }
 
 @MainActor private final class Dialer: VoiceDialer {
@@ -37,12 +38,61 @@ import Foundation
     func play(_ pcm: Data) { played.append(pcm) }
     func flush() { flushed += 1 }
     func stop() { micOn = false; stopped += 1 }
+    var counts = VoiceRelay.MicCounts()
+    func micCounts() -> VoiceRelay.MicCounts { counts }
 }
 
 private let start = VoiceStart(call: "call_1", url: "wss://voice.test/v1/call", ticket: "tkt_secret", voiceSession: "vs_secret",
                                maxSeconds: 600, dayLeftSeconds: 1800, includedSecondsLeft: 600, creditsPerMinute: 20)
 
 let tafVoiceSessionTests: [Test] = [
+    Test("an open call sends its microphone's and socket's counts every few seconds as numbers only, until it ends", awaiting: { @MainActor in
+        let dialer = Dialer(), sound = Sound()
+        sound.counts = VoiceRelay.MicCounts(buffers: 50, converted: 48, failed: 2, bytes: 98_304, channels: 9, rate: 48_000,
+                                            processed: 0, peak: 1_234)
+        let session = VoiceSession(start: start, dialer: dialer, audio: sound)
+        session.micEvery = 20_000_000
+        session.open()
+        try await Task.sleep(nanoseconds: 80_000_000)
+        try expect(!dialer.line.texts.contains { $0.contains(#""type":"mic""#) }, "nothing before the microphone runs")
+        session.lineOpened()
+        dialer.line.frames = [Data(count: 960), Data(count: 960)]
+        try await Task.sleep(nanoseconds: 150_000_000)
+        let mic = try (dialer.line.texts.last { $0.contains(#""type":"mic""#) }).unwrapped("a mic message")
+        let read = try (JSONSerialization.jsonObject(with: Data(mic.utf8)) as? [String: Any]).unwrapped("the mic message's fields")
+        try expectEqual(Set(read.keys), ["type", "buffers", "converted", "failed", "bytes", "channels", "rate", "sent", "send_failed",
+                                         "processed", "peak"])
+        let numbers = ["buffers": 50, "converted": 48, "failed": 2, "bytes": 98_304, "channels": 9, "rate": 48_000, "sent": 2,
+                       "send_failed": 1, "processed": 0, "peak": 1_234]
+        for (key, want) in numbers { try expect(read[key] as? Int == want, "\(key): \(read[key] ?? "none")") }
+        session.lineText(#"{"type":"ended","reason":"quiet"}"#)
+        let atEnd = dialer.line.texts.count
+        try await Task.sleep(nanoseconds: 80_000_000)
+        try expectEqual(dialer.line.texts.count, atEnd)
+        let clamped = VoiceRelay.mic(VoiceRelay.MicCounts(buffers: -4, bytes: Int.max))
+        try expect(clamped.contains(#""buffers":0"#) && clamped.contains(#""bytes":2147483647"#), clamped)
+    }),
+
+    Test("the microphone's counts say when it heard nothing at all: no buffer converted, or only exact zeros", awaiting: { @MainActor in
+        func pcm(_ samples: [Int16]) -> Data { samples.withUnsafeBytes { Data($0) } }
+        try expectEqual(VoiceMicCounts.peak(pcm([0, 3, -120, 7])), 120)
+        try expectEqual(VoiceMicCounts.peak(pcm([.min])), 32768)
+        try expectEqual(VoiceMicCounts.peak(Data()), 0)
+        let none = VoiceMicCounts()
+        try expect(none.heardNothing, "no buffer")
+        none.buffer(nil)
+        try expect(none.heardNothing, "nothing converted")
+        let zeros = VoiceMicCounts()
+        for _ in 0..<70 { zeros.buffer(pcm(Array(repeating: 0, count: 480))) }
+        try expect(zeros.heardNothing, "seconds of exact zeros")
+        let room = VoiceMicCounts()
+        room.input(channels: 9, rate: 48_000)
+        room.buffer(pcm(Array(repeating: 0, count: 479) + [2]))
+        try expect(!room.heardNothing, "a room's faintest sound is something")
+        try expectEqual(room.counted(processed: true), VoiceRelay.MicCounts(buffers: 1, converted: 1, failed: 0, bytes: 960, channels: 9,
+                                                                             rate: 48_000, processed: 1, peak: 2))
+    }),
+
     Test("the hello goes first, then the microphone, and a message the contract doesn't name ends the call", awaiting: { @MainActor in
         let dialer = Dialer(), sound = Sound()
         let session = VoiceSession(start: start, dialer: dialer, audio: sound)
@@ -190,3 +240,10 @@ let tafVoiceSessionTests: [Test] = [
         try expect(!plain.openable, "wss:// only")
     },
 ]
+
+private extension Optional {
+    func unwrapped(_ what: String) throws -> Wrapped {
+        guard let value = self else { throw Failure(description: "missing: \(what)") }
+        return value
+    }
+}

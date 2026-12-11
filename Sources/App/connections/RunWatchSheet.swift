@@ -80,7 +80,7 @@ struct RunWatchSheet: View {
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.line))
                     .accessibilityHidden(true)
                     .accessibilityIdentifier("watch_run.covered")
-            } else if let image = NSImage(data: jpeg) {
+            } else if let image = PictureBound.image(jpeg, PictureBound.step) {
                 Image(nsImage: image)
                     .resizable().scaledToFit()
                     .frame(maxWidth: .infinity)

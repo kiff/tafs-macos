@@ -10,6 +10,13 @@ struct CloudClient {
     let session: Session
     /// The language the app shows: tafs cloud writes its lines in it.
     var language = "en"
+    /// This Mac's IANA time zone goes with every request to tafs cloud (`X-Time-Zone`), as the iPhone's and Android's: a
+    /// call's start and a taf's message included, so the taf and its voice say dates and times where the person is, never
+    /// in UTC. tafs cloud checks it and falls back to the account's zone. Tests set another Mac's zone here.
+    /// Never on Coach's read (`GET /v1/setup`): there tafs cloud sets a new account's zone from it, and that read
+    /// changes nothing on the account from a Mac.
+    static var deviceTimeZone: () -> String = { TimeZone.current.identifier }
+    static let setsNothing: Set<String> = ["/v1/setup"]
 
     /// Reads one route. A refusal throws tafs cloud's code; an answer that isn't the
     /// expected shape is unreadable, never an empty page.
@@ -23,8 +30,9 @@ struct CloudClient {
     func read(_ path: String, saying: Bool = false, headers extra: [String: String] = [:]) async throws -> Data {
         var headers = [
             "Authorization": "Bearer \(session.accessToken)", "Accept": "application/json",
-            "Accept-Language": language, "User-Agent": "tafs-macos",
+            "Accept-Language": language, "X-Time-Zone": CloudClient.deviceTimeZone(), "User-Agent": "tafs-macos",
         ]
+        if Self.setsNothing.contains(path) { headers["X-Time-Zone"] = nil }
         // The client's own headers stay: a caller adds, never replaces (the bearer above all).
         headers.merge(extra) { own, _ in own }
         let request = HTTPRequest(method: "GET", path: path, headers: headers)
@@ -54,7 +62,7 @@ struct CloudClient {
         encoder.outputFormatting = [.sortedKeys]
         var headers = [
             "Authorization": "Bearer \(session.accessToken)", "Accept": "application/json", "Content-Type": "application/json",
-            "Accept-Language": language, "User-Agent": "tafs-macos",
+            "Accept-Language": language, "X-Time-Zone": CloudClient.deviceTimeZone(), "User-Agent": "tafs-macos",
         ]
         // The client's own headers stay: a caller adds, never replaces (the bearer above all).
         headers.merge(extra) { own, _ in own }
@@ -67,7 +75,7 @@ struct CloudClient {
     /// Sends one `DELETE` and answers its body; a refusal throws `CloudRefusal`, as `post` does.
     func delete(_ path: String) async throws -> Data {
         let headers = ["Authorization": "Bearer \(session.accessToken)", "Accept": "application/json",
-                       "Accept-Language": language, "User-Agent": "tafs-macos"]
+                       "Accept-Language": language, "X-Time-Zone": CloudClient.deviceTimeZone(), "User-Agent": "tafs-macos"]
         let (status, body) = try await transport.send(HTTPRequest(method: "DELETE", path: path, headers: headers))
         guard (200..<300).contains(status) else { throw CloudRefusal(status: status, body: body) }
         return body

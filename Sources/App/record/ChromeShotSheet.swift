@@ -82,10 +82,12 @@ struct ChromeShotSheet: View {
         }
     }
 
-    /// The WebP decoded on this Mac, at most `ChromeShots.decodedSide` on its longest side, whatever size the file declares:
-    /// ImageIO's thumbnail of the whole picture, never the full canvas. Nil when it won't decode.
+    /// The WebP decoded on this Mac, at most `ChromeShots.decodedSide` on its longest side: ImageIO's thumbnail of the
+    /// whole picture, never the full canvas. Nil when its header declares more than a step's picture may
+    /// (`PictureBound.step`, as every app draws) or it won't decode.
     static func decoded(_ bytes: Data) -> CGImage? {
-        guard let source = CGImageSourceCreateWithData(bytes as CFData, nil) else { return nil }
+        guard PictureBound.fits(bytes, PictureBound.step),
+              let source = CGImageSourceCreateWithData(bytes as CFData, nil) else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,

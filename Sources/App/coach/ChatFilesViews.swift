@@ -182,7 +182,7 @@ struct FileIcon: View {
 
     var body: some View {
         Group {
-            if let thumbnail, let image = NSImage(data: thumbnail) {
+            if let thumbnail, let image = PictureBound.image(thumbnail, PictureBound.delivered) {
                 Image(nsImage: image).resizable().scaledToFill()
             } else {
                 Image(systemName: FilePrep.symbol(mediaType))

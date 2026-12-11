@@ -149,7 +149,7 @@ extension CloudClient {
         guard !run.isEmpty else { return nil }
         return HTTPRequest(method: "GET", path: "/v1/tafs/\(Self.escaped(taf))/runs/\(Self.escaped(run))/stream?after=\(max(0, after))", headers: [
             "Authorization": "Bearer \(session.accessToken)", "Accept": "text/event-stream",
-            "Accept-Language": language, "User-Agent": "tafs-macos",
+            "Accept-Language": language, "X-Time-Zone": CloudClient.deviceTimeZone(), "User-Agent": "tafs-macos",
         ])
     }
 
@@ -162,7 +162,7 @@ extension CloudClient {
         guard let body = try? encoder.encode(ChatTarget.Message(text, target, files: files)) else { return nil }
         return HTTPRequest(method: "POST", path: "/v1/tafs/\(Self.escaped(taf))/messages/stream", headers: [
             "Authorization": "Bearer \(session.accessToken)", "Accept": "text/event-stream", "Content-Type": "application/json",
-            "Accept-Language": language, "User-Agent": "tafs-macos",
+            "Accept-Language": language, "X-Time-Zone": CloudClient.deviceTimeZone(), "User-Agent": "tafs-macos",
         ], body: body)
     }
 }

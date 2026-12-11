@@ -42,7 +42,9 @@ private final class Cloud: Transport, @unchecked Sendable {
 
 @MainActor private final class Dialer: VoiceDialer {
     var dialed: [URL] = []
-    func dial(_ url: URL, listener: VoiceLineListener) -> VoiceLine { dialed.append(url); return Line() }
+    /// The call's session, as the relay's side of the line: the test speaks for the relay through it.
+    weak var listener: VoiceLineListener?
+    func dial(_ url: URL, listener: VoiceLineListener) -> VoiceLine { dialed.append(url); self.listener = listener; return Line() }
 }
 
 @MainActor private final class Sound: VoiceAudio {
@@ -261,6 +263,53 @@ let tafVoiceCallsMacTests: [Test] = [
         await talking.value
         try expect(voice.call == nil && dialer.dialed.isEmpty, "signed out while it was on its way: nothing opens")
         try expect(!voice.busy, "nothing stays busy")
+    }),
+
+    Test("a call the relay ends closes its window by itself, says why on that taf's chat, and is counted once for the chat's landing", awaiting: { @MainActor in
+        let c = try contract()
+        let cloud = Cloud(), dialer = Dialer()
+        try cloud.answer("GET /v1/me/voice", 200, try (c["consent_given"] as Any?).unwrap("consent_given"))
+        try cloud.answer("POST session", 200, try startAnswer())
+        let voice = calls(cloud, dialer: dialer)
+        await voice.load()
+        await voice.talk(cloudID: "taf_cloud_1", name: "Inbox summaries")
+        let relay = try dialer.listener.unwrap("the call's session")
+        relay.lineOpened()
+        relay.lineText(#"{"type":"state","state":"listening"}"#)
+        try expect(voice.call != nil, "an open call stays")
+        try expect(voice.ended == nil, "an open call isn't an end")
+        relay.lineText(#"{"type":"ended","reason":"quiet"}"#)
+        try expect(voice.call == nil, "never left on a dead call")
+        try expectEqual(voice.errorTaf, "taf_cloud_1")
+        try expect(!(voice.error ?? "").isEmpty, "why it ended, on that taf's chat")
+        try expectEqual(voice.ended, CallLanding.Ended(cloudID: "taf_cloud_1", count: 1))
+        relay.lineText(#"{"type":"ended","reason":"time"}"#)
+        try expect(voice.ended?.count == 1, "one end, counted once")
+        // The chat of that taf lands once for it; another taf's chat, or the same end seen again, doesn't.
+        try expect(CallLanding.lands(voice.ended, chat: "taf_cloud_1", landed: nil))
+        try expect(!CallLanding.lands(voice.ended, chat: "taf_cloud_1", landed: 1))
+        try expect(!CallLanding.lands(voice.ended, chat: "taf_cloud_2", landed: nil))
+        try expect(!CallLanding.lands(voice.ended, chat: nil, landed: nil))
+        try expect(!CallLanding.lands(nil, chat: "taf_cloud_1", landed: nil))
+    }),
+
+    Test("the person's own hang-up closes the window with no line, and still counts as an end", awaiting: { @MainActor in
+        let c = try contract()
+        let cloud = Cloud(), dialer = Dialer()
+        try cloud.answer("GET /v1/me/voice", 200, try (c["consent_given"] as Any?).unwrap("consent_given"))
+        try cloud.answer("POST session", 200, try startAnswer())
+        let voice = calls(cloud, dialer: dialer)
+        await voice.load()
+        await voice.talk(cloudID: "taf_cloud_1", name: "Inbox summaries")
+        try dialer.listener.unwrap("the call's session").lineOpened()
+        voice.hangUp()
+        try expect(voice.call == nil, "closed")
+        try expect(voice.error == nil, "no line: they chose it")
+        try expectEqual(voice.ended?.count, 1)
+        // The chat reads its thread again and lands, wired in CoachView.
+        let view = try String(contentsOf: URL(fileURLWithPath: "Sources/App/coach/CoachView.swift"), encoding: .utf8)
+        try expect(view.contains("guard CallLanding.lands(ended, chat: talk?.cloudID, landed: landedCall) else { return }"))
+        try expect(view.contains("await model.callEnded()"))
     }),
 
     Test("a refused microphone starts nothing and says how to allow it", awaiting: { @MainActor in
