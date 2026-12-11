@@ -54,6 +54,8 @@ let tafVoiceRoutesTests: [Test] = [
         try expect(chat.contains(".overlay(alignment: .bottomTrailing) {\n            if let talk, !model.isCoach { TalkSlot(target: talk)"), "Talk floats over the chat")
         try expect(chat.contains("Color.clear.frame(height: talkRoom)\n                // The thread's end: where the ↓ goes, and whether it shows.\n                Color.clear.frame(height: 1).id(Self.threadEnd)")
                    && !chat.contains(".padding(.bottom, talkRoom)") && chat.contains("static let talkRoom: CGFloat = 72"), "the last message scrolls clear of it, by the mockup's 72")
+        // The box sits below the conversation, never as a bottom inset over it, which a scroll to the end ignores on macOS 12.
+        try expect(chat.contains("        composer\n        }") && !chat.contains(".safeAreaInset(edge: .bottom"), "the box below the chat")
         // Talk's face is the Calling still, never the taf's state, bundled and fetched as the rows' stills are.
         try expect(views.contains("TafRowMascot.still(\"calling\")"), "Talk draws the Calling still")
         // In the mockup's round face, as on the iPhone: the panel's circle, its line and its shadow.

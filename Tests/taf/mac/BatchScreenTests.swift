@@ -27,6 +27,39 @@ private func shot<V: View>(_ view: V, _ name: String, width: CGFloat = 520, heig
     try png.write(to: folder.appendingPathComponent("batch15-\(name)\(dark ? "-dark" : "").png"))
 }
 
+/// A screen drawn as it opens: in a window off screen, awaited between layouts (not the run loop turned inside the
+/// test, which can't run the screen's own loading), until `ready` has held for half a second, so a chat that loads
+/// itself and follows its messages to the end is drawn there.
+@MainActor private func openedShot<V: View>(_ view: V, _ name: String, width: CGFloat, height: CGFloat, dark: Bool,
+                                 ready: () -> Bool) async throws {
+    let words = Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["en"])
+    let drawn = view.padding(20).frame(width: width, height: height, alignment: .topLeading).background(Theme.background)
+        .environment(\.words, words)
+    let host = NSHostingView(rootView: drawn)
+    host.frame = CGRect(x: 0, y: 0, width: width, height: height)
+    host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    _ = NSApplication.shared
+    let window = NSWindow(contentRect: CGRect(x: -10_000, y: -10_000, width: width, height: height),
+                          styleMask: .borderless, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = host
+    defer { window.contentView = nil; window.close() }
+    var held = 0
+    for _ in 0..<200 where held < 10 {
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(nanoseconds: 50_000_000)
+        held = ready() ? held + 1 : 0
+    }
+    guard held >= 10 else { throw Failure(description: "\(name) never finished opening") }
+    host.layoutSubtreeIfNeeded()
+    guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { throw Failure(description: "no bitmap for \(name)") }
+    host.cacheDisplay(in: host.bounds, to: bitmap)
+    guard let png = Snapshot.png(bitmap) else { throw Failure(description: "no PNG for \(name)") }
+    let folder = URL(fileURLWithPath: "build/screenshots")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try png.write(to: folder.appendingPathComponent("batch15-\(name)\(dark ? "-dark" : "").png"))
+}
+
 private func voiceAnswer() throws -> [String: Any] {
     let data = try Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/voice-call.json"))
     guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any], let answer = root["answer"] as? [String: Any] else {
@@ -173,12 +206,31 @@ let tafBatchScreenMacTests: [Test] = [
         let chat = CoachModel(cloud: CloudClient(transport: CannedTransport([(200, thread)]), session: Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: nil)),
                               taf: Coach(id: "taf_cloud_1", name: "Inbox summaries"), sleep: { _ in })
         await chat.load()
+        // The same after a longer chat, more than its window holds, opened at its newest: the room above the thread's end
+        // is what keeps the last line clear of Talk.
+        var long = (1...6).flatMap { n -> [String] in
+            [#"{"type":"message","message":{"id":"t\#(n)a","from":"owner","at":"2026-12-11T08:\#(10 + n):00Z","text":"Anything new on invoice \#(4800 + n)?"}}"#,
+             #"{"type":"message","message":{"id":"t\#(n)b","from":"taf","at":"2026-12-11T08:\#(10 + n):05Z","text":"Invoice \#(4800 + n) was paid this morning, and the receipt is filed with the others in Finance."}}"#]
+        }
+        long += [#"{"type":"message","message":{"id":"m3","from":"owner","at":"2026-12-11T09:05:00Z","text":"Read me the refund one.","spoken":true}}"#,
+                 #"{"type":"message","message":{"id":"m4","from":"voice","at":"2026-12-11T09:05:04Z","text":"It's from Acme, asking for a refund on order 4821. They say the parcel came damaged, and they'd like the money back rather than a new one.","spoken":true}}"#]
+        let longChat = { CoachModel(cloud: CloudClient(transport: CannedTransport([(200, #"{"items":["# + long.joined(separator: ",") + "]}")]),
+                                                     session: Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: nil)),
+                                  taf: Coach(id: "taf_cloud_1", name: "Inbox summaries"), sleep: { _ in }) }
+        // Not loaded here: the chat's own `.task` loads it, as when it opens, so its messages arrive and it follows them to
+        // the end (the shot turns the run loop until they have).
         for dark in [false, true] {
             try shot(TalkSlot(target: TalkTarget(voice: given, cloudID: "taf_cloud_1", name: "Inbox summaries")), "talk", dark: dark)
             try shot(VoiceConsentSheet(voice: asking), "voice-consent", dark: dark)
             try shot(VoiceCallScreen(voice: given).frame(height: 660), "voice-call", width: 460, dark: dark)
             try shot(CoachView(model: chat, embedded: true, talk: TalkTarget(voice: ready, cloudID: "taf_cloud_1", name: "Inbox summaries")),
                      "chat-turns", width: 620, height: 560, dark: dark)
+            let opening = longChat()
+            try await openedShot(CoachView(model: opening, embedded: true, talk: TalkTarget(voice: ready, cloudID: "taf_cloud_1", name: "Inbox summaries")),
+                                 "chat-long", width: 620, height: 560, dark: dark) {
+                if case .loaded = opening.state { return true }
+                return false
+            }
             try shot(VoiceAboutSheet(voice: given) {}, "voice-about", dark: dark)
             try shot(VoiceAccountGroup(voice: given), "account-voice", dark: dark)
         }

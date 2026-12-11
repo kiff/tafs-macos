@@ -1494,8 +1494,10 @@ struct CoachView: View {
         .task(id: model.named) { await model.readNamed() }
     }
 
-    /// The conversation, with its title row above and its message box below.
+    /// The conversation, with its title row above and its message box below: below it, not an inset over it. On macOS 12
+    /// a scroll to the end ignores a bottom inset, so a box laid over the conversation hid its newest lines and Talk's room.
     private var chat: some View {
+        VStack(spacing: 0) {
         Group {
             // A taf's chat with nothing in it yet is its empty thread, never Coach mode's start.
             if model.isEmpty, !embedded {
@@ -1528,7 +1530,8 @@ struct CoachView: View {
         .overlay(alignment: .bottomTrailing) {
             if let talk, !model.isCoach { TalkSlot(target: talk).padding(.trailing, 14).padding(.bottom, 8) }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { composer }
+        composer
+        }
         .task { await model.load() }
         .sheet(item: Binding(get: { model.consent }, set: { if $0 == nil { model.declineAI() } })) { consent in
             consentSheet(consent)
