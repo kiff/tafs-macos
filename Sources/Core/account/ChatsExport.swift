@@ -37,7 +37,7 @@ extension CloudClient {
     func exportChats() async throws -> (json: Data, text: String) {
         let request = HTTPRequest(method: "GET", path: "/v1/me/chats/export", headers: [
             "Authorization": "Bearer \(session.accessToken)", "Accept": "application/json",
-            "Accept-Language": language, "User-Agent": "tafs-macos",
+            "Accept-Language": language, "User-Agent": "tafs-macos", "X-Tafs-App": CloudClient.app(),
         ])
         let (status, body) = try await transport.send(request)
         guard (200..<300).contains(status) else { throw KIFFError(status: status, body: body) }

@@ -222,7 +222,7 @@ extension CloudClient {
     /// rebuild is unreadable (`BrandCheck.read`), never signed.
     func brandCheck(_ fields: BrandKit.Fields, sha256: (Data) -> Data) async throws -> BrandCheck {
         let headers = ["Authorization": "Bearer \(session.accessToken)", "Accept": "application/json", "Content-Type": "application/json",
-                       "Accept-Language": language, "User-Agent": "tafs-macos"]
+                       "Accept-Language": language, "User-Agent": "tafs-macos", "X-Tafs-App": CloudClient.app()]
         let body = try JCS.canonical(fields.value)
         let (status, answer) = try await transport.send(HTTPRequest(method: "POST", path: "/v1/brand/check", headers: headers, body: body))
         guard (200..<300).contains(status) else { throw CloudRefusal(status: status, body: answer) }
@@ -252,7 +252,7 @@ extension CloudClient {
     /// refuses throws `CloudRefusal` with its words; an answer without a reply's HTML is unreadable.
     func brandPreview(_ fields: BrandKit.Fields) async throws -> BrandPreview {
         let headers = ["Authorization": "Bearer \(session.accessToken)", "Accept": "application/json", "Content-Type": "application/json",
-                       "Accept-Language": language, "User-Agent": "tafs-macos"]
+                       "Accept-Language": language, "User-Agent": "tafs-macos", "X-Tafs-App": CloudClient.app()]
         let body = try JCS.canonical(fields.value)
         let (status, answer) = try await transport.send(HTTPRequest(method: "POST", path: "/v1/brand/preview", headers: headers, body: body))
         guard (200..<300).contains(status) else { throw CloudRefusal(status: status, body: answer) }

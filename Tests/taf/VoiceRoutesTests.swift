@@ -107,6 +107,21 @@ let tafVoiceRoutesTests: [Test] = [
             let build = source.components(separatedBy: "\"X-Tafs-App\": CloudClient.app()").count - 1
             try expect(build == language, "\(file): each request with the language says the build (\(build) of \(language))")
         }
+        // Every request a `CloudClient` extension builds says the build too, in any file: each tafs cloud request (KIFF's and
+        // planque's, in their own clients' extensions, never carry it).
+        var built = 0, said = 0
+        let sources = FileManager.default.enumerator(atPath: "Sources")?.compactMap { $0 as? String }.filter { $0.hasSuffix(".swift") } ?? []
+        for file in sources {
+            let source = try String(contentsOf: URL(fileURLWithPath: "Sources/" + file), encoding: .utf8)
+            for section in source.components(separatedBy: "\nextension ").dropFirst() where section.hasPrefix("CloudClient") {
+                let requests = section.components(separatedBy: "HTTPRequest(").count - 1
+                let headers = section.components(separatedBy: "\"X-Tafs-App\": CloudClient.app()").count - 1
+                try expect(headers == requests, "\(file): \(requests) requests, \(headers) say the build")
+                built += requests
+                said += headers
+            }
+        }
+        try expect(built >= 17, "the CloudClient extensions' requests were read: \(built)")
         // With no bundle build (a test, Core on Linux) it says build 0, below any minimum: never more than this copy reads.
         try expect(app().hasPrefix("macos/"), "the platform as tafs cloud names it")
     }),

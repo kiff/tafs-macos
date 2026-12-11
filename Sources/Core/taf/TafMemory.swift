@@ -47,7 +47,7 @@ extension CloudClient {
         struct Answer: Decodable { let forgotten: String }
         let request = HTTPRequest(method: "DELETE", path: "/v1/tafs/\(Self.escaped(taf))/memory/\(Self.escaped(note))", headers: [
             "Authorization": "Bearer \(session.accessToken)", "Accept": "application/json",
-            "Accept-Language": language, "User-Agent": "tafs-macos",
+            "Accept-Language": language, "User-Agent": "tafs-macos", "X-Tafs-App": CloudClient.app(),
         ])
         let (status, body) = try await transport.send(request)
         guard (200..<300).contains(status) else { throw CloudRefusal(status: status, body: body) }
