@@ -5,10 +5,14 @@ Coach is where a taf is set up, an app is connected and a taf is changed, in con
 
 ## What is read (`Coach`, `Thread`, `CloudClient`)
 
+Every request to tafs cloud says this app and its build, `X-Tafs-App: macos/<CFBundleVersion>` (`CloudClient.app`), beside
+`X-Time-Zone`, as every app does: tafs cloud offers Talk, and a call's turns in the chat, only from builds that read them.
+With no bundle build it says `macos/0`, below any minimum. Never to KIFF or planque.
+
 | Call | Route | What |
 |---|---|---|
 | `coach()` | `GET /v1/setup` | The account's Coach, or none before Coach is started. A plain read: unlike the phones' first read it sends no time zone, so it changes nothing on the account. |
-| `thread(of:session:)` | `GET /v1/tafs/{id}/conversation[/{session}]` | The chat as one ordered list (`items`): messages, cards and held calls by time; with a session, that chat's alone. |
+| `thread(of:session:)` | `GET /v1/tafs/{id}/conversation[/{session}]` | The chat as one ordered list (`items`): messages, cards and held calls by time; with a session, that chat's alone. A message from a sender the Mac doesn't draw (anything but `owner` and `taf`, a call's `voice` turn among them) is left out (`Thread.Message.senders`), never drawn as the taf's and never a failed read. |
 | `chats(of:)` | `GET /v1/tafs/{id}/chats` | Coach's chats (`session`, `started`, `updated`, `title`), each one strictly. |
 | `coachAndTools()` | `GET /v1/setup` | The same read as `coach()`, its answer's `tools` read too: Coach's tools still to give (`CoachTools`, below). Nothing more is sent. |
 | `ConnectionsSource.grants()` | planque, `GET /v1/accounts/{tenant}/grants` | The account's grants, with this device's proof (`Planque-Device-Signature`, no prompt), as Connect apps reads them: what an approval's connection line, a hand-over's tool titles and "Taking shape" read. Only Coach's own chat in the signed-in window reads it, once its cards name a grant or a hand-over lists tools, and again as they change. |
