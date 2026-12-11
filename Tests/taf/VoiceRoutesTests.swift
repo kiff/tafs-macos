@@ -60,8 +60,11 @@ let tafVoiceRoutesTests: [Test] = [
         let shared = try String(contentsOfFile: "scripts/shared.sh", encoding: .utf8)
         try expect(shared.contains("ios/Tafs/Assets.xcassets/mascot-calling.imageset"), "the pin's copy fetches it")
         try expect(FileManager.default.fileExists(atPath: ".shared/ios/Tafs/Assets.xcassets/mascot-calling.imageset/mascot-calling.png"), "it's at the pin")
-        let words = Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["en"])
-        for key in ["voice.call.note_label", "voice.turn.voice", "voice.turn.said_in_call"] { try expect(words(key) != key, key) }
+        // The lines are in the shared words at the pin (read as JSON: this part builds on Linux too).
+        let voice = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: ".shared/app/strings/en/voice.json"))) as? [String: Any]
+        for key in ["voice.call.note_label", "voice.turn.voice", "voice.turn.said_in_call"] {
+            try expect((voice?[key] as? String)?.isEmpty == false, key)
+        }
     },
     Test("the voice read is GET /v1/me/voice, and consent A as served reads", awaiting: {
         let answer = try contract()
