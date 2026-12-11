@@ -50,7 +50,7 @@ let appLogosTests: [Test] = [
         try expectEqual(transport.sent.count, 1)
         try expectEqual(transport.sent[0].method, "GET")
         try expectEqual(transport.sent[0].path, path)
-        try expectEqual(transport.sent[0].headers, ["Accept": "image/png, image/jpeg", "User-Agent": "tafs-macos"])
+        try expectEqual(transport.sent[0].headers, ["Accept": "image/png, image/jpeg", "User-Agent": "tafs-macos", "X-Tafs-App": CloudClient.app()])
         try expect(transport.sent[0].headers["Authorization"] == nil, "no bearer: tafs cloud's route takes no session")
     }),
     Test("only /v1/logos/ and 32 lowercase hex is read: any other address is dropped, and nothing is sent", awaiting: {
