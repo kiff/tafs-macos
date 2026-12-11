@@ -76,7 +76,7 @@ extension CloudClient {
     /// Removes the taf, with the security key's assertion over this exact request (`KeyAct.removeTaf`).
     func remove(_ taf: String, assertion: String) async throws -> TafRemoval.Removal {
         let headers = ["Authorization": "Bearer \(session.accessToken)", "Accept": "application/json",
-                       "Accept-Language": language, "User-Agent": "tafs-macos", Passkeys.headerName: assertion]
+                       "Accept-Language": language, "User-Agent": "tafs-macos", "X-Tafs-App": CloudClient.app(), Passkeys.headerName: assertion]
         let (status, body) = try await transport.send(HTTPRequest(method: "DELETE", path: "/v1/tafs/\(Self.escaped(taf))", headers: headers))
         guard (200..<300).contains(status) else { throw CloudRefusal(status: status, body: body) }
         return try decoded(body)

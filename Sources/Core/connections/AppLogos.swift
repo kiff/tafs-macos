@@ -22,7 +22,8 @@ final class AppLogos: @unchecked Sendable {
     init(transport: Transport) { self.transport = transport }
 
     /// What a logo's read sends: what it asks for, and who asks. Never the session.
-    static let headers = ["Accept": "image/png, image/jpeg", "User-Agent": "tafs-macos"]
+    /// Like every tafs cloud request, it says this app and its build (`X-Tafs-App`); it carries no session.
+    static var headers: [String: String] { ["Accept": "image/png, image/jpeg", "User-Agent": "tafs-macos", "X-Tafs-App": CloudClient.app()] }
     /// The most a logo may weigh: tafs cloud's are a few KB, 96 pixels a side.
     static let largest = 512 * 1024
 

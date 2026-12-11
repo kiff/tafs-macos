@@ -373,7 +373,7 @@ extension CloudClient {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         var headers = ["Authorization": "Bearer \(session.accessToken)", "Accept": "application/json",
-                       "Accept-Language": language, "User-Agent": "tafs-macos"]
+                       "Accept-Language": language, "User-Agent": "tafs-macos", "X-Tafs-App": CloudClient.app()]
         var data = Data()
         if let body {
             headers["Content-Type"] = "application/json"
@@ -411,7 +411,7 @@ extension CloudClient {
     /// cloud answers, when it answers one.
     func signedDoorChange(_ act: KeyAct, assertion: String) async throws -> TafDoors.Door? {
         var headers = ["Authorization": "Bearer \(session.accessToken)", "Accept": "application/json",
-                       "Accept-Language": language, "User-Agent": "tafs-macos", Passkeys.headerName: assertion]
+                       "Accept-Language": language, "User-Agent": "tafs-macos", "X-Tafs-App": CloudClient.app(), Passkeys.headerName: assertion]
         if !act.body.isEmpty { headers["Content-Type"] = "application/json" }
         let (status, answer) = try await transport.send(HTTPRequest(method: act.method, path: act.path, headers: headers, body: act.body))
         guard (200..<300).contains(status) else { throw CloudRefusal(status: status, body: answer) }
@@ -432,7 +432,7 @@ extension CloudClient {
     /// other acts. The answer is the key, which only this call ever sees.
     func newDoorKey(_ act: KeyAct, assertion: String) async throws -> IssuedKey {
         let headers = ["Authorization": "Bearer \(session.accessToken)", "Accept": "application/json", "Accept-Language": language,
-                       "User-Agent": "tafs-macos", Passkeys.headerName: assertion, "Content-Type": "application/json"]
+                       "User-Agent": "tafs-macos", "X-Tafs-App": CloudClient.app(), Passkeys.headerName: assertion, "Content-Type": "application/json"]
         let (status, answer) = try await transport.send(HTTPRequest(method: act.method, path: act.path, headers: headers, body: act.body))
         guard (200..<300).contains(status) else { throw CloudRefusal(status: status, body: answer) }
         guard let key = try? AccountClient.decoder.decode(IssuedKey.self, from: answer), !key.key.isEmpty else { throw KIFFError.unreadable }
@@ -449,7 +449,7 @@ extension CloudClient {
     /// tafs cloud refuses a used draft (410 `draft_used`) and a lapsed one (404 `draft_lapsed`) in its own words.
     func addDraftedDoor(_ act: KeyAct, assertion: String) async throws -> AddedAPIDoor {
         let headers = ["Authorization": "Bearer \(session.accessToken)", "Accept": "application/json", "Accept-Language": language,
-                       "User-Agent": "tafs-macos", Passkeys.headerName: assertion, "Content-Type": "application/json"]
+                       "User-Agent": "tafs-macos", "X-Tafs-App": CloudClient.app(), Passkeys.headerName: assertion, "Content-Type": "application/json"]
         let (status, answer) = try await transport.send(HTTPRequest(method: act.method, path: act.path, headers: headers, body: act.body))
         guard (200..<300).contains(status) else { throw CloudRefusal(status: status, body: answer) }
         guard let added = try? AccountClient.decoder.decode(AddedAPIDoor.self, from: answer), !added.key.key.isEmpty else { throw KIFFError.unreadable }

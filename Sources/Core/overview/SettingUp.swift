@@ -103,7 +103,7 @@ extension CloudClient {
     /// assertion over this exact request (`KeyAct.discardSettingUp`). KIFF still holding its Cards is `CardsInForce`.
     func discardSettingUp(_ agent: String, assertion: String) async throws {
         let headers = ["Authorization": "Bearer \(session.accessToken)", "Accept": "application/json",
-                       "Accept-Language": language, "User-Agent": "tafs-macos", Passkeys.headerName: assertion]
+                       "Accept-Language": language, "User-Agent": "tafs-macos", "X-Tafs-App": CloudClient.app(), Passkeys.headerName: assertion]
         let (status, body) = try await transport.send(HTTPRequest(method: "POST", path: KeyAct.discardSettingUp(agent).path, headers: headers))
         if status == 409 {
             struct Refused: Decodable { let code: String?; let error: String?; let cards: [String]? }

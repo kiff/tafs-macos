@@ -381,7 +381,7 @@ extension CloudClient {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         var headers = ["Authorization": "Bearer \(session.accessToken)", "Accept": "application/json",
-                       "Accept-Language": language, "User-Agent": "tafs-macos"]
+                       "Accept-Language": language, "User-Agent": "tafs-macos", "X-Tafs-App": CloudClient.app()]
         if body != nil { headers["Content-Type"] = "application/json" }
         let request = HTTPRequest(method: method, path: path, headers: headers, body: try body.map { try encoder.encode($0) } ?? Data())
         let (status, data) = try await transport.send(request)

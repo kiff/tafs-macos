@@ -77,11 +77,15 @@ let tafVoiceRoutesTests: [Test] = [
         try expect(!read.ticket.isEmpty && !read.voiceSession.isEmpty, "the one-time credentials read")
     }),
 
-    Test("a call's start and a taf's message carry this Mac's time zone, as every tafs cloud request does", awaiting: {
+    Test("a call's start and a taf's message carry this Mac's time zone and its build, as every tafs cloud request does", awaiting: {
         // Dates and times are said where the person is, never in UTC: tafs cloud reads X-Time-Zone, else the account's.
         let before = CloudClient.deviceTimeZone
         CloudClient.deviceTimeZone = { "Pacific/Kiritimati" }
         defer { CloudClient.deviceTimeZone = before }
+        // Talk, and a call's turns in the chat, are offered only from builds that read them: every request says this one.
+        let app = CloudClient.app
+        CloudClient.app = { "macos/16" }
+        defer { CloudClient.app = app }
         let answer = try contract()
         let start = try (answer["start"] as? [String: Any]).unwrap("start")
         let wire = try Answering(body: try (start["answer"] as? [String: Any]).unwrap("start.answer"))
@@ -90,6 +94,9 @@ let tafVoiceRoutesTests: [Test] = [
         try expectEqual(wire.sent.first?.headers["X-Time-Zone"], "Pacific/Kiritimati")
         try expectEqual(client.streamRequest("What's on today?", to: "taf_1")?.headers["X-Time-Zone"], "Pacific/Kiritimati")
         try expectEqual(client.resumeRequest("taf_1", run: "run_1")?.headers["X-Time-Zone"], "Pacific/Kiritimati")
+        try expectEqual(wire.sent.first?.headers["X-Tafs-App"], "macos/16")
+        try expectEqual(client.streamRequest("What's on today?", to: "taf_1")?.headers["X-Tafs-App"], "macos/16")
+        try expectEqual(client.resumeRequest("taf_1", run: "run_1")?.headers["X-Tafs-App"], "macos/16")
         // Every request CloudClient builds sets the zone where it sets the language.
         for file in ["Sources/Core/base/CloudClient.swift", "Sources/Core/coach/Stream.swift"] {
             let source = try String(contentsOf: URL(fileURLWithPath: file), encoding: .utf8)
@@ -97,7 +104,26 @@ let tafVoiceRoutesTests: [Test] = [
             let zone = source.components(separatedBy: "\"X-Time-Zone\": CloudClient.deviceTimeZone(),").count - 1
             try expect(language >= 2, "\(file) read: \(language)")
             try expectEqual(zone, language)
+            let build = source.components(separatedBy: "\"X-Tafs-App\": CloudClient.app()").count - 1
+            try expect(build == language, "\(file): each request with the language says the build (\(build) of \(language))")
         }
+        // Every request a `CloudClient` extension builds says the build too, in any file: each tafs cloud request (KIFF's and
+        // planque's, in their own clients' extensions, never carry it).
+        var built = 0, said = 0
+        let sources = FileManager.default.enumerator(atPath: "Sources")?.compactMap { $0 as? String }.filter { $0.hasSuffix(".swift") } ?? []
+        for file in sources {
+            let source = try String(contentsOf: URL(fileURLWithPath: "Sources/" + file), encoding: .utf8)
+            for section in source.components(separatedBy: "\nextension ").dropFirst() where section.hasPrefix("CloudClient") {
+                let requests = section.components(separatedBy: "HTTPRequest(").count - 1
+                let headers = section.components(separatedBy: "\"X-Tafs-App\": CloudClient.app()").count - 1
+                try expect(headers == requests, "\(file): \(requests) requests, \(headers) say the build")
+                built += requests
+                said += headers
+            }
+        }
+        try expect(built >= 17, "the CloudClient extensions' requests were read: \(built)")
+        // With no bundle build (a test, Core on Linux) it says build 0, below any minimum: never more than this copy reads.
+        try expect(app().hasPrefix("macos/"), "the platform as tafs cloud names it")
     }),
 
     Test("a refused start throws tafs cloud's refusal, with its own line", awaiting: {

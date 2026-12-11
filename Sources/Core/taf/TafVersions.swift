@@ -181,7 +181,7 @@ extension CloudClient {
     func makeLive(of taf: String, version n: Int, assertion: String? = nil) async throws {
         struct Answer: Decodable { let live: Int }
         var headers = ["Authorization": "Bearer \(session.accessToken)", "Accept": "application/json",
-                       "Accept-Language": language, "User-Agent": "tafs-macos"]
+                       "Accept-Language": language, "User-Agent": "tafs-macos", "X-Tafs-App": CloudClient.app()]
         if let assertion { headers[Passkeys.headerName] = assertion }
         let (status, body) = try await transport.send(HTTPRequest(method: "POST", path: KeyAct.installVersion(taf: taf, n: n).path, headers: headers))
         guard (200..<300).contains(status) else { throw CloudRefusal(status: status, body: body) }
@@ -195,7 +195,7 @@ extension CloudClient {
         struct Answer: Decodable { let cancelled: Bool }
         let request = HTTPRequest(method: "DELETE", path: "/v1/tafs/\(Self.escaped(taf))/switching", headers: [
             "Authorization": "Bearer \(session.accessToken)", "Accept": "application/json",
-            "Accept-Language": language, "User-Agent": "tafs-macos",
+            "Accept-Language": language, "User-Agent": "tafs-macos", "X-Tafs-App": CloudClient.app(),
         ])
         let (status, body) = try await transport.send(request)
         guard (200..<300).contains(status) else { throw CloudRefusal(status: status, body: body) }

@@ -158,7 +158,7 @@ extension CloudClient {
     func runsPage(of taf: String, cursor: String?, etag: String?, limit: Int) async throws -> (TafRuns.Page?, String?) {
         let path = "/v1/tafs/\(Self.escaped(taf))/work/runs?limit=\(limit)" + (cursor.map { "&cursor=\(Self.query($0))" } ?? "")
         var headers = ["Authorization": "Bearer \(session.accessToken)", "Accept": "application/json",
-                       "Accept-Language": language, "User-Agent": "tafs-macos"]
+                       "Accept-Language": language, "User-Agent": "tafs-macos", "X-Tafs-App": CloudClient.app()]
         if let etag { headers["If-None-Match"] = etag }
         let (status, body, sent) = try await transport.exchange(HTTPRequest(method: "GET", path: path, headers: headers))
         let tag = sent ?? etag

@@ -17,6 +17,11 @@ struct CloudClient {
     /// changes nothing on the account from a Mac.
     static var deviceTimeZone: () -> String = { TimeZone.current.identifier }
     static let setsNothing: Set<String> = ["/v1/setup"]
+    /// This app and its build, on every request to tafs cloud (`X-Tafs-App: macos/<build>`), as every app says it: tafs
+    /// cloud offers Talk, and a call's turns in the chat, only from the builds that read them. The build is the bundle's
+    /// own (`CFBundleVersion`); with none (a test, the Linux build of Core) it's `0`, below any minimum, so nothing is
+    /// offered that this copy can't read. Never to KIFF or planque. Tests set another app here.
+    static var app: () -> String = { "macos/" + ((Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String) ?? "0") }
 
     /// Reads one route. A refusal throws tafs cloud's code; an answer that isn't the
     /// expected shape is unreadable, never an empty page.
@@ -31,6 +36,7 @@ struct CloudClient {
         var headers = [
             "Authorization": "Bearer \(session.accessToken)", "Accept": "application/json",
             "Accept-Language": language, "X-Time-Zone": CloudClient.deviceTimeZone(), "User-Agent": "tafs-macos",
+            "X-Tafs-App": CloudClient.app(),
         ]
         if Self.setsNothing.contains(path) { headers["X-Time-Zone"] = nil }
         // The client's own headers stay: a caller adds, never replaces (the bearer above all).
@@ -63,6 +69,7 @@ struct CloudClient {
         var headers = [
             "Authorization": "Bearer \(session.accessToken)", "Accept": "application/json", "Content-Type": "application/json",
             "Accept-Language": language, "X-Time-Zone": CloudClient.deviceTimeZone(), "User-Agent": "tafs-macos",
+            "X-Tafs-App": CloudClient.app(),
         ]
         // The client's own headers stay: a caller adds, never replaces (the bearer above all).
         headers.merge(extra) { own, _ in own }
@@ -75,7 +82,8 @@ struct CloudClient {
     /// Sends one `DELETE` and answers its body; a refusal throws `CloudRefusal`, as `post` does.
     func delete(_ path: String) async throws -> Data {
         let headers = ["Authorization": "Bearer \(session.accessToken)", "Accept": "application/json",
-                       "Accept-Language": language, "X-Time-Zone": CloudClient.deviceTimeZone(), "User-Agent": "tafs-macos"]
+                       "Accept-Language": language, "X-Time-Zone": CloudClient.deviceTimeZone(), "User-Agent": "tafs-macos",
+            "X-Tafs-App": CloudClient.app()]
         let (status, body) = try await transport.send(HTTPRequest(method: "DELETE", path: path, headers: headers))
         guard (200..<300).contains(status) else { throw CloudRefusal(status: status, body: body) }
         return body

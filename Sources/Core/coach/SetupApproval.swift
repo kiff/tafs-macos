@@ -95,7 +95,7 @@ extension CloudClient {
         encoder.outputFormatting = [.sortedKeys]
         var request = HTTPRequest(method: "POST", path: path, headers: [
             "Authorization": "Bearer \(session.accessToken)", "Accept": "application/json", "Accept-Language": language,
-            "User-Agent": "tafs-macos", "Content-Type": "application/json",
+            "User-Agent": "tafs-macos", "X-Tafs-App": CloudClient.app(), "Content-Type": "application/json",
         ], body: try encoder.encode(body))
         request.headers["KIFF-Device-Signature"] = try sign(request)
         if let proof { request.headers["Planque-Device-Signature"] = proof }
