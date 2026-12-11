@@ -25,6 +25,9 @@ struct TalkSlot: View {
 /// (`VoiceCalls.talkable`), and only on a taf's chat, never Coach's.
 struct TalkButton: View {
     @Environment(\.words) private var words
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The mockup's slow float (4 s up and down, 3 px), still under Reduce Motion.
+    @State private var floating = false
     @ObservedObject var voice: VoiceCalls
     /// tafs cloud's id for the taf, as the chat's reads send it.
     let cloudID: String
@@ -33,8 +36,18 @@ struct TalkButton: View {
     var body: some View {
         Button { Task { await voice.talk(cloudID: cloudID, name: name) } } label: {
             VStack(spacing: 2) {
-                // At the approved design's size, as the iPhone's (docs/voice.md): `MascotTiming.buttonFrame`.
-                Mascot(size: CGFloat(MascotTiming.buttonFrame))
+                // The Calling face, floating slowly over the chat, at the approved design's size (the shared voice mockup's
+                // Talk, `MascotTiming.buttonFrame`): never the taf's state, and no rings. The app's mascot if it can't be read.
+                if let calling = TafRowMascot.still("calling") {
+                    Image(nsImage: calling).resizable().scaledToFit()
+                        .frame(width: CGFloat(MascotTiming.buttonFrame), height: CGFloat(MascotTiming.buttonFrame))
+                        .offset(y: floating && !reduceMotion ? -3 : 0)
+                        .animation(reduceMotion ? nil : .easeInOut(duration: 2).repeatForever(autoreverses: true), value: floating)
+                        .onAppear { floating = true }
+                        .accessibilityHidden(true)
+                } else {
+                    Mascot(size: CGFloat(MascotTiming.buttonFrame))
+                }
                 Text(words.line("voice.bubble.talk")).font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.ink)
             }
             .contentShape(Rectangle())
@@ -143,6 +156,8 @@ struct VoiceCallScreen: View {
     static let text = Color(red: 0xE9 / 255, green: 0xEC / 255, blue: 0xF3 / 255)
     static let status = Color(red: 0xCF / 255, green: 0xE9 / 255, blue: 0xFF / 255)
     static let soft = Color(red: 0xC9 / 255, green: 0xCE / 255, blue: 0xDE / 255)
+    /// The voice's note, under its label (the mockup's `.vnote`).
+    static let noteText = Color(red: 0x9A / 255, green: 0xA3 / 255, blue: 0xB8 / 255)
     static let end = Color(red: 0xD6 / 255, green: 0x45 / 255, blue: 0x45 / 255)
 
     var body: some View {
@@ -175,8 +190,12 @@ struct VoiceCallScreen: View {
                             .multilineTextAlignment(.center).padding(.top, 6)
                     }
                     if !state.note.isEmpty {
-                        Text(verbatim: state.note).italic().font(.system(size: 13)).foregroundColor(Self.soft)
-                            .multilineTextAlignment(.center).padding(.top, 4)
+                        // The voice's wording of what it heard, never the person's words or what's sent: labelled as its
+                        // note, not sent to the taf (the mockup's call frame, `voice.call.note_label`).
+                        (Text(verbatim: words("voice.call.note_label")).fontWeight(.semibold).foregroundColor(Self.soft)
+                            + Text(verbatim: " ") + Text(verbatim: state.note).italic().foregroundColor(Self.noteText))
+                            .font(.system(size: 13)).multilineTextAlignment(.center).padding(.top, 4)
+                            .accessibilityIdentifier("voice-call.note")
                     }
                     Spacer(minLength: 24)
                     VStack(spacing: 8) {
@@ -271,5 +290,42 @@ struct VoiceAccountGroup: View {
         }
         .modifier(VoiceSurfaces(voice: voice))
         .task { await voice.load() }
+    }
+}
+
+/// A call's turn in the taf's chat (`contracts/voice-call-turns.json`, the mockup's "After the call" frame): the person's
+/// words said in the call in their own bubble on their side, and the voice's full width under its own name
+/// (`voice.turn.voice`), never the taf's, so it never reads as the taf's answer. Each carries the mark that it was said in a
+/// call (`voice.turn.said_in_call`). Plain text: nothing in a spoken turn opens, and it answers no card.
+struct SpokenTurn: View {
+    @Environment(\.words) private var words
+    let message: Thread.Message
+
+    var body: some View {
+        if message.from == "voice" {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: words("voice.turn.voice") + " · " + words("voice.turn.said_in_call"))
+                    .font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.dim)
+                Text(verbatim: message.text).font(.system(size: 15)).foregroundColor(Theme.ink)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("voice-turn")
+        } else {
+            VStack(alignment: .trailing, spacing: 4) {
+                Text(verbatim: words("voice.turn.said_in_call")).font(.system(size: 12)).foregroundColor(Theme.dim)
+                HStack {
+                    Spacer(minLength: 48)
+                    Text(verbatim: message.text).font(.system(size: 15)).foregroundColor(.white)
+                        .textSelection(.enabled)
+                        .padding(.horizontal, 14).padding(.vertical, 10)
+                        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.brand))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("said-turn")
+        }
     }
 }

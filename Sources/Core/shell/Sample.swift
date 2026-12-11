@@ -264,6 +264,8 @@ enum Sample {
 
     /// The sample taf a tafs cloud path names (`/v1/tafs/sample-{key}/…`), and what follows its id.
     static func taf(in path: String) -> (Taf, String)? {
+        // The chat read's ask for a call's turns (`?spoken_turns=1`) doesn't change what a sample taf answers: it has none.
+        let path = path.split(separator: "?", maxSplits: 1).first.map(String.init) ?? path
         guard path.hasPrefix("/v1/tafs/") else { return nil }
         let rest = path.dropFirst("/v1/tafs/".count)
         let id = rest.split(separator: "/", maxSplits: 1).first.map(String.init) ?? ""

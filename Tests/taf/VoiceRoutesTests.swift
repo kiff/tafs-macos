@@ -38,6 +38,31 @@ private func sentJSON(_ request: HTTPRequest?) throws -> [String: String] {
 }
 
 let tafVoiceRoutesTests: [Test] = [
+    Test("the voice's note is drawn with its label, and a call's turns are drawn as said, never as the taf's") {
+        let views = try String(contentsOfFile: "Sources/App/taf/VoiceViews.swift", encoding: .utf8)
+        let note = try views.range(of: "if !state.note.isEmpty {").unwrap("the note's drawing")
+        let drawn = String(views[note.upperBound...].prefix(500))
+        try expect(drawn.contains("words(\"voice.call.note_label\")"), "the label is drawn with the note")
+        try expect(views.contains("words(\"voice.turn.voice\") + \" · \" + words(\"voice.turn.said_in_call\")"), "the voice is named, never the taf")
+        let chat = try String(contentsOfFile: "Sources/App/coach/CoachView.swift", encoding: .utf8)
+        try expect(chat.contains("if message.spoken {\n                    // A call's turn"), "a turn is drawn before the person's and the taf's cases")
+        try expect(chat.contains("spoken: !isCoach"), "only a taf's own chat asks for turns")
+        // Talk floats over the chat's foot, never in the box's row, with room under the last message (the mockup's 72 px).
+        let composer = try chat.range(of: "@ViewBuilder private var composer: some View {").unwrap("the composer")
+        let box = String(chat[composer.upperBound...].prefix(2500))
+        try expect(!box.contains("TalkSlot("), "Talk isn't in the box's row")
+        try expect(chat.contains(".overlay(alignment: .bottomTrailing) {\n            if let talk, !model.isCoach { TalkSlot(target: talk)"), "Talk floats over the chat")
+        try expect(chat.contains(".padding(.bottom, talkRoom)") && chat.contains("static let talkRoom: CGFloat = 72"), "the last message scrolls clear of it, by the mockup's 72")
+        // Talk's face is the Calling still, never the taf's state, bundled and fetched as the rows' stills are.
+        try expect(views.contains("TafRowMascot.still(\"calling\")"), "Talk draws the Calling still")
+        let build = try String(contentsOfFile: "scripts/build.sh", encoding: .utf8)
+        try expect(build.contains("for face in idle working needs-you calling; do"), "the app bundles it")
+        let shared = try String(contentsOfFile: "scripts/shared.sh", encoding: .utf8)
+        try expect(shared.contains("ios/Tafs/Assets.xcassets/mascot-calling.imageset"), "the pin's copy fetches it")
+        try expect(FileManager.default.fileExists(atPath: ".shared/ios/Tafs/Assets.xcassets/mascot-calling.imageset/mascot-calling.png"), "it's at the pin")
+        let words = Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["en"])
+        for key in ["voice.call.note_label", "voice.turn.voice", "voice.turn.said_in_call"] { try expect(words(key) != key, key) }
+    },
     Test("the voice read is GET /v1/me/voice, and consent A as served reads", awaiting: {
         let answer = try contract()
         let wire = try Answering(body: try (answer["consent_read"] as? [String: Any]).unwrap("consent_read"))

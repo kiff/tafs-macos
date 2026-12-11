@@ -12,7 +12,7 @@ With no bundle build it says `macos/0`, below any minimum. Never to KIFF or plan
 | Call | Route | What |
 |---|---|---|
 | `coach()` | `GET /v1/setup` | The account's Coach, or none before Coach is started. A plain read: unlike the phones' first read it sends no time zone, so it changes nothing on the account. |
-| `thread(of:session:)` | `GET /v1/tafs/{id}/conversation[/{session}]` | The chat as one ordered list (`items`): messages, cards and held calls by time; with a session, that chat's alone. A message from a sender the Mac doesn't draw (anything but `owner` and `taf`, a call's `voice` turn among them) is left out (`Thread.Message.senders`), never drawn as the taf's and never a failed read. |
+| `thread(of:session:)` | `GET /v1/tafs/{id}/conversation[/{session}]` | The chat as one ordered list (`items`): messages, cards and held calls by time; with a session, that chat's alone. A taf's own chat asks for a call's turns (`?spoken_turns=1`); Coach's never does, since Coach has no calls. A person's spoken turn (`owner` with `spoken: true`) reads as `said` and the voice's as `voice`, never `owner` or `taf`, so no card answer, wait for the taf's answer, report or run line takes one, and both are drawn as the shared voice mockup's "After the call" frame (`SpokenTurn`). A message from any other sender is left out (`Thread.Message.senders`), never drawn as the taf's and never a failed read. |
 | `chats(of:)` | `GET /v1/tafs/{id}/chats` | Coach's chats (`session`, `started`, `updated`, `title`), each one strictly. |
 | `coachAndTools()` | `GET /v1/setup` | The same read as `coach()`, its answer's `tools` read too: Coach's tools still to give (`CoachTools`, below). Nothing more is sent. |
 | `ConnectionsSource.grants()` | planque, `GET /v1/accounts/{tenant}/grants` | The account's grants, with this device's proof (`Planque-Device-Signature`, no prompt), as Connect apps reads them: what an approval's connection line, a hand-over's tool titles and "Taking shape" read. Only Coach's own chat in the signed-in window reads it, once its cards name a grant or a hand-over lists tools, and again as they change. |
@@ -676,3 +676,9 @@ reads; an approval's answer, state and lines, `replaced`, KIFF's draft and its l
 a drive's card never a question (`ApprovalTests`); a drive's card and its end, read and never answered (`DriveTests`); "Taking shape" (`SetupShapeTests`); Coach's tools
 (`CoachToolsTests`). It writes `build/screenshots/coach-*.png`, `coach-shape-en.png`,
 `coach-replaced-en.png`, `coach-tools-en.png` and `coach-drive.png` among them.
+
+## A call's screen
+
+- **The voice's note** (the relay's `note`) is drawn with its label first, "The voice's note · not sent to your taf"
+  (`voice.call.note_label`), in the mockup's two colours: the note is the voice's wording of what it heard, never the
+  person's words or what was sent.

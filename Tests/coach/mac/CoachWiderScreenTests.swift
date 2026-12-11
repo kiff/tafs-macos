@@ -82,7 +82,7 @@ let coachWiderMacTests: [Test] = [
         let taf = CoachModel(cloud: CloudClient(transport: tafTransport, session: session), taf: Coach(id: "taf-1", name: "Refunds"), sleep: { _ in },
                              proof: { asked += 1; return "t=1,v1=c2ln,d=dev_mac" })
         await taf.load()
-        try expectEqual(tafTransport.sent.map(\.path), ["/v1/tafs/taf-1/conversation"])
+        try expectEqual(tafTransport.sent.map(\.path), ["/v1/tafs/taf-1/conversation?spoken_turns=1"])
         try expectEqual(tafTransport.sent[0].headers["Planque-Device-Signature"], nil)
         try expectEqual(asked, 1)
     }),

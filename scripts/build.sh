@@ -57,8 +57,8 @@ for lang in $(tr -d '[]",:' < .shared/app/strings/languages.json | awk '/shipped
 done
 [ -d "$STRINGS/en" ] || { echo "No words were copied into the app" >&2; exit 1; }
 cp .shared/ios/Shared/Mascot.xcassets/Mascot.imageset/mascot.png "$APP/Contents/Resources/mascot.png"
-# The mascot's stills a taf's row draws for its state (Home.Taf.rowFace), as the iPhone bundles them.
-for face in idle working needs-you; do
+# The mascot's stills a taf's row draws for its state (Home.Taf.rowFace), and Talk's Calling face, as the iPhone bundles them.
+for face in idle working needs-you calling; do
     still=".shared/ios/Tafs/Assets.xcassets/mascot-$face.imageset/mascot-$face.png"
     [ -s "$still" ] || { echo "No $still at the pin: the rows need mascot-$face" >&2; exit 1; }
     cp "$still" "$APP/Contents/Resources/mascot-$face.png"

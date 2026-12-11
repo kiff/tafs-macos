@@ -30,11 +30,19 @@ enum Thread {
         /// lines, drawn under the taf's words, never folded.
         var refused: Refused? = nil
 
-        /// The senders this app draws: the person and the taf. A message from any other (a call's `voice`, or one tafs
-        /// cloud adds later) is left out of the thread, never drawn on the taf's side as its answer, and never a failed read.
-        static let senders: Set<String> = ["owner", "taf"]
+        /// The senders tafs cloud names that this app draws: the person, the taf, and a call's voice
+        /// (`contracts/voice-call-turns.json`). A message from any other (one tafs cloud adds later) is left out of the
+        /// thread, never drawn on the taf's side as its answer, and never a failed read.
+        static let senders: Set<String> = ["owner", "taf", "voice"]
 
+        /// The person's typed words. Their words said in a call are `said`, never `owner`, so nothing that reads the
+        /// person's last typed message (an answer to a card, a wait for the taf's answer) takes a spoken turn for one.
         var fromPerson: Bool { from == "owner" }
+        /// A call's turn (`spoken: true`): the person's words (`said`) or the voice's (`voice`), drawn as said in a call.
+        var spoken: Bool { from == "said" || from == "voice" }
+
+        /// The sender as drawn: an `owner` message marked spoken is the person's words said in a call.
+        static func sender(_ from: String, spoken: Bool) -> String { from == "owner" && spoken ? "said" : from }
         var isNote: Bool { kind == "kickoff" }
         /// The first item of a chat that follows a quiet one (tafs cloud's `continued`): its words as sent, as a divider.
         var isContinued: Bool { kind == "continued" }
@@ -400,7 +408,7 @@ enum Thread {
         enum DriveKeys: String, CodingKey { case id, task, why, words, steps, at }
         enum DriveStepKeys: String, CodingKey { case line, touched }
         enum TouchedKeys: String, CodingKey { case words, taf }
-        enum MessageKeys: String, CodingKey { case id, at, from, kind, text, work, session, attachments, delivered, counted, refused }
+        enum MessageKeys: String, CodingKey { case id, at, from, kind, text, work, session, attachments, delivered, counted, refused, spoken }
         enum RefusedKeys: String, CodingKey { case words, why, next }
         /// A card item is `{key, session, answer?, component: {…}}`: what the agent showed is
         /// under `component`, what tafs cloud keeps about it beside it.
@@ -458,7 +466,10 @@ enum Thread {
                                                    next: ((try? r.decodeIfPresent(String.self, forKey: .next)) ?? nil) ?? "")
                         refused = read.lines.isEmpty ? nil : read
                     }
-                    items.append(.message(Message(id: (try? m.decodeIfPresent(String.self, forKey: .id)) ?? nil, at: at, from: from,
+                    // Only `true` is spoken; anything else, or none, is a typed message.
+                    let spoken = ((try? m.decodeIfPresent(Bool.self, forKey: .spoken)) ?? nil) == true
+                    items.append(.message(Message(id: (try? m.decodeIfPresent(String.self, forKey: .id)) ?? nil, at: at,
+                                                  from: Message.sender(from, spoken: spoken),
                                                   kind: ((try? m.decodeIfPresent(String.self, forKey: .kind)) ?? nil) ?? "message", text: text, work: work,
                                                   session: (try? m.decodeIfPresent(String.self, forKey: .session)) ?? nil,
                                                   // As the iPad's: the files read whole, or none.
@@ -883,8 +894,10 @@ extension CloudClient {
     /// the account's grants and marks each waiting approval or sign-in whose sign-in can't be narrowed
     /// to the job (`wider`, kiff/tafs `markSigns`, `markWider`). Without it, the cards come unmarked.
     /// No `?can=`: this Mac signs no step past connect and cards.
-    func thread(of taf: String, session: String? = nil, proof: String? = nil) async throws -> Thread.Page {
-        try await get("/v1/tafs/\(Self.escaped(taf))/conversation" + (session.map { "/\(Self.escaped($0))" } ?? ""),
+    /// `spoken`: with a call's turns (`?spoken_turns=1`), which this app draws (`SpokenTurn`). Only a taf's own chat has
+    /// calls: Coach has no Talk, so Coach's thread never asks.
+    func thread(of taf: String, session: String? = nil, proof: String? = nil, spoken: Bool = false) async throws -> Thread.Page {
+        try await get("/v1/tafs/\(Self.escaped(taf))/conversation" + (session.map { "/\(Self.escaped($0))" } ?? "") + (spoken ? "?spoken_turns=1" : ""),
                       headers: proof.map { ["Planque-Device-Signature": $0] } ?? [:])
     }
 }
