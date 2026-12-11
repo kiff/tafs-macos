@@ -203,9 +203,10 @@ let tafBatchScreenMacTests: [Test] = [
          {"type":"message","message":{"id":"m4","from":"voice","at":"2026-12-11T09:05:04Z","text":"It's from Acme, asking for a refund on order 4821.","spoken":true}}
         ]}
         """#
-        let chat = CoachModel(cloud: CloudClient(transport: CannedTransport([(200, thread)]), session: Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: nil)),
-                              taf: Coach(id: "taf_cloud_1", name: "Inbox summaries"), sleep: { _ in })
-        await chat.load()
+        // One model per shot, each loaded with its own answer: a shot whose run loop turns lets an earlier view's `.task`
+        // load again, and a shared model's one answer then runs out (the dark shot drew the load error).
+        let turnsChat = { CoachModel(cloud: CloudClient(transport: CannedTransport([(200, thread)]), session: Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: nil)),
+                              taf: Coach(id: "taf_cloud_1", name: "Inbox summaries"), sleep: { _ in }) }
         // The same after a longer chat, more than its window holds, opened at its newest: the room above the thread's end
         // is what keeps the last line clear of Talk.
         var long = (1...6).flatMap { n -> [String] in
@@ -223,6 +224,8 @@ let tafBatchScreenMacTests: [Test] = [
             try shot(TalkSlot(target: TalkTarget(voice: given, cloudID: "taf_cloud_1", name: "Inbox summaries")), "talk", dark: dark)
             try shot(VoiceConsentSheet(voice: asking), "voice-consent", dark: dark)
             try shot(VoiceCallScreen(voice: given).frame(height: 660), "voice-call", width: 460, dark: dark)
+            let chat = turnsChat()
+            await chat.load()
             try shot(CoachView(model: chat, embedded: true, talk: TalkTarget(voice: ready, cloudID: "taf_cloud_1", name: "Inbox summaries")),
                      "chat-turns", width: 620, height: 560, dark: dark)
             let opening = longChat()
