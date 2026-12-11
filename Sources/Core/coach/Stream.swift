@@ -150,6 +150,7 @@ extension CloudClient {
         return HTTPRequest(method: "GET", path: "/v1/tafs/\(Self.escaped(taf))/runs/\(Self.escaped(run))/stream?after=\(max(0, after))", headers: [
             "Authorization": "Bearer \(session.accessToken)", "Accept": "text/event-stream",
             "Accept-Language": language, "X-Time-Zone": CloudClient.deviceTimeZone(), "User-Agent": "tafs-macos",
+            "X-Tafs-App": CloudClient.app(),
         ])
     }
 
@@ -163,6 +164,7 @@ extension CloudClient {
         return HTTPRequest(method: "POST", path: "/v1/tafs/\(Self.escaped(taf))/messages/stream", headers: [
             "Authorization": "Bearer \(session.accessToken)", "Accept": "text/event-stream", "Content-Type": "application/json",
             "Accept-Language": language, "X-Time-Zone": CloudClient.deviceTimeZone(), "User-Agent": "tafs-macos",
+            "X-Tafs-App": CloudClient.app(),
         ], body: body)
     }
 }
