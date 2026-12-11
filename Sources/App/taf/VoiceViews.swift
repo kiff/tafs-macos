@@ -192,7 +192,7 @@ struct VoiceCallScreen: View {
                     if !state.note.isEmpty {
                         // The voice's wording of what it heard, never the person's words or what's sent: labelled as its
                         // note, not sent to the taf (the mockup's call frame, `voice.call.note_label`).
-                        (Text(verbatim: words("voice.call.note_label")).fontWeight(.semibold).foregroundColor(Self.soft)
+                        (Text(verbatim: words.line("voice.call.note_label")).fontWeight(.semibold).foregroundColor(Self.soft)
                             + Text(verbatim: " ") + Text(verbatim: state.note).italic().foregroundColor(Self.noteText))
                             .font(.system(size: 13)).multilineTextAlignment(.center).padding(.top, 4)
                             .accessibilityIdentifier("voice-call.note")
@@ -304,7 +304,7 @@ struct SpokenTurn: View {
     var body: some View {
         if message.from == "voice" {
             VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: words("voice.turn.voice") + " · " + words("voice.turn.said_in_call"))
+                Text(verbatim: words.line("voice.turn.voice") + " · " + words.line("voice.turn.said_in_call"))
                     .font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.dim)
                 Text(verbatim: message.text).font(.system(size: 15)).foregroundColor(Theme.ink)
                     .textSelection(.enabled)
@@ -314,7 +314,7 @@ struct SpokenTurn: View {
             .accessibilityIdentifier("voice-turn")
         } else {
             VStack(alignment: .trailing, spacing: 4) {
-                Text(verbatim: words("voice.turn.said_in_call")).font(.system(size: 12)).foregroundColor(Theme.dim)
+                Text(verbatim: words.line("voice.turn.said_in_call")).font(.system(size: 12)).foregroundColor(Theme.dim)
                 HStack {
                     Spacer(minLength: 48)
                     Text(verbatim: message.text).font(.system(size: 15)).foregroundColor(.white)

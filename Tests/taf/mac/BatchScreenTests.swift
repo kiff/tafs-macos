@@ -16,10 +16,10 @@ private let frameItems: [String] = [
 ]
 
 @MainActor
-private func shot<V: View>(_ view: V, _ name: String, width: CGFloat = 520, dark: Bool) throws {
+private func shot<V: View>(_ view: V, _ name: String, width: CGFloat = 520, height fixed: CGFloat? = nil, dark: Bool) throws {
     let words = Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["en"])
     let drawn = view.padding(20).frame(width: width, alignment: .topLeading).background(Theme.background).environment(\.words, words)
-    let height = max(120, ceil(NSHostingView(rootView: drawn).fittingSize.height))
+    let height = fixed ?? max(120, ceil(NSHostingView(rootView: drawn).fittingSize.height))
     guard let bitmap = Snapshot.bitmap(of: drawn, size: CGSize(width: width, height: height), dark: dark),
           let png = Snapshot.png(bitmap) else { throw Failure(description: "no PNG for \(name)") }
     let folder = URL(fileURLWithPath: "build/screenshots")
@@ -99,7 +99,7 @@ let tafBatchScreenMacTests: [Test] = [
         // The stills as the app bundles them (build.sh), from the pin.
         let folder = URL(fileURLWithPath: "build/mascot-stills")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        for face in ["idle", "working", "needs-you"] {
+        for face in ["idle", "working", "needs-you", "calling"] {
             let still = folder.appendingPathComponent("mascot-\(face).png")
             try? FileManager.default.removeItem(at: still)
             try FileManager.default.copyItem(at: URL(fileURLWithPath: ".shared/ios/Tafs/Assets.xcassets/mascot-\(face).imageset/mascot-\(face).png"), to: still)
@@ -144,13 +144,41 @@ let tafBatchScreenMacTests: [Test] = [
         given.surfaceShown(taf: "taf_cloud_1")
         await given.talk(cloudID: "taf_cloud_1", name: "Inbox summaries")
         try expect(given.call != nil, "the call is open")
-        // The relay answers: the socket opens and says it's listening, as in frame 11b.
+        // The relay answers: the socket opens and says it's listening, as in frame 11b, with the voice's note, labelled.
         dialer.listener?.lineOpened()
         dialer.listener?.lineText(#"{"type":"state","state":"listening"}"#)
+        dialer.listener?.lineText(#"{"type":"note","text":"checking your inbox"}"#)
+        // Talk's Calling still, as the app bundles it (build.sh), from the pin.
+        let stills = URL(fileURLWithPath: "build/mascot-stills")
+        try FileManager.default.createDirectory(at: stills, withIntermediateDirectories: true)
+        let calling = stills.appendingPathComponent("mascot-calling.png")
+        try? FileManager.default.removeItem(at: calling)
+        try FileManager.default.copyItem(at: URL(fileURLWithPath: ".shared/ios/Tafs/Assets.xcassets/mascot-calling.imageset/mascot-calling.png"), to: calling)
+        let keptStills = TafRowMascot.folder
+        TafRowMascot.folder = stills
+        defer { TafRowMascot.folder = keptStills }
+        // A taf's chat after a call, as the mockup's "After the call", with Talk floating over its foot: a voice that's
+        // ready to call (not the one in a call), and the chat's own read.
+        let ready = try voice("consent_given", dialer: QuietDialer())
+        await ready.load()
+        ready.surfaceShown(taf: "taf_cloud_1")
+        let thread = #"""
+        {"items":[
+         {"type":"message","message":{"id":"m1","from":"owner","at":"2026-12-11T09:00:00Z","text":"What came in this afternoon?"}},
+         {"type":"message","message":{"id":"m2","from":"taf","at":"2026-12-11T09:00:05Z","text":"Three new emails: one refund, two invoices."}},
+         {"type":"message","message":{"id":"m3","from":"owner","at":"2026-12-11T09:05:00Z","text":"Read me the refund one.","spoken":true}},
+         {"type":"message","message":{"id":"m4","from":"voice","at":"2026-12-11T09:05:04Z","text":"It's from Acme, asking for a refund on order 4821.","spoken":true}}
+        ]}
+        """#
+        let chat = CoachModel(cloud: CloudClient(transport: CannedTransport([(200, thread)]), session: Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: nil)),
+                              taf: Coach(id: "taf_cloud_1", name: "Inbox summaries"), sleep: { _ in })
+        await chat.load()
         for dark in [false, true] {
             try shot(TalkSlot(target: TalkTarget(voice: given, cloudID: "taf_cloud_1", name: "Inbox summaries")), "talk", dark: dark)
             try shot(VoiceConsentSheet(voice: asking), "voice-consent", dark: dark)
             try shot(VoiceCallScreen(voice: given).frame(height: 660), "voice-call", width: 460, dark: dark)
+            try shot(CoachView(model: chat, embedded: true, talk: TalkTarget(voice: ready, cloudID: "taf_cloud_1", name: "Inbox summaries")),
+                     "chat-turns", width: 620, height: 560, dark: dark)
             try shot(VoiceAboutSheet(voice: given) {}, "voice-about", dark: dark)
             try shot(VoiceAccountGroup(voice: given), "account-voice", dark: dark)
         }
