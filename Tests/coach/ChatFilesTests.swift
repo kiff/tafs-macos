@@ -122,19 +122,25 @@ let coachFileTests: [Test] = [
         let messages = read.items.compactMap { item -> Thread.Message? in if case .message(let m, _) = item { return m } else { return nil } }
         try expectEqual(messages.map(\.attachments), [[attachedRef], [], []])
     },
-    Test("a message from a sender the Mac doesn't draw (a call's voice) is left out of the thread, never drawn as the taf's") {
+    Test("a call's turns read as their own senders, said and voice, never the person's typed words or the taf's; an unknown sender is left out") {
         let page = #"""
         {"items":[
          {"type":"message","message":{"id":"m1","from":"owner","text":"Hello!","spoken":true}},
          {"type":"message","message":{"id":"m2","from":"voice","text":"Hi, I'm Rae.","spoken":true}},
          {"type":"message","message":{"id":"m3","from":"taf","text":"Done."}},
-         {"type":"message","message":{"id":"m4","from":"someone_new","text":"?"}}
+         {"type":"message","message":{"id":"m4","from":"someone_new","text":"?"}},
+         {"type":"message","message":{"id":"m5","from":"owner","text":"Typed.","spoken":false}}
         ]}
         """#
         let read = try JSONDecoder().decode(Thread.Page.self, from: Data(page.utf8))
         let messages = read.items.compactMap { item -> Thread.Message? in if case .message(let m, _) = item { return m } else { return nil } }
-        try expectEqual(messages.map(\.id), ["m1", "m3"])
-        try expectEqual(Thread.Message.senders, ["owner", "taf"])
+        try expectEqual(messages.map(\.id), ["m1", "m2", "m3", "m5"])
+        try expectEqual(messages.map(\.from), ["said", "voice", "taf", "owner"])
+        try expectEqual(messages.map(\.spoken), [true, true, false, false])
+        try expectEqual(messages.map(\.fromPerson), [false, false, false, true])
+        try expect(!AnswerReport.can(messages[1]), "the voice's words are never reported as the taf's answer")
+        try expect(messages[1].runLines.above == nil && messages[1].refusedLines == nil, "nor carry a run's lines")
+        try expectEqual(Thread.Message.senders, ["owner", "taf", "voice"])
     },
     Test("a message of files alone is the one sent only with the same files: an earlier one with others isn't taken for it") {
         let page = #"""

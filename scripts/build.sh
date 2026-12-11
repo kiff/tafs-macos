@@ -63,6 +63,10 @@ for face in idle working needs-you; do
     [ -s "$still" ] || { echo "No $still at the pin: the rows need mascot-$face" >&2; exit 1; }
     cp "$still" "$APP/Contents/Resources/mascot-$face.png"
 done
+# Talk's face, the Calling still (the shared voice mockup's Talk), as the iPhone bundles it.
+calling=".shared/ios/Tafs/Assets.xcassets/mascot-calling.imageset/mascot-calling.png"
+[ -s "$calling" ] || { echo "No $calling at the pin: Talk needs mascot-calling" >&2; exit 1; }
+cp "$calling" "$APP/Contents/Resources/mascot-calling.png"
 # The app's icon: the iPad's artwork on macOS's icon grid (App/AppIcon.png, 1024 square), at
 # every size Finder and the Dock ask for. Info.plist names it (CFBundleIconFile).
 SET="$OUT/tafs.iconset"

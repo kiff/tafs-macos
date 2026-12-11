@@ -16,12 +16,45 @@ private let frameItems: [String] = [
 ]
 
 @MainActor
-private func shot<V: View>(_ view: V, _ name: String, width: CGFloat = 520, dark: Bool) throws {
+private func shot<V: View>(_ view: V, _ name: String, width: CGFloat = 520, height fixed: CGFloat? = nil, dark: Bool) throws {
     let words = Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["en"])
     let drawn = view.padding(20).frame(width: width, alignment: .topLeading).background(Theme.background).environment(\.words, words)
-    let height = max(120, ceil(NSHostingView(rootView: drawn).fittingSize.height))
+    let height = fixed ?? max(120, ceil(NSHostingView(rootView: drawn).fittingSize.height))
     guard let bitmap = Snapshot.bitmap(of: drawn, size: CGSize(width: width, height: height), dark: dark),
           let png = Snapshot.png(bitmap) else { throw Failure(description: "no PNG for \(name)") }
+    let folder = URL(fileURLWithPath: "build/screenshots")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try png.write(to: folder.appendingPathComponent("batch15-\(name)\(dark ? "-dark" : "").png"))
+}
+
+/// A screen drawn as it opens: in a window off screen, awaited between layouts (not the run loop turned inside the
+/// test, which can't run the screen's own loading), until `ready` has held for half a second, so a chat that loads
+/// itself and follows its messages to the end is drawn there.
+@MainActor private func openedShot<V: View>(_ view: V, _ name: String, width: CGFloat, height: CGFloat, dark: Bool,
+                                 ready: () -> Bool) async throws {
+    let words = Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["en"])
+    let drawn = view.padding(20).frame(width: width, height: height, alignment: .topLeading).background(Theme.background)
+        .environment(\.words, words)
+    let host = NSHostingView(rootView: drawn)
+    host.frame = CGRect(x: 0, y: 0, width: width, height: height)
+    host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    _ = NSApplication.shared
+    let window = NSWindow(contentRect: CGRect(x: -10_000, y: -10_000, width: width, height: height),
+                          styleMask: .borderless, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = host
+    defer { window.contentView = nil; window.close() }
+    var held = 0
+    for _ in 0..<200 where held < 10 {
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(nanoseconds: 50_000_000)
+        held = ready() ? held + 1 : 0
+    }
+    guard held >= 10 else { throw Failure(description: "\(name) never finished opening") }
+    host.layoutSubtreeIfNeeded()
+    guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { throw Failure(description: "no bitmap for \(name)") }
+    host.cacheDisplay(in: host.bounds, to: bitmap)
+    guard let png = Snapshot.png(bitmap) else { throw Failure(description: "no PNG for \(name)") }
     let folder = URL(fileURLWithPath: "build/screenshots")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     try png.write(to: folder.appendingPathComponent("batch15-\(name)\(dark ? "-dark" : "").png"))
@@ -99,7 +132,7 @@ let tafBatchScreenMacTests: [Test] = [
         // The stills as the app bundles them (build.sh), from the pin.
         let folder = URL(fileURLWithPath: "build/mascot-stills")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        for face in ["idle", "working", "needs-you"] {
+        for face in ["idle", "working", "needs-you", "calling"] {
             let still = folder.appendingPathComponent("mascot-\(face).png")
             try? FileManager.default.removeItem(at: still)
             try FileManager.default.copyItem(at: URL(fileURLWithPath: ".shared/ios/Tafs/Assets.xcassets/mascot-\(face).imageset/mascot-\(face).png"), to: still)
@@ -144,13 +177,63 @@ let tafBatchScreenMacTests: [Test] = [
         given.surfaceShown(taf: "taf_cloud_1")
         await given.talk(cloudID: "taf_cloud_1", name: "Inbox summaries")
         try expect(given.call != nil, "the call is open")
-        // The relay answers: the socket opens and says it's listening, as in frame 11b.
+        // The relay answers: the socket opens and says it's listening, as in frame 11b, with the voice's note, labelled.
         dialer.listener?.lineOpened()
         dialer.listener?.lineText(#"{"type":"state","state":"listening"}"#)
+        dialer.listener?.lineText(#"{"type":"note","text":"checking your inbox"}"#)
+        // Talk's Calling still, as the app bundles it (build.sh), from the pin.
+        let stills = URL(fileURLWithPath: "build/mascot-stills")
+        try FileManager.default.createDirectory(at: stills, withIntermediateDirectories: true)
+        let calling = stills.appendingPathComponent("mascot-calling.png")
+        try? FileManager.default.removeItem(at: calling)
+        try FileManager.default.copyItem(at: URL(fileURLWithPath: ".shared/ios/Tafs/Assets.xcassets/mascot-calling.imageset/mascot-calling.png"), to: calling)
+        let keptStills = TafRowMascot.folder
+        TafRowMascot.folder = stills
+        defer { TafRowMascot.folder = keptStills }
+        // A taf's chat after a call, as the mockup's "After the call", with Talk floating over its foot: a voice that's
+        // ready to call (not the one in a call), and the chat's own read.
+        let ready = try voice("consent_given", dialer: QuietDialer())
+        await ready.load()
+        ready.surfaceShown(taf: "taf_cloud_1")
+        let thread = #"""
+        {"items":[
+         {"type":"message","message":{"id":"m1","from":"owner","at":"2026-12-11T09:00:00Z","text":"What came in this afternoon?"}},
+         {"type":"message","message":{"id":"m2","from":"taf","at":"2026-12-11T09:00:05Z","text":"Three new emails: one refund, two invoices."}},
+         {"type":"message","message":{"id":"m3","from":"owner","at":"2026-12-11T09:05:00Z","text":"Read me the refund one.","spoken":true}},
+         {"type":"message","message":{"id":"m4","from":"voice","at":"2026-12-11T09:05:04Z","text":"It's from Acme, asking for a refund on order 4821.","spoken":true}}
+        ]}
+        """#
+        // One model per shot, each loaded with its own answer: a shot whose run loop turns lets an earlier view's `.task`
+        // load again, and a shared model's one answer then runs out (the dark shot drew the load error).
+        let turnsChat = { CoachModel(cloud: CloudClient(transport: CannedTransport([(200, thread)]), session: Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: nil)),
+                              taf: Coach(id: "taf_cloud_1", name: "Inbox summaries"), sleep: { _ in }) }
+        // The same after a longer chat, more than its window holds, opened at its newest: the room above the thread's end
+        // is what keeps the last line clear of Talk.
+        var long = (1...6).flatMap { n -> [String] in
+            [#"{"type":"message","message":{"id":"t\#(n)a","from":"owner","at":"2026-12-11T08:\#(10 + n):00Z","text":"Anything new on invoice \#(4800 + n)?"}}"#,
+             #"{"type":"message","message":{"id":"t\#(n)b","from":"taf","at":"2026-12-11T08:\#(10 + n):05Z","text":"Invoice \#(4800 + n) was paid this morning, and the receipt is filed with the others in Finance."}}"#]
+        }
+        long += [#"{"type":"message","message":{"id":"m3","from":"owner","at":"2026-12-11T09:05:00Z","text":"Read me the refund one.","spoken":true}}"#,
+                 #"{"type":"message","message":{"id":"m4","from":"voice","at":"2026-12-11T09:05:04Z","text":"It's from Acme, asking for a refund on order 4821. They say the parcel came damaged, and they'd like the money back rather than a new one.","spoken":true}}"#]
+        let longChat = { CoachModel(cloud: CloudClient(transport: CannedTransport([(200, #"{"items":["# + long.joined(separator: ",") + "]}")]),
+                                                     session: Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: nil)),
+                                  taf: Coach(id: "taf_cloud_1", name: "Inbox summaries"), sleep: { _ in }) }
+        // Not loaded here: the chat's own `.task` loads it, as when it opens, so its messages arrive and it follows them to
+        // the end (the shot turns the run loop until they have).
         for dark in [false, true] {
             try shot(TalkSlot(target: TalkTarget(voice: given, cloudID: "taf_cloud_1", name: "Inbox summaries")), "talk", dark: dark)
             try shot(VoiceConsentSheet(voice: asking), "voice-consent", dark: dark)
             try shot(VoiceCallScreen(voice: given).frame(height: 660), "voice-call", width: 460, dark: dark)
+            let chat = turnsChat()
+            await chat.load()
+            try shot(CoachView(model: chat, embedded: true, talk: TalkTarget(voice: ready, cloudID: "taf_cloud_1", name: "Inbox summaries")),
+                     "chat-turns", width: 620, height: 560, dark: dark)
+            let opening = longChat()
+            try await openedShot(CoachView(model: opening, embedded: true, talk: TalkTarget(voice: ready, cloudID: "taf_cloud_1", name: "Inbox summaries")),
+                                 "chat-long", width: 620, height: 560, dark: dark) {
+                if case .loaded = opening.state { return true }
+                return false
+            }
             try shot(VoiceAboutSheet(voice: given) {}, "voice-about", dark: dark)
             try shot(VoiceAccountGroup(voice: given), "account-voice", dark: dark)
         }

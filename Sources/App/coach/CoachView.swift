@@ -310,7 +310,7 @@ final class CoachModel: ObservableObject {
         var signed: String?
         if trial { return try await cloud.trialThread(of: coach.id) }
         if isCoach, let make = proof { signed = await make() }
-        return try await cloud.thread(of: coach.id, session: isCoach ? chat : nil, proof: signed)
+        return try await cloud.thread(of: coach.id, session: isCoach ? chat : nil, proof: signed, spoken: !isCoach)
     }
 
     /// A new conversation, as the iPad's `newSetupChat`: nothing in it until its first message.
@@ -1458,6 +1458,9 @@ struct CoachView: View {
     var extras: TafChatExtras? = nil
     /// Talk with this chat's taf, beside the microphone (a taf's chat only, never Coach's).
     var talk: TalkTarget? = nil
+    /// The room under a taf's chat's last message for Talk floating over it (the mockup's 72 px); none on Coach's.
+    var talkRoom: CGFloat { talk != nil && !model.isCoach ? CoachView.talkRoom : 0 }
+    static let talkRoom: CGFloat = 72
     @State private var scrollFold = ScrollFold()
     /// Whether the thread follows what arrives, and its ↓ (the iPad's `atBottom`, `following`, `unseen`).
     @State private var follow = ChatFollow()
@@ -1491,8 +1494,10 @@ struct CoachView: View {
         .task(id: model.named) { await model.readNamed() }
     }
 
-    /// The conversation, with its title row above and its message box below.
+    /// The conversation, with its title row above and its message box below: below it, not an inset over it. On macOS 12
+    /// a scroll to the end ignores a bottom inset, so a box laid over the conversation hid its newest lines and Talk's room.
     private var chat: some View {
+        VStack(spacing: 0) {
         Group {
             // A taf's chat with nothing in it yet is its empty thread, never Coach mode's start.
             if model.isEmpty, !embedded {
@@ -1520,7 +1525,13 @@ struct CoachView: View {
                 }
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { composer }
+        // Talk floats over the chat's foot, above the box, as the shared voice mockup's chat frames: no band of its own, and
+        // the chat scrolls under it (`talkRoom`).
+        .overlay(alignment: .bottomTrailing) {
+            if let talk, !model.isCoach { TalkSlot(target: talk).padding(.trailing, 14).padding(.bottom, 8) }
+        }
+        composer
+        }
         .task { await model.load() }
         .sheet(item: Binding(get: { model.consent }, set: { if $0 == nil { model.declineAI() } })) { consent in
             consentSheet(consent)
@@ -1681,6 +1692,9 @@ struct CoachView: View {
                         }
                     }
                 }
+                // Talk's room, above the end the chat scrolls to: at its newest, the last message ends above Talk, and only
+                // scrolled up does text pass under it (the shared voice mockup's "After the call").
+                Color.clear.frame(height: talkRoom)
                 // The thread's end: where the ↓ goes, and whether it shows.
                 Color.clear.frame(height: 1).id(Self.threadEnd)
                     .background(GeometryReader { end in
@@ -1807,7 +1821,6 @@ struct CoachView: View {
                     if model.filesTarget != nil { AttachButton(model: model) }
                     Spacer()
                     // Speak instead of typing, as the iPad's: the words wait in the box, unsent.
-                    if let talk, !model.isCoach { TalkSlot(target: talk) }
                     if let dictation {
                         MicButton(dictation: dictation, text: $model.draft, hints: hints.isEmpty ? Dictating.hints(tafs: []) : hints)
                     }
@@ -2143,7 +2156,10 @@ struct CoachView: View {
                 .accessibilityElement(children: .combine)
             } else {
                 // The words are a person's or the model's: plain text, never a line of the app's.
-                if message.fromPerson {
+                if message.spoken {
+                    // A call's turn: the person's or the voice's, marked as said in a call; the voice's never as the taf's.
+                    SpokenTurn(message: message)
+                } else if message.fromPerson {
                     // The person's words on the brand's gradient, then the files sent with them.
                     VStack(alignment: .trailing, spacing: 6) {
                         if !message.text.isEmpty {

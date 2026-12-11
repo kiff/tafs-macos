@@ -132,7 +132,7 @@ let tafScreenTests: [Test] = [
     Test("a taf's chat reads that taf's conversation, without asking which taf is Coach", awaiting: { @MainActor in
         let (_, chat, transport) = try await make([(200, tafThread)])
         try expectEqual(transport.sent.map(\.method), ["GET"])
-        try expect(transport.sent[0].path.removingPercentEncoding == "/v1/tafs/taf-1/conversation", "read \(transport.sent[0].path)")
+        try expect(transport.sent[0].path.removingPercentEncoding == "/v1/tafs/taf-1/conversation?spoken_turns=1", "read \(transport.sent[0].path)")
         guard case .loaded(let coach, _) = chat.state else { throw Failure(description: "not loaded") }
         try expectEqual(coach.id, "taf-1")
     }),
