@@ -36,18 +36,26 @@ struct TalkButton: View {
     var body: some View {
         Button { Task { await voice.talk(cloudID: cloudID, name: name) } } label: {
             VStack(spacing: 2) {
-                // The Calling face, floating slowly over the chat, at the approved design's size (the shared voice mockup's
-                // Talk, `MascotTiming.buttonFrame`): never the taf's state, and no rings. The app's mascot if it can't be read.
-                if let calling = TafRowMascot.still("calling") {
-                    Image(nsImage: calling).resizable().scaledToFit()
-                        .frame(width: CGFloat(MascotTiming.buttonFrame), height: CGFloat(MascotTiming.buttonFrame))
-                        .offset(y: floating && !reduceMotion ? -3 : 0)
-                        .animation(reduceMotion ? nil : .easeInOut(duration: 2).repeatForever(autoreverses: true), value: floating)
-                        .onAppear { floating = true }
-                        .accessibilityHidden(true)
-                } else {
-                    Mascot(size: CGFloat(MascotTiming.buttonFrame))
+                // The Calling face, floating slowly, never the taf's state and no rings, in the shared voice mockup's round
+                // face (`.talk .face`): 46 points in a 56-point circle of the panel's colour, with a 1-point line and a
+                // shadow, as on the iPhone, so it reads over the chat scrolling under it. The app's mascot if it can't be read.
+                Group {
+                    if let calling = TafRowMascot.still("calling") {
+                        Image(nsImage: calling).resizable().scaledToFit()
+                            .frame(width: CGFloat(MascotTiming.buttonFace), height: CGFloat(MascotTiming.buttonFace))
+                            .offset(y: floating && !reduceMotion ? -3 : 0)
+                            .animation(reduceMotion ? nil : .easeInOut(duration: 2).repeatForever(autoreverses: true), value: floating)
+                            .onAppear { floating = true }
+                            .accessibilityHidden(true)
+                    } else {
+                        Mascot(size: CGFloat(MascotTiming.buttonFace))
+                    }
                 }
+                .frame(width: CGFloat(MascotTiming.buttonFrame), height: CGFloat(MascotTiming.buttonFrame))
+                .background(Circle().fill(Theme.panel))
+                .overlay(Circle().stroke(Theme.line))
+                .clipShape(Circle())
+                .shadow(color: .black.opacity(0.12), radius: 6, y: 4)
                 Text(words.line("voice.bubble.talk")).font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.ink)
             }
             .contentShape(Rectangle())

@@ -1689,6 +1689,9 @@ struct CoachView: View {
                         }
                     }
                 }
+                // Talk's room, above the end the chat scrolls to: at its newest, the last message ends above Talk, and only
+                // scrolled up does text pass under it (the shared voice mockup's "After the call").
+                Color.clear.frame(height: talkRoom)
                 // The thread's end: where the ↓ goes, and whether it shows.
                 Color.clear.frame(height: 1).id(Self.threadEnd)
                     .background(GeometryReader { end in
@@ -1696,8 +1699,6 @@ struct CoachView: View {
                     })
             }
             .padding(.horizontal, Look.inset).padding(.vertical, 18)
-            // Room under the last message for Talk floating over the chat's foot, so the last line scrolls clear of it.
-            .padding(.bottom, talkRoom)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(GeometryReader { drawn in
                 Color.clear.preference(key: ThreadTop.self, value: drawn.frame(in: .named(ThreadTop.space)).minY)

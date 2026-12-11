@@ -197,7 +197,10 @@ let tafVoiceSessionTests: [Test] = [
         // The sizes come from MascotTiming, the iPhone's numbers, never a literal.
         try expectEqual(MascotTiming.buttonFrame, 56)
         try expectEqual(MascotTiming.callFrame, 220)
-        try expect(try body("TalkButton").contains("Mascot(size: CGFloat(MascotTiming.buttonFrame))"), "Talk at buttonFrame")
+        // Talk's face at buttonFace (46) inside its round plate at buttonFrame (56), the mockup's `.talk .face`.
+        try expect(try body("TalkButton").contains("Mascot(size: CGFloat(MascotTiming.buttonFace))"), "Talk's face at buttonFace")
+        try expect(try body("TalkButton").contains(".frame(width: CGFloat(MascotTiming.buttonFrame), height: CGFloat(MascotTiming.buttonFrame))"),
+                   "its plate at buttonFrame")
         try expect(try body("VoiceCallScreen").contains("Mascot(size: CGFloat(MascotTiming.callFrame))"), "the call at callFrame")
         for name in ["TalkButton", "VoiceCallScreen"] {
             try expect(try body(name).range(of: #"Mascot\(size: [0-9]"#, options: .regularExpression) == nil, "\(name): no literal size")

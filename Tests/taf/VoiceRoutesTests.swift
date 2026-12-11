@@ -52,9 +52,15 @@ let tafVoiceRoutesTests: [Test] = [
         let box = String(chat[composer.upperBound...].prefix(2500))
         try expect(!box.contains("TalkSlot("), "Talk isn't in the box's row")
         try expect(chat.contains(".overlay(alignment: .bottomTrailing) {\n            if let talk, !model.isCoach { TalkSlot(target: talk)"), "Talk floats over the chat")
-        try expect(chat.contains(".padding(.bottom, talkRoom)") && chat.contains("static let talkRoom: CGFloat = 72"), "the last message scrolls clear of it, by the mockup's 72")
+        try expect(chat.contains("Color.clear.frame(height: talkRoom)\n                // The thread's end: where the ↓ goes, and whether it shows.\n                Color.clear.frame(height: 1).id(Self.threadEnd)")
+                   && !chat.contains(".padding(.bottom, talkRoom)") && chat.contains("static let talkRoom: CGFloat = 72"), "the last message scrolls clear of it, by the mockup's 72")
         // Talk's face is the Calling still, never the taf's state, bundled and fetched as the rows' stills are.
         try expect(views.contains("TafRowMascot.still(\"calling\")"), "Talk draws the Calling still")
+        // In the mockup's round face, as on the iPhone: the panel's circle, its line and its shadow.
+        for face in [".frame(width: CGFloat(MascotTiming.buttonFrame), height: CGFloat(MascotTiming.buttonFrame))\n                .background(Circle().fill(Theme.panel))",
+                     ".overlay(Circle().stroke(Theme.line))", ".clipShape(Circle())", ".shadow(color: .black.opacity(0.12), radius: 6, y: 4)"] {
+            try expect(views.contains(face), "Talk's round face: \(face)")
+        }
         let build = try String(contentsOfFile: "scripts/build.sh", encoding: .utf8)
         try expect(build.contains("cp \"$calling\" \"$APP/Contents/Resources/mascot-calling.png\""), "the app bundles it")
         let shared = try String(contentsOfFile: "scripts/shared.sh", encoding: .utf8)
