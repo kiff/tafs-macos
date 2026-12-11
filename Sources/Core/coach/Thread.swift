@@ -30,6 +30,10 @@ enum Thread {
         /// lines, drawn under the taf's words, never folded.
         var refused: Refused? = nil
 
+        /// The senders this app draws: the person and the taf. A message from any other (a call's `voice`, or one tafs
+        /// cloud adds later) is left out of the thread, never drawn on the taf's side as its answer, and never a failed read.
+        static let senders: Set<String> = ["owner", "taf"]
+
         var fromPerson: Bool { from == "owner" }
         var isNote: Bool { kind == "kickoff" }
         /// The first item of a chat that follows a quiet one (tafs cloud's `continued`): its words as sent, as a divider.
@@ -427,7 +431,7 @@ enum Thread {
                 switch type {
                 case "message":
                     guard let m = try? item.nestedContainer(keyedBy: MessageKeys.self, forKey: .message),
-                          let from = try? m.decode(String.self, forKey: .from),
+                          let from = try? m.decode(String.self, forKey: .from), Message.senders.contains(from),
                           let text = try? m.decode(String.self, forKey: .text) else { continue }
                     let at = ((try? m.decodeIfPresent(String.self, forKey: .at)) ?? nil).flatMap(Thread.time)
                     var work: Work?

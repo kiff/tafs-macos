@@ -122,6 +122,20 @@ let coachFileTests: [Test] = [
         let messages = read.items.compactMap { item -> Thread.Message? in if case .message(let m, _) = item { return m } else { return nil } }
         try expectEqual(messages.map(\.attachments), [[attachedRef], [], []])
     },
+    Test("a message from a sender the Mac doesn't draw (a call's voice) is left out of the thread, never drawn as the taf's") {
+        let page = #"""
+        {"items":[
+         {"type":"message","message":{"id":"m1","from":"owner","text":"Hello!","spoken":true}},
+         {"type":"message","message":{"id":"m2","from":"voice","text":"Hi, I'm Rae.","spoken":true}},
+         {"type":"message","message":{"id":"m3","from":"taf","text":"Done."}},
+         {"type":"message","message":{"id":"m4","from":"someone_new","text":"?"}}
+        ]}
+        """#
+        let read = try JSONDecoder().decode(Thread.Page.self, from: Data(page.utf8))
+        let messages = read.items.compactMap { item -> Thread.Message? in if case .message(let m, _) = item { return m } else { return nil } }
+        try expectEqual(messages.map(\.id), ["m1", "m3"])
+        try expectEqual(Thread.Message.senders, ["owner", "taf"])
+    },
     Test("a message of files alone is the one sent only with the same files: an earlier one with others isn't taken for it") {
         let page = #"""
         {"items":[{"type":"message","message":{"id":"m1","from":"owner","text":"","at":"2026-11-14T18:00:10Z","attachments":[{"id":"att_0","kind":"pdf","media_type":"application/pdf","name":"Old.pdf","size":10}]}}]}
