@@ -48,15 +48,23 @@ SAID = re.compile(
 )
 WORD = re.compile(r"(?:^|(?<=[^\w-]))[a-z0-9]+(?:-[a-z0-9]+)*(?=[^\w-]|$)")
 SELF, OWNERS = "scripts/public-text.sh", ".github/CODEOWNERS"
+# The most parts a name may have: every name on the list has two or fewer; this leaves room to spare.
+RUN_PARTS = 8
 
 
 def named(path, line):
     if SAID.search(line):
         return True
     for w in WORD.finditer(line.lower()):
-        h = hashlib.sha256(w.group().encode()).hexdigest()[:16]
-        if path != OWNERS and (h in NAMES or h in LOGINS):
-            return True
+        # Any run of a word's parts joined by "-": a name inside a longer hyphenated word ("<name>-like", "pre-<name>") is
+        # still that name, as tafs's check reads it. A run is at most RUN_PARTS parts, so a word of many parts costs a few
+        # hashes a part, never its square.
+        parts = w.group().split("-")
+        for i in range(len(parts)):
+            for j in range(i + 1, min(len(parts), i + RUN_PARTS) + 1):
+                h = hashlib.sha256("-".join(parts[i:j]).encode()).hexdigest()[:16]
+                if path != OWNERS and (h in NAMES or h in LOGINS):
+                    return True
     return False
 
 
@@ -72,6 +80,10 @@ PLANTED = [  # (path, line, whether it must fail)
     ("a.md", "the owner, 3 December", True),
     ("a.md", "tafs cloud's words, read at 4:30 PM", False),
     ("a.md", "planted-laneway and replanted-lane are other words", False),
+    ("a.md", "a planted-lane-like layout", True),
+    ("a.md", "pre-planted-lane", True),
+    ("a.md", "a-planted-lane-b", True),
+    ("a.md", "planted-lanes, planted-cake and a lane alone", False),
     (OWNERS, "* @planted-lane", False),
     ("a.md", "as the PM 20:12 said", True),
     ("a.md", "(its read on #12)", True),
@@ -94,6 +106,12 @@ PLANTED = [  # (path, line, whether it must fail)
     ("a.md", "the app's core: rules for 3 screens", False),
 ]
 wrong = [p for p in PLANTED if named(p[0], p[1]) != p[2]]
+# A word of 20,000 parts with a name deep inside: found, and in well under 5 s (a run is at most RUN_PARTS parts).
+import time
+started = time.monotonic()
+deep = "-".join(["x"] * 10000 + ["planted-lane"] + ["y"] * 10000)
+if not named("a.md", deep) or time.monotonic() - started > 5:
+    wrong.append(("a.md", "a 20,000-part word with a name deep inside", True))
 if wrong:
     print("The public-text check itself is broken: these planted lines came out wrong:")
     print("\n".join(f"{p}: {l} (should {'fail' if f else 'pass'})" for p, l, f in wrong))
