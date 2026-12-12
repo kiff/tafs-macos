@@ -35,7 +35,9 @@ private final class Cloud: Transport, @unchecked Sendable {
 
 @MainActor private final class Line: VoiceLine {
     var opened = false
-    func text(_ message: String, failed: (@MainActor @Sendable () -> Void)?) {}
+    /// What the app said to the relay, in order.
+    var texts: [String] = []
+    func text(_ message: String, failed: (@MainActor @Sendable () -> Void)?) { texts.append(message) }
     func audio(_ pcm: Data) {}
     func close() {}
 }
@@ -44,7 +46,14 @@ private final class Cloud: Transport, @unchecked Sendable {
     var dialed: [URL] = []
     /// The call's session, as the relay's side of the line: the test speaks for the relay through it.
     weak var listener: VoiceLineListener?
-    func dial(_ url: URL, listener: VoiceLineListener) -> VoiceLine { dialed.append(url); self.listener = listener; return Line() }
+    /// The last line dialled.
+    private(set) var line = Line()
+    func dial(_ url: URL, listener: VoiceLineListener) -> VoiceLine {
+        dialed.append(url)
+        self.listener = listener
+        line = Line()
+        return line
+    }
 }
 
 @MainActor private final class Sound: VoiceAudio {
@@ -295,6 +304,25 @@ let tafVoiceCallsMacTests: [Test] = [
         try expect(!CallLanding.lands(voice.ended, chat: nil, landed: nil))
         try expect(!CallLanding.lands(nil, chat: "taf_cloud_1", landed: nil))
     }),
+    Test("a call made small hangs up when its chat goes, as on Android and the iPhone: no call goes on out of sight", awaiting: { @MainActor in
+        let c = try contract()
+        let cloud = Cloud(), dialer = Dialer()
+        try cloud.answer("GET /v1/me/voice", 200, try (c["consent_given"] as Any?).unwrap("consent_given"))
+        try cloud.answer("POST session", 200, try startAnswer())
+        let voice = calls(cloud, dialer: dialer)
+        await voice.load()
+        await voice.talk(cloudID: "taf_cloud_1", name: "Inbox summaries")
+        let relay = try dialer.listener.unwrap("the call's session")
+        relay.lineOpened()
+        relay.lineText(#"{"type":"state","state":"listening"}"#)
+        voice.makeSmall(true)
+        try expect(voice.small && voice.call != nil, "small, and going on")
+        voice.surfaceGone(taf: "taf_cloud_1")
+        try expect(voice.call == nil, "the chat went: the call ends")
+        try expect(dialer.line.texts.contains(VoiceRelay.hangup), "and the relay is told")
+        try expect(!voice.small && !voice.muted && voice.openedAt == nil, "the bar goes with it")
+    }),
+
     Test("a call made small keeps going, mutes, counts its time from its first state, reads the chat once per send, and its end clears the bar", awaiting: { @MainActor in
         let c = try contract()
         let cloud = Cloud(), dialer = Dialer()
