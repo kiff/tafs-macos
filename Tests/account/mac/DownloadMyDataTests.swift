@@ -74,7 +74,7 @@ let accountDownloadMyDataTests: [Test] = [
         try expectEqual(model.why, nil)
         try? FileManager.default.removeItem(at: folder)
     }),
-    Test("a download that isn't the zip (not 200), or no link, keeps nothing and says why", awaiting: { @MainActor in
+    Test("a download that isn't the zip (not 200), or no link, keeps nothing and says why: it stopped, never 'couldn't be prepared'", awaiting: { @MainActor in
         let (model, _, folder) = make([(200, ready), (200, #"{"status":"ready"}"#)])
         var temps: [URL] = []
         model.download = { link in let got = try downloaded(302, link); temps.append(got.0); return got }
@@ -83,7 +83,7 @@ let accountDownloadMyDataTests: [Test] = [
         try expectEqual(got1, false)
         try expectEqual(FileManager.default.fileExists(atPath: place.path), false)
         try expectEqual(temps.map { FileManager.default.fileExists(atPath: $0.path) }, [false])
-        try expectEqual(model.why, "Your data couldn't be prepared.")
+        try expectEqual(model.why, "Your data didn't download. Check your connection and try again.")
         // Ready with no link reads failed: no download is tried.
         let got2 = await model.fetch(to: place, words: words)
         try expectEqual(got2, false)
@@ -124,6 +124,22 @@ let accountDownloadMyDataTests: [Test] = [
         try expectEqual(DownloadMyDataRow.size(nil), "")
         try expect(!DownloadMyDataRow.size(12_400_000).isEmpty, "a size")
     },
+    Test("a download with no connection says it stopped; one that's no longer kept says so, and nothing is downloaded", awaiting: { @MainActor in
+        let (model, _, folder) = make([(200, ready), (200, #"{"status":"none"}"#)])
+        model.download = { _ in throw URLError(.notConnectedToInternet) }
+        let place = folder.appendingPathComponent("tafs-data.zip")
+        let stopped = await model.fetch(to: place, words: words)
+        try expectEqual(stopped, false)
+        try expectEqual(model.why, "Your data didn't download. Check your connection and try again.")
+        // Gone at the click (24 hours passed): no longer kept, and no download tried.
+        var tried = false
+        model.download = { link in tried = true; return try downloaded(200, link) }
+        let gone = await model.fetch(to: place, words: words)
+        try expectEqual(gone, false)
+        try expectEqual(model.why, "This download is no longer kept. Start a new one from Download my data.")
+        try expectEqual(tried, false)
+        try? FileManager.default.removeItem(at: folder)
+    }),
     Test("a place that can't be written: the zip isn't left in its temporary file, and the row says why", awaiting: { @MainActor in
         let (model, _, folder) = make([(200, ready)])
         var temps: [URL] = []
@@ -136,7 +152,7 @@ let accountDownloadMyDataTests: [Test] = [
         try expectEqual(saved, false)
         try expectEqual(temps.count, 1)
         try expect(!FileManager.default.fileExists(atPath: temps[0].path), "the temporary zip is deleted")
-        try expectEqual(model.why, "Your data couldn't be prepared.")
+        try expectEqual(model.why, "Your data wasn't saved: this Mac couldn't save the file. Free up some space or choose another place, then try again.")
         try? FileManager.default.removeItem(at: folder)
     }),
     Test("the zip's session follows no redirect: its delegate is NoRedirects, and NoRedirects answers none") {

@@ -105,29 +105,36 @@ final class DataExportModel: ObservableObject {
         await load()
         guard !ended else { return nil }
         guard let read = state, let link = read.url else {
-            why = words.line("export.download_failed")
+            // Made, then gone (24 hours passed, or deleted): no longer kept, never "couldn't be prepared".
+            why = words.line(state?.status == DataExport.Status.none ? "export.download_gone" : "export.download_failed")
             return nil
         }
         let place = placeFor(read)
-        // The zip once it's here, until it's at its place: whatever stops it on the way, it's deleted, never left behind.
-        var temp: URL?
+        // The download: a throw (no connection) or anything but 200 (a link run out) is a download that stopped. It was
+        // prepared, so never "couldn't be prepared".
+        let file: URL
         do {
-            let (file, response) = try await download(link)
-            temp = file
+            let (came, response) = try await download(link)
             // Signed out while it came, or not the zip: it's deleted, never kept or shown after.
             guard !ended, (response as? HTTPURLResponse)?.statusCode == 200 else {
-                try? FileManager.default.removeItem(at: file)
-                if !ended { why = words.line("export.download_failed") }
+                try? FileManager.default.removeItem(at: came)
+                if !ended { why = words.line("export.download_stopped") }
                 return nil
             }
+            file = came
+        } catch {
+            if !ended { why = words.line("export.download_stopped") }
+            return nil
+        }
+        // The zip is here: put at its place, or deleted, never left in a temporary file. A failed move is this Mac's.
+        do {
             try FileManager.default.createDirectory(at: place.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? FileManager.default.removeItem(at: place)
             try FileManager.default.moveItem(at: file, to: place)
-            temp = nil
             return place
         } catch {
-            if let temp { try? FileManager.default.removeItem(at: temp) }
-            if !ended { why = words.line("export.download_failed") }
+            try? FileManager.default.removeItem(at: file)
+            if !ended { why = words.line("export.download_not_saved", ["device": "Mac"]) }
             return nil
         }
     }

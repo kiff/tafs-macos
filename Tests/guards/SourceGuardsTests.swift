@@ -213,7 +213,7 @@ let guardsAccountTests: [Test] = [
         let view = try String(contentsOf: URL(fileURLWithPath: "Sources/App/account/KiffAccountView.swift"), encoding: .utf8)
         try expect(view.contains(#"AccountRow.action(words.line("settings.delete_account.row"), color: Theme.no) { deleteRefused = true }"#),
                    "the row's click only sets what it says")
-        try expect(view.contains(#"words.line("approval.device_can_not_approve_approve")"#), "it says to approve on another device")
+        try expect(view.contains(#"words.line("settings.delete_account.elsewhere")"#), "it says where the account can be deleted")
     },
 ]
 
