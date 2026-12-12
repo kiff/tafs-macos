@@ -41,12 +41,14 @@ enum ChatsExport {
         }
     }
 
-    /// Why the chats weren't exported, as the person reads it (as Android's `ErrorWords.of`): a refusal's own line, else
-    /// what its status means (a 5xx is ours, a 401 is a sign-in), and "check your connection" only when no answer came.
+    /// Why the chats weren't exported, as the person reads it (as Android's `ErrorWords.of` and Windows'): a refusal's own line
+    /// as tafs cloud wrote it (it says what happened), else what its status means after "Your chats weren't exported." (a 5xx
+    /// is ours, a 401 is a sign-in), and "check your connection" only when no answer came.
     static func why(_ error: Error, words: Words) -> String {
         switch error {
         case let refused as Refused:
-            return words("export.not_exported", ["why": refused.line ?? words(StepRefusal.plainKey(status: refused.status))])
+            if let line = refused.line { return line }
+            return words("export.not_exported", ["why": words(StepRefusal.plainKey(status: refused.status))])
         case KIFFError.unreadable:
             return words("export.not_exported", ["why": words("error.ours")])
         default:
