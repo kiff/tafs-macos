@@ -14,7 +14,7 @@ struct DictationLanguage: Hashable {
     /// Its own name, as its speakers write it: "Français", "Español", "English".
     var name: String {
         let own = Locale(identifier: id).localizedString(forLanguageCode: code) ?? code
-        return own.prefix(1).uppercased() + own.dropFirst()
+        return Script.firstCapital(own, language: code)
     }
 
     /// The device's languages, one form each, the person's first: for each of their preferred

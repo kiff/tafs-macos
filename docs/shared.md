@@ -47,6 +47,10 @@ words.count("needs_you.count", 3)                     // the plural form of 3 in
   form is one it lists, and each form it lists is reached.
 - **Small headings** (`Eyebrow`) keep no letter-spacing in Hangul, kana, Han and Arabic
   (`Script.ideographic`, the iPad's ranges): spacing cuts Arabic's joined letters apart.
+  Their capitals follow the app's language (`Script.caps`, the iPad's `Eyebrow.caps`): Turkish
+  and Azerbaijani "i" is "İ", Georgian letters stay as written (never Mtavruli), and a Latin name
+  among them still goes to capitals. It takes no locale's casing, so it's the same on every
+  Foundation. A sentence's first letter follows the same rule (`Script.firstCapital`).
 
 ## A refusal's why
 

@@ -143,7 +143,7 @@ struct ReceiptSheet: View {
             Eyebrow(text: words.line("receipt.what_happened"))
             ForEach(Array(steps.steps.enumerated()), id: \.offset) { _, step in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: step.words.prefix(1).uppercased() + step.words.dropFirst()).font(.system(size: 14)).foregroundColor(Theme.ink)
+                    Text(verbatim: Script.firstCapital(step.words, language: words.language)).font(.system(size: 14)).foregroundColor(Theme.ink)
                     if let at = step.at { Text(verbatim: time(at)).font(.system(size: 12, design: .monospaced)).foregroundColor(Theme.dim) }
                 }
             }

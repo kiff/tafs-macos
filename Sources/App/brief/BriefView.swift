@@ -103,7 +103,7 @@ struct BriefScreen<NeedsYouList: View>: View {
     @ViewBuilder private func nextMove(_ brief: Brief) -> some View {
         if let move = brief.nextMove, !model.nextMoveDismissed {
             BriefPanel(stroke: Theme.amber.opacity(0.35)) {
-                Label(brief.words.nextMove.uppercased(), systemImage: "sparkle").font(.system(size: 12, design: .monospaced)).foregroundColor(Theme.amberText)
+                Label(Script.caps(brief.words.nextMove, language: words.language), systemImage: "sparkle").font(.system(size: 12, design: .monospaced)).foregroundColor(Theme.amberText)
                 Text(verbatim: move.words).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 10) {
                     if let startNextMove {
