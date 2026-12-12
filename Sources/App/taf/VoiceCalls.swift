@@ -24,6 +24,18 @@ final class VoiceCalls: ObservableObject {
     /// The latest call that ended, by its taf, counted: a chat of that taf reads its thread again and lands at its newest
     /// once for each (`CallLanding`).
     @Published private(set) var ended: CallLanding.Ended?
+    /// The latest message the open call sent its taf, counted: that taf's chat reads its thread again for each, so the
+    /// call's words and the run it starts show under the call bar as they come, as the iPhone's and Android's.
+    @Published private(set) var sent: CallLanding.Ended?
+    /// The call made small (the shared voice mockup's "During the call, made small"): the call bar over its taf's chat in
+    /// place of the call's window, and the call goes on. False opens the window again.
+    @Published private(set) var small = false
+    /// Mute, from the call bar or the call's window: the microphone sends silence until Unmute, and the call goes on.
+    @Published private(set) var muted = false
+    /// When the call opened (its first state from the relay): the call bar's time counts from it.
+    @Published private(set) var openedAt: Date?
+    /// How many of this call's sends its chat was told about.
+    private var sentTold = 0
 
     enum Asking: Equatable {
         case taf(cloudID: String, name: String)
@@ -131,12 +143,22 @@ final class VoiceCalls: ObservableObject {
         self.read = read
     }
 
-    /// Talk on a taf's chat: the microphone first, then consent A if it isn't given for the words in force, else the
-    /// call. `cloudID` is tafs cloud's id for the taf; Coach's chat has no Talk.
+    /// Talk on a taf's chat: consent A first if it isn't given for the words in force, else the call. The microphone is
+    /// asked for only on the way to a call, after the yes (as on the iPhone and Android): Not now asks for nothing.
+    /// `cloudID` is tafs cloud's id for the taf; Coach's chat has no Talk.
     func talk(cloudID: String, name: String) async {
         guard !busy, call == nil, let read, read.on else { return }
         error = nil
         errorTaf = cloudID
+        if read.given {
+            await dial(cloudID: cloudID, name: name)
+        } else if read.drawable(sha256: Self.sha256) {
+            asking = .taf(cloudID: cloudID, name: name)
+        }
+    }
+
+    /// The microphone, then the call: a refused microphone starts nothing and says how to allow it.
+    private func dial(cloudID: String, name: String) async {
         let gen = generation
         let allowed = await microphone()
         guard gen == generation else { return }
@@ -144,11 +166,7 @@ final class VoiceCalls: ObservableObject {
             error = Words.app("voice.call.mic_refused")
             return
         }
-        if read.given {
-            await start(cloudID: cloudID, name: name)
-        } else if read.drawable(sha256: Self.sha256) {
-            asking = .taf(cloudID: cloudID, name: name)
-        }
+        await start(cloudID: cloudID, name: name)
     }
 
     /// Account's switch turned on: consent A asked there, with no call after it.
@@ -174,7 +192,7 @@ final class VoiceCalls: ObservableObject {
             self.read = now
             asking = nil
             busy = false
-            if now.given, case .taf(let cloudID, let name)? = asked { await start(cloudID: cloudID, name: name) }
+            if now.given, case .taf(let cloudID, let name)? = asked { await dial(cloudID: cloudID, name: name) }
         } catch let refused as CloudRefusal {
             guard gen == generation else { return }
             busy = false
@@ -235,6 +253,11 @@ final class VoiceCalls: ObservableObject {
         guard call?.cloudID == cloudID else { return }
         let wasOver = call?.state.over == true
         call?.state = state
+        if openedAt == nil, state.phase == .open { openedAt = Date() }
+        if !state.over, state.sent.count > sentTold {
+            sentTold = state.sent.count
+            sent = CallLanding.Ended(cloudID: cloudID, count: (sent?.count ?? 0) + 1)
+        }
         guard state.over, !wasOver else { return }
         ended = CallLanding.Ended(cloudID: cloudID, count: (ended?.count ?? 0) + 1)
         if !hungUp {
@@ -250,6 +273,29 @@ final class VoiceCalls: ObservableObject {
         session = nil
         self.call = nil
         hungUp = false
+        cleared()
+    }
+
+    /// Makes the call small (the chevron at the top of the call's window), or opens the window again (a click on the bar).
+    /// A call that's over is never made small: its window closes.
+    func makeSmall(_ on: Bool) {
+        guard let call, !call.state.over else { return }
+        small = on
+    }
+
+    /// Mute or Unmute, from the call bar or the call's window.
+    func mute(_ on: Bool) {
+        guard let call, !call.state.over else { return }
+        session?.mute(on)
+        muted = on
+    }
+
+    /// A call's bar state, gone with the call.
+    private func cleared() {
+        small = false
+        muted = false
+        openedAt = nil
+        sentTold = 0
     }
 
     /// A view that draws consent A and the call is up: a taf's chat (tafs cloud's id for the taf), or Account (nil).
@@ -280,6 +326,7 @@ final class VoiceCalls: ObservableObject {
         error = nil
         errorTaf = nil
         call = nil
+        cleared()
     }
 
     private func start(cloudID: String, name: String) async {
@@ -318,6 +365,7 @@ final class VoiceCalls: ObservableObject {
         self.session = session
         call = Call(cloudID: cloudID, name: name, state: session.state)
         hungUp = false
+        cleared()
         session.onChange = { [weak self] state in self?.changed(state, cloudID: cloudID) }
         session.open()
     }

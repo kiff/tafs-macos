@@ -54,6 +54,16 @@ let tafVoiceRoutesTests: [Test] = [
         try expect(chat.contains(".overlay(alignment: .bottomTrailing) {\n            if let talk, !model.isCoach { TalkSlot(target: talk)"), "Talk floats over the chat")
         try expect(chat.contains("Color.clear.frame(height: talkRoom)\n                // The thread's end: where the ↓ goes, and whether it shows.\n                Color.clear.frame(height: 1).id(Self.threadEnd)")
                    && !chat.contains(".padding(.bottom, talkRoom)") && chat.contains("static let talkRoom: CGFloat = 72"), "the last message scrolls clear of it, by the mockup's 72")
+        // The call made small: the window is off while small and never hangs up for it; the bar shows over its own taf's
+        // chat; Talk is hidden and the box's mic dimmed while a call is on; each send reads the chat again.
+        try expect(views.contains("Binding(get: { voice.call != nil && !voice.small },"), "the window off while small")
+        try expect(views.contains("set: { shown in if !shown, !voice.small { voice.hangUp(); voice.close() } }"), "made small isn't a hang-up")
+        try expect(views.contains("if voice.small, let call = voice.call, call.cloudID == cloudID, !call.state.over {"), "the bar on its own taf's chat")
+        try expect(views.contains("if voice.talkable, voice.call == nil { TalkButton("), "Talk hidden during a call")
+        try expect(views.contains("Button { voice.makeSmall(true) } label: {"), "the chevron")
+        try expect(chat.contains("if let talk, !model.isCoach { VoiceCallBar(voice: talk.voice, cloudID: talk.cloudID) }"), "the bar over the chat")
+        try expect(chat.contains("if let voice = talk?.voice, !model.isCoach { CallHoldsMic(voice: voice) { mic } } else { mic }"), "the mic gated")
+        try expect(chat.contains(".onReceive(talk?.voice.$sent.eraseToAnyPublisher()"), "each send reads the chat")
         // The box sits below the conversation, never as a bottom inset over it, which a scroll to the end ignores on macOS 12.
         try expect(chat.contains("        composer\n        }") && !chat.contains(".safeAreaInset(edge: .bottom"), "the box below the chat")
         // Talk's face is the Calling still, never the taf's state, bundled and fetched as the rows' stills are.

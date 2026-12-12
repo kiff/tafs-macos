@@ -206,6 +206,11 @@ enum VoiceRelay {
     /// The person's hang-up.
     static var hangup: String { message(["type": "hangup"]) }
 
+    /// Mute or Unmute (docs/voice.md): the relay is told each time it changes, with a JSON boolean, and while muted the
+    /// microphone's frames go as silence, never as none. Written whole, as the iPhone's sorted keys write it, so the boolean
+    /// is the same on every platform the core builds on.
+    static func mute(_ on: Bool) -> String { on ? #"{"on":true,"type":"mute"}"# : #"{"on":false,"type":"mute"}"# }
+
     /// How often an open call tells the relay what its microphone and socket did (`mic`), as the iPhone's.
     static let micEvery: UInt64 = 5_000_000_000
 

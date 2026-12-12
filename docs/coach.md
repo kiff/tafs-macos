@@ -682,3 +682,18 @@ a drive's card never a question (`ApprovalTests`); a drive's card and its end, r
 - **The voice's note** (the relay's `note`) is drawn with its label first, "The voice's note · not sent to your taf"
   (`voice.call.note_label`), in the mockup's two colours: the note is the voice's wording of what it heard, never the
   person's words or what was sent.
+- **Made small** (the mockup's "During the call, made small"): the chevron at the start of the taf's name
+  (`voice.call.minimize`, `voice-call.small`) closes the window and leaves the call going. A bar at the top of that
+  taf's chat stands in for it: the Calling still, the status or "Muted", the call's time, Mute/Unmute and End call;
+  a tap on the bar opens the window again (`voice.call.bar_label`). While a call is on, Talk is hidden and the
+  composer's microphone is dimmed; typing stays. The chat is read again at each send, so the call's turns land as
+  they come. Never on a call that's over.
+- **Mute** (`voice.call.mute`, `voice.call.unmute`, `voice.call.muted`): the app tells the relay
+  `{"type":"mute","on":true|false}`, never before the hello (a mute made while connecting is sent right after it), and
+  sends silence of the same length while muted, so the line keeps its pace. The window says "Muted" with Unmute under
+  it. `VoiceSessionTests` and `VoiceCallsMacTests` hold it; `BatchScreenTests` writes `batch15-chat-small` and
+  `batch15-chat-muted`, light and dark.
+- **Consent A, then the microphone** (as on the iPhone and Android): Talk with consent A not given for the words in force
+  draws it first, and asks macOS for nothing. Not now sends nothing and asks for nothing. The microphone is asked for
+  only on the way to a call, once consent is given (or after Allow's yes), and a refused one starts nothing.
+  `VoiceCallsMacTests` counts the asks.

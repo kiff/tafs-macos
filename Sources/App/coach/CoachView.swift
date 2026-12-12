@@ -1466,6 +1466,8 @@ struct CoachView: View {
     @State private var follow = ChatFollow()
     /// The last call end this chat landed for (`CallLanding`).
     @State private var landedCall: Int?
+    /// The open call's last send this chat read its thread again for (`VoiceCalls.sent`).
+    @State private var readSend: Int?
     /// The thread's visible height, for where its end sits.
     @State private var threadHeight: CGFloat = 0
     @State private var planOpen = false
@@ -1498,6 +1500,8 @@ struct CoachView: View {
     /// a scroll to the end ignores a bottom inset, so a box laid over the conversation hid its newest lines and Talk's room.
     private var chat: some View {
         VStack(spacing: 0) {
+        // The call made small: its bar over this chat, under the taf's name, while the call to this taf goes on.
+        if let talk, !model.isCoach { VoiceCallBar(voice: talk.voice, cloudID: talk.cloudID) }
         Group {
             // A taf's chat with nothing in it yet is its empty thread, never Coach mode's start.
             if model.isEmpty, !embedded {
@@ -1721,6 +1725,13 @@ struct CoachView: View {
         }
         // A call with this chat's taf that ends lands the chat at its newest message, read again (docs/voice.md): the
         // words of the call are this chat's messages, and the voice says the rest is in the chat.
+        // Each message the open call sends this chat's taf: the thread is read again, so the call's words and the run they
+        // start show under the call bar as they come, and the chat follows them while its end shows.
+        .onReceive(talk?.voice.$sent.eraseToAnyPublisher() ?? Just(nil).eraseToAnyPublisher()) { sent in
+            guard CallLanding.lands(sent, chat: talk?.cloudID, landed: readSend) else { return }
+            readSend = sent?.count
+            Task { await model.callEnded() }
+        }
         .onReceive(talk?.voice.$ended.eraseToAnyPublisher() ?? Just(nil).eraseToAnyPublisher()) { ended in
             guard CallLanding.lands(ended, chat: talk?.cloudID, landed: landedCall) else { return }
             landedCall = ended?.count
@@ -1822,7 +1833,8 @@ struct CoachView: View {
                     Spacer()
                     // Speak instead of typing, as the iPad's: the words wait in the box, unsent.
                     if let dictation {
-                        MicButton(dictation: dictation, text: $model.draft, hints: hints.isEmpty ? Dictating.hints(tafs: []) : hints)
+                        let mic = MicButton(dictation: dictation, text: $model.draft, hints: hints.isEmpty ? Dictating.hints(tafs: []) : hints)
+                        if let voice = talk?.voice, !model.isCoach { CallHoldsMic(voice: voice) { mic } } else { mic }
                     }
                     Button { send() } label: {
                         Image(systemName: "arrow.up").font(.system(size: 16, weight: .bold)).foregroundColor(Theme.onFill)
