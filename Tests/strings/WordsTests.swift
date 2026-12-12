@@ -204,6 +204,13 @@ let wordsTests: [Test] = [
         // Hebrew's letters don't join, and the iPad spaces it as Latin.
         for text in ["Needs you", "À VOUS", "ЖДЁТ ВАС", "ממתין לך", "Ελληνικά"] { try expect(!Script.ideographic(text), text) }
     },
+    Test("a small heading is capitalised by its language's rules: Turkish and Azerbaijani İ, Georgian as written, as the iPad's") {
+        for (text, language, caps) in [("kim saxlayır", "az", "KİM SAXLAYIR"), ("istifadə", "az", "İSTİFADƏ"), ("bekliyor", "tr", "BEKLİYOR"),
+                                       ("waiting", "en", "WAITING"), ("straße", "de", "STRASSE"), ("გელოდებათ", "ka", "გელოდებათ"),
+                                       ("მისი Card", "ka", "მისი CARD"), ("taf-ის", "ka", "TAF-ის"), ("ელოდება", "ka", "ელოდება")] {
+            try expect(Script.caps(text, language: language) == caps, "\(language) \(text) → \(Script.caps(text, language: language))")
+        }
+    },
     Test("a count's line is the form its number takes, with the number in it") {
         let pl = try words("pl")
         try expectEqual(pl.count("needs_you.count", 1), "1 czeka na Ciebie.")

@@ -87,7 +87,7 @@ struct Eyebrow: View {
 
     var body: some View {
         let plain = Script.ideographic(text)
-        Text(verbatim: words.drawn(text.uppercased())).tracking(plain ? 0 : 0.7)
+        Text(verbatim: words.drawn(Script.caps(text, language: words.language))).tracking(plain ? 0 : 0.7)
             .font(.system(size: 12, design: plain ? .default : .monospaced)).foregroundColor(color)
     }
 }

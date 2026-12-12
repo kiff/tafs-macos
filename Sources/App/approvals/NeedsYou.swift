@@ -1087,6 +1087,7 @@ struct AlertsCard: View {
 /// with Later; or stopped, edged in red, its run waiting before it starts, with Skip this run. Sign in again opens planque's
 /// live view; Why? says how tafs knows.
 struct SignInNeedCard: View {
+    @Environment(\.words) private var words
     @ObservedObject var model: NeedsYouModel
     let need: SignInNeed
     /// Reads Home again after Later or Skip this run.
@@ -1097,7 +1098,7 @@ struct SignInNeedCard: View {
         VStack(alignment: .leading, spacing: 8) {
             // tafs cloud's eyebrow above its title, as the frames draw it; an older tafs cloud sends none.
             if let eyebrow = need.words.eyebrow {
-                Text(verbatim: eyebrow.uppercased()).font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                Text(verbatim: Script.caps(eyebrow, language: words.language)).font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                     .foregroundColor(need.stopped ? Theme.no : Theme.amberText)
             }
             Text(verbatim: need.words.title).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
