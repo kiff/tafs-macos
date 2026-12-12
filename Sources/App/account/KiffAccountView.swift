@@ -12,7 +12,7 @@ struct KiffAccountPage: View {
     var dataExport: DataExportModel? = nil
     let openZone: () -> Void
     /// Delete account was clicked: deleting is signed by the device key on the iPad, which this
-    /// Mac doesn't do, so it says where to do it, and sends nothing.
+    /// Mac doesn't do, so it says where to do it (`settings.delete_account.elsewhere`), and sends nothing.
     @State private var deleteRefused = false
 
     var body: some View {
@@ -73,7 +73,7 @@ struct KiffAccountPage: View {
         AccountGroup(nil) {
             AccountRow.action(words.line("settings.delete_account.row"), color: Theme.no) { deleteRefused = true }
             if deleteRefused {
-                Text(words.line("approval.device_can_not_approve_approve")).font(.system(size: 13)).foregroundColor(Theme.no)
+                Text(words.line("settings.delete_account.elsewhere")).font(.system(size: 13)).foregroundColor(Theme.no)
                     .fixedSize(horizontal: false, vertical: true).padding(.bottom, 10)
             }
         }
