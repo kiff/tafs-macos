@@ -390,6 +390,17 @@ let wordsTests: [Test] = [
             for line in lines where line.contains(".environment(\\.layoutDirection, .leftToRight)") { pins.append(file.lastPathComponent) }
         }
         try expectEqual(pins.sorted(), ["APIDoorPanel.swift", "IssuedKeySheet.swift", "IssuedKeySheet.swift"])
+        // Nor a fixed side: AppKit's `.left` and `.right` are absolute (unlike `.leading`), so a text view set to one would put
+        // a right-to-left line on the left. None today; one landing fails here.
+        var fixed: [String] = []
+        for case let file as URL in FileManager.default.enumerator(at: URL(fileURLWithPath: "Sources"), includingPropertiesForKeys: nil) ?? FileManager.DirectoryEnumerator()
+            where file.pathExtension == "swift" {
+            for line in try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")
+                where line.range(of: #"(alignment\s*=\s*\.(left|right)\b)|(NSTextAlignment\.(left|right)\b)"#, options: .regularExpression) != nil {
+                fixed.append("\(file.lastPathComponent): \(line.trimmingCharacters(in: .whitespaces))")
+            }
+        }
+        try expectEqual(fixed, [])
     },
 ]
 
