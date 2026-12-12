@@ -33,6 +33,31 @@ let overviewHomeTests: [Test] = [
         try expect(abs(MascotTiming.floatPoints(MascotTiming.buttonFace) - 3) < 0.001 && abs(MascotTiming.floatPoints(MascotTiming.callFace) - 8) < 0.001, "3 at 46, 8 at 200")
         try expect(abs(MascotTiming.bouncePoints(MascotTiming.callFace) - 14) < 0.001 && abs(MascotTiming.dotPoints(MascotTiming.callFace) - 6) < 0.001, "the call's bounce and dots")
     },
+    Test("the mascot's body moves as the shared vector says, sample for sample, as the iPhone's MascotBody") {
+        let root = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: ".shared/vectors/mascot-motion.json"))) as? [String: Any]
+        guard let states = (root?["body"] as? [String: Any])?["states"] as? [String: [String: Any]] else {
+            throw Failure(description: "the vector's body states")
+        }
+        let names: [String: MascotState] = ["idle": .idle, "calling": .calling, "working": .working, "needs_you": .needsYou, "success": .success]
+        try expectEqual(Set(states.keys), Set(names.keys))
+        for (name, state) in names {
+            guard let spec = states[name], let pivot = spec["pivot"] as? [Double], let samples = spec["samples"] as? [[Double]],
+                  !samples.isEmpty else { throw Failure(description: "\(name)'s pivot and samples") }
+            try expect(abs(MascotBody.pivot(state).x - pivot[0]) < 0.000_01 && abs(MascotBody.pivot(state).y - pivot[1]) < 0.000_01, "\(name)'s pivot")
+            for sample in samples {
+                let pose = MascotBody.pose(state, sample[0] / 1000)
+                let got = [pose.dx, pose.dy, pose.sx, pose.sy, pose.rot]
+                for (i, value) in got.enumerated() {
+                    try expect(abs(value - sample[i + 1]) < 0.000_01, "\(name) at \(sample[0]) ms: \(got) against \(Array(sample.dropFirst()))")
+                }
+            }
+        }
+        // Idle's three breaths and Success's one jump end on their still; the others loop.
+        try expect(MascotBody.moves(.idle, 9.5) && !MascotBody.moves(.idle, 9.6), "Idle ends after three breaths")
+        try expect(MascotBody.moves(.success, 1.9) && !MascotBody.moves(.success, 2.0), "Success after one jump")
+        try expect(MascotBody.moves(.calling, 600), "Calling loops")
+        try expect(abs(MascotBody.pose(.idle, 9.6).dy) < 0.000_01, "Idle ends at rest")
+    },
     Test("a taf's status is tafs cloud's, active when it isn't sent, as the iPad's CloudTaf.status") {
         func taf(_ fields: String) throws -> Home.Taf {
             try AccountClient.decoder.decode(Home.Taf.self, from: Data((#"{"kiff_agent":"a1","name":"Refunds","#  + fields + "}").utf8))

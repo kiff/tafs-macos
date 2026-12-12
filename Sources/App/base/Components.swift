@@ -113,6 +113,56 @@ struct TafAvatar: View {
 /// place of its initial (design/voice-f-mockup "Home, ten tafs"; `Home.Taf.rowFace`), as the iPhone's `TafRowMascot`. It
 /// never moves. Bare, as the frame draws it: the still alone at the row's size, with no tile, rim or line, one shape on
 /// every device. With no picture to read, the initial, as before. Every other screen keeps `TafAvatar`.
+/// The mascot moving by itself (`MascotBody`, the shared `body` motion): the state's body still, moved, scaled and turned
+/// about its pivot on every frame the screen draws, as the iPhone's call screen. Under Reduce Motion, or once Idle and
+/// Success end, it's the state's still. Talk and the call draw it in Calling.
+struct MovingMascot: View {
+    let state: MascotState
+    /// The drawn face, in points.
+    var face: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var began = Date()
+
+    /// The body still for a state, or nil when it can't be read.
+    static func body(_ state: MascotState) -> NSImage? {
+        TafRowMascot.folder.flatMap { NSImage(contentsOf: $0.appendingPathComponent("mascot-body-\(state.rawValue).png")) }
+    }
+
+    var body: some View {
+        Group {
+            if let image = Self.body(state) {
+                if reduceMotion {
+                    still(image)
+                } else {
+                    TimelineView(.animation) { context in
+                        let s = context.date.timeIntervalSince(began)
+                        if MascotBody.moves(state, s) { posed(image, MascotBody.pose(state, s)) } else { still(image) }
+                    }
+                }
+            } else {
+                Mascot(size: face)
+            }
+        }
+        .frame(width: face, height: face)
+        .onChange(of: state) { _ in began = Date() }
+        .accessibilityHidden(true)
+    }
+
+    private func still(_ image: NSImage) -> some View {
+        Image(nsImage: image).resizable().scaledToFit().frame(width: face, height: face)
+    }
+
+    /// The still in a pose: moved by fractions of the drawn width, then scaled and turned about its pivot.
+    private func posed(_ image: NSImage, _ pose: MascotBody.Pose) -> some View {
+        let pivot = MascotBody.pivot(state)
+        let anchor = UnitPoint(x: pivot.x, y: pivot.y)
+        return still(image)
+            .scaleEffect(x: pose.sx, y: pose.sy, anchor: anchor)
+            .rotationEffect(.radians(pose.rot), anchor: anchor)
+            .offset(x: pose.dx * face, y: pose.dy * face)
+    }
+}
+
 struct TafRowMascot: View {
     let taf: Home.Taf
     var size: CGFloat = 40

@@ -51,6 +51,10 @@ words.count("needs_you.count", 3)                     // the plural form of 3 in
   and Azerbaijani "i" is "İ", Georgian letters stay as written (never Mtavruli), and a Latin name
   among them still goes to capitals. It takes no locale's casing, so it's the same on every
   Foundation. A sentence's first letter follows the same rule (`Script.firstCapital`).
+- **The mascot's body motion** (`vectors/mascot-motion.json`'s `body`, `MascotBody`, the iPhone's number
+  for number): Talk and the call draw the Calling body still (`docs/brand/mascot/body`, fetched and
+  bundled as `mascot-body-<state>.png`), moved, scaled and turned about its pivot on every frame
+  (`MovingMascot`); the still under Reduce Motion. A test checks every sample and pivot in the file.
 
 ## A refusal's why
 

@@ -187,6 +187,9 @@ let tafBatchScreenMacTests: [Test] = [
         let calling = stills.appendingPathComponent("mascot-calling.png")
         try? FileManager.default.removeItem(at: calling)
         try FileManager.default.copyItem(at: URL(fileURLWithPath: ".shared/ios/Tafs/Assets.xcassets/mascot-calling.imageset/mascot-calling.png"), to: calling)
+        let body = stills.appendingPathComponent("mascot-body-calling.png")
+        try? FileManager.default.removeItem(at: body)
+        try FileManager.default.copyItem(at: URL(fileURLWithPath: ".shared/docs/brand/mascot/body/calling.png"), to: body)
         let keptStills = TafRowMascot.folder
         TafRowMascot.folder = stills
         defer { TafRowMascot.folder = keptStills }
