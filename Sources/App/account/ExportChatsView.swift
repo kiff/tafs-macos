@@ -28,7 +28,7 @@ final class ExportChatsModel: ObservableObject {
         defer { preparing = false }
         let export: (json: Data, text: String)
         do { export = try await cloud.exportChats() } catch {
-            why = words("connect.chats_were_not_exported_check")
+            why = ChatsExport.why(error, words: words)
             return
         }
         do {

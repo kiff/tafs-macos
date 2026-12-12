@@ -27,6 +27,35 @@ enum ChatsExport {
         return [json, text]
     }
 
+    /// A refused export: tafs cloud's answer, with its own line where it sends one (`line`, else `words`).
+    struct Refused: Error, Equatable {
+        let status: Int
+        let line: String?
+
+        init(status: Int, body: Data) {
+            struct Body: Decodable { let line: String?; let words: String? }
+            let read = try? JSONDecoder().decode(Body.self, from: body)
+            self.status = status
+            let said = (read?.line ?? read?.words)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            line = said?.isEmpty == false ? said : nil
+        }
+    }
+
+    /// Why the chats weren't exported, as the person reads it (as Android's `ErrorWords.of` and Windows'): a refusal's own line
+    /// as tafs cloud wrote it (it says what happened), else what its status means after "Your chats weren't exported." (a 5xx
+    /// is ours, a 401 is a sign-in), and "check your connection" only when no answer came.
+    static func why(_ error: Error, words: Words) -> String {
+        switch error {
+        case let refused as Refused:
+            if let line = refused.line { return line }
+            return words("export.not_exported", ["why": words(StepRefusal.plainKey(status: refused.status))])
+        case KIFFError.unreadable:
+            return words("export.not_exported", ["why": words("error.ours")])
+        default:
+            return words("connect.chats_were_not_exported_check")
+        }
+    }
+
     static func removeFiles(in folder: URL = folder) {
         try? FileManager.default.removeItem(at: folder)
     }
@@ -40,7 +69,7 @@ extension CloudClient {
             "Accept-Language": language, "User-Agent": "tafs-macos", "X-Tafs-App": CloudClient.app(),
         ])
         let (status, body) = try await transport.send(request)
-        guard (200..<300).contains(status) else { throw KIFFError(status: status, body: body) }
+        guard (200..<300).contains(status) else { throw ChatsExport.Refused(status: status, body: body) }
         return try ChatsExport.split(body)
     }
 }

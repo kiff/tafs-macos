@@ -253,6 +253,22 @@ let accountClientTests: [Test] = [
         let refused = try? await cloud.exportChats()
         try expect(refused == nil, "a refusal isn't an export")
     }),
+    Test("a refused export says why by what came back, as Android's and Windows': tafs cloud's own line as it comes, else its status; the connection only when nothing came") {
+        let words = try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))
+        func why(_ status: Int, _ body: String) -> String {
+            ChatsExport.why(ChatsExport.Refused(status: status, body: Data(body.utf8)), words: words)
+        }
+        try expectEqual(why(503, #"{"error":"down"}"#), "Your chats weren't exported. It isn't working on our side right now. Try again later.")
+        // tafs cloud's cap, as it sends it (`words`, never `line`): its own line, as it comes.
+        try expectEqual(why(503, #"{"error":"more than 1000 chats with one taf","code":"export_too_many_chats","words":"You have too many chats with one taf to export them all at once, so nothing was exported. Contact support."}"#),
+                        "You have too many chats with one taf to export them all at once, so nothing was exported. Contact support.")
+        try expectEqual(why(503, #"{"line":"A line of its own."}"#), "A line of its own.")
+        try expectEqual(why(401, "{}"), "Your chats weren't exported. " + words("error.youre_signed_out"))
+        try expectEqual(why(500, #"{"line":"  "}"#), "Your chats weren't exported. " + words("error.down"))
+        try expectEqual(ChatsExport.why(URLError(.notConnectedToInternet), words: words),
+                        "Your chats weren't exported. Check your connection and try again.")
+        try expectEqual(ChatsExport.why(KIFFError.unreadable, words: words), "Your chats weren't exported. " + words("error.ours"))
+    },
     Test("the two files are tafs-chats.json and tafs-chats.txt, replacing the last export's, and removed at sign-out") {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("export-test-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

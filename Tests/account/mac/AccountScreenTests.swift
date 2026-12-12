@@ -25,7 +25,8 @@ let accountPageTests: [Test] = [
         let transport = CannedTransport([(503, #"{"error":"down"}"#), (200, #"{"readable":"hi","chats":[]}"#)])
         let model = ExportChatsModel(cloud: CloudClient(transport: transport, session: session), folder: folder)
         await model.export(words: words)
-        try expectEqual(model.why, "Your chats weren't exported. Check your connection and try again.")
+        // A 503 came back: it's ours, never "check your connection" (as Android's).
+        try expectEqual(model.why, "Your chats weren't exported. It isn't working on our side right now. Try again later.")
         try expectEqual(model.sharing, nil)
         await model.export(words: words)
         try expectEqual(model.why, nil)
