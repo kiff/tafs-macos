@@ -232,7 +232,13 @@ jobs:
             echo
             cat "$notes"
           } > "$RUNNER_TEMP/notes.md"
-          gh release create "$tag" "$dmg" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
+          # What the download page reads to say "signed" (release.json): written only here, after Apple accepted the
+          # image and the staple held; a release without it reads as not signed. The signer is the certificate's name,
+          # as Gatekeeper shows it, without the team id.
+          signer=$(printf '%s' "$IDENTITY" | sed -e 's/^Developer ID Application: //' -e 's/ ([A-Z0-9]*)$//')
+          jq -n --arg signer "$signer" '{signed: true, signer: $signer, notarized: true}' > "$RUNNER_TEMP/release.json"
+          cat "$RUNNER_TEMP/release.json"
+          gh release create "$tag" "$dmg" "$RUNNER_TEMP/release.json" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
             --title "tafs for macOS $tag" \
             --notes-file "$RUNNER_TEMP/notes.md"
 

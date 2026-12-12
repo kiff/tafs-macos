@@ -46,16 +46,69 @@ private let start = VoiceStart(call: "call_1", url: "wss://voice.test/v1/call", 
                                maxSeconds: 600, dayLeftSeconds: 1800, includedSecondsLeft: 600, creditsPerMinute: 20)
 
 let tafVoiceSessionTests: [Test] = [
+    Test("mic.peak is what went to the relay: a muted call's loud microphone never shows in it", awaiting: { @MainActor in
+        func level(_ v: Int16) -> Data {
+            var data = Data()
+            for _ in 0..<480 { withUnsafeBytes(of: v.littleEndian) { data.append(contentsOf: $0) } }
+            return data
+        }
+        let dialer = Dialer(), sound = Sound()
+        let session = VoiceSession(start: start, dialer: dialer, audio: sound)
+        session.open()
+        session.lineOpened()
+        session.recorded(level(1_000))
+        try expectEqual(session.counted().peak, 1_000)
+        session.mute(true)
+        session.recorded(level(20_000))
+        // Loud while muted: nothing of it was sent.
+        try expectEqual(session.counted().peak, 1_000)
+        session.mute(false)
+        session.recorded(level(3_000))
+        try expectEqual(session.counted().peak, 3_000)
+    }),
+
+    Test("Mute tells the relay only after the hello, a mute made while connecting goes right after it, and muted the microphone sends silence", awaiting: { @MainActor in
+        let dialer = Dialer(), sound = Sound()
+        let session = VoiceSession(start: start, dialer: dialer, audio: sound)
+        session.open()
+        session.mute(true)
+        try expect(dialer.line.texts.isEmpty, "nothing before the hello")
+        session.lineOpened()
+        try expectEqual(dialer.line.texts.count, 2)
+        try expect(dialer.line.texts[0].contains(#""type":"hello""#), "the hello first")
+        try expectEqual(dialer.line.texts[1], #"{"on":true,"type":"mute"}"#)
+        let pcm = Data((0..<960).map { UInt8($0 % 251) })
+        session.recorded(pcm)
+        try expectEqual(dialer.line.frames.last, Data(count: 960))
+        session.mute(true)
+        try expectEqual(dialer.line.texts.count, 2)
+        session.mute(false)
+        try expectEqual(dialer.line.texts.last, #"{"on":false,"type":"mute"}"#)
+        session.recorded(pcm)
+        try expectEqual(dialer.line.frames.last, pcm)
+        session.hangUp()
+        let afterEnd = dialer.line.texts.count
+        session.mute(true)
+        try expectEqual(dialer.line.texts.count, afterEnd)
+        // The same message as the iPhone's sorted keys write it.
+        let read = try JSONSerialization.jsonObject(with: Data(VoiceRelay.mute(true).utf8)) as? [String: Any]
+        try expectEqual(read?["type"] as? String, "mute")
+        try expectEqual(read?["on"] as? Bool, true)
+    }),
     Test("an open call sends its microphone's and socket's counts every few seconds as numbers only, until it ends", awaiting: { @MainActor in
         let dialer = Dialer(), sound = Sound()
         sound.counts = VoiceRelay.MicCounts(buffers: 50, converted: 48, failed: 2, bytes: 98_304, channels: 9, rate: 48_000,
-                                            processed: 0, peak: 1_234)
+                                            processed: 0, peak: 9_999)
         let session = VoiceSession(start: start, dialer: dialer, audio: sound)
         session.micEvery = 20_000_000
         session.open()
         try await Task.sleep(nanoseconds: 80_000_000)
         try expect(!dialer.line.texts.contains { $0.contains(#""type":"mic""#) }, "nothing before the microphone runs")
         session.lineOpened()
+        // One frame sent at 1,234: `peak` is what went to the relay, not the 9,999 the microphone's tap heard.
+        var sent = Data()
+        for _ in 0..<480 { withUnsafeBytes(of: Int16(1_234).littleEndian) { sent.append(contentsOf: $0) } }
+        session.recorded(sent)
         dialer.line.frames = [Data(count: 960), Data(count: 960)]
         try await Task.sleep(nanoseconds: 150_000_000)
         let mic = try (dialer.line.texts.last { $0.contains(#""type":"mic""#) }).unwrapped("a mic message")

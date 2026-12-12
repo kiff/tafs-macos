@@ -228,6 +228,20 @@ let tafBatchScreenMacTests: [Test] = [
             await chat.load()
             try shot(CoachView(model: chat, embedded: true, talk: TalkTarget(voice: ready, cloudID: "taf_cloud_1", name: "Inbox summaries")),
                      "chat-turns", width: 620, height: 560, dark: dark)
+            // The call made small: its bar over the chat, under the taf's name, then muted (the mockup's "During the call,
+            // made small").
+            given.makeSmall(true)
+            let during = turnsChat()
+            await during.load()
+            try shot(CoachView(model: during, embedded: true, talk: TalkTarget(voice: given, cloudID: "taf_cloud_1", name: "Inbox summaries")),
+                     "chat-small", width: 620, height: 560, dark: dark)
+            given.mute(true)
+            let muted = turnsChat()
+            await muted.load()
+            try shot(CoachView(model: muted, embedded: true, talk: TalkTarget(voice: given, cloudID: "taf_cloud_1", name: "Inbox summaries")),
+                     "chat-muted", width: 620, height: 560, dark: dark)
+            given.mute(false)
+            given.makeSmall(false)
             let opening = longChat()
             try await openedShot(CoachView(model: opening, embedded: true, talk: TalkTarget(voice: ready, cloudID: "taf_cloud_1", name: "Inbox summaries")),
                                  "chat-long", width: 620, height: 560, dark: dark) {

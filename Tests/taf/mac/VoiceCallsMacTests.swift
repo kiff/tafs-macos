@@ -35,7 +35,9 @@ private final class Cloud: Transport, @unchecked Sendable {
 
 @MainActor private final class Line: VoiceLine {
     var opened = false
-    func text(_ message: String, failed: (@MainActor @Sendable () -> Void)?) {}
+    /// What the app said to the relay, in order.
+    var texts: [String] = []
+    func text(_ message: String, failed: (@MainActor @Sendable () -> Void)?) { texts.append(message) }
     func audio(_ pcm: Data) {}
     func close() {}
 }
@@ -44,7 +46,14 @@ private final class Cloud: Transport, @unchecked Sendable {
     var dialed: [URL] = []
     /// The call's session, as the relay's side of the line: the test speaks for the relay through it.
     weak var listener: VoiceLineListener?
-    func dial(_ url: URL, listener: VoiceLineListener) -> VoiceLine { dialed.append(url); self.listener = listener; return Line() }
+    /// The last line dialled.
+    private(set) var line = Line()
+    func dial(_ url: URL, listener: VoiceLineListener) -> VoiceLine {
+        dialed.append(url)
+        self.listener = listener
+        line = Line()
+        return line
+    }
 }
 
 @MainActor private final class Sound: VoiceAudio {
@@ -53,6 +62,9 @@ private final class Cloud: Transport, @unchecked Sendable {
     func flush() {}
     func stop() {}
 }
+
+/// How many times the microphone was asked for (set and read on the main actor only).
+private final class Asked: @unchecked Sendable { var count = 0 }
 
 /// Whether the app is the active one, as the test sets it (set and read on the main actor only).
 private final class Active: @unchecked Sendable { var now = true }
@@ -292,6 +304,62 @@ let tafVoiceCallsMacTests: [Test] = [
         try expect(!CallLanding.lands(voice.ended, chat: nil, landed: nil))
         try expect(!CallLanding.lands(nil, chat: "taf_cloud_1", landed: nil))
     }),
+    Test("a call made small hangs up when its chat goes, as on Android and the iPhone: no call goes on out of sight", awaiting: { @MainActor in
+        let c = try contract()
+        let cloud = Cloud(), dialer = Dialer()
+        try cloud.answer("GET /v1/me/voice", 200, try (c["consent_given"] as Any?).unwrap("consent_given"))
+        try cloud.answer("POST session", 200, try startAnswer())
+        let voice = calls(cloud, dialer: dialer)
+        await voice.load()
+        await voice.talk(cloudID: "taf_cloud_1", name: "Inbox summaries")
+        let relay = try dialer.listener.unwrap("the call's session")
+        relay.lineOpened()
+        relay.lineText(#"{"type":"state","state":"listening"}"#)
+        voice.makeSmall(true)
+        try expect(voice.small && voice.call != nil, "small, and going on")
+        voice.surfaceGone(taf: "taf_cloud_1")
+        try expect(voice.call == nil, "the chat went: the call ends")
+        try expect(dialer.line.texts.contains(VoiceRelay.hangup), "and the relay is told")
+        try expect(!voice.small && !voice.muted && voice.openedAt == nil, "the bar goes with it")
+    }),
+
+    Test("a call made small keeps going, mutes, counts its time from its first state, reads the chat once per send, and its end clears the bar", awaiting: { @MainActor in
+        let c = try contract()
+        let cloud = Cloud(), dialer = Dialer()
+        try cloud.answer("GET /v1/me/voice", 200, try (c["consent_given"] as Any?).unwrap("consent_given"))
+        try cloud.answer("POST session", 200, try startAnswer())
+        let voice = calls(cloud, dialer: dialer)
+        voice.makeSmall(true)
+        try expect(!voice.small, "no call, nothing to make small")
+        await voice.load()
+        await voice.talk(cloudID: "taf_cloud_1", name: "Inbox summaries")
+        let relay = try dialer.listener.unwrap("the call's session")
+        relay.lineOpened()
+        try expect(voice.openedAt == nil, "not open until the relay says so")
+        relay.lineText(#"{"type":"state","state":"listening"}"#)
+        try expect(voice.openedAt != nil, "the bar's time counts from the first state")
+        voice.makeSmall(true)
+        try expect(voice.small, "made small")
+        try expect(voice.call != nil, "and the call goes on")
+        voice.mute(true)
+        try expect(voice.muted, "muted")
+        relay.lineText(#"{"type":"sent","message":"m1","text":"Draft a reply to Acme"}"#)
+        try expectEqual(voice.sent, CallLanding.Ended(cloudID: "taf_cloud_1", count: 1))
+        relay.lineText(#"{"type":"state","state":"thinking"}"#)
+        try expect(voice.sent?.count == 1, "once per send")
+        relay.lineText(#"{"type":"sent","message":"m2","text":"And file the invoice"}"#)
+        try expect(voice.sent?.count == 2, "the next send, read again")
+        voice.makeSmall(false)
+        try expect(!voice.small, "a click on the bar opens the window again")
+        voice.makeSmall(true)
+        relay.lineText(#"{"type":"ended","reason":"time"}"#)
+        try expect(voice.call == nil, "ended")
+        try expect(!voice.small && !voice.muted && voice.openedAt == nil, "the bar's state goes with the call")
+        let now = Date()
+        try expectEqual(VoiceCallBar.time(since: now.addingTimeInterval(-58), now: now), "0:58")
+        try expectEqual(VoiceCallBar.time(since: now.addingTimeInterval(-605), now: now), "10:05")
+        try expectEqual(VoiceCallBar.time(since: nil, now: now), "0:00")
+    }),
 
     Test("the person's own hang-up closes the window with no line, and still counts as an end", awaiting: { @MainActor in
         let c = try contract()
@@ -310,6 +378,34 @@ let tafVoiceCallsMacTests: [Test] = [
         let view = try String(contentsOf: URL(fileURLWithPath: "Sources/App/coach/CoachView.swift"), encoding: .utf8)
         try expect(view.contains("guard CallLanding.lands(ended, chat: talk?.cloudID, landed: landedCall) else { return }"))
         try expect(view.contains("await model.callEnded()"))
+    }),
+
+    Test("consent A comes before the microphone, and Not now asks for nothing", awaiting: { @MainActor in
+        let c = try contract()
+        let cloud = Cloud(), dialer = Dialer(), asked = Asked()
+        try cloud.answer("GET /v1/me/voice", 200, try (c["consent_read"] as Any?).unwrap("consent_read"))
+        try cloud.answer("POST /v1/me/voice/consent", 200, try (c["consent_given"] as Any?).unwrap("consent_given"))
+        try cloud.answer("POST session", 200, try startAnswer())
+        let voice = VoiceCalls(cloud: { CloudClient(transport: cloud, session: session) }, dialer: { dialer }, audio: { Sound() },
+                               microphone: { asked.count += 1; return true }, language: { "en-GB" },
+                               notifications: NotificationCenter(), workspace: NotificationCenter(),
+                               distributed: NotificationCenter(), isActive: { true })
+        voice.surfaceShown(taf: "taf_cloud_1")
+        await voice.load()
+        await voice.talk(cloudID: "taf_cloud_1", name: "Inbox summaries")
+        try expectEqual(voice.asking, .taf(cloudID: "taf_cloud_1", name: "Inbox summaries"))
+        // No microphone prompt before consent A.
+        try expectEqual(asked.count, 0)
+        voice.notNow()
+        // Not now asks for nothing.
+        try expectEqual(asked.count, 0)
+        try expect(!cloud.sent.contains { $0.path == "/v1/me/voice/consent" || $0.path.hasSuffix("/voice/session") },
+                   "and sends nothing")
+        await voice.talk(cloudID: "taf_cloud_1", name: "Inbox summaries")
+        await voice.allow()
+        // The microphone is asked for after the yes.
+        try expectEqual(asked.count, 1)
+        try expectEqual(dialer.dialed.count, 1)
     }),
 
     Test("a refused microphone starts nothing and says how to allow it", awaiting: { @MainActor in

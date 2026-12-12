@@ -16,7 +16,8 @@ struct TalkSlot: View {
     init(target: TalkTarget) { self.target = target; voice = target.voice }
 
     var body: some View {
-        if voice.talkable { TalkButton(voice: voice, cloudID: target.cloudID, name: target.name) }
+        // Hidden while a call is on: the call bar stands in its place.
+        if voice.talkable, voice.call == nil { TalkButton(voice: voice, cloudID: target.cloudID, name: target.name) }
     }
 }
 
@@ -104,11 +105,97 @@ struct VoiceSurfaces: ViewModifier {
             .sheet(isPresented: Binding(get: { voice.asking != nil }, set: { shown in if !shown { voice.notNow() } })) {
                 VoiceConsentSheet(voice: voice).environment(\.words, words)
             }
-            .sheet(isPresented: Binding(get: { voice.call != nil }, set: { shown in if !shown { voice.hangUp(); voice.close() } })) {
+            // The call's window, unless the call is made small (the call bar over its chat stands in for it). Made small is
+            // never a hang-up: only a window closed some other way ends the call.
+            .sheet(isPresented: Binding(get: { voice.call != nil && !voice.small },
+                                        set: { shown in if !shown, !voice.small { voice.hangUp(); voice.close() } })) {
                 VoiceCallScreen(voice: voice).environment(\.words, words)
             }
             .onAppear { voice.surfaceShown(taf: taf) }
             .onDisappear { voice.surfaceGone(taf: taf) }
+    }
+}
+
+/// The call made small (the shared voice mockup's "During the call, made small"), as the iPhone's `VoiceCallBar`: a bar over
+/// its taf's chat, under its name, with the Calling still, the status as in the call's window (or Muted), the call's time,
+/// Mute and End call. A click on the bar opens the window again ("Open the call with {taf}"). Mute is a mic in a dark
+/// circle; muted, a struck-through mic in a light one, named Unmute.
+struct VoiceCallBar: View {
+    @Environment(\.words) private var words
+    @ObservedObject var voice: VoiceCalls
+    /// tafs cloud's id for the chat's taf: the bar shows only over the chat of the taf in the call.
+    let cloudID: String
+
+    var body: some View {
+        if voice.small, let call = voice.call, call.cloudID == cloudID, !call.state.over {
+            let status = voice.muted ? words.line("voice.call.muted") : call.state.stateWords(words)
+            HStack(spacing: 10) {
+                Button { voice.makeSmall(false) } label: {
+                    HStack(spacing: 10) {
+                        if let calling = TafRowMascot.still("calling") {
+                            Image(nsImage: calling).resizable().scaledToFit().frame(width: 30, height: 30)
+                        } else {
+                            Mascot(size: 30)
+                        }
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(verbatim: status).font(.system(size: 13, weight: .semibold)).foregroundColor(VoiceCallScreen.text)
+                            TimelineView(.periodic(from: Date(), by: 1)) { now in
+                                Text(verbatim: Self.time(since: voice.openedAt, now: now.date))
+                                    .font(.system(size: 13).monospacedDigit()).foregroundColor(VoiceCallScreen.soft)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(words.line("voice.call.bar_label", ["taf": call.name]))
+                .accessibilityValue(status)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityIdentifier("voice-call.bar")
+                Button { voice.mute(!voice.muted) } label: {
+                    Image(systemName: voice.muted ? "mic.slash" : "mic").font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(voice.muted ? VoiceCallScreen.ground : VoiceCallScreen.text)
+                        .frame(width: 34, height: 34)
+                        .background(Circle().fill(voice.muted ? VoiceCallScreen.text : VoiceCallScreen.panel))
+                }
+                .buttonStyle(.plain)
+                .help(words.line(voice.muted ? "voice.call.unmute" : "voice.call.mute"))
+                .accessibilityLabel(words.line(voice.muted ? "voice.call.unmute" : "voice.call.mute"))
+                .accessibilityIdentifier("voice-call.mute")
+                Button { voice.hangUp(); voice.close() } label: {
+                    Text(verbatim: words.line("voice.call.end_call")).font(.system(size: 13, weight: .semibold)).foregroundColor(.white)
+                        .padding(.horizontal, 12).frame(minHeight: 34).background(Capsule().fill(VoiceCallScreen.end))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("voice-call.bar-end")
+            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: 54)
+            .background(VoiceCallScreen.ground)
+            .environment(\.colorScheme, .dark)
+        }
+    }
+
+    /// The call's time on the bar, minutes and seconds ("0:58"), in the Mac's digits.
+    static func time(since opened: Date?, now: Date) -> String {
+        let seconds = max(0, Int(now.timeIntervalSince(opened ?? now)))
+        let two = NumberFormatter()
+        two.minimumIntegerDigits = 2
+        return (NumberFormatter().string(from: NSNumber(value: seconds / 60)) ?? "\(seconds / 60)") + ":"
+            + (two.string(from: NSNumber(value: seconds % 60)) ?? "\(seconds % 60)")
+    }
+}
+
+/// The box's dictation mic, off and dimmed while a call holds the microphone (typing stays on), as the iPhone's. Coach's
+/// chat has no call, so its mic is as it is.
+struct CallHoldsMic<Content: View>: View {
+    @ObservedObject var voice: VoiceCalls
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        content().disabled(voice.call != nil).opacity(voice.call != nil ? 0.4 : 1)
     }
 }
 
@@ -167,14 +254,52 @@ struct VoiceCallScreen: View {
     /// The voice's note, under its label (the mockup's `.vnote`).
     static let noteText = Color(red: 0x9A / 255, green: 0xA3 / 255, blue: 0xB8 / 255)
     static let end = Color(red: 0xD6 / 255, green: 0x45 / 255, blue: 0x45 / 255)
+    /// The call's raised surface: the chevron's circle and Mute's (the mockup's call bar mute).
+    static let panel = Color(red: 0x2A / 255, green: 0x2E / 255, blue: 0x3A / 255)
+
+    /// The taf's name, with the chevron at its start side that makes the call small (the mockup's): the call bar over the
+    /// chat stands in for this window, and the call goes on. Never on a call that's over.
+    private func nameRow(_ name: String, over: Bool) -> some View {
+        Text(verbatim: name).font(.system(size: 18, weight: .semibold)).foregroundColor(Self.text)
+            .multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
+            .frame(maxWidth: .infinity, minHeight: 36)
+            .overlay(alignment: .leading) {
+                if !over {
+                    Button { voice.makeSmall(true) } label: {
+                        Image(systemName: "chevron.down").font(.system(size: 14, weight: .semibold)).foregroundColor(Self.text)
+                            .frame(width: 36, height: 36).background(Circle().fill(Self.panel))
+                    }
+                    .buttonStyle(.plain)
+                    .help(words.line("voice.call.minimize"))
+                    .accessibilityLabel(words.line("voice.call.minimize"))
+                    .accessibilityIdentifier("voice-call.small")
+                }
+            }
+    }
+
+    /// The status under the mascot; muted from the bar, it says so, with Unmute under it.
+    @ViewBuilder private func statusLine(_ state: VoiceCallState) -> some View {
+        let muted = voice.muted && !state.over
+        Text(verbatim: muted ? words.line("voice.call.muted") : state.stateWords(words))
+            .font(.system(size: 15, weight: .semibold)).foregroundColor(Self.status)
+            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+        if muted {
+            Button { voice.mute(false) } label: {
+                Text(verbatim: words.line("voice.call.unmute")).font(.system(size: 13, weight: .semibold)).foregroundColor(Self.ground)
+                    .padding(.horizontal, 16).frame(minHeight: 32).background(Capsule().fill(Self.text))
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 8)
+            .accessibilityIdentifier("voice-call.unmute")
+        }
+    }
 
     var body: some View {
         Group {
             if let call = voice.call {
                 let state = call.state
                 VStack(spacing: 0) {
-                    Text(verbatim: call.name).font(.system(size: 18, weight: .semibold)).foregroundColor(Self.text)
-                        .multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
+                    nameRow(call.name, over: state.over)
                     Text(words.line("voice.call.line")).font(.system(size: 12)).foregroundColor(Self.soft)
                         .multilineTextAlignment(.center).padding(.top, 6).fixedSize(horizontal: false, vertical: true)
                     if !state.over, let minutes = state.minutesLine(words) {
@@ -191,8 +316,7 @@ struct VoiceCallScreen: View {
                         .disabled(state.over)
                         .padding(.top, 24).padding(.bottom, 10)
                         .accessibilityLabel(state.stateWords(words))
-                    Text(verbatim: state.stateWords(words)).font(.system(size: 15, weight: .semibold)).foregroundColor(Self.status)
-                        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    statusLine(state)
                     if !state.heard.isEmpty {
                         Text(verbatim: state.heard).font(.system(size: 13)).foregroundColor(Self.soft)
                             .multilineTextAlignment(.center).padding(.top, 6)
