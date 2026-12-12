@@ -78,7 +78,10 @@ let tafVoiceCallTests: [Test] = [
             let text = String(decoding: try json(message), as: UTF8.self)
             try expect(VoiceRelay.read(text) != nil, text)
         }
-        try expectEqual(Set(fromApp.compactMap { $0["type"] as? String }), ["hello", "stop", "hangup", "mute"])
+        // What the Mac sends is the contract's; a newer app may send more (the iPhone's nudge answers, keep_going and
+        // reminders_off), so it's a subset, as the iPad's test reads it. Its hello stays the three keys below: no `reads`.
+        let types = Set(fromApp.compactMap { $0["type"] as? String })
+        try expect(Set(["hello", "stop", "hangup", "mute"]).isSubset(of: types), "\(types)")
         try expectEqual(VoiceRelay.read(#"{"type":"state","state":"sending","window_ms":2500}"#), .state("sending", windowMs: 2500))
         try expectEqual(VoiceRelay.read(#"{"type":"no_such"}"#), nil)
         try expectEqual(VoiceRelay.read(#"{"type":"held"}"#), nil)
