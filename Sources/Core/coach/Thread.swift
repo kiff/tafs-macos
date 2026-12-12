@@ -382,7 +382,7 @@ enum Thread {
         /// "Coach stopped", as the iPad's `DriveRecapCard.words`.
         func ended(_ words: Words) -> String {
             if let w = self.words?.trimmingCharacters(in: .whitespacesAndNewlines), !w.isEmpty {
-                return w.prefix(1).uppercased() + w.dropFirst()
+                return Script.firstCapital(w, language: words.language)
             }
             if let why, Self.reasons.contains(why) { return words("drive.ended.\(why)") }
             return words("drive.ended.other")

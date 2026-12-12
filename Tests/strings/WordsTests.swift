@@ -210,6 +210,15 @@ let wordsTests: [Test] = [
                                        ("მისი Card", "ka", "მისი CARD"), ("taf-ის", "ka", "TAF-ის"), ("ელოდება", "ka", "ელოდება")] {
             try expect(Script.caps(text, language: language) == caps, "\(language) \(text) → \(Script.caps(text, language: language))")
         }
+        // English straight after Turkish and Azerbaijani: no casing carries over (Linux's Foundation did).
+        for language in ["tr", "az", "en", "az-Latn", "en"] { _ = Script.caps("istifadə", language: language) }
+        try expect(Script.caps("waiting", language: "en") == "WAITING", Script.caps("waiting", language: "en"))
+        try expect(Script.caps("istifadə", language: "az-Latn") == "İSTİFADƏ", Script.caps("istifadə", language: "az-Latn"))
+        // A sentence's first letter, as the iPad's held line and Drive caption.
+        for (text, language, first) in [("istifadə edir", "az", "İstifadə edir"), ("the owner stopped it", "en", "The owner stopped it"),
+                                        ("ელოდება", "ka", "ელოდება"), ("ırmak", "tr", "Irmak")] {
+            try expect(Script.firstCapital(text, language: language) == first, "\(language) \(text) → \(Script.firstCapital(text, language: language))")
+        }
     },
     Test("a count's line is the form its number takes, with the number in it") {
         let pl = try words("pl")

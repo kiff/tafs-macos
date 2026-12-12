@@ -18,20 +18,34 @@ enum Script {
     /// "i" as "İ" ("KİM", "İSTİFADƏ"), never "I". Georgian letters stay as written (Mkhedruli, never Mtavruli, which
     /// Georgian text isn't written in); a Latin name among them (KIFF, Card) still goes to capitals. The iPad's
     /// `Eyebrow.caps` (kiff/tafs `ios/Tafs/Design/Components.swift`), rule for rule.
+    ///
+    /// It never leans on a locale's casing: Linux's Foundation carries Turkish casing into a later call ("WAİTİNG" in
+    /// English after Turkish). Turkish and Azerbaijani map "i" to "İ" first, then every language goes to Unicode's own
+    /// capitals, where "ı" is "I". The same on every Foundation, as Linux's `upper_in`.
     static func caps(_ text: String, language: String) -> String {
-        let locale = Locale(identifier: language)
+        let dotted = ["tr", "az"].contains(String(language.lowercased().prefix { $0 != "-" && $0 != "_" }))
         var out = ""
         var run = ""
+        func flush() {
+            out += (dotted ? run.replacingOccurrences(of: "i", with: "İ") : run).uppercased()
+            run = ""
+        }
         for character in text {
             if georgian(character) {
-                out += run.uppercased(with: locale)
-                run = ""
+                flush()
                 out.append(character)
             } else {
                 run.append(character)
             }
         }
-        return out + run.uppercased(with: locale)
+        flush()
+        return out
+    }
+
+    /// A sentence's first letter in capitals by the same rule ("İstifadə", a Georgian letter as written), the rest as it is:
+    /// the iPad's `AppModel.amountLine` and `DriveSession.sentence`.
+    static func firstCapital(_ text: String, language: String) -> String {
+        caps(String(text.prefix(1)), language: language) + text.dropFirst()
     }
 
     /// Georgian script: Mkhedruli and Asomtavruli (U+10A0–10FF), Mtavruli (U+1C90–1CBF), Nuskhuri (U+2D00–2D2F).

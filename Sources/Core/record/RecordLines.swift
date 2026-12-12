@@ -115,7 +115,7 @@ extension Record.Entry {
     func receiptDecidedBy(_ words: Words) -> String {
         if answer != nil {
             let who = answerer(words)
-            var how = answeredByYou ? words("receipt.decided_by.you") : who.prefix(1).uppercased() + who.dropFirst()
+            var how = answeredByYou ? words("receipt.decided_by.you") : Script.firstCapital(who, language: words.language)
             if answerSigned {
                 how = words("receipt.decided_by.signed_on", ["who": how, "device": answerDevice ?? words("receipt.decided_by.your_device")])
             }
