@@ -519,6 +519,47 @@ let approvalsScreenTests: [Test] = [
         let refused = try await run(#"{"status":"running","chat":{"taf":"taf_1","session":"s_1"}}"#, refuse: true)
         try expect(refused == nil, "only an approval goes back")
     }),
+    Test("A step marked Done on Needs you goes back to the chat its run waits in; Skip, the taf's own page, or no chat named stays", awaiting: { @MainActor in
+        @MainActor func done(_ json: String, done: Bool = true, onNeedsYou: Bool = true) async throws -> HeldContinue.AskingChat? {
+            let step = try JSONDecoder().decode(YourStep.self, from: Data(json.utf8))
+            let transport = CannedTransport([(200, #"{"id":"h1","version":2,"status":"waiting"}"#), (200, "{}")])
+            let account = AccountClient(transport: transport, session: session, signMessage: { _ in "SIG" })
+            let model = NeedsYouModel(account: account, route: .phoneOrPasskey, confirm: { _ in })
+            model.showSteps([step])
+            await model.answer(step, done: done, onNeedsYou: onNeedsYou, now: Date(timeIntervalSince1970: 1_894_000_000))
+            try expectEqual(transport.sent.map(\.path), ["/v1/me/handoffs/h1", "/v1/me/handoffs/h1/answer"])
+            return model.backTo
+        }
+        let asked = #"{"handoff":"h1","what":"Approve the transfer","session":"s_7","taf":{"id":"taf_1","name":"Front desk"},"words":{"done":"Done","skip":"Skip it"}}"#
+        let back = try await done(asked)
+        try expectEqual(back, HeldContinue.AskingChat(taf: "taf_1", session: "s_7"))
+        let onItsPage = try await done(asked, onNeedsYou: false)
+        try expect(onItsPage == nil, "Done on the taf's own page stays there")
+        let skipped = try await done(asked, done: false)
+        try expect(skipped == nil, "Skip stays")
+        let unnamed = try await done(#"{"handoff":"h1","what":"Approve the transfer","taf":{"id":"taf_1","name":"Front desk"},"words":{"done":"Done","skip":"Skip it"}}"#)
+        try expect(unnamed == nil, "no chat named: Needs you stays")
+    }),
+    Test("the screenshot: a step that says where it was asked, and the pill over the chat it went back to, light and dark", awaiting: { @MainActor in
+        let step = try JSONDecoder().decode(YourStep.self, from: Data(#"{"handoff":"h1","what":"Approve the transfer to Acme","why":"It's over the €500 a transfer may be on its own.","session":"s_7","taf":{"id":"taf_1","name":"Front desk"},"words":{"title":"Your step","done":"Done","skip":"Skip it"}}"#.utf8))
+        let (model, _) = model([], route: .passkey)
+        let folder = URL(fileURLWithPath: "build/screenshots")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for dark in [false, true] {
+            let view = VStack(alignment: .leading, spacing: 18) {
+                YourStepCard(model: model, step: step, onNeedsYou: true)
+                MoreNeedYouPill(count: 2) {}.frame(maxWidth: .infinity)
+                MoreNeedYouPill(count: 1) {}.frame(maxWidth: .infinity)
+            }
+            .padding(24)
+            .background(Theme.background)
+            .environment(\.words, Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["en"]))
+            guard let bitmap = Snapshot.bitmap(of: view, size: CGSize(width: 560, height: 420), dark: dark), let png = Snapshot.png(bitmap) else {
+                throw Failure(description: "no PNG")
+            }
+            try png.write(to: folder.appendingPathComponent("needs-you-back-to-chat-en\(dark ? "-dark" : "").png"))
+        }
+    }),
     Test("A held install offers no Approve once on its card, and its card's answer is refused; the version going live answers it", awaiting: { @MainActor in
         let (model, _) = model([(200, install), (200, install), (200, none), (200, none), (200, none)], route: .passkey)
         var approved: [String] = []
