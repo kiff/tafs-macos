@@ -94,6 +94,38 @@ let coachCardTests: [Test] = [
         try expectEqual(ToolKinds.why(r[3], app: " ", words), nil)
         try expectEqual(ToolKinds.why(r[0], app: "Gmail", words), nil)
     },
+    Test("a tool KIFF doesn't know on a read floor is not known, may be said to only read, and stays under its class, as the iPhone's") {
+        func rows(_ grants: String, picks: [String: ToolKind] = [:]) throws -> [ToolKindRow] {
+            let json = #"{"id":"d1","agent_id":"a","status":"pending","version":"1","cards":[{"grants":["# + grants + #"]}]}"#
+            return ToolKinds.rows(try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(json.utf8)).cards ?? [], picks: picks)
+        }
+        let grants = #"{"action":"wiki.page","title":"Read a page","tool_class":"irreversible","kind_floor":"read"},{"action":"gmail.label","title":"Add a label","tool_class":"irreversible","kind_floor":"write"},{"action":"gmail.list","title":"Read your inbox","tool_class":"read","kind_floor":"read","kind_known":true}"#
+        let r = try rows(grants)
+        try expectEqual(r[0].sureness, .unknown)
+        try expectEqual(r[0].choices, [.read, .irreversible, .delete])
+        try expectEqual(r[0].kind, .irreversible)
+        try expectEqual(r[1].sureness, .guessed)
+        try expectEqual(r[2].sureness, .known)
+        try expectEqual(ToolKinds.unknownCount(r), 1)
+        let words = try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))
+        try expectEqual(ToolKinds.why(r[0], app: "Wiki", words), words("may_do.kind.unknown_why", ["app": "Wiki"]))
+        // Said: it signs read, marked so, and stays under its class; a pick that isn't a row's choice is dropped.
+        let said = try rows(grants, picks: ["wiki.page": .read, "gmail.label": .read])
+        try expectEqual(said[0].kind, .read)
+        try expect(said[0].saidReads, "marked as the person's word")
+        try expectEqual(said[1].kind, .irreversible)
+        try expectEqual(ToolKinds.groups(said).first { $0.rows.contains { $0.action == "wiki.page" } }?.kind, .irreversible)
+    },
+    Test("the setup's confirm carries the person's kinds beside its version, in the bytes the key signs, and is as before with none") {
+        let picks = KindPicks(kinds: ["wiki.page": "read", "a.b": "irreversible"], kindsSaid: ["c1": "sha256:ab"])
+        let act = KeyAct.confirmDraftKinds(id: "d1", version: "v2", kinds: picks)
+        try expectEqual(act.method, "POST")
+        try expectEqual(act.path, "/v1/me/agent-drafts/d1/confirm")
+        try expectEqual(String(decoding: act.body, as: UTF8.self), #"{"kinds":{"a.b":"irreversible","wiki.page":"read"},"kinds_said":{"c1":"sha256:ab"},"version":"v2"}"#)
+        try expectEqual(KeyAct.confirmDraftKinds(id: "d1", version: "v2", kinds: KindPicks(kinds: [:], kindsSaid: ["c1": "x"])).body,
+                        KeyAct.confirmDraft(id: "d1", version: "v2").body)
+        try expectEqual(String(decoding: KeyAct.confirmDraft(id: "d1", version: "v2").body, as: UTF8.self), #"{"version":"v2"}"#)
+    },
     Test("a card is read with its words and its options, and an option that can't be read or answered is left out") {
         let all = try cards()
         try expectEqual(all.map(\.id), ["plan-1", "plan-0", "approval-1", "signin-1"])

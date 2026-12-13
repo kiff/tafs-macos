@@ -37,6 +37,49 @@ private func shaped() async throws -> (CoachModel, CannedTransport) {
 }
 
 let coachShapeMacTests: [Test] = [
+    Test("a pick is shown with KIFF's preview and signed with its digest; the card waits for it; another version or a refusal drops it", awaiting: { @MainActor in
+        var asked: [[String: String]] = []
+        var answer: () throws -> AccountClient.Draft = { throw KIFFError.unreadable }
+        let model = CoachModel(cloud: CloudClient(transport: CannedTransport([]), session: session), sleep: { _ in },
+                               grants: { [] }, drafts: { _ in throw KIFFError.unreadable },
+                               previews: { _, kinds in asked.append(kinds); return try answer() })
+        func draft(_ json: String) throws -> AccountClient.Draft { try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(json.utf8)) }
+        answer = { try draft(#"{"id":"d1","agent_id":"a","status":"draft","version":"v2","cards":[{"id":"c1","kinds_said":"sha256:ab","lines":["You said Read a page only reads."]}]}"#) }
+        try expect(model.kindsToSign("d1", version: "v2") == nil, "no pick: the confirm as it always was")
+        model.pickKinds(["wiki.page": .read], draft: "d1", version: "v2")
+        try expect(model.kindsWaiting("d1", version: "v2"), "before KIFF's lines: the card waits, nothing signed")
+        for _ in 0..<200 where model.kindPreviews["d1@v2"] == nil { await Task.yield() }
+        try expectEqual(asked, [["wiki.page": "read"]])
+        try expectEqual(model.kindsToSign("d1", version: "v2"), KindPicks(kinds: ["wiki.page": "read"], kindsSaid: ["c1": "sha256:ab"]))
+        try expect(!model.kindsWaiting("d1", version: "v2"), "the preview came")
+        // A confirm that didn't go through: read again.
+        await model.readKindsAgain("d1", version: "v2")
+        try expectEqual(asked.count, 2)
+        // Taken back: nothing sent.
+        model.pickKinds([:], draft: "d1", version: "v2")
+        try expect(model.kindsToSign("d1", version: "v2") == nil, "taken back")
+        // Another version: the Card changed, asked again.
+        answer = { try draft(#"{"id":"d1","agent_id":"a","status":"draft","version":"v3"}"#) }
+        model.pickKinds(["wiki.page": .read], draft: "d1", version: "v2")
+        for _ in 0..<200 where model.kindPicks["d1@v2"] != nil { await Task.yield() }
+        try expect(model.kindsToSign("d1", version: "v2") == nil, "another version drops it")
+        // A refusal: dropped, with why.
+        answer = { throw KIFFError.refused(status: 403, code: "kind_below_floor") }
+        model.pickKinds(["wiki.page": .read], draft: "d1", version: "v2")
+        for _ in 0..<200 where model.kindPickWhy["d1@v2"] == nil { await Task.yield() }
+        try expect(model.kindsToSign("d1", version: "v2") == nil && model.kindPickWhy["d1@v2"] != nil, "refused: dropped with why")
+        // Signed out: every pick goes.
+        model.pickKinds(["wiki.page": .read], draft: "d1", version: "v2")
+        model.signedOut()
+        try expect(model.kindPicks.isEmpty && model.kindPreviews.isEmpty, "gone at sign-out")
+        // The card draws KIFF's preview with the pick, and Approve waits for it before the security key is asked.
+        let card = try String(contentsOfFile: "Sources/App/coach/SetupApprovalCard.swift", encoding: .utf8)
+        try expect(card.contains("let shown = model.kindPreviews[picksKey] ?? draft"), "KIFF's lines with the pick are drawn")
+        let coach = try String(contentsOfFile: "Sources/App/coach/CoachView.swift", encoding: .utf8)
+        try expect(coach.contains("if kindsWaiting(draft, version: shown) {"), "no key before KIFF's lines")
+        try expect(coach.contains("kinds.map { .confirmDraftKinds(id: draft, version: shown, kinds: $0) } ?? .confirmDraft(id: draft, version: shown)"),
+                   "the pick goes in the confirm the key signs")
+    }),
     Test("what Coach's cards name is read once Coach is: planque's grants and the drafts its approvals name, and nothing else is sent", awaiting: { @MainActor in
         let (model, transport) = try await shaped()
         try expectEqual(transport.sent.map(\.path), ["/v1/setup", "/v1/tafs/taf-coach/chats", "/v1/tafs/taf-coach/conversation"])
