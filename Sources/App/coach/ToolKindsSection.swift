@@ -82,7 +82,7 @@ struct ToolKindsSection: View {
                 Button(words.line("common.cancel")) { saying = nil }
             }
             .font(.system(size: 12, weight: .semibold))
-        } else if row.choices.contains(.read) {
+        } else if row.mayBeSaidToRead {
             Button(words.line("may_do.kind.say_reads")) { saying = row.action }
                 .font(.system(size: 12, weight: .semibold)).accessibilityIdentifier("kinds.say-reads.\(row.action)")
         }

@@ -127,6 +127,13 @@ let coachCardTests: [Test] = [
         try expectEqual(words.count("may_do.kind.unknown_count", ToolKinds.unknownCount(two)), "2 tools KIFF doesn't know")
         try expect(!two[1].choices.contains(.read), "no It only reads off a read floor")
         try expectEqual(ToolKinds.why(two[1], app: "Wiki", words), words("may_do.kind.unknown_why_write"))
+        // A read class on a read floor that KIFF doesn't know: not known, but nothing stricter to say, so no It only reads.
+        let readClass = try rows(#"{"action":"wiki.count","title":"Count pages","tool_class":"read","kind_floor":"read","kind_unknown":true}"#)
+        try expectEqual(readClass[0].sureness, .unknown)
+        try expect(!readClass[0].mayBeSaidToRead, "a read class: nothing to say")
+        try expectEqual(ToolKinds.why(readClass[0], app: "Wiki", words), words("may_do.kind.unknown_why_write"))
+        let section = try String(contentsOfFile: "Sources/App/coach/ToolKindsSection.swift", encoding: .utf8)
+        try expect(section.contains("} else if row.mayBeSaidToRead {"), "the button is drawn only where it may be said")
     },
     Test("the setup's confirm carries the person's kinds beside its version, in the bytes the key signs, and is as before with none") {
         let picks = KindPicks(kinds: ["wiki.page": "read", "a.b": "irreversible"], kindsSaid: ["c1": "sha256:ab"])

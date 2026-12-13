@@ -60,6 +60,8 @@ struct ToolKindRow: Equatable {
     var picked: Bool = false
     /// The person said it only reads: signed with the Card's confirm, with KIFF's preview of it.
     var saidReads: Bool { picked && kind == .read }
+    /// A `read` floor above its class: "It only reads" may be said. Off it, or on a read class, KIFF only asks each time.
+    var mayBeSaidToRead: Bool { choices.contains(.read) && toolClass > .read }
 }
 
 enum ToolKinds {
@@ -98,7 +100,7 @@ enum ToolKinds {
         case .unmarked: return nil
         case .unknown:
             // "It only reads" is offered only on a `read` floor; on any other, only that KIFF asks each time.
-            guard row.choices.contains(.read), row.toolClass > .read else { return words("may_do.kind.unknown_why_write") }
+            guard row.mayBeSaidToRead else { return words("may_do.kind.unknown_why_write") }
             let name = app.trimmingCharacters(in: .whitespacesAndNewlines)
             return name.isEmpty ? nil : words("may_do.kind.unknown_why", ["app": name])
         }
