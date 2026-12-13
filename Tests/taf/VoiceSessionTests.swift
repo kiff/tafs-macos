@@ -251,10 +251,12 @@ let tafVoiceSessionTests: [Test] = [
         try expectEqual(MascotTiming.buttonFrame, 56)
         try expectEqual(MascotTiming.callFrame, 220)
         // Talk's face at buttonFace (46) inside its round plate at buttonFrame (56), the mockup's `.talk .face`.
-        try expect(try body("TalkButton").contains("Mascot(size: CGFloat(MascotTiming.buttonFace))"), "Talk's face at buttonFace")
+        try expect(try body("TalkButton").contains("MovingMascot(state: .calling, face: CGFloat(MascotTiming.buttonFace))"), "Talk's face at buttonFace")
+        try expect(!(try body("TalkButton")).contains("rings:"), "Talk has no rings")
         try expect(try body("TalkButton").contains(".frame(width: CGFloat(MascotTiming.buttonFrame), height: CGFloat(MascotTiming.buttonFrame))"),
                    "its plate at buttonFrame")
-        try expect(try body("VoiceCallScreen").contains("Mascot(size: CGFloat(MascotTiming.callFrame))"), "the call at callFrame")
+        try expect(try body("VoiceCallScreen").contains("MovingMascot(state: .calling, face: CGFloat(MascotTiming.callFace), rings: CGFloat(MascotTiming.callFrame))"), "the call's face at callFace, Calling's rings at callFrame")
+        try expect(try body("VoiceCallScreen").contains(".frame(width: CGFloat(MascotTiming.callFrame), height: CGFloat(MascotTiming.callFrame))"), "in callFrame")
         for name in ["TalkButton", "VoiceCallScreen"] {
             try expect(try body(name).range(of: #"Mascot\(size: [0-9]"#, options: .regularExpression) == nil, "\(name): no literal size")
         }

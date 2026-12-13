@@ -67,6 +67,13 @@ done
 calling=".shared/ios/Tafs/Assets.xcassets/mascot-calling.imageset/mascot-calling.png"
 [ -s "$calling" ] || { echo "No $calling at the pin: Talk needs mascot-calling" >&2; exit 1; }
 cp "$calling" "$APP/Contents/Resources/mascot-calling.png"
+# The body stills the moving mascot draws (vectors/mascot-motion.json's body: Talk and the call, Calling), as the
+# iPhone bundles them (mascot-body-<state>).
+for state in idle calling working needs-you success; do
+    body=".shared/docs/brand/mascot/body/$state.png"
+    [ -s "$body" ] || { echo "No $body at the pin: the moving mascot needs it" >&2; exit 1; }
+    cp "$body" "$APP/Contents/Resources/mascot-body-$state.png"
+done
 # The app's icon: the iPad's artwork on macOS's icon grid (App/AppIcon.png, 1024 square), at
 # every size Finder and the Dock ask for. Info.plist names it (CFBundleIconFile).
 SET="$OUT/tafs.iconset"

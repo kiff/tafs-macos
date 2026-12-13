@@ -45,12 +45,17 @@ words.count("needs_you.count", 3)                     // the plural form of 3 in
 - **Plural forms:** `Plural.form` gives each language's whole-number forms by CLDR's rules. A test
   reads `generate.py`'s `PLURALS` at the pin and checks every shipped language: each number's
   form is one it lists, and each form it lists is reached.
-- **Small headings** (`Eyebrow`) keep no letter-spacing in Hangul, kana, Han and Arabic
-  (`Script.ideographic`, the iPad's ranges): spacing cuts Arabic's joined letters apart.
+- **Small headings** (`Eyebrow`) keep no letter-spacing in Hangul, kana, Han, Arabic, Devanagari,
+  Bengali, Thai, Lao and Khmer (`Script.ideographic`, the iPad's ranges): spacing cuts joined letters
+  and stacked marks apart.
   Their capitals follow the app's language (`Script.caps`, the iPad's `Eyebrow.caps`): Turkish
   and Azerbaijani "i" is "İ", Georgian letters stay as written (never Mtavruli), and a Latin name
   among them still goes to capitals. It takes no locale's casing, so it's the same on every
   Foundation. A sentence's first letter follows the same rule (`Script.firstCapital`).
+- **The mascot's body motion** (`vectors/mascot-motion.json`'s `body`, `MascotBody`, the iPhone's number
+  for number): Talk and the call draw the Calling body still (`docs/brand/mascot/body`, fetched and
+  bundled as `mascot-body-<state>.png`), moved, scaled and turned about its pivot on every frame
+  (`MovingMascot`); the still under Reduce Motion. A test checks every sample and pivot in the file.
 
 ## A refusal's why
 

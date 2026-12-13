@@ -187,6 +187,9 @@ let tafBatchScreenMacTests: [Test] = [
         let calling = stills.appendingPathComponent("mascot-calling.png")
         try? FileManager.default.removeItem(at: calling)
         try FileManager.default.copyItem(at: URL(fileURLWithPath: ".shared/ios/Tafs/Assets.xcassets/mascot-calling.imageset/mascot-calling.png"), to: calling)
+        let body = stills.appendingPathComponent("mascot-body-calling.png")
+        try? FileManager.default.removeItem(at: body)
+        try FileManager.default.copyItem(at: URL(fileURLWithPath: ".shared/docs/brand/mascot/body/calling.png"), to: body)
         let keptStills = TafRowMascot.folder
         TafRowMascot.folder = stills
         defer { TafRowMascot.folder = keptStills }
@@ -224,6 +227,13 @@ let tafBatchScreenMacTests: [Test] = [
             try shot(TalkSlot(target: TalkTarget(voice: given, cloudID: "taf_cloud_1", name: "Inbox summaries")), "talk", dark: dark)
             try shot(VoiceConsentSheet(voice: asking), "voice-consent", dark: dark)
             try shot(VoiceCallScreen(voice: given).frame(height: 660), "voice-call", width: 460, dark: dark)
+            // The moving mascot mid-motion (this Mac may have Reduce Motion on, which the call above then shows as the
+            // still): Talk's at buttonFace, and the call's at callFace with Calling's rings at callFrame, 0.6 s in, at the
+            // top of a bob, the first ring 0.6 s into its 1.6 s.
+            try shot(HStack(alignment: .center, spacing: 40) {
+                MovingMascot(state: .calling, face: CGFloat(MascotTiming.buttonFace), frozenAt: 0.6)
+                MovingMascot(state: .calling, face: CGFloat(MascotTiming.callFace), rings: CGFloat(MascotTiming.callFrame), frozenAt: 0.6)
+            }, "mascot-moving", width: 460, dark: dark)
             let chat = turnsChat()
             await chat.load()
             try shot(CoachView(model: chat, embedded: true, talk: TalkTarget(voice: ready, cloudID: "taf_cloud_1", name: "Inbox summaries")),

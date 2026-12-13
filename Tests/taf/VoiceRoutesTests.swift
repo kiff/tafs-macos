@@ -66,8 +66,10 @@ let tafVoiceRoutesTests: [Test] = [
         try expect(chat.contains(".onReceive(talk?.voice.$sent.eraseToAnyPublisher()"), "each send reads the chat")
         // The box sits below the conversation, never as a bottom inset over it, which a scroll to the end ignores on macOS 12.
         try expect(chat.contains("        composer\n        }") && !chat.contains(".safeAreaInset(edge: .bottom"), "the box below the chat")
-        // Talk's face is the Calling still, never the taf's state, bundled and fetched as the rows' stills are.
-        try expect(views.contains("TafRowMascot.still(\"calling\")"), "Talk draws the Calling still")
+        // Talk's face is the Calling body, moving by itself (the shared body motion), never the taf's state, and so is the
+        // call's; the body stills are bundled and fetched as the rows' stills are.
+        try expect(views.contains("MovingMascot(state: .calling, face: CGFloat(MascotTiming.buttonFace))"), "Talk moves the Calling body")
+        try expect(views.contains("MovingMascot(state: .calling, face: CGFloat(MascotTiming.callFace), rings: CGFloat(MascotTiming.callFrame))"), "so does the call, with its rings")
         // In the mockup's round face, as on the iPhone: the panel's circle, its line and its shadow.
         for face in [".frame(width: CGFloat(MascotTiming.buttonFrame), height: CGFloat(MascotTiming.buttonFrame))\n                .background(Circle().fill(Theme.panel))",
                      ".overlay(Circle().stroke(Theme.line))", ".clipShape(Circle())", ".shadow(color: .black.opacity(0.12), radius: 6, y: 4)"] {
@@ -78,6 +80,11 @@ let tafVoiceRoutesTests: [Test] = [
         let shared = try String(contentsOfFile: "scripts/shared.sh", encoding: .utf8)
         try expect(shared.contains("ios/Tafs/Assets.xcassets/mascot-calling.imageset"), "the pin's copy fetches it")
         try expect(FileManager.default.fileExists(atPath: ".shared/ios/Tafs/Assets.xcassets/mascot-calling.imageset/mascot-calling.png"), "it's at the pin")
+        try expect(build.contains("cp \"$body\" \"$APP/Contents/Resources/mascot-body-$state.png\""), "the app bundles the body stills")
+        try expect(shared.contains(" docs/brand/mascot/body"), "the pin's copy fetches them")
+        for state in MascotState.allCases {
+            try expect(FileManager.default.fileExists(atPath: ".shared/docs/brand/mascot/body/\(state.rawValue).png"), "\(state.rawValue)'s body is at the pin")
+        }
         // The lines are in the shared words at the pin (read as JSON: this part builds on Linux too).
         let voice = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: ".shared/app/strings/en/voice.json"))) as? [String: Any]
         for key in ["voice.call.note_label", "voice.turn.voice", "voice.turn.said_in_call"] {

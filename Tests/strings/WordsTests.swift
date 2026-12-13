@@ -199,8 +199,10 @@ let wordsTests: [Test] = [
         try expect(!(try words("ar")).count("needs_you.count", 3).contains("{"), "a count fills")
         try expectEqual(Words.withoutDirection("a\u{200E}b\u{061C}c\u{2066}d"), "abcd")
     },
-    Test("a small heading keeps no letter-spacing in Hangul, kana, Han and Arabic, as the iPad's Eyebrow") {
+    Test("a small heading keeps no letter-spacing in Hangul, kana, Han, Arabic, Devanagari, Bengali, Thai, Lao and Khmer, as the iPad's Eyebrow") {
         for text in ["بانتظارك", "あなたのTAFS", "기억하는 것", "要确认", "Needs you · بانتظارك"] { try expect(Script.ideographic(text), text) }
+        // Joined and stacked scripts break the same way: Devanagari, Bengali, Thai, Lao and Khmer.
+        for text in ["आपकी प्रतीक्षा", "অপেক্ষা করছে", "รอคุณอยู่", "ລໍຖ້າທ່ານ", "កំពុងរង់ចាំ"] { try expect(Script.ideographic(text), text) }
         // Hebrew's letters don't join, and the iPad spaces it as Latin.
         for text in ["Needs you", "À VOUS", "ЖДЁТ ВАС", "ממתין לך", "Ελληνικά"] { try expect(!Script.ideographic(text), text) }
     },
