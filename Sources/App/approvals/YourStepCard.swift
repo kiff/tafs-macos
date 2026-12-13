@@ -5,6 +5,7 @@ import SwiftUI
 /// Mac can answer (`NeedsYouModel.startAnswer`: confirmed, then signed by the device key). Drawn in
 /// Needs you, and in place of a request's line in a taf's work (`TafWorkPanel`), as on the iPad.
 struct YourStepCard: View {
+    @Environment(\.words) private var words
     @ObservedObject var model: NeedsYouModel
     let step: YourStep
     /// Whether this person answers the account's held calls (KIFF's `holds.answer`).
@@ -13,6 +14,8 @@ struct YourStepCard: View {
     var answered: () async -> Void = {}
     /// Why the last answer wasn't taken, under the card: where Needs you's title isn't above it.
     var saysWhy = false
+    /// Drawn on Needs you: it says where it was asked, and Done goes back there (design/approve-back-to-chat-mockup).
+    var onNeedsYou = false
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -20,6 +23,12 @@ struct YourStepCard: View {
             if !step.words.title.isEmpty { Eyebrow(text: step.words.title) }
             if let name = step.taf?.name, !name.isEmpty {
                 Text(verbatim: name).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink)
+                // Where it was asked, when tafs cloud named the chat: Done goes back there.
+                if onNeedsYou, !step.session.isEmpty {
+                    // In the mockup's blue (design/approve-back-to-chat-mockup, frame 1).
+                    Text(verbatim: words.line("needs_you.asked_in_chat", ["taf": name])).font(.system(size: 12)).foregroundColor(Theme.blue)
+                        .accessibilityIdentifier("yourStep.askedIn")
+                }
             }
             Text(verbatim: step.what).font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
@@ -39,11 +48,11 @@ struct YourStepCard: View {
             }
             if model.canAnswerSteps(answersHolds: answersHolds) {
                 HStack(spacing: 8) {
-                    Button { model.startAnswer(step, done: true, answersHolds: answersHolds, answered: answered) } label: {
+                    Button { model.startAnswer(step, done: true, answersHolds: answersHolds, onNeedsYou: onNeedsYou, answered: answered) } label: {
                         Text(verbatim: step.words.done).padding(.horizontal, 16)
                     }
                     .buttonStyle(PrimaryButtonStyle())
-                    Button { model.startAnswer(step, done: false, answersHolds: answersHolds, answered: answered) } label: {
+                    Button { model.startAnswer(step, done: false, answersHolds: answersHolds, onNeedsYou: onNeedsYou, answered: answered) } label: {
                         Text(verbatim: step.words.skip).padding(.horizontal, 16)
                     }
                     .buttonStyle(OutlineButtonStyle())

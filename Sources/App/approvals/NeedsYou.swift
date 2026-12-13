@@ -30,6 +30,9 @@ final class NeedsYouModel: ObservableObject {
     /// The taf at tafs cloud that acts as a KIFF agent (Home's `tafID`), set by the window: a held call's run is continued
     /// by it. Nil for an agent tafs doesn't run, whose call has no run to continue.
     var tafOf: @MainActor (String) -> String? = { _ in nil }
+    /// The chat that asked, once an approval on Needs you went through (design/approve-back-to-chat-mockup): the window
+    /// opens it, then sets it back to none (`NeedsYouView.backToChat`). Never for a refusal, a failure or no chat named.
+    @Published var backTo: HeldContinue.AskingChat?
     /// Steps answered or ended here that Home may still list.
     private var answeredSteps: Set<String> = []
     /// The answers on their way: cancelled at sign-out, so none outlives its session.
@@ -266,10 +269,10 @@ final class NeedsYouModel: ObservableObject {
     func listedStep(_ handoff: String) -> YourStep? { steps.first { $0.handoff == handoff } }
 
     /// Starts an answer that sign-out can stop (`cancelAnswers`).
-    func startAnswer(_ step: YourStep, done: Bool, answersHolds: Bool, answered: @escaping () async -> Void = {}) {
+    func startAnswer(_ step: YourStep, done: Bool, answersHolds: Bool, onNeedsYou: Bool = false, answered: @escaping () async -> Void = {}) {
         guard stepAnswers[step.handoff] == nil else { return }
         stepAnswers[step.handoff] = Task { [weak self] in
-            await self?.answer(step, done: done, answersHolds: answersHolds, answered: answered)
+            await self?.answer(step, done: done, answersHolds: answersHolds, onNeedsYou: onNeedsYou, answered: answered)
             self?.stepAnswers[step.handoff] = nil
         }
     }
@@ -285,7 +288,8 @@ final class NeedsYouModel: ObservableObject {
     /// isn't sent. The person confirms (Touch ID or the Mac's password), then the device key
     /// signs `kiff.handoff.v1`: never the approval key. An answer whose session ended stops after
     /// each step. `answered` reads the lists again after.
-    func answer(_ step: YourStep, done: Bool, answersHolds: Bool = true, now: Date = Date(), answered: () async -> Void = {}) async {
+    func answer(_ step: YourStep, done: Bool, answersHolds: Bool = true, onNeedsYou: Bool = false, now: Date = Date(),
+                answered: () async -> Void = {}) async {
         guard !answeringSteps.contains(step.handoff), !answeredSteps.contains(step.handoff) else { return }
         guard canAnswerSteps(answersHolds: answersHolds), let signMessage = account.signMessage else {
             stepNotAnswered = Words.app(account.signMessage == nil ? "needs_you.sign_in_again_to_answer" : "needs_you.answer_in_kiff")
@@ -335,6 +339,10 @@ final class NeedsYouModel: ObservableObject {
         guard !Task.isCancelled else { return }
         drop(step)
         await answered()
+        // Done on Needs you, not the taf's own page: back to the chat that asked, when tafs cloud named it (as the iPad's).
+        if done, onNeedsYou, let taf = step.taf?.id, !taf.isEmpty, !step.session.isEmpty {
+            backTo = HeldContinue.AskingChat(taf: taf, session: step.session)
+        }
     }
 
     /// Takes an answered or ended step off Needs you at once, while Home still lists it.
@@ -432,7 +440,7 @@ final class NeedsYouModel: ObservableObject {
                 try await self.confirm(Words.app("needs_you.prompt.answer", ["summary": call.title ?? call.action]))
             }
             notTaken[call.id] = nil
-            await goOn(call)
+            _ = await goOn(call, goesBack: false)
             await load()
             await readHomeAgain()
         } catch let unconfirmed as Unconfirmed {
@@ -472,9 +480,12 @@ final class NeedsYouModel: ObservableObject {
         do {
             try await answerWithKey(call, answer)
             notTaken[call.id] = nil
-            await goOn(call)
+            // Approved on Needs you: back to the chat that asked, once the lists are read again (the pill counts what's
+            // left). A version installed on its taf's page stays there.
+            let back = await goOn(call, goesBack: answer.grants && !installed)
             await load()
             await readHomeAgain()
+            if let back { backTo = back }
         } catch is CancellationError {
             notTaken[call.id] = nil
         } catch is ApproveOnPhone {
@@ -487,13 +498,16 @@ final class NeedsYouModel: ObservableObject {
     /// Once KIFF took an answer to a held call, the run that paused on it is asked to go on now (`HeldContinue`, as the
     /// iPad's `continueHeld` and Windows'), not only when KIFF's alert reaches tafs cloud. A run that had already ended
     /// says so at the top of Needs you, in tafs cloud's words; one KIFF's alert already continued says nothing.
-    private func goOn(_ call: HeldCall) async {
+    /// The chat to go back to, when `goesBack` and tafs cloud named one the rule allows (`HeldContinue.backTo`).
+    private func goOn(_ call: HeldCall, goesBack: Bool) async -> HeldContinue.AskingChat? {
         runNotContinued = nil
-        guard let cloud, let taf = tafOf(call.subject) else { return }
+        guard let cloud, let taf = tafOf(call.subject) else { return nil }
         do {
-            try await cloud.continueHeld(taf: taf, hold: call.id)
+            let chat = try await cloud.continueHeld(taf: taf, hold: call.id)
+            return goesBack ? HeldContinue.backTo(chat, heldBy: taf) : nil
         } catch {
             runNotContinued = HeldContinue.said(Words.app, summary: call.summary, error: error)
+            return nil
         }
     }
 
@@ -557,6 +571,8 @@ struct NeedsYouView: View {
     var mayUseCoach = false
     /// Opens Coach on a waiting chat.
     var openCoach: (CoachWaiting) -> Void = { _ in }
+    /// Back to the chat that asked, once an approval here went through (`NeedsYouModel.backTo`).
+    var backToChat: (HeldContinue.AskingChat) -> Void = { _ in }
     /// Open on a taf's question: the taf, on the chat its run waits in.
     var openReply: (ReplyWaiting) -> Void = { _ in }
     /// What follows chats set aside: Coach leaves them, and the lists are read again.
@@ -582,7 +598,7 @@ struct NeedsYouView: View {
                         .accessibilityIdentifier("needs-you.run-not-continued")
                 }
                 // A step a taf handed its owner comes first, oldest first, as the iPad's.
-                ForEach(model.steps) { YourStepCard(model: model, step: $0, answersHolds: answersHolds, answered: answered) }
+                ForEach(model.steps) { YourStepCard(model: model, step: $0, answersHolds: answersHolds, answered: answered, onNeedsYou: true) }
                 // Coach waits on the person in a chat, after the steps, as on the iPad
                 // (NeedsYouView.swift:16-19): Set all aside above them, with two or more.
                 Group {
@@ -631,6 +647,12 @@ struct NeedsYouView: View {
         .task {
             await model.load()
             await model.loadUnproven(answersHolds: answersHolds)
+        }
+        // An approval here went through and named the chat that asked: the window opens it, once.
+        .onChange(of: model.backTo) { chat in
+            guard let chat else { return }
+            model.backTo = nil
+            backToChat(chat)
         }
     }
 

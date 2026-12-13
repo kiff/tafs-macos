@@ -38,9 +38,12 @@ struct YourStep: Decodable, Equatable, Identifiable {
     var since = ""
     var expires = ""
     var words = Words()
+    /// The chat its run waits in, when tafs cloud names it (`your_steps[].session`, as the iPad's): Done on Needs you goes
+    /// back there, and the card says where it was asked.
+    var session = ""
     var id: String { handoff }
 
-    enum CodingKeys: String, CodingKey { case handoff, run, taf, what, why, link, since, expires, words, linkHost = "link_host" }
+    enum CodingKeys: String, CodingKey { case handoff, run, taf, what, why, link, since, expires, words, session, linkHost = "link_host" }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         handoff = try c.decode(String.self, forKey: .handoff)
@@ -53,6 +56,7 @@ struct YourStep: Decodable, Equatable, Identifiable {
         since = (try? c.decodeIfPresent(String.self, forKey: .since)) ?? ""
         expires = (try? c.decodeIfPresent(String.self, forKey: .expires)) ?? ""
         words = (try? c.decodeIfPresent(Words.self, forKey: .words)) ?? Words()
+        session = ((try? c.decodeIfPresent(String.self, forKey: .session)) ?? nil)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     }
 
     /// The vendor's page, only as tafs cloud vouched for it: an https link with its host apart

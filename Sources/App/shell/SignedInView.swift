@@ -48,6 +48,8 @@ struct SignedInView: View {
     /// A discard tafs cloud refused while KIFF still held Cards in force: those Cards, by agent, revoked on the next try.
     @State private var discardCardsLeft: [String: [String]] = [:]
     @State private var tafChat: CoachModel?
+    /// After an approval went back to the chat that asked: how many more need you, once, at the chat's top (`MoreNeedYouPill`).
+    @State private var moreNeedYou: Int?
     @State private var tafPages: TafPagesModel?
     /// What this person may do with each taf, as KIFF says, by KIFF agent.
     @State private var access: [String: Access] = [:]
@@ -314,7 +316,7 @@ struct SignedInView: View {
             // A taf's knocks are answered on its Activity, so its row opens there.
             case .needsYou: return AnyView(BriefScreen(model: brief, needsYou: NeedsYouView(model: needsYou, tafs: overview.tafs, answersHolds: accountModel.me?.answersHolds ?? true, managesCards: accountModel.me?.managesCards ?? true, allowIsLive: accountModel.me?.allowIsLive ?? false,
                                                                                             openKnocks: { open($0, on: .activity) }, answered: { await needsYou.load(); await readTafs() },
-                                                                                            mayUseCoach: mayUseCoach, openCoach: openCoachWaiting, openReply: openReplyWaiting, setAsideDone: { coach.setAside(chats: $0); await readTafs() },
+                                                                                            mayUseCoach: mayUseCoach, openCoach: openCoachWaiting, backToChat: openAskingChat, openReply: openReplyWaiting, setAsideDone: { coach.setAside(chats: $0); await readTafs() },
                                                                                             alerts: alerts),
                                                        beyond: briefBeyond, tafs: overview.tafs, zone: accountModel.me?.timeZone, startNextMove: mayUseCoach ? startNextMove : nil))
             case .overview: return AnyView(OverviewView(model: overview, held: heldRows, openNeedsYou: { selection = .needsYou }, openTaf: open,
@@ -350,6 +352,7 @@ struct SignedInView: View {
                   managesTaf: { id in overview.tafs.first { $0.tafID == id }.map { Access.manages(access[$0.id]) } ?? false },
                   versions: versionsModel, dictation: dictation,
                   hints: Dictating.hints(tafs: overview.tafs.map(\.name)))
+        .overlay(alignment: .top) { moreNeedYouPill }
     }
 
     /// A hand-over's See it on: the taf's page under Coach, which closes; the Overview when the
@@ -425,6 +428,39 @@ struct SignedInView: View {
         let session = waiting.session
         let chat = coach
         Task { await panel.openWaiting(session, in: chat) }
+    }
+
+    /// Back to the chat that asked after an approval on Needs you (design/approve-back-to-chat-mockup), as the iPad's
+    /// `goBack`: Coach on its chat for Coach, else the taf on its chat at that session, with how many more need you at its
+    /// top. A taf this Mac doesn't list, or Coach for someone who may not use it, opens nothing: Needs you stays.
+    private func openAskingChat(_ chat: HeldContinue.AskingChat) {
+        if chat.taf == CoachStart.agentID {
+            guard mayUseCoach else { return }
+            let coach = self.coach
+            Task { await panel.openWaiting(chat.session, in: coach) }
+        } else {
+            guard let taf = overview.tafs.first(where: { $0.tafID == chat.taf }) else { return }
+            panel.close()
+            open(taf, on: .chat)
+            guard let tafChat else { return }
+            Task { await tafChat.open(chat: chat.session) }
+        }
+        let more = needsYou.needsYouCount()
+        moreNeedYou = more > 0 ? more : nil
+    }
+
+    /// "{n} more need you" over the chat an approval went back to: a click opens Needs you; it goes when clicked or when
+    /// that chat closes (design/approve-back-to-chat-mockup, frame 3).
+    @ViewBuilder private var moreNeedYouPill: some View {
+        if let more = moreNeedYou {
+            MoreNeedYouPill(count: more) {
+                moreNeedYou = nil
+                panel.close()
+                openTaf = nil
+                selection = .needsYou
+            }
+            .onDisappear { moreNeedYou = nil }
+        }
     }
 
     /// Needs you's Open on a taf's question, as Android's: the taf on the chat its run waits in, where a reply answers it.
@@ -696,7 +732,9 @@ struct SignedInView: View {
                                openConnect: { self.openTaf = nil; self.selection = .connectApps }, files: files,
                                record: record, tafs: overview.tafs, timeZone: accountModel.me?.timeZone,
                                needsYou: needsYou, answersHolds: accountModel.me?.answersHolds ?? true,
-                               answered: { await needsYou.load(); await readTafs() }, tab: tafTab).id(taf.id))
+                               answered: { await needsYou.load(); await readTafs() }, tab: tafTab)
+                        .overlay(alignment: .top) { moreNeedYouPill }
+                        .id(taf.id))
     }
 
     /// Coach on a taf, a new conversation, as the iPad's `improveTaf` with `coachOpen`: for
