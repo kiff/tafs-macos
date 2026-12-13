@@ -307,8 +307,9 @@ and kept 24 hours for them alone (`DataExportModel`, `DownloadMyDataRow`, `Core/
   zip's README says so.
 - **Save** asks where, named `tafs-data-{day}.zip` (the day of the click, in the Mac's zone), reads a fresh link (each
   lasts a minute), and downloads straight there. **Share** downloads into Export my chats' folder and opens macOS's
-  share menu. The download follows no redirect, a status other than 200 keeps nothing, and the zip never passes
-  through memory.
+  share menu. A ready state is read only with an `https` link to a host with no user or password in it (else it reads
+  failed, as tafs cloud, Linux and Windows refuse it). The download follows no redirect, a status other than 200 keeps
+  nothing, and the zip never passes through memory.
 - **Sessions:** the model belongs to one session. When it ends (a sign-out, another account, a pairing), nothing it
   still fetches is kept or started, and the zip waiting for the share menu is removed, with Export my chats' folder at
   every session change.

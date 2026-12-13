@@ -59,7 +59,8 @@ struct DataExport: Equatable {
         guard let o = try? JSONDecoder().decode(Lenient.self, from: data) else { return DataExport(status: .none) }
         let status = o.status.flatMap(Status.init(rawValue:)) ?? .none
         guard status == .ready else { return DataExport(status: status, at: o.at) }
-        guard let s = o.url, let url = URL(string: s), url.scheme == "https", url.host != nil else {
+        // https to a host, and no user or password in the link: tafs cloud refuses one too; nothing here sends one on.
+        guard let s = o.url, let url = URL(string: s), url.scheme == "https", url.host != nil, url.user == nil, url.password == nil else {
             return DataExport(status: .failed, at: o.at)
         }
         return DataExport(status: .ready, at: o.at, size: o.size, url: url)
