@@ -45,8 +45,9 @@ words.count("needs_you.count", 3)                     // the plural form of 3 in
 - **Plural forms:** `Plural.form` gives each language's whole-number forms by CLDR's rules. A test
   reads `generate.py`'s `PLURALS` at the pin and checks every shipped language: each number's
   form is one it lists, and each form it lists is reached.
-- **Small headings** (`Eyebrow`) keep no letter-spacing in Hangul, kana, Han and Arabic
-  (`Script.ideographic`, the iPad's ranges): spacing cuts Arabic's joined letters apart.
+- **Small headings** (`Eyebrow`) keep no letter-spacing in Hangul, kana, Han, Arabic, Devanagari,
+  Bengali, Thai, Lao and Khmer (`Script.ideographic`, the iPad's ranges): spacing cuts joined letters
+  and stacked marks apart.
   Their capitals follow the app's language (`Script.caps`, the iPad's `Eyebrow.caps`): Turkish
   and Azerbaijani "i" is "İ", Georgian letters stay as written (never Mtavruli), and a Latin name
   among them still goes to capitals. It takes no locale's casing, so it's the same on every
