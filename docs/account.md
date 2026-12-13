@@ -294,7 +294,8 @@ and kept 24 hours for them alone (`DataExportModel`, `DownloadMyDataRow`, `Core/
 - **Where:** it takes Export my chats' place, on Account and on the KIFF account page, wherever tafs cloud answers
   `GET /v1/me/data-export`. A 404 (`data_export_off`, or a tafs cloud from before it) keeps Export my chats as it is.
 - **The row:** its title and what it carries, then its state: Download my data; Preparing your data… (the person can
-  leave; it's read again every 5 seconds while the row shows); Ready · {size}, with Save and Share; or that it couldn't
+  leave; it's read again every 5 seconds while the row shows, until a read tafs cloud refuses (401 or 403: the session ended
+  elsewhere, or the right was taken), which stops the reads and says why under the row, as the iPhone, Linux and Windows do); Ready · {size}, with Save and Share; or that it couldn't
   be prepared, with Try again.
 - **The click** sends `POST /v1/me/data-export` with planque's proofs for its own export reads, signed by the device key
   with no prompt (they read, they grant nothing): the person's own (`export/mine`), and the account's (`export`) only

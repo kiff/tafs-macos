@@ -51,6 +51,21 @@ let accountDownloadMyDataTests: [Test] = [
         try expectEqual(bodies[0]?["planque_signatures"] as? [String: String], ["mine": "M"])
         try expectEqual(bodies[1]?["planque_signatures"] as? [String: String], ["mine": "M", "account": "A"])
     }),
+    Test("signed out elsewhere while it's preparing: the refused read says so under the row and the reads stop, as the iPhone's; a read that only failed keeps reading", awaiting: { @MainActor in
+        let (model, transport, _) = make([(200, #"{"status":"preparing"}"#), (503, ""), (401, #"{"error":"KIFF did not accept this sign-in"}"#),
+                                          (200, #"{"status":"preparing"}"#)])
+        model.pollEvery = 1_000_000
+        await model.load()
+        // Bounded: a follow that didn't stop would read on, so it's cancelled after 5 s and fails here.
+        let follow = Task { @MainActor in await model.follow(words: words) }
+        let bound = Task { try? await Task.sleep(nanoseconds: 5_000_000_000); follow.cancel() }
+        await follow.value
+        bound.cancel()
+        try expectEqual(model.why, "You're signed out. Sign in again.")
+        try expectEqual(model.state?.status, .preparing)
+        try expect(transport.sent.count == 3, "the 503 kept reading, the 401 stopped it: \(transport.sent.count) reads")
+    }),
+
     Test("a refused start says tafs cloud's words, else the row's own", awaiting: { @MainActor in
         let (model, _, _) = make([(429, #"{"error":"busy","words":"One download at a time."}"#), (500, ""),
                                   (401, #"{"error":"KIFF did not accept this sign-in"}"#)])

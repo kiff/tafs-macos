@@ -100,6 +100,25 @@ private final class Holding: Transport, @unchecked Sendable {
     func release() { held?.resume(); held = nil }
 }
 
+/// tafs cloud, holding the End until `release()`: a start made in between must wait for it.
+private final class HoldingEnd: Transport, @unchecked Sendable {
+    let inner: Cloud
+    private var held: CheckedContinuation<Void, Never>?
+    private(set) var holding = false
+    init(_ inner: Cloud) { self.inner = inner }
+    func send(_ request: HTTPRequest) async throws -> (status: Int, body: Data) {
+        if request.path == "/v1/me/voice/end" {
+            await withCheckedContinuation { (go: CheckedContinuation<Void, Never>) in held = go; holding = true }
+        }
+        return try await inner.send(request)
+    }
+    func exchange(_ request: HTTPRequest) async throws -> (status: Int, body: Data, etag: String?) {
+        let (status, body) = try await send(request)
+        return (status, body, nil)
+    }
+    func release() { held?.resume(); held = nil }
+}
+
 /// Lets the app's notifications reach `VoiceCalls`, which takes them on the main actor.
 @MainActor private func settle() async {
     for _ in 0..<4 { await Task.yield() }
@@ -378,6 +397,128 @@ let tafVoiceCallsMacTests: [Test] = [
         let view = try String(contentsOf: URL(fileURLWithPath: "Sources/App/coach/CoachView.swift"), encoding: .utf8)
         try expect(view.contains("guard CallLanding.lands(ended, chat: talk?.cloudID, landed: landedCall) else { return }"))
         try expect(view.contains("await model.callEnded()"))
+    }),
+
+    Test("End names the call this Mac opened to tafs cloud, once, and the next start waits for it, as the phones' End", awaiting: { @MainActor in
+        let c = try contract()
+        let cloud = Cloud(), dialer = Dialer()
+        try cloud.answer("GET /v1/me/voice", 200, try (c["consent_given"] as Any?).unwrap("consent_given"))
+        var answer = try startAnswer()
+        answer["call"] = "call_1"
+        try cloud.answer("POST session", 200, answer)
+        try cloud.answer("POST /v1/me/voice/end", 200, ["ended": true])
+        let voice = calls(cloud, dialer: dialer)
+        await voice.load()
+        await voice.talk(cloudID: "taf_cloud_1", name: "Inbox summaries")
+        try dialer.listener.unwrap("the call's session").lineOpened()
+        voice.hangUp()
+        voice.hangUp()
+        for _ in 0..<50 where !cloud.sent.contains(where: { $0.path == "/v1/me/voice/end" }) { await settle() }
+        let ends = cloud.sent.filter { $0.path == "/v1/me/voice/end" }
+        try expectEqual(ends.map(\.method), ["POST"])
+        let body = try (JSONSerialization.jsonObject(with: ends[0].body) as? [String: String]).unwrap("the End's body")
+        try expectEqual(body, ["call": "call_1"])
+        // The next start comes after that End.
+        await voice.talk(cloudID: "taf_cloud_1", name: "Inbox summaries")
+        let paths = cloud.sent.map(\.path)
+        let end = try paths.firstIndex(of: "/v1/me/voice/end").unwrap("the End")
+        let second = try paths.lastIndex(where: { $0.hasSuffix("/voice/session") }).unwrap("the second start")
+        try expect(end < second, "the End went before the next start")
+        try expectEqual(paths.filter { $0.hasSuffix("/voice/session") }.count, 2)
+    }),
+
+    Test("a start made while the last End is still on its way waits for it: no call is asked for until tafs cloud took the End", awaiting: { @MainActor in
+        let c = try contract()
+        let cloud = Cloud(), dialer = Dialer()
+        try cloud.answer("GET /v1/me/voice", 200, try (c["consent_given"] as Any?).unwrap("consent_given"))
+        var answer = try startAnswer()
+        answer["call"] = "call_1"
+        try cloud.answer("POST session", 200, answer)
+        try cloud.answer("POST /v1/me/voice/end", 200, ["ended": true])
+        let held = HoldingEnd(cloud)
+        let voice = calls(held, dialer: dialer)
+        await voice.load()
+        await voice.talk(cloudID: "taf_cloud_1", name: "Inbox summaries")
+        try dialer.listener.unwrap("the call's session").lineOpened()
+        voice.hangUp()
+        for _ in 0..<200 where !held.holding { await settle() }
+        try expect(held.holding, "the End is on its way")
+        let again = Task { @MainActor in await voice.talk(cloudID: "taf_cloud_1", name: "Inbox summaries") }
+        for _ in 0..<10 { await settle() }
+        try expectEqual(cloud.sent.filter { $0.path.hasSuffix("/voice/session") }.count, 1)
+        held.release()
+        await again.value
+        try expectEqual(cloud.sent.filter { $0.path.hasSuffix("/voice/session") }.count, 2)
+    }),
+
+    Test("signed out while the last End is still on its way: the next start asks tafs cloud for nothing", awaiting: { @MainActor in
+        let c = try contract()
+        let cloud = Cloud(), dialer = Dialer()
+        try cloud.answer("GET /v1/me/voice", 200, try (c["consent_given"] as Any?).unwrap("consent_given"))
+        var answer = try startAnswer()
+        answer["call"] = "call_1"
+        try cloud.answer("POST session", 200, answer)
+        try cloud.answer("POST /v1/me/voice/end", 200, ["ended": true])
+        let held = HoldingEnd(cloud)
+        let voice = calls(held, dialer: dialer)
+        await voice.load()
+        await voice.talk(cloudID: "taf_cloud_1", name: "Inbox summaries")
+        try dialer.listener.unwrap("the call's session").lineOpened()
+        voice.hangUp()
+        for _ in 0..<200 where !held.holding { await settle() }
+        try expect(held.holding, "the End is on its way")
+        let again = Task { @MainActor in await voice.talk(cloudID: "taf_cloud_1", name: "Inbox summaries") }
+        for _ in 0..<10 { await settle() }
+        voice.signedOut()
+        held.release()
+        await again.value
+        try expectEqual(cloud.sent.filter { $0.path.hasSuffix("/voice/session") }.count, 1)
+        try expect(!voice.busy, "nothing is waiting")
+    }),
+
+    Test("a call that ended by itself sends no End when its window closes after, as the iPhone", awaiting: { @MainActor in
+        let c = try contract()
+        let cloud = Cloud(), dialer = Dialer()
+        try cloud.answer("GET /v1/me/voice", 200, try (c["consent_given"] as Any?).unwrap("consent_given"))
+        var answer = try startAnswer()
+        answer["call"] = "call_1"
+        try cloud.answer("POST session", 200, answer)
+        try cloud.answer("POST /v1/me/voice/end", 200, ["ended": true])
+        let voice = calls(cloud, dialer: dialer)
+        await voice.load()
+        await voice.talk(cloudID: "taf_cloud_1", name: "Inbox summaries")
+        let relay = try dialer.listener.unwrap("the call's session")
+        relay.lineOpened()
+        relay.lineText(#"{"type":"ended","reason":"time"}"#)
+        voice.hangUp()
+        for _ in 0..<10 { await settle() }
+        try expect(!cloud.sent.contains { $0.path == "/v1/me/voice/end" }, "the relay ended it: no End")
+    }),
+
+    Test("no End for a call this Mac didn't open: none after a sign-out, and none for a start that named no call", awaiting: { @MainActor in
+        let c = try contract()
+        for named in [true, false] {
+            let cloud = Cloud(), dialer = Dialer()
+            try cloud.answer("GET /v1/me/voice", 200, try (c["consent_given"] as Any?).unwrap("consent_given"))
+            var answer = try startAnswer()
+            answer["call"] = named ? "call_1" : ""
+            try cloud.answer("POST session", 200, answer)
+            try cloud.answer("POST /v1/me/voice/end", 200, ["ended": true])
+            let voice = calls(cloud, dialer: dialer)
+            await voice.load()
+            await voice.talk(cloudID: "taf_cloud_1", name: "Inbox summaries")
+            if named {
+                // The person signs out mid-call: the next session is another account's.
+                try dialer.listener.unwrap("the call's session").lineOpened()
+                voice.signedOut()
+            } else {
+                // A start that names no call isn't openable (`VoiceStart.openable`): nothing opens to end.
+                try expect(voice.call == nil, "a start with no call opens nothing")
+            }
+            voice.hangUp()
+            for _ in 0..<10 { await settle() }
+            try expect(!cloud.sent.contains { $0.path == "/v1/me/voice/end" }, named ? "no End after a sign-out" : "no End with no call named")
+        }
     }),
 
     Test("consent A comes before the microphone, and Not now asks for nothing", awaiting: { @MainActor in
