@@ -239,9 +239,12 @@ final class VoiceCalls: ObservableObject {
 
     /// The person's hang-up, or leaving the call.
     func hangUp() {
+        // The call is taken first: the relay's hang-up ends it at once, and a call that ends by itself drops its id.
+        let call = startedCall
+        startedCall = nil
         hungUp = true
         session?.hangUp()
-        endOnCloud()
+        endOnCloud(call)
     }
 
     /// The call this Mac's start opened (`VoiceStart.call`), until End names it to tafs cloud.
@@ -250,9 +253,8 @@ final class VoiceCalls: ObservableObject {
     private var ending: Task<Void, Never>?
 
     /// End on tafs cloud too, for the call this Mac opened, once (docs/voice.md › The end, as the phones').
-    private func endOnCloud() {
-        guard let call = startedCall else { return }
-        startedCall = nil
+    private func endOnCloud(_ call: String?) {
+        guard let call else { return }
         let cloud = self.cloud
         ending = Task { _ = try? await cloud().endVoice(call: call) }
     }
@@ -273,6 +275,8 @@ final class VoiceCalls: ObservableObject {
             sent = CallLanding.Ended(cloudID: cloudID, count: (sent?.count ?? 0) + 1)
         }
         guard state.over, !wasOver else { return }
+        // Ended by itself (the relay, the line, the microphone): no End follows for it, as on the iPhone.
+        if !hungUp { startedCall = nil }
         ended = CallLanding.Ended(cloudID: cloudID, count: (ended?.count ?? 0) + 1)
         if !hungUp {
             error = state.stateWords(Words.app)
@@ -351,8 +355,9 @@ final class VoiceCalls: ObservableObject {
         error = nil
         errorTaf = cloudID
         let gen = generation
-        // The last End first: tafs cloud holds one call per account.
+        // The last End first: tafs cloud holds one call per account. Signed out meanwhile, nothing is started (as the iPhone).
         await ending?.value
+        guard gen == generation else { busy = false; return }
         let started: VoiceStart
         do {
             started = try await cloud().startVoice(cloudID: cloudID, lang: language())
