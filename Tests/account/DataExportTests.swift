@@ -56,6 +56,8 @@ let accountDataExportTests: [Test] = [
         let now = ISO8601DateFormatter().date(from: "2026-12-01T10:00:00Z")!
         try expectEqual(DataExport.fileName(nil, now: now, zone: paris), "tafs-data-2026-12-01.zip")
         try expectEqual(DataExport.fileName("not a time", now: now, zone: paris), "tafs-data-2026-12-01.zip")
+        // tafs cloud's own form carries milliseconds: still the click's day (00:30 in Paris on the 14th), not the save's.
+        try expectEqual(DataExport.fileName("2026-12-13T23:30:00.000Z", now: now, zone: paris), "tafs-data-2026-12-14.zip")
     },
     Test("a tafs cloud with it off (404) is nil, so Export my chats stays; another refusal is an error", awaiting: {
         let off = CloudClient(transport: CannedTransport([(404, #"{"error":"data_export_off"}"#), (404, #"{"error":"data_export_off"}"#)]), session: session)

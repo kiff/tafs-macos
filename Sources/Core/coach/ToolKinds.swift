@@ -47,29 +47,43 @@ enum ToolKind: String, CaseIterable, Comparable {
 }
 
 struct ToolKindRow: Equatable {
-    enum Sureness: Equatable { case known, guessed, unmarked }
+    /// `unknown`: a tool KIFF doesn't know, held at its class because unknown is closed, whose app marks it read-only, so
+    /// KIFF serves a `read` floor and the person may say it only reads (`may_do.kind.unknown`), as the iPhone's.
+    enum Sureness: Equatable { case known, guessed, unmarked, unknown }
     let action: String
     let title: String
     let kind: ToolKind
     let toolClass: ToolKind
     let sureness: Sureness
     let choices: [ToolKind]
+    /// Whether `kind` is the person's pick on this approval, not the Card's own.
+    var picked: Bool = false
+    /// The person said it only reads: signed with the Card's confirm, with KIFF's preview of it.
+    var saidReads: Bool { picked && kind == .read }
+    /// A `read` floor above its class: "It only reads" may be said. Off it, or on a read class, KIFF only asks each time.
+    var mayBeSaidToRead: Bool { choices.contains(.read) && toolClass > .read }
 }
 
 enum ToolKinds {
     /// Every grant KIFF shows a class for, once, in the drafted Cards' order; a grant with none isn't drawn.
-    static func rows(_ cards: [AccountClient.Draft.Card]) -> [ToolKindRow] {
+    /// `picks`: the kinds the person picked on this approval, by action, each kept only where it's one of the row's choices.
+    static func rows(_ cards: [AccountClient.Draft.Card], picks: [String: ToolKind] = [:]) -> [ToolKindRow] {
         var seen = Set<String>()
         var rows: [ToolKindRow] = []
         for card in cards {
             for g in card.grants ?? [] {
                 guard let cls = g.toolClass.flatMap(ToolKind.init(rawValue:)), seen.insert(g.action).inserted else { continue }
-                let kind = g.kind.flatMap(ToolKind.init(rawValue:)) ?? cls
+                let signed = g.kind.flatMap(ToolKind.init(rawValue:)) ?? cls
                 let floor = g.kindFloor.flatMap(ToolKind.init(rawValue:)) ?? cls
                 let title = (g.title?.isEmpty == false ? g.title : nil) ?? g.action
-                let sureness: ToolKindRow.Sureness = g.kindKnown ? .known : (floor < cls ? .guessed : .unmarked)
-                rows.append(ToolKindRow(action: g.action, title: title, kind: kind, toolClass: cls, sureness: sureness,
-                                        choices: choices(floor: floor, toolClass: cls)))
+                // "Not known" is KIFF's own word (`kind_unknown`), on any floor: a `read` floor where the app marks it
+                // read-only and the Card counts its calls, its class elsewhere. Never inferred from the floor.
+                let sureness: ToolKindRow.Sureness = g.kindKnown ? .known
+                    : (g.kindUnknown ? .unknown : (floor < cls ? .guessed : .unmarked))
+                let these = choices(floor: floor, toolClass: cls)
+                let pick = picks[g.action].flatMap { these.contains($0) ? $0 : nil }
+                rows.append(ToolKindRow(action: g.action, title: title, kind: pick ?? signed, toolClass: cls, sureness: sureness,
+                                        choices: these, picked: pick != nil))
             }
         }
         return rows
@@ -84,17 +98,30 @@ enum ToolKinds {
             let name = app.trimmingCharacters(in: .whitespacesAndNewlines)
             return name.isEmpty ? nil : words("may_do.kind.known_why", ["app": name])
         case .unmarked: return nil
+        case .unknown:
+            // "It only reads" is offered only on a `read` floor; on any other, only that KIFF asks each time.
+            guard row.mayBeSaidToRead else { return words("may_do.kind.unknown_why_write") }
+            let name = app.trimmingCharacters(in: .whitespacesAndNewlines)
+            return name.isEmpty ? nil : words("may_do.kind.unknown_why", ["app": name])
         }
     }
 
+    /// How many tools here KIFF doesn't know, for the section's count (`may_do.kind.unknown_count`).
+    static func unknownCount(_ rows: [ToolKindRow]) -> Int { rows.filter { $0.sureness == .unknown }.count }
+
+    /// From the floor up to delete; money stays money. On a `read` floor above a read class: `read`, or the class and
+    /// stricter, never `write` (KIFF's `kindBelowFloor`).
     static func choices(floor: ToolKind, toolClass: ToolKind) -> [ToolKind] {
         if toolClass == .money || floor == .money { return [.money] }
+        if floor == .read, toolClass > .read { return [.read] + ToolKind.allCases.filter { $0 >= toolClass && $0 <= .delete } }
         return ToolKind.allCases.filter { $0 >= floor && $0 <= .delete }
     }
 
+    /// The rows by kind, in the screen's order. A row the person said only reads stays under its class, marked so: their
+    /// read isn't "always allowed" (it runs on its own only within the Card's count, and an amount still asks).
     static func groups(_ rows: [ToolKindRow]) -> [(kind: ToolKind, rows: [ToolKindRow])] {
         ToolKind.allCases.compactMap { kind in
-            let these = rows.filter { $0.kind == kind }
+            let these = rows.filter { ($0.picked ? $0.toolClass : $0.kind) == kind }
             return these.isEmpty ? nil : (kind, these)
         }
     }

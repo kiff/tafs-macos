@@ -29,6 +29,15 @@ struct DataExport: Equatable {
 
     /// What a refused start says when tafs cloud sent no words: a session it no longer takes (401) or a right the person
     /// hasn't (403) says so, plainly, in the person's language; anything else, that the data couldn't be prepared.
+    /// What Save or Share says when the read at its click fails, as the iPhone's `exportTapWords`: a refusal's plain line
+    /// for 401 and 403 (tafs cloud's own words come first, where sent); offline where nothing was sent; else on our side.
+    static func tapFailedKey(_ error: Error) -> String {
+        if case KIFFError.refused(status: let status, code: _) = error, status == 401 || status == 403 { return StepRefusal.plainKey(status: status) }
+        if let refused = error as? CloudRefusal, refused.status == 401 || refused.status == 403 { return StepRefusal.plainKey(status: refused.status) }
+        if let e = error as? URLError, neverSent.contains(e.code) { return "error.offline" }
+        return "error.ours"
+    }
+
     static func refusedKey(status: Int) -> String {
         status == 401 || status == 403 ? StepRefusal.plainKey(status: status) : "export.download_failed"
     }
@@ -58,7 +67,11 @@ struct DataExport: Equatable {
 
     /// The zip's day for its name: the day of the click that made it (tafs cloud's `at`), else today, in the Mac's zone.
     static func day(_ at: String?, now: Date = Date(), zone: TimeZone = .current) -> String {
-        let when = at.flatMap { ISO8601DateFormatter().date(from: $0) } ?? now
+        // tafs cloud sends milliseconds (`2026-12-13T23:30:00.000Z`): read with fractions first, then without, as
+        // `Account.swift` reads times. A default formatter takes no fraction, and the zip got the save's day.
+        let fraction = ISO8601DateFormatter()
+        fraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let when = at.flatMap { fraction.date(from: $0) ?? ISO8601DateFormatter().date(from: $0) } ?? now
         return ISO8601DateFormatter.string(from: when, timeZone: zone, formatOptions: [.withFullDate])
     }
 

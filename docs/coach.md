@@ -323,6 +323,19 @@ on Windows' passkey route (tafs-windows `CoachStart.StartAsync`), for an account
 
 The setup approval draws, under KIFF's draft Card, each tool of the job grouped by the kind it signs (`design/coach-tool-kinds.md` §2), as the iPad's: reads (always allowed), changes (on their own, for this job), can't be undone (asks you each time), deletes (closed) and money (asks you every time). A row is ? guessed where KIFF's `kind_floor` is below the tool's `tool_class`, ✓ known only where KIFF serves `kind_known: true`, and unmarked otherwise. A click on a mark says why (`ToolKinds.why`): KIFF's guess, or "Checked by KIFF for {app}" with planque's name for the connection; a known row whose connection isn't read yet says nothing and isn't clickable (the iPad would draw the line with no app in it). Rows come from the drafted grants' `tool_class` (a grant with none isn't drawn), with `kind` and `kind_floor`, each read leniently in Core. Hands-out tools sit under their class until KIFF marks them. Nothing here signs: the sheet that changes a kind comes with its route.
 
+**A tool KIFF doesn't know, said to only read** (kiff/cloud k4 › the setup's one approval, as the iPhone's): a row is "not
+known" exactly where KIFF serves `kind_unknown: true` (a JSON `true` only), on any floor, and the section counts every such row,
+as KIFF and the other apps do. Only where KIFF also serves `kind_floor: read` above the class (its app marks it read-only and the
+Card counts its calls) are its choices `read`, or its class and stricter, never `write`: a click there says `unknown_why` and
+offers "It only reads", whose line (`you_say_reads`) shows before OK keeps the pick. On any other floor a click says
+`unknown_why_write`, with no button. The row then reads
+"you said it only reads", with no ✓ (KIFF's mark), and stays under its class. A pick reads KIFF's preview of the draft with it
+(`AccountClient.draft(id:kinds:)`, `?kind=<action>:<kind>`), and the card draws that preview's lines. Approve waits until it
+has come (`kindsWaiting`), so the security key is never asked for a body KIFF would refuse. The confirm then carries `kinds`
+and each previewed Card's `kinds_said` beside `version`, in sorted keys (`KeyAct.confirmDraftKinds`), in the bytes the key
+signs. A preview KIFF refuses, or one for another version, drops the pick, and a confirm that didn't go through reads the
+preview again. The picks are kept by the draft's version (`CoachModel.kindPicks`) and go at sign-out.
+
 ## Improving a taf (`CoachModel.improve`, `ask(about:words:mayUseCoach:manages:)`)
 
 As the iPad's `improveTaf`, `askCoachAbout` and `deliverSetup`'s improvement

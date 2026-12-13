@@ -297,6 +297,10 @@ and kept 24 hours for them alone (`DataExportModel`, `DownloadMyDataRow`, `Core/
   leave; it's read again every 5 seconds while the row shows, until a read tafs cloud refuses (401 or 403: the session ended
   elsewhere, or the right was taken), which stops the reads and says why under the row, as the iPhone, Linux and Windows do); Ready · {size}, with Save and Share; or that it couldn't
   be prepared, with Try again.
+- **Save and Share** read the state again at the click and use a link only from that read: one that fails says why (tafs
+  cloud's words or the plain line for 401 and 403; offline where nothing was sent; else `error.ours`), and the row's earlier
+  link is never fetched, as the iPhone, Linux and Windows do. The zip is named for the click's day in the Mac's zone, read
+  from tafs cloud's `at` with its milliseconds. A good read during the row's reads clears only a refusal's line.
 - **The click** sends `POST /v1/me/data-export` with planque's proofs for its own export reads, signed by the device key
   with no prompt (they read, they grant nothing): the person's own (`export/mine`), and the account's (`export`) only
   for someone KIFF lets export the account (`account.export`). Without a proof, planque's part is left out and the

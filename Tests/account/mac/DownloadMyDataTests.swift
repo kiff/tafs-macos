@@ -66,6 +66,34 @@ let accountDownloadMyDataTests: [Test] = [
         try expect(transport.sent.count == 3, "the 503 kept reading, the 401 stopped it: \(transport.sent.count) reads")
     }),
 
+    Test("Save whose read at the click fails fetches no earlier link: a refusal says signed out, no answer says on our side, offline says offline", awaiting: { @MainActor in
+        let (model, _, folder) = make([(200, ready), (401, #"{"error":"KIFF did not accept this sign-in"}"#), (503, "")])
+        var asked: [URL] = []
+        model.download = { url in asked.append(url); return try downloaded(200, url) }
+        await model.load()
+        try expectEqual(model.state?.url?.absoluteString, "https://exports.example/z.zip")
+        let place = folder.appendingPathComponent("z.zip")
+        let refusedSaved = await model.fetch(to: place, words: words)
+        try expect(!refusedSaved, "refused at the click")
+        try expectEqual(model.why, "You're signed out. Sign in again.")
+        let failedSaved = await model.fetch(to: place, words: words)
+        try expect(!failedSaved, "no answer at the click")
+        try expectEqual(model.why, words("error.ours"))
+        try expect(asked.isEmpty, "the earlier read's link is never fetched")
+        try expectEqual(words.line(DataExport.tapFailedKey(URLError(.notConnectedToInternet))), words.line("error.offline"))
+    }),
+
+    Test("a good read after a refused one clears only the refusal's line", awaiting: { @MainActor in
+        let (model, _, _) = make([(200, #"{"status":"preparing"}"#), (403, #"{"error":"no"}"#), (200, #"{"status":"preparing"}"#),
+                                  (200, #"{"status":"preparing"}"#), (200, #"{"status":"ready","at":"2026-12-08T17:00:00Z","size":2,"url":"https://exports.example/z.zip"}"#)])
+        model.pollEvery = 1_000_000
+        await model.load()
+        await model.follow(words: words)
+        try expect(model.why != nil, "the 403 says why and stops")
+        await model.follow(words: words)
+        try expect(model.why == nil, "the next good read clears it")
+    }),
+
     Test("a refused start says tafs cloud's words, else the row's own", awaiting: { @MainActor in
         let (model, _, _) = make([(429, #"{"error":"busy","words":"One download at a time."}"#), (500, ""),
                                   (401, #"{"error":"KIFF did not accept this sign-in"}"#)])

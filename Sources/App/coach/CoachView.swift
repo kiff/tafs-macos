@@ -96,7 +96,8 @@ final class CoachModel: ObservableObject {
     init(cloud: CloudClient, taf: Coach? = nil, streamer: LineStream? = nil, sleep: @escaping (TimeInterval) async throws -> Void = { try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) },
          now: @escaping () -> Date = Date.init, store: FileStore = URLSessionFileStore(), proof: (() async -> String?)? = nil,
          grants: (() async throws -> [AppConnections.Grant])? = nil, drafts: ((String) async throws -> AccountClient.Draft)? = nil,
-         profileWords: ((JCS.Value) async throws -> ProfileWords)? = nil) {
+         profileWords: ((JCS.Value) async throws -> ProfileWords)? = nil,
+         previews: ((String, [String: String]) async throws -> AccountClient.Draft)? = nil) {
         self.cloud = cloud
         self.fixed = taf
         self.proof = proof
@@ -116,13 +117,18 @@ final class CoachModel: ObservableObject {
                 try await AccountClient(transport: NetworkTransport(), session: cloud.session, language: cloud.language)
                     .profileWords(for: profile, sha256: PasskeyCrypto.sha256)
             }
+            let preview: (String, [String: String]) async throws -> AccountClient.Draft = { id, kinds in
+                try await AccountClient(transport: NetworkTransport(), session: cloud.session, language: cloud.language).draft(id: id, kinds: kinds)
+            }
             self.readGrants = grants ?? planque
             self.readDraft = drafts ?? kiff
             self.readProfileWords = profileWords ?? words
+            self.readPreview = previews ?? preview
         } else {
             self.readGrants = taf == nil ? grants : nil
             self.readDraft = taf == nil ? drafts : nil
             self.readProfileWords = taf == nil ? profileWords : nil
+            self.readPreview = taf == nil ? previews : nil
         }
     }
 
@@ -148,6 +154,72 @@ final class CoachModel: ObservableObject {
     @Published private(set) var talksFirst: CoachStart.FirstStart?
     private let readGrants: (() async throws -> [AppConnections.Grant])?
     private let readDraft: ((String) async throws -> AccountClient.Draft)?
+    private let readPreview: ((String, [String: String]) async throws -> AccountClient.Draft)?
+
+    // MARK: The person's kinds on the setup approval, as the iPhone's `AppModel.kindPicks`
+
+    /// The kinds the person picked ("It only reads"), by the draft's version, then action. Kept only for that version: a
+    /// changed Card asks again. Signed only with the Card's confirm. Gone at sign-out.
+    @Published private(set) var kindPicks: [String: [String: ToolKind]] = [:]
+    /// KIFF's preview of the draft with those picks: its "You said…" lines are what the card draws, and its Cards'
+    /// `kinds_said` what the confirm is held to.
+    @Published private(set) var kindPreviews: [String: AccountClient.Draft] = [:]
+    /// Why a pick couldn't be shown with KIFF's lines: the pick is dropped, never signed unshown.
+    @Published private(set) var kindPickWhy: [String: String] = [:]
+    static func kindPicksKey(_ id: String, version: String) -> String { id + "@" + version }
+
+    /// The person's picks: kept, then KIFF's preview of the draft with them is read. No picks: the draft as it is.
+    func pickKinds(_ picks: [String: ToolKind], draft id: String, version: String) {
+        let key = Self.kindPicksKey(id, version: version)
+        kindPicks[key] = picks.isEmpty ? nil : picks
+        kindPickWhy[key] = nil
+        kindPreviews[key] = nil
+        guard !picks.isEmpty else { return }
+        let gen = accountGeneration
+        Task { await previewKinds(id: id, version: version, picks: picks, gen: gen) }
+    }
+
+    func previewKinds(id: String, version: String, picks: [String: ToolKind], gen: Int) async {
+        let key = Self.kindPicksKey(id, version: version)
+        guard let readPreview else { return }
+        do {
+            let shown = try await readPreview(id, picks.mapValues(\.rawValue))
+            // Signed out, or picked again meanwhile: this answer is for nothing on screen.
+            guard gen == accountGeneration, kindPicks[key] == picks else { return }
+            // KIFF answered another version: the Card changed, so the pick is asked again.
+            guard shown.version == version else { kindPicks[key] = nil; return }
+            kindPreviews[key] = shown
+        } catch {
+            guard gen == accountGeneration, kindPicks[key] == picks else { return }
+            kindPicks[key] = nil
+            kindPickWhy[key] = Self.why(error)
+        }
+    }
+
+    /// What the confirm of this draft's version sends of the person's kinds: each pick, and each previewed Card's
+    /// `kinds_said`. Nil with no picks, so the confirm is the one it always was.
+    func kindsToSign(_ id: String, version: String) -> KindPicks? {
+        let key = Self.kindPicksKey(id, version: version)
+        guard let picks = kindPicks[key], !picks.isEmpty else { return nil }
+        var said: [String: String] = [:]
+        for card in kindPreviews[key]?.cards ?? [] { if let id = card.id, let digest = card.kindsSaid { said[id] = digest } }
+        return KindPicks(kinds: picks.mapValues(\.rawValue), kindsSaid: said)
+    }
+
+    /// A pick whose KIFF preview hasn't come: the card's confirm waits, signed by nothing (as the iPhone's and Android's).
+    func kindsWaiting(_ id: String, version: String) -> Bool {
+        let key = Self.kindPicksKey(id, version: version)
+        guard let picks = kindPicks[key], !picks.isEmpty else { return false }
+        return kindPreviews[key] == nil
+    }
+
+    /// A confirm with picks that didn't go through: KIFF's lines may have moved since, so they're read again.
+    func readKindsAgain(_ id: String, version: String) async {
+        let key = Self.kindPicksKey(id, version: version)
+        guard let picks = kindPicks[key], !picks.isEmpty else { return }
+        kindPreviews[key] = nil
+        await previewKinds(id: id, version: version, picks: picks, gen: accountGeneration)
+    }
     private let readProfileWords: ((JCS.Value) async throws -> ProfileWords)?
 
     /// KIFF's words for each waiting approval's connection profile, by grant id, as the iPad's `profileWords` and
@@ -903,6 +975,11 @@ final class CoachModel: ObservableObject {
               let draft = card.draft, let read = drafts[draft]?.draft, !read.wordsMissing, let shown = Optional(read.version),
               let approve = approveWithKey,
               let sign = signRequest else { return }
+        // A pick whose KIFF lines haven't come yet: nothing is signed (KIFF would refuse it), and the key isn't asked.
+        if kindsWaiting(draft, version: shown) {
+            notAnswered[card.key] = Words.app("connect.reading_request")
+            return
+        }
         answering = card.key
         defer { answering = nil }
         notAnswered[card.key] = nil
@@ -927,8 +1004,10 @@ final class CoachModel: ObservableObject {
                     return
                 }
                 var came = SetupApproval.ReportBody(result: "confirmed", session: decision.session ?? card.session)
+                // The person's kinds go with it, in the bytes the security key signs (kiff/cloud k4 › the setup's one approval).
+                let kinds = kindsToSign(draft, version: shown)
                 do {
-                    _ = try await approve(.confirmDraft(id: draft, version: shown), ask.reason)
+                    _ = try await approve(kinds.map { .confirmDraftKinds(id: draft, version: shown, kinds: $0) } ?? .confirmDraft(id: draft, version: shown), ask.reason)
                 } catch is CancellationError {
                     return
                 } catch is ApproveOnPhone {
@@ -936,6 +1015,7 @@ final class CoachModel: ObservableObject {
                     return
                 } catch {
                     came = SetupApproval.ReportBody(result: "failed", why: Self.why(error), session: decision.session ?? card.session)
+                    if kinds != nil { await readKindsAgain(draft, version: shown) }
                 }
                 let reported = try await cloud.approvalReport(taf: coach.id, component: card.id, ask: ask.id, body: came,
                                                               proof: await proof?(), sign: sign)
@@ -1234,6 +1314,9 @@ final class CoachModel: ObservableObject {
         accountGeneration += 1
         grants = []
         drafts = [:]
+        kindPicks = [:]
+        kindPreviews = [:]
+        kindPickWhy = [:]
         profileWords = [:]
         coachTools = nil
         talksFirst = nil

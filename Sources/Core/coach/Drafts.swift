@@ -43,14 +43,18 @@ extension AccountClient {
                 var toolClassText: Loose?
                 var kindFloorText: Loose?
                 var kindKnownFlag: LooseBool?
+                /// KIFF's own word that no rule knows this tool (`kind_unknown`, a JSON `true` only): drawn "not known",
+                /// on any floor, and counted.
+                var kindUnknownFlag: LooseBool?
                 var kind: String? { kindText?.value }
                 var toolClass: String? { toolClassText?.value }
                 var kindFloor: String? { kindFloorText?.value }
                 var kindKnown: Bool { kindKnownFlag?.value == true }
+                var kindUnknown: Bool { kindUnknownFlag?.value == true }
                 enum CodingKeys: String, CodingKey {
                     case action, title, perActionMax = "per_action_max", resources, entityStates = "entity_states", nextSteps = "next_steps"
                     case opens, purchase
-                    case kindText = "kind", toolClassText = "tool_class", kindFloorText = "kind_floor", kindKnownFlag = "kind_known"
+                    case kindText = "kind", toolClassText = "tool_class", kindFloorText = "kind_floor", kindKnownFlag = "kind_known", kindUnknownFlag = "kind_unknown"
                 }
             }
             struct Aggregate: Decodable, Equatable {
@@ -107,10 +111,14 @@ extension AccountClient {
             var validUntil: String?
             var holdExpiry: String?
             var revokedAt: String?
+            /// The Card's id in the draft, and, on a preview with the person's picks, the digest of its "You said…" lines
+            /// that the confirm is held to (`kinds_said`, kiff/cloud k4 › the setup's one approval).
+            var id: String?
+            var kindsSaid: String?
             enum CodingKeys: String, CodingKey {
                 case grants, aggregates, onExceed = "on_exceed", kiffLines = "lines", revises, current, unchanged
                 case subject, subjects, domain, environment, location, validFrom = "valid_from", validUntil = "valid_until"
-                case holdExpiry = "hold_expiry", revokedAt = "revoked_at"
+                case holdExpiry = "hold_expiry", revokedAt = "revoked_at", id, kindsSaid = "kinds_said"
             }
 
             /// A Card KIFF says doesn't change, with the Card in force to show for it.
@@ -295,6 +303,13 @@ extension AccountClient {
     /// with the session, never signed.
     func draft(id: String) async throws -> Draft {
         try read(try await send("GET", "/v1/me/agent-drafts/\(CloudClient.escaped(id))"))
+    }
+
+    /// The draft as KIFF shows it with the person's picks written into its Cards (`?kind=<action>:<kind>`, once each, in
+    /// order), as the iPhone's `KIFFClient.draft(id:kinds:)`: its "You said…" lines and each Card's `kinds_said`.
+    func draft(id: String, kinds: [String: String]) async throws -> Draft {
+        let query = kinds.keys.sorted().map { "kind=" + KindPicks.escapedQuery("\($0):\(kinds[$0] ?? "")") }.joined(separator: "&")
+        return try read(try await send("GET", "/v1/me/agent-drafts/\(CloudClient.escaped(id))" + (query.isEmpty ? "" : "?" + query)))
     }
 
     /// A draft and its bytes as KIFF sent them, for the check that reads every key of its Cards before the security key
