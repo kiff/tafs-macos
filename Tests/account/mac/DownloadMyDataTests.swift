@@ -59,6 +59,22 @@ let accountDownloadMyDataTests: [Test] = [
         try expectEqual(model.why, "Your data couldn't be prepared.")
         try expectEqual(model.starting, false)
     }),
+    Test("a start with no connection says it didn't reach the server; a timeout reads the state again: preparing shows, else offline", awaiting: { @MainActor in
+        let (model, transport, _) = make([(URLError.notConnectedToInternet.rawValue, "")])
+        await model.start(words: words)
+        try expectEqual(model.why, "It didn't reach the server. Try again once you're online.")
+        try expect(transport.sent.count == 1, "no connection: nothing read again")
+        // A timeout that reached tafs cloud: the state read again is preparing, and nothing is said.
+        transport.answers = [(URLError.timedOut.rawValue, ""), (200, #"{"status":"preparing","at":"2026-12-08T17:00:00Z"}"#)]
+        await model.start(words: words)
+        try expect(model.why == nil, "preparing: nothing said")
+        try expectEqual(model.state?.status, .preparing)
+        // A connection lost midway that never started it: the state read again isn't preparing, so it says offline.
+        let (other, again, _) = make([(URLError.networkConnectionLost.rawValue, ""), (200, #"{"status":"none"}"#)])
+        await other.start(words: words)
+        try expectEqual(other.why, "It didn't reach the server. Try again once you're online.")
+        try expect(again.sent.count == 2, "the start, then the state")
+    }),
     Test("Save reads a fresh link, then puts the zip where the person picked, with nothing left in a temporary file", awaiting: { @MainActor in
         let (model, transport, folder) = make([(200, ready)])
         var fetched: [URL] = []
@@ -71,7 +87,7 @@ let accountDownloadMyDataTests: [Test] = [
         try expectEqual(fetched, [URL(string: "https://exports.example/z.zip")!])
         try expectEqual(try Data(contentsOf: place), Data("PK zip".utf8))
         try expectEqual(temps.map { FileManager.default.fileExists(atPath: $0.path) }, [false])
-        try expectEqual(model.why, nil)
+        try expect(model.why == nil, "preparing: nothing said")
         try? FileManager.default.removeItem(at: folder)
     }),
     Test("a download that isn't the zip (not 200), or no link, keeps nothing and says why: it stopped, never 'couldn't be prepared'", awaiting: { @MainActor in
@@ -113,7 +129,7 @@ let accountDownloadMyDataTests: [Test] = [
         let got3 = await model.fetch(to: place, words: words)
         try expectEqual(got3, false)
         try expectEqual(FileManager.default.fileExists(atPath: place.path), false)
-        try expectEqual(model.why, nil)
+        try expect(model.why == nil, "preparing: nothing said")
         // Ended: the click starts nothing, and no read goes out.
         await model.start(words: words)
         await model.load()

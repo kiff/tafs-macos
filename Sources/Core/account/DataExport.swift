@@ -12,16 +12,23 @@ struct DataExport: Equatable {
     /// A minute's link for this person's session alone, once ready: read again for each Save or Share.
     var url: URL? = nil
 
-    /// Read leniently: an unknown status is none, and ready counts only with an https link (else it reads failed, so the
-    /// person can start again rather than wait on a link that won't come). A size that isn't a whole number is left out.
-    /// What a Download my data tap that didn't start says, when tafs cloud gave no words of its own: with no connection, the
-    /// shared offline line (nothing reached tafs cloud, so nothing is being prepared or failed); anything else, that the
-    /// data couldn't be prepared.
-    static func startFailedKey(_ error: Error) -> String {
-        if let e = error as? URLError, Unreachable.network.contains(e.code) { return "error.offline" }
+    /// The network failures where nothing was sent: no connection, no address, no way to the host. A timeout or a
+    /// connection lost midway may come after tafs cloud has the start, so they aren't here.
+    static let neverSent: Set<URLError.Code> = [.notConnectedToInternet, .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost,
+                                                .dataNotAllowed, .internationalRoamingOff, .secureConnectionFailed]
+
+    /// What a Download my data tap that didn't start says, when tafs cloud gave no words of its own: where nothing was sent,
+    /// the shared offline line (nothing is being prepared or failed); a timeout or a connection lost midway, nil: the start
+    /// may have reached tafs cloud, so the state is read again first; anything else, that the data couldn't be prepared.
+    static func startFailedKey(_ error: Error) -> String? {
+        guard let e = error as? URLError else { return "export.download_failed" }
+        if neverSent.contains(e.code) { return "error.offline" }
+        if e.code == .timedOut || e.code == .networkConnectionLost { return nil }
         return "export.download_failed"
     }
 
+    /// Read leniently: an unknown status is none, and ready counts only with an https link (else it reads failed, so the
+    /// person can start again rather than wait on a link that won't come). A size that isn't a whole number is left out.
     static func read(_ data: Data) -> DataExport {
         struct Lenient: Decodable {
             let status: String?, at: String?, size: Int?, url: String?

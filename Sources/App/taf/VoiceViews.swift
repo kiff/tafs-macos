@@ -313,13 +313,15 @@ struct VoiceCallScreen: View {
                             .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                     }
                     // The mascot at the call's size, as the approved design and the iPhone's (`MascotTiming.callFrame`):
-                    // clicking it is the stop. It moves by itself, with rings, only with tafs cloud's `rich`.
+                    // clicking it is the stop. Calling's rings move around it; the body moves by itself only with tafs cloud's
+                    // `rich`, and otherwise it's the still, as the iPhone's call before the body motion.
                     Button { voice.stop() } label: {
                         if ServedLook.motion == .rich {
                             MovingMascot(state: .calling, face: CGFloat(MascotTiming.callFace), rings: CGFloat(MascotTiming.callFrame))
                                 .frame(width: CGFloat(MascotTiming.callFrame), height: CGFloat(MascotTiming.callFrame)).contentShape(Circle())
                         } else {
-                            Mascot(size: CGFloat(MascotTiming.callFrame)).contentShape(Circle())
+                            MovingMascot(state: .calling, face: CGFloat(MascotTiming.callFace), rings: CGFloat(MascotTiming.callFrame), stillBody: true)
+                                .frame(width: CGFloat(MascotTiming.callFrame), height: CGFloat(MascotTiming.callFrame)).contentShape(Circle())
                         }
                     }
                         .buttonStyle(.plain)

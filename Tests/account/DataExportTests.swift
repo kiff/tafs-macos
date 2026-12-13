@@ -5,7 +5,10 @@ private let session = Session(accessToken: "tok", expiresIn: 60, tenant: "acme-1
 let accountDataExportTests: [Test] = [
     Test("A Download my data tap with no connection says it didn't reach the server, never that the data couldn't be prepared") {
         try expectEqual(DataExport.startFailedKey(URLError(.notConnectedToInternet)), "error.offline")
-        try expectEqual(DataExport.startFailedKey(URLError(.timedOut)), "error.offline")
+        try expectEqual(DataExport.startFailedKey(URLError(.cannotConnectToHost)), "error.offline")
+        // A timeout or a connection lost midway may have reached tafs cloud: nil, so the state is read again first.
+        try expect(DataExport.startFailedKey(URLError(.timedOut)) == nil)
+        try expect(DataExport.startFailedKey(URLError(.networkConnectionLost)) == nil)
         try expectEqual(DataExport.startFailedKey(URLError(.badServerResponse)), "export.download_failed")
         try expectEqual(DataExport.startFailedKey(CocoaError(.fileReadUnknown)), "export.download_failed")
     },
