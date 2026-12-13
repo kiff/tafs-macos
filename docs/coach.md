@@ -708,6 +708,12 @@ a drive's card never a question (`ApprovalTests`); a drive's card and its end, r
   sends silence of the same length while muted, so the line keeps its pace. The window says "Muted" with Unmute under
   it. `VoiceSessionTests` and `VoiceCallsMacTests` hold it; `BatchScreenTests` writes `batch15-chat-small` and
   `batch15-chat-muted`, light and dark.
+- **End** (End call, or leaving the call): the app tells the relay `{"type":"hangup"}`, and tafs cloud too, with
+  `POST /v1/me/voice/end {call}` naming the call its start answered (`VoiceStart.call`), once, as the phones do (kiff/tafs
+  docs/voice.md › The end): the relay's socket may already be gone, and this frees the account's one call whatever the relay
+  heard. The next start waits for that End, and starts nothing if the person signed out meanwhile. A refusal there changes
+  nothing; a sign-out sends none under the next account, and a call that ended by itself (the relay, the line) sends none.
+  `VoiceCallsMacTests` holds it.
 - **Consent A, then the microphone** (as on the iPhone and Android): Talk with consent A not given for the words in force
   draws it first, and asks macOS for nothing. Not now sends nothing and asks for nothing. The microphone is asked for
   only on the way to a call, once consent is given (or after Allow's yes), and a refused one starts nothing.

@@ -20,6 +20,8 @@ final class DataExportModel: ObservableObject {
 
     /// How often a preparing download is read again while its row is on screen.
     nonisolated static let poll: UInt64 = 5_000_000_000
+    /// This model's own, for tests that can't wait five seconds a read.
+    var pollEvery: UInt64 = DataExportModel.poll
 
     /// The session for the zip: it follows no redirect, so it never leaves the one https link tafs cloud gave.
     nonisolated static let session = URLSession(configuration: .ephemeral, delegate: NoRedirects(), delegateQueue: nil)
@@ -47,15 +49,27 @@ final class DataExportModel: ObservableObject {
         self.folder = folder
     }
 
-    /// Reads the state. A failed read keeps what was shown.
-    func load() async {
-        guard !ended else { return }
+    /// Reads the state. A failed read keeps what was shown. A read tafs cloud refused for the session or the right (401,
+    /// 403) is answered: the session ended elsewhere, or the right was taken, so reading again with it says nothing new.
+    /// The refusal is its words, if tafs cloud gave any, and its status (a read's GET refuses as `KIFFError.refused`, with
+    /// no words; a start's POST as `CloudRefusal`).
+    @discardableResult
+    func load() async -> (status: Int, words: String?)? {
+        guard !ended else { return nil }
         do {
             let read = try await cloud.dataExport()
-            guard !ended else { return }
+            guard !ended else { return nil }
             on = read != nil
             state = read
-        } catch {}
+            return nil
+        } catch {
+            guard !ended else { return nil }
+            let refused: (status: Int, words: String?)?
+            if case KIFFError.refused(status: let status, code: _) = error { refused = (status, nil) }
+            else if let r = error as? CloudRefusal { refused = (r.status, r.words) } else { refused = nil }
+            guard let refused, refused.status == 401 || refused.status == 403 else { return nil }
+            return refused
+        }
     }
 
     /// The click: planque's proofs signed by the device key, then tafs cloud starts it, or answers the one already
@@ -85,12 +99,17 @@ final class DataExportModel: ObservableObject {
         }
     }
 
-    /// While the row shows a preparing download, it's read again every few seconds until it's ready or failed.
-    func follow() async {
+    /// While the row shows a preparing download, it's read again every few seconds until it's ready or failed. A read
+    /// tafs cloud refuses stops it, with the why under the row ("You're signed out. Sign in again."), as on the iPhone,
+    /// Linux and Windows; a read that only failed keeps reading.
+    func follow(words: Words) async {
         while state?.status == .preparing, !Task.isCancelled, !ended {
-            try? await Task.sleep(nanoseconds: Self.poll)
+            try? await Task.sleep(nanoseconds: pollEvery)
             guard !Task.isCancelled else { return }
-            await load()
+            if let refused = await load() {
+                why = refused.words ?? words.line(DataExport.refusedKey(status: refused.status))
+                return
+            }
         }
     }
 
@@ -196,7 +215,7 @@ struct DownloadMyDataRow: View {
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(SharePicker(files: $model.sharing))
-        .task(id: model.state?.status) { await model.follow() }
+        .task(id: model.state?.status) { await model.follow(words: words) }
     }
 
     @ViewBuilder private var state: some View {
