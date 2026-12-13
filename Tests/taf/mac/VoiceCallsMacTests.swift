@@ -380,6 +380,34 @@ let tafVoiceCallsMacTests: [Test] = [
         try expect(view.contains("await model.callEnded()"))
     }),
 
+    Test("End names the call this Mac opened to tafs cloud, once, and the next start waits for it, as the phones' End", awaiting: { @MainActor in
+        let c = try contract()
+        let cloud = Cloud(), dialer = Dialer()
+        try cloud.answer("GET /v1/me/voice", 200, try (c["consent_given"] as Any?).unwrap("consent_given"))
+        var answer = try startAnswer()
+        answer["call"] = "call_1"
+        try cloud.answer("POST session", 200, answer)
+        try cloud.answer("POST /v1/me/voice/end", 200, ["ended": true])
+        let voice = calls(cloud, dialer: dialer)
+        await voice.load()
+        await voice.talk(cloudID: "taf_cloud_1", name: "Inbox summaries")
+        try dialer.listener.unwrap("the call's session").lineOpened()
+        voice.hangUp()
+        voice.hangUp()
+        for _ in 0..<50 where !cloud.sent.contains(where: { $0.path == "/v1/me/voice/end" }) { await settle() }
+        let ends = cloud.sent.filter { $0.path == "/v1/me/voice/end" }
+        try expectEqual(ends.map(\.method), ["POST"])
+        let body = try (JSONSerialization.jsonObject(with: ends[0].body) as? [String: String]).unwrap("the End's body")
+        try expectEqual(body, ["call": "call_1"])
+        // The next start comes after that End.
+        await voice.talk(cloudID: "taf_cloud_1", name: "Inbox summaries")
+        let paths = cloud.sent.map(\.path)
+        let end = try paths.firstIndex(of: "/v1/me/voice/end").unwrap("the End")
+        let second = try paths.lastIndex(where: { $0.hasSuffix("/voice/session") }).unwrap("the second start")
+        try expect(end < second, "the End went before the next start")
+        try expectEqual(paths.filter { $0.hasSuffix("/voice/session") }.count, 2)
+    }),
+
     Test("consent A comes before the microphone, and Not now asks for nothing", awaiting: { @MainActor in
         let c = try contract()
         let cloud = Cloud(), dialer = Dialer(), asked = Asked()

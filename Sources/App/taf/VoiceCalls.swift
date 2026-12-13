@@ -241,6 +241,20 @@ final class VoiceCalls: ObservableObject {
     func hangUp() {
         hungUp = true
         session?.hangUp()
+        endOnCloud()
+    }
+
+    /// The call this Mac's start opened (`VoiceStart.call`), until End names it to tafs cloud.
+    private var startedCall: String?
+    /// The last End on its way: the next start waits for it, so tafs cloud never sees the new call while the old one holds.
+    private var ending: Task<Void, Never>?
+
+    /// End on tafs cloud too, for the call this Mac opened, once (docs/voice.md › The end, as the phones').
+    private func endOnCloud() {
+        guard let call = startedCall else { return }
+        startedCall = nil
+        let cloud = self.cloud
+        ending = Task { _ = try? await cloud().endVoice(call: call) }
     }
 
     /// The person hung up this call: its end closes the window with no line, since they chose it.
@@ -319,6 +333,8 @@ final class VoiceCalls: ObservableObject {
     func signedOut() {
         generation += 1
         session?.hangUp()
+        // The next session is another account's: no End goes out under it for this one, whose relay hang-up ends it.
+        startedCall = nil
         session = nil
         read = nil
         asking = nil
@@ -335,6 +351,8 @@ final class VoiceCalls: ObservableObject {
         error = nil
         errorTaf = cloudID
         let gen = generation
+        // The last End first: tafs cloud holds one call per account.
+        await ending?.value
         let started: VoiceStart
         do {
             started = try await cloud().startVoice(cloudID: cloudID, lang: language())
@@ -363,6 +381,7 @@ final class VoiceCalls: ObservableObject {
         guard onScreen, surfaces.contains(cloudID), started.openable else { return }
         let session = VoiceSession(start: started, dialer: dialer(), audio: audio())
         self.session = session
+        startedCall = started.call.isEmpty ? nil : started.call
         call = Call(cloudID: cloudID, name: name, state: session.state)
         hungUp = false
         cleared()

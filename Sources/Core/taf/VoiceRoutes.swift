@@ -26,4 +26,11 @@ extension CloudClient {
     func startVoice(cloudID: String, lang: String) async throws -> VoiceStart {
         try decoded(try await post("/v1/tafs/\(CloudClient.escaped(cloudID))/voice/session", ["lang": lang]))
     }
+
+    /// Ends the call tafs cloud started as `call` (`POST /v1/me/voice/end {call}`, kiff/tafs docs/voice.md › The end), as
+    /// the phones' End: the relay's socket may already be gone, so this frees the account's call whatever the relay heard,
+    /// and names it, so only that call ends. A refusal changes nothing.
+    func endVoice(call: String) async throws {
+        _ = try await post("/v1/me/voice/end", ["call": call])
+    }
 }
