@@ -52,11 +52,15 @@ let accountDownloadMyDataTests: [Test] = [
         try expectEqual(bodies[1]?["planque_signatures"] as? [String: String], ["mine": "M", "account": "A"])
     }),
     Test("a refused start says tafs cloud's words, else the row's own", awaiting: { @MainActor in
-        let (model, _, _) = make([(429, #"{"error":"busy","words":"One download at a time."}"#), (500, "")])
+        let (model, _, _) = make([(429, #"{"error":"busy","words":"One download at a time."}"#), (500, ""),
+                                  (401, #"{"error":"KIFF did not accept this sign-in"}"#)])
         await model.start(words: words)
         try expectEqual(model.why, "One download at a time.")
         await model.start(words: words)
         try expectEqual(model.why, "Your data couldn't be prepared.")
+        // An expired session, with no words of tafs cloud's: signed out, never tafs cloud's English reason.
+        await model.start(words: words)
+        try expectEqual(model.why, "You're signed out. Sign in again.")
         try expectEqual(model.starting, false)
     }),
     Test("a start with no connection says it didn't reach the server; a timeout reads the state again: preparing shows, else offline", awaiting: { @MainActor in

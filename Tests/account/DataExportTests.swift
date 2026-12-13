@@ -11,6 +11,11 @@ let accountDataExportTests: [Test] = [
         try expect(DataExport.startFailedKey(URLError(.networkConnectionLost)) == nil)
         try expectEqual(DataExport.startFailedKey(URLError(.badServerResponse)), "export.download_failed")
         try expectEqual(DataExport.startFailedKey(CocoaError(.fileReadUnknown)), "export.download_failed")
+        // A refusal with no words of tafs cloud's: an expired session says it's signed out, a right not held says so.
+        try expectEqual(DataExport.refusedKey(status: 401), "error.youre_signed_out")
+        try expectEqual(DataExport.refusedKey(status: 403), "error.not_allowed")
+        try expectEqual(DataExport.refusedKey(status: 410), "export.download_failed")
+        try expectEqual(DataExport.refusedKey(status: 500), "export.download_failed")
     },
     Test("contracts/data-export.json: each answer tafs cloud gives reads as its status, a ready one with its size and its link") {
         let data = try Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/data-export.json"))

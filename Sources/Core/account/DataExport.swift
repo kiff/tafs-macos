@@ -27,6 +27,12 @@ struct DataExport: Equatable {
         return "export.download_failed"
     }
 
+    /// What a refused start says when tafs cloud sent no words: a session it no longer takes (401) or a right the person
+    /// hasn't (403) says so, plainly, in the person's language; anything else, that the data couldn't be prepared.
+    static func refusedKey(status: Int) -> String {
+        status == 401 || status == 403 ? StepRefusal.plainKey(status: status) : "export.download_failed"
+    }
+
     /// Read leniently: an unknown status is none, and ready counts only with an https link (else it reads failed, so the
     /// person can start again rather than wait on a link that won't come). A size that isn't a whole number is left out.
     static func read(_ data: Data) -> DataExport {
