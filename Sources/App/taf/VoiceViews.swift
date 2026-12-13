@@ -26,6 +26,9 @@ struct TalkSlot: View {
 /// (`VoiceCalls.talkable`), and only on a taf's chat, never Coach's.
 struct TalkButton: View {
     @Environment(\.words) private var words
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The mockup's slow float (4 s up and down, 3 px), still under Reduce Motion.
+    @State private var floating = false
     @ObservedObject var voice: VoiceCalls
     /// tafs cloud's id for the taf, as the chat's reads send it.
     let cloudID: String
@@ -34,10 +37,24 @@ struct TalkButton: View {
     var body: some View {
         Button { Task { await voice.talk(cloudID: cloudID, name: name) } } label: {
             VStack(spacing: 2) {
-                // The Calling face, moving by itself (the shared body motion), never the taf's state and no rings, in the shared voice mockup's round
-                // face (`.talk .face`): 46 points in a 56-point circle of the panel's colour, with a 1-point line and a
-                // shadow, as on the iPhone, so it reads over the chat scrolling under it. The app's mascot if it can't be read.
-                MovingMascot(state: .calling, face: CGFloat(MascotTiming.buttonFace))
+                // The Calling face, floating slowly (moving by itself only with tafs cloud's `rich`), never the taf's state and
+                // no rings, in the shared voice mockup's round face (`.talk .face`): 46 points in a 56-point circle of the
+                // panel's colour, with a 1-point line and a shadow, as on the iPhone, so it reads over the chat scrolling
+                // under it. The app's mascot if it can't be read.
+                Group {
+                    if ServedLook.motion == .rich {
+                        MovingMascot(state: .calling, face: CGFloat(MascotTiming.buttonFace))
+                    } else if let calling = TafRowMascot.still("calling") {
+                        Image(nsImage: calling).resizable().scaledToFit()
+                            .frame(width: CGFloat(MascotTiming.buttonFace), height: CGFloat(MascotTiming.buttonFace))
+                            .offset(y: floating && !reduceMotion ? -3 : 0)
+                            .animation(reduceMotion ? nil : .easeInOut(duration: 2).repeatForever(autoreverses: true), value: floating)
+                            .onAppear { floating = true }
+                            .accessibilityHidden(true)
+                    } else {
+                        Mascot(size: CGFloat(MascotTiming.buttonFace))
+                    }
+                }
                 .frame(width: CGFloat(MascotTiming.buttonFrame), height: CGFloat(MascotTiming.buttonFrame))
                 .background(Circle().fill(Theme.panel))
                 .overlay(Circle().stroke(Theme.line))
@@ -296,10 +313,16 @@ struct VoiceCallScreen: View {
                             .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                     }
                     // The mascot at the call's size, as the approved design and the iPhone's (`MascotTiming.callFrame`):
-                    // clicking it is the stop.
+                    // clicking it is the stop. Calling's rings move around it; the body moves by itself only with tafs cloud's
+                    // `rich`, and otherwise it's the still, as the iPhone's call before the body motion.
                     Button { voice.stop() } label: {
-                        MovingMascot(state: .calling, face: CGFloat(MascotTiming.callFace), rings: CGFloat(MascotTiming.callFrame))
-                            .frame(width: CGFloat(MascotTiming.callFrame), height: CGFloat(MascotTiming.callFrame)).contentShape(Circle())
+                        if ServedLook.motion == .rich {
+                            MovingMascot(state: .calling, face: CGFloat(MascotTiming.callFace), rings: CGFloat(MascotTiming.callFrame))
+                                .frame(width: CGFloat(MascotTiming.callFrame), height: CGFloat(MascotTiming.callFrame)).contentShape(Circle())
+                        } else {
+                            MovingMascot(state: .calling, face: CGFloat(MascotTiming.callFace), rings: CGFloat(MascotTiming.callFrame), stillBody: true)
+                                .frame(width: CGFloat(MascotTiming.callFrame), height: CGFloat(MascotTiming.callFrame)).contentShape(Circle())
+                        }
                     }
                         .buttonStyle(.plain)
                         .disabled(state.over)

@@ -55,7 +55,7 @@ words.count("needs_you.count", 3)                     // the plural form of 3 in
 - **The mascot's body motion** (`vectors/mascot-motion.json`'s `body`, `MascotBody`, the iPhone's number
   for number): Talk and the call draw the Calling body still (`docs/brand/mascot/body`, fetched and
   bundled as `mascot-body-<state>.png`), moved, scaled and turned about its pivot on every frame
-  (`MovingMascot`); the still under Reduce Motion. A test checks every sample and pivot in the file.
+  (`MovingMascot`); the still under Reduce Motion. A test checks every sample and pivot in the file. Drawn only where tafs cloud serves `look.mascot_motion: rich` (`ServedLook.motion`, kept from Home's read); otherwise Talk's face floats and the call draws its still.
 
 ## A refusal's why
 

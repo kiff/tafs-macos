@@ -66,10 +66,21 @@ let tafVoiceRoutesTests: [Test] = [
         try expect(chat.contains(".onReceive(talk?.voice.$sent.eraseToAnyPublisher()"), "each send reads the chat")
         // The box sits below the conversation, never as a bottom inset over it, which a scroll to the end ignores on macOS 12.
         try expect(chat.contains("        composer\n        }") && !chat.contains(".safeAreaInset(edge: .bottom"), "the box below the chat")
-        // Talk's face is the Calling body, moving by itself (the shared body motion), never the taf's state, and so is the
-        // call's; the body stills are bundled and fetched as the rows' stills are.
-        try expect(views.contains("MovingMascot(state: .calling, face: CGFloat(MascotTiming.buttonFace))"), "Talk moves the Calling body")
+        // Talk's face is the Calling face, never the taf's state. It floats, and the call draws its still inside Calling's
+        // rings, unless tafs cloud serves `rich`: then both bodies move by themselves (the shared body motion).
+        try expect(views.contains("MovingMascot(state: .calling, face: CGFloat(MascotTiming.buttonFace))"), "Talk moves the Calling body with rich")
         try expect(views.contains("MovingMascot(state: .calling, face: CGFloat(MascotTiming.callFace), rings: CGFloat(MascotTiming.callFrame))"), "so does the call, with its rings")
+        try expect(views.components(separatedBy: "if ServedLook.motion == .rich {").count == 3, "both only with rich")
+        try expect(views.contains(".offset(y: floating && !reduceMotion ? -3 : 0)"), "otherwise Talk's face floats")
+        try expect(views.contains("MovingMascot(state: .calling, face: CGFloat(MascotTiming.callFace), rings: CGFloat(MascotTiming.callFrame), stillBody: true)"),
+                   "and the call draws its still, with Calling's rings")
+        let parts = try String(contentsOfFile: "Sources/App/base/Components.swift", encoding: .utf8)
+        try expect(parts.contains("            if stillBody {\n                if let frozenAt {\n                    ringed(frozenAt)\n                } else if !reduceMotion {"),
+                   "the still's rings move, never under Reduce Motion")
+        let needsYou = try String(contentsOfFile: "Sources/App/approvals/NeedsYou.swift", encoding: .utf8)
+        try expect(needsYou.contains("if let motion = page.mascotMotion { ServedLook.motion = motion }"), "Home's look is kept")
+        try expect(try String(contentsOfFile: "Sources/App/base/ServedLook.swift", encoding: .utf8).contains("static var motion: MascotMotion = .simple"),
+                   "simple until the first read")
         // In the mockup's round face, as on the iPhone: the panel's circle, its line and its shadow.
         for face in [".frame(width: CGFloat(MascotTiming.buttonFrame), height: CGFloat(MascotTiming.buttonFrame))\n                .background(Circle().fill(Theme.panel))",
                      ".overlay(Circle().stroke(Theme.line))", ".clipShape(Circle())", ".shadow(color: .black.opacity(0.12), radius: 6, y: 4)"] {

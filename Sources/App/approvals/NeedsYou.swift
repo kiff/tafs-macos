@@ -163,6 +163,8 @@ final class NeedsYouModel: ObservableObject {
         coachWaitingClear = page.coachWaitingClear
         repliesWaiting = page.repliesWaiting
         signIns = page.signIns
+        // How the mascot moves, for every screen: nil keeps the last value read.
+        if let motion = page.mascotMotion { ServedLook.motion = motion }
         homeCount = page.needsYouCount
         homeWords = page.needsYouWords
         cardUnits = page.cardUnits

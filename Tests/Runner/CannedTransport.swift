@@ -33,6 +33,10 @@ final class CannedTransport: Transport, @unchecked Sendable {
 
     func send(_ request: HTTPRequest) async throws -> (status: Int, body: Data) {
         let (status, body) = take(request)
+        // A negative status is a URLError's own code (-1001 a timeout, -1009 no connection): the network failed.
+        // Optional on Linux's Foundation, not on Apple's: read into an optional, so both compile with no warning.
+        let code: URLError.Code? = URLError.Code(rawValue: status)
+        if status < 0 { throw URLError(code ?? .unknown) }
         return (status, Data(body.utf8))
     }
 

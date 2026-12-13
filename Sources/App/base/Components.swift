@@ -126,6 +126,9 @@ struct MovingMascot: View {
     /// A moment to draw, in seconds since the state began, for a screenshot: the pose then, whatever Reduce Motion says
     /// (the screenshots' Mac may have it on). Nil on screen.
     var frozenAt: Double? = nil
+    /// The state's still, never the body's motion: only Calling's rings move around it (the call under `simple`, as the
+    /// iPhone's call drew it before the body motion). Nothing moves under Reduce Motion.
+    var stillBody = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var began = Date()
 
@@ -136,7 +139,15 @@ struct MovingMascot: View {
 
     var body: some View {
         Group {
-            if let image = Self.body(state), let frozenAt {
+            if stillBody {
+                if let frozenAt {
+                    ringed(frozenAt)
+                } else if !reduceMotion {
+                    TimelineView(.animation) { context in ringed(context.date.timeIntervalSince(began)) }
+                } else {
+                    stateStill
+                }
+            } else if let image = Self.body(state), let frozenAt {
                 moment(image, frozenAt)
             } else if let image = Self.body(state), !reduceMotion {
                 TimelineView(.animation) { context in moment(image, context.date.timeIntervalSince(began)) }
@@ -155,6 +166,14 @@ struct MovingMascot: View {
         ZStack {
             if let rings, state == .calling { self.rings(rings, s) }
             if MascotBody.moves(state, s) { posed(image, MascotBody.pose(state, s)) } else { stateStill }
+        }
+    }
+
+    /// The state's still `s` seconds in, with Calling's rings around it.
+    private func ringed(_ s: Double) -> some View {
+        ZStack {
+            if let rings, state == .calling { self.rings(rings, s) }
+            stateStill
         }
     }
 

@@ -75,7 +75,13 @@ final class DataExportModel: ObservableObject {
             state = started
         } catch {
             guard !ended else { return }
-            why = (error as? CloudRefusal)?.words ?? words.line("export.download_failed")
+            if let refused = error as? CloudRefusal { why = refused.words ?? words.line(DataExport.refusedKey(status: refused.status)); return }
+            if let key = DataExport.startFailedKey(error) { why = words.line(key); return }
+            // A timeout or a connection lost midway: the start may have reached tafs cloud. Its state read again says;
+            // preparing shows as preparing, and otherwise it didn't reach the server.
+            await load()
+            guard !ended else { return }
+            if state?.status != .preparing { why = words.line("error.offline") }
         }
     }
 
