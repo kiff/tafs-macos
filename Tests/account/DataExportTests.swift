@@ -45,6 +45,9 @@ let accountDataExportTests: [Test] = [
         try expectEqual(read(#"{"status":"ready","url":"https://u@exports.example/z.zip"}"#).status, .failed)
         try expectEqual(read(#"{"status":"ready","url":"https://u:p@exports.example/z.zip"}"#).status, .failed)
         try expectEqual(read(#"{"status":"ready","url":"https://:p@exports.example/z.zip"}"#).status, .failed)
+        // An empty user (`@` alone) is a user all the same: Foundation reads it as "", never nil, so the user check
+        // refuses it, as it refuses `:p@`; the password check never decides on its own (no link has one without a user).
+        try expectEqual(read(#"{"status":"ready","url":"https://@exports.example/z.zip"}"#).status, .failed)
         // A size that isn't a whole number is left out, never the whole answer.
         try expectEqual(read(#"{"status":"ready","size":true,"url":"https://e.example/z"}"#).size, nil)
         try expectEqual(read(#"{"status":"ready","size":"12","url":"https://e.example/z"}"#).status, .ready)
