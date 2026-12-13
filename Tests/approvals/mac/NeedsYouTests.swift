@@ -560,6 +560,19 @@ let approvalsScreenTests: [Test] = [
             try png.write(to: folder.appendingPathComponent("needs-you-back-to-chat-en\(dark ? "-dark" : "").png"))
         }
     }),
+    Test("A version installed on its taf's page answers Coach's held install there, and stays: no going back, even to the chat tafs cloud names", awaiting: { @MainActor in
+        let continued = #"{"status":"running","chat":{"taf":"setup","session":"s_9"}}"#
+        let transport = CannedTransport([(200, install), (200, continued), (200, none)])
+        let account = AccountClient(transport: transport, session: session, signMessage: { _ in "SIG" })
+        let model = NeedsYouModel(account: account, route: .passkey, confirm: { _ in }, cloud: CloudClient(transport: transport, session: session))
+        model.tafOf = { $0 == "agent_coach" ? "setup" : nil }
+        var approved: [String] = []
+        model.answerWithKey = { call, answer in approved.append(call.id + " " + answer.rawValue) }
+        await model.answerCoachInstall(taf: "taf_1", n: 3, coach: "agent_coach")
+        try expectEqual(approved, ["exc_i approve-once"])
+        try expect(transport.sent.contains { $0.path == "/v1/tafs/setup/holds/exc_i/continue" }, "the run asked to go on")
+        try expect(model.backTo == nil, "installed on its taf's page: stays there")
+    }),
     Test("A held install offers no Approve once on its card, and its card's answer is refused; the version going live answers it", awaiting: { @MainActor in
         let (model, _) = model([(200, install), (200, install), (200, none), (200, none), (200, none)], route: .passkey)
         var approved: [String] = []
