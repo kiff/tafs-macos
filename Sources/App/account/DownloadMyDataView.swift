@@ -75,7 +75,7 @@ final class DataExportModel: ObservableObject {
             state = started
         } catch {
             guard !ended else { return }
-            why = (error as? CloudRefusal)?.words ?? words.line("export.download_failed")
+            why = (error as? CloudRefusal)?.words ?? words.line(DataExport.startFailedKey(error))
         }
     }
 

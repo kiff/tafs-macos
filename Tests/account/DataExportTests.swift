@@ -3,6 +3,12 @@ import Foundation
 private let session = Session(accessToken: "tok", expiresIn: 60, tenant: "acme-1", subject: "u1", deviceID: "dev_1")
 
 let accountDataExportTests: [Test] = [
+    Test("A Download my data tap with no connection says it didn't reach the server, never that the data couldn't be prepared") {
+        try expectEqual(DataExport.startFailedKey(URLError(.notConnectedToInternet)), "error.offline")
+        try expectEqual(DataExport.startFailedKey(URLError(.timedOut)), "error.offline")
+        try expectEqual(DataExport.startFailedKey(URLError(.badServerResponse)), "export.download_failed")
+        try expectEqual(DataExport.startFailedKey(CocoaError(.fileReadUnknown)), "export.download_failed")
+    },
     Test("contracts/data-export.json: each answer tafs cloud gives reads as its status, a ready one with its size and its link") {
         let data = try Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/data-export.json"))
         let answers = (try JSONSerialization.jsonObject(with: data) as? [String: Any])?["answer"] as? [String: [String: Any]] ?? [:]
