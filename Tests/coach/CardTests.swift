@@ -64,6 +64,36 @@ private func cloud(_ answers: [(Int, String)]) -> (CloudClient, CannedTransport)
 }
 
 let coachCardTests: [Test] = [
+    Test("What this taf may do, by kind: KIFF's class, floor and kind_known on each grant, read leniently, as the iPad's") {
+        func rows(_ grants: String) throws -> [ToolKindRow] {
+            let json = #"{"id":"d1","agent_id":"a","status":"pending","version":"1","cards":[{"grants":["# + grants + #"]}]}"#
+            return ToolKinds.rows(try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(json.utf8)).cards ?? [])
+        }
+        let r = try rows("""
+        {"action":"gmail.list","title":"Read your inbox","tool_class":"read","kind_floor":"read"},
+        {"action":"gmail.label","title":"Add a label","tool_class":"irreversible","kind_floor":"write"},
+        {"action":"gmail.draft","title":"Save a draft","tool_class":"write","kind_floor":"write"},
+        {"action":"gmail.send","title":"Send","tool_class":"irreversible","kind_floor":"irreversible","kind_known":true},
+        {"action":"shop.refund","title":"Refund","tool_class":"money","kind_floor":"money"},
+        {"action":"old.tool"}
+        """)
+        try expectEqual(r.map(\.action), ["gmail.list", "gmail.label", "gmail.draft", "gmail.send", "shop.refund"])
+        try expectEqual(r.map(\.sureness), [.unmarked, .guessed, .unmarked, .known, .unmarked])
+        try expectEqual(r[1].choices, [.write, .irreversible, .delete])
+        try expectEqual(r[4].choices, [.money])
+        try expectEqual(ToolKinds.groups(r).map(\.kind), [.read, .write, .irreversible, .money])
+        // A value of another shape is none, never the draft with it.
+        let odd = try rows(#"{"action":"a.b","tool_class":7},{"action":"a.c","tool_class":"write","kind":["x"],"kind_known":"yes"}"#)
+        try expectEqual(odd.map(\.action), ["a.c"])
+        try expectEqual(odd.first?.sureness, .unmarked)
+        // A click on a mark says why: KIFF guessed it, or KIFF checked it for the app; an unmarked row says nothing, nor a
+        // known one whose app isn't read yet.
+        let words = try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))
+        try expectEqual(ToolKinds.why(r[1], app: "Gmail", words), words("may_do.kind.guessed_why"))
+        try expectEqual(ToolKinds.why(r[3], app: "Gmail", words), "Checked by KIFF for Gmail. You can make it stricter.")
+        try expectEqual(ToolKinds.why(r[3], app: " ", words), nil)
+        try expectEqual(ToolKinds.why(r[0], app: "Gmail", words), nil)
+    },
     Test("a card is read with its words and its options, and an option that can't be read or answered is left out") {
         let all = try cards()
         try expectEqual(all.map(\.id), ["plan-1", "plan-0", "approval-1", "signin-1"])

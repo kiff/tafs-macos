@@ -171,6 +171,8 @@ struct ApprovalDraft: View {
                 Text(verbatim: line).font(.system(size: 12, design: .monospaced)).foregroundColor(next ? Theme.dim : Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            // What it may do, by kind, as KIFF classes each tool (design/coach-tool-kinds.md §2), as the iPad's.
+            ToolKindsSection(rows: ToolKinds.rows(draft.cards ?? []), app: grant?.vendor ?? "")
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
