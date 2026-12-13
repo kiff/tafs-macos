@@ -123,7 +123,9 @@ enum KeyAct: Equatable {
         case .timeZone: return "/v1/me/time-zone"
         case .resume(let agent): return agent.map { "/v1/agents/\(CloudClient.escaped($0))/resume" } ?? "/v1/resume"
         case .removeTaf(let id): return "/v1/tafs/\(CloudClient.escaped(id))"
-        case .confirmTrial(let id, _), .confirmDraft(let id, _), .confirmDraftKinds(let id, _, _): return "/v1/me/agent-drafts/\(CloudClient.escaped(id))/confirm"
+        case .confirmTrial(let id, _), .confirmDraft(let id, _): return "/v1/me/agent-drafts/\(CloudClient.escaped(id))/confirm"
+        // The same route as the confirm above, named once there: the guard's one exception stays that line, unchanged.
+        case .confirmDraftKinds(let id, let version, _): return KeyAct.confirmDraft(id: id, version: version).path
         case .installVersion(let taf, let n): return "/v1/tafs/\(CloudClient.escaped(taf))/versions/\(n)/live"
         case .discardSettingUp(let agent): return "/v1/home/setting-up/\(CloudClient.escaped(agent))/discard"
         case .reopenAPIDoor(let taf, let door), .removeAPIDoor(let taf, let door):

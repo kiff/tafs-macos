@@ -79,6 +79,29 @@ let coachShapeMacTests: [Test] = [
         try expect(coach.contains("if kindsWaiting(draft, version: shown) {"), "no key before KIFF's lines")
         try expect(coach.contains("kinds.map { .confirmDraftKinds(id: draft, version: shown, kinds: $0) } ?? .confirmDraft(id: draft, version: shown)"),
                    "the pick goes in the confirm the key signs")
+        try expect(coach.contains("if kinds != nil { await readKindsAgain(draft, version: shown) }"), "a confirm that didn't go through reads the preview again")
+    }),
+    Test("a preview that answers an earlier pick is never drawn: only the lines of what's picked now are shown and signed", awaiting: { @MainActor in
+        var holdFirst = true
+        var answered: [String] = []
+        func draft(_ said: String) throws -> AccountClient.Draft {
+            try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(#"{"id":"d1","agent_id":"a","status":"draft","version":"v2","cards":[{"id":"c1","kinds_said":"\#(said)","lines":["\#(said)"]}]}"#.utf8))
+        }
+        let model = CoachModel(cloud: CloudClient(transport: CannedTransport([]), session: session), sleep: { _ in },
+                               grants: { [] }, drafts: { _ in throw KIFFError.unreadable },
+                               previews: { _, kinds in
+                                   let first = kinds["wiki.page"] == "read"
+                                   if first { while holdFirst { await Task.yield() } }
+                                   answered.append(first ? "first" : "second")
+                                   return try draft(first ? "sha256:aa" : "sha256:bb")
+                               })
+        model.pickKinds(["wiki.page": .read], draft: "d1", version: "v2")
+        model.pickKinds(["wiki.page": .delete], draft: "d1", version: "v2")
+        for _ in 0..<200 where model.kindPreviews["d1@v2"] == nil { await Task.yield() }
+        holdFirst = false
+        for _ in 0..<200 where answered.count < 2 { await Task.yield() }
+        try expectEqual(answered, ["second", "first"])
+        try expectEqual(model.kindsToSign("d1", version: "v2"), KindPicks(kinds: ["wiki.page": "delete"], kindsSaid: ["c1": "sha256:bb"]))
     }),
     Test("what Coach's cards name is read once Coach is: planque's grants and the drafts its approvals name, and nothing else is sent", awaiting: { @MainActor in
         let (model, transport) = try await shaped()

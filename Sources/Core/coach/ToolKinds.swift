@@ -74,9 +74,10 @@ enum ToolKinds {
                 let signed = g.kind.flatMap(ToolKind.init(rawValue:)) ?? cls
                 let floor = g.kindFloor.flatMap(ToolKind.init(rawValue:)) ?? cls
                 let title = (g.title?.isEmpty == false ? g.title : nil) ?? g.action
-                // KIFF sets a `read` floor above a read class only for a tool no rule knows that its app marks read-only.
+                // "Not known" is KIFF's own word (`kind_unknown`), on any floor: a `read` floor where the app marks it
+                // read-only and the Card counts its calls, its class elsewhere. Never inferred from the floor.
                 let sureness: ToolKindRow.Sureness = g.kindKnown ? .known
-                    : (floor == .read && cls > .read ? .unknown : (floor < cls ? .guessed : .unmarked))
+                    : (g.kindUnknown ? .unknown : (floor < cls ? .guessed : .unmarked))
                 let these = choices(floor: floor, toolClass: cls)
                 let pick = picks[g.action].flatMap { these.contains($0) ? $0 : nil }
                 rows.append(ToolKindRow(action: g.action, title: title, kind: pick ?? signed, toolClass: cls, sureness: sureness,
@@ -96,6 +97,8 @@ enum ToolKinds {
             return name.isEmpty ? nil : words("may_do.kind.known_why", ["app": name])
         case .unmarked: return nil
         case .unknown:
+            // "It only reads" is offered only on a `read` floor; on any other, only that KIFF asks each time.
+            guard row.choices.contains(.read), row.toolClass > .read else { return words("may_do.kind.unknown_why_write") }
             let name = app.trimmingCharacters(in: .whitespacesAndNewlines)
             return name.isEmpty ? nil : words("may_do.kind.unknown_why", ["app": name])
         }

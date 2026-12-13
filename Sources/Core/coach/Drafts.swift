@@ -43,14 +43,18 @@ extension AccountClient {
                 var toolClassText: Loose?
                 var kindFloorText: Loose?
                 var kindKnownFlag: LooseBool?
+                /// KIFF's own word that no rule knows this tool (`kind_unknown`, a JSON `true` only): drawn "not known",
+                /// on any floor, and counted.
+                var kindUnknownFlag: LooseBool?
                 var kind: String? { kindText?.value }
                 var toolClass: String? { toolClassText?.value }
                 var kindFloor: String? { kindFloorText?.value }
                 var kindKnown: Bool { kindKnownFlag?.value == true }
+                var kindUnknown: Bool { kindUnknownFlag?.value == true }
                 enum CodingKeys: String, CodingKey {
                     case action, title, perActionMax = "per_action_max", resources, entityStates = "entity_states", nextSteps = "next_steps"
                     case opens, purchase
-                    case kindText = "kind", toolClassText = "tool_class", kindFloorText = "kind_floor", kindKnownFlag = "kind_known"
+                    case kindText = "kind", toolClassText = "tool_class", kindFloorText = "kind_floor", kindKnownFlag = "kind_known", kindUnknownFlag = "kind_unknown"
                 }
             }
             struct Aggregate: Decodable, Equatable {

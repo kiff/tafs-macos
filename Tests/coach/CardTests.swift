@@ -99,7 +99,7 @@ let coachCardTests: [Test] = [
             let json = #"{"id":"d1","agent_id":"a","status":"pending","version":"1","cards":[{"grants":["# + grants + #"]}]}"#
             return ToolKinds.rows(try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(json.utf8)).cards ?? [], picks: picks)
         }
-        let grants = #"{"action":"wiki.page","title":"Read a page","tool_class":"irreversible","kind_floor":"read"},{"action":"gmail.label","title":"Add a label","tool_class":"irreversible","kind_floor":"write"},{"action":"gmail.list","title":"Read your inbox","tool_class":"read","kind_floor":"read","kind_known":true}"#
+        let grants = #"{"action":"wiki.page","title":"Read a page","tool_class":"irreversible","kind_floor":"read","kind_unknown":true},{"action":"gmail.label","title":"Add a label","tool_class":"irreversible","kind_floor":"write"},{"action":"gmail.list","title":"Read your inbox","tool_class":"read","kind_floor":"read","kind_known":true}"#
         let r = try rows(grants)
         try expectEqual(r[0].sureness, .unknown)
         try expectEqual(r[0].choices, [.read, .irreversible, .delete])
@@ -115,6 +115,18 @@ let coachCardTests: [Test] = [
         try expect(said[0].saidReads, "marked as the person's word")
         try expectEqual(said[1].kind, .irreversible)
         try expectEqual(ToolKinds.groups(said).first { $0.rows.contains { $0.action == "wiki.page" } }?.kind, .irreversible)
+        // A read class on a read floor isn't "not known": nothing is stricter to say, so it stays unmarked.
+        let reads = try rows(#"{"action":"wiki.list","title":"List pages","tool_class":"read","kind_floor":"read"}"#)
+        try expectEqual(reads[0].sureness, .unmarked)
+        try expectEqual(ToolKinds.unknownCount(reads), 0)
+        // KIFF's word, on any floor: one unknown tool on a read floor and one on its class are two, and the second
+        // offers no "It only reads"; a `"true"` string isn't KIFF's word.
+        let two = try rows(#"{"action":"wiki.page","title":"Read a page","tool_class":"irreversible","kind_floor":"read","kind_unknown":true},{"action":"wiki.edit","title":"Edit a page","tool_class":"write","kind_floor":"write","kind_unknown":true},{"action":"wiki.tag","title":"Tag","tool_class":"write","kind_floor":"write","kind_unknown":"true"}"#)
+        try expectEqual(two.map(\.sureness), [.unknown, .unknown, .unmarked])
+        try expectEqual(ToolKinds.unknownCount(two), 2)
+        try expectEqual(words.count("may_do.kind.unknown_count", ToolKinds.unknownCount(two)), "2 tools KIFF doesn't know")
+        try expect(!two[1].choices.contains(.read), "no It only reads off a read floor")
+        try expectEqual(ToolKinds.why(two[1], app: "Wiki", words), words("may_do.kind.unknown_why_write"))
     },
     Test("the setup's confirm carries the person's kinds beside its version, in the bytes the key signs, and is as before with none") {
         let picks = KindPicks(kinds: ["wiki.page": "read", "a.b": "irreversible"], kindsSaid: ["c1": "sha256:ab"])
