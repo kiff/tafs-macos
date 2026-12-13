@@ -69,7 +69,7 @@ let tafVoiceRoutesTests: [Test] = [
         // Talk's face is the Calling body, moving by itself (the shared body motion), never the taf's state, and so is the
         // call's; the body stills are bundled and fetched as the rows' stills are.
         try expect(views.contains("MovingMascot(state: .calling, face: CGFloat(MascotTiming.buttonFace))"), "Talk moves the Calling body")
-        try expect(views.contains("MovingMascot(state: .calling, face: CGFloat(MascotTiming.callFace))"), "so does the call")
+        try expect(views.contains("MovingMascot(state: .calling, face: CGFloat(MascotTiming.callFace), rings: CGFloat(MascotTiming.callFrame))"), "so does the call, with its rings")
         // In the mockup's round face, as on the iPhone: the panel's circle, its line and its shadow.
         for face in [".frame(width: CGFloat(MascotTiming.buttonFrame), height: CGFloat(MascotTiming.buttonFrame))\n                .background(Circle().fill(Theme.panel))",
                      ".overlay(Circle().stroke(Theme.line))", ".clipShape(Circle())", ".shadow(color: .black.opacity(0.12), radius: 6, y: 4)"] {

@@ -298,7 +298,7 @@ struct VoiceCallScreen: View {
                     // The mascot at the call's size, as the approved design and the iPhone's (`MascotTiming.callFrame`):
                     // clicking it is the stop.
                     Button { voice.stop() } label: {
-                        MovingMascot(state: .calling, face: CGFloat(MascotTiming.callFace))
+                        MovingMascot(state: .calling, face: CGFloat(MascotTiming.callFace), rings: CGFloat(MascotTiming.callFrame))
                             .frame(width: CGFloat(MascotTiming.callFrame), height: CGFloat(MascotTiming.callFrame)).contentShape(Circle())
                     }
                         .buttonStyle(.plain)

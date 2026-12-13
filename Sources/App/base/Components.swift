@@ -115,11 +115,17 @@ struct TafAvatar: View {
 /// every device. With no picture to read, the initial, as before. Every other screen keeps `TafAvatar`.
 /// The mascot moving by itself (`MascotBody`, the shared `body` motion): the state's body still, moved, scaled and turned
 /// about its pivot on every frame the screen draws, as the iPhone's call screen. Under Reduce Motion, or once Idle and
-/// Success end, it's the state's still. Talk and the call draw it in Calling.
+/// Success end, it's the state's own still (`mascot-<state>`, the spec's `still_under`). Talk and the call draw it in
+/// Calling; the call keeps Calling's two rings around it (the spec's `keeps`), Talk has none.
 struct MovingMascot: View {
     let state: MascotState
     /// The drawn face, in points.
     var face: CGFloat
+    /// Calling's rings, at this frame's size (the iPhone's: from 0.9 to 1.25 of it), or none.
+    var rings: CGFloat? = nil
+    /// A moment to draw, in seconds since the state began, for a screenshot: the pose then, whatever Reduce Motion says
+    /// (the screenshots' Mac may have it on). Nil on screen.
+    var frozenAt: Double? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var began = Date()
 
@@ -130,26 +136,50 @@ struct MovingMascot: View {
 
     var body: some View {
         Group {
-            if let image = Self.body(state) {
-                if reduceMotion {
-                    still(image)
-                } else {
-                    TimelineView(.animation) { context in
-                        let s = context.date.timeIntervalSince(began)
-                        if MascotBody.moves(state, s) { posed(image, MascotBody.pose(state, s)) } else { still(image) }
-                    }
-                }
+            if let image = Self.body(state), let frozenAt {
+                moment(image, frozenAt)
+            } else if let image = Self.body(state), !reduceMotion {
+                TimelineView(.animation) { context in moment(image, context.date.timeIntervalSince(began)) }
             } else {
-                Mascot(size: face)
+                stateStill
             }
         }
-        .frame(width: face, height: face)
+        .frame(width: rings ?? face, height: rings ?? face)
         .onChange(of: state) { _ in began = Date() }
         .accessibilityHidden(true)
     }
 
+    /// The mascot `s` seconds into its state: Calling's rings around it, and the body posed, or the state's still once its
+    /// motion ends.
+    private func moment(_ image: NSImage, _ s: Double) -> some View {
+        ZStack {
+            if let rings, state == .calling { self.rings(rings, s) }
+            if MascotBody.moves(state, s) { posed(image, MascotBody.pose(state, s)) } else { stateStill }
+        }
+    }
+
+    /// The state's own still, as the rows draw it, else its body still, else the app's mascot.
+    @ViewBuilder private var stateStill: some View {
+        if let image = TafRowMascot.still(state.rawValue) ?? Self.body(state) { still(image) } else { Mascot(size: face) }
+    }
+
     private func still(_ image: NSImage) -> some View {
         Image(nsImage: image).resizable().scaledToFit().frame(width: face, height: face)
+    }
+
+    /// Two rings, each growing from 0.9 to 1.25 of `size` and fading from 0.55 to nothing over 1.6 s, the second 0.8 s
+    /// behind (`MascotTiming`, the iPhone's numbers), timed from the same clock as the body.
+    private func rings(_ size: CGFloat, _ s: Double) -> some View {
+        ZStack {
+            ForEach(0..<MascotTiming.rings, id: \.self) { i in
+                let t = s - Double(i) * MascotTiming.ringStagger
+                let p = t < 0 ? 0 : t.truncatingRemainder(dividingBy: MascotTiming.ringPeriod) / MascotTiming.ringPeriod
+                Circle().stroke(Theme.ring, lineWidth: max(1, face / 60))
+                    .frame(width: size, height: size)
+                    .scaleEffect(MascotTiming.ringFrom + (MascotTiming.ringTo - MascotTiming.ringFrom) * p)
+                    .opacity(t < 0 ? 0 : MascotTiming.ringOpacity * (1 - p))
+            }
+        }
     }
 
     /// The still in a pose: moved by fractions of the drawn width, then scaled and turned about its pivot.

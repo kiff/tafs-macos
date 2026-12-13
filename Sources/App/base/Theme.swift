@@ -10,6 +10,8 @@ enum Theme {
     static let soft = Color(Palette.soft)
     static let dim = Color(Palette.dim)
     static let line = Color(Palette.line)
+    /// Calling's rings around the moving mascot, the iPhone's `MascotTiming.ringColor` (#41E0FF), the same in both looks.
+    static let ring = Color(red: 0x41 / 255, green: 0xE0 / 255, blue: 0xFF / 255)
     static let chosen = Color(Palette.chosen)
     static let amber = Color(Palette.amber)
     static let amberText = Color(Palette.amberText)
