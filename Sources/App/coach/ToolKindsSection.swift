@@ -2,11 +2,14 @@ import SwiftUI
 
 /// "What this taf may do", by kind (design/coach-tool-kinds.md §2), as the iPad's `ToolKindsSection`: reads, changes, can't
 /// be undone, deletes and money, each with how it runs. A tool is ? guessed where KIFF's floor is below its class and
-/// ✓ known only where KIFF says review covers it (`kind_known`); others are unmarked. A click on a mark says why. Nothing
+/// ✓ known only where KIFF says review covers it (`kind_known`); others are unmarked. A click on a mark says why
+/// (`ToolKinds.why`): KIFF guessed it, or KIFF checked it for the app. Nothing
 /// here changes the Card: a kind is changed only on the sheet that signs it.
 struct ToolKindsSection: View {
     @Environment(\.words) private var words
     let rows: [ToolKindRow]
+    /// The app the Card is for, for "Checked by KIFF for {app}": planque's name for the connection, as the card's own line.
+    let app: String
     @State private var explained: String?
 
     var body: some View {
@@ -18,6 +21,7 @@ struct ToolKindsSection: View {
                         Text(verbatim: words.line(group.kind.nameKey) + " · " + words.line(group.kind.ruleKey))
                             .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.ink)
                         ForEach(group.rows, id: \.action) { row in
+                            let why = ToolKinds.why(row, app: app, words)
                             Button { explained = explained == row.action ? nil : row.action } label: {
                                 HStack {
                                     Text(verbatim: row.title).font(.system(size: 13)).foregroundColor(Theme.ink)
@@ -26,9 +30,9 @@ struct ToolKindsSection: View {
                                 }
                             }
                             .buttonStyle(.plain)
-                            .disabled(row.sureness == .unmarked)
-                            if explained == row.action, row.sureness == .guessed {
-                                Text(verbatim: words.line("may_do.kind.guessed_why")).font(.system(size: 12)).foregroundColor(Theme.soft)
+                            .disabled(why == nil)
+                            if explained == row.action, let why {
+                                Text(verbatim: why).font(.system(size: 12)).foregroundColor(Theme.soft)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }

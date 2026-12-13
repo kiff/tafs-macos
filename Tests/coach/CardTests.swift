@@ -86,6 +86,13 @@ let coachCardTests: [Test] = [
         let odd = try rows(#"{"action":"a.b","tool_class":7},{"action":"a.c","tool_class":"write","kind":["x"],"kind_known":"yes"}"#)
         try expectEqual(odd.map(\.action), ["a.c"])
         try expectEqual(odd.first?.sureness, .unmarked)
+        // A click on a mark says why: KIFF guessed it, or KIFF checked it for the app; an unmarked row says nothing, nor a
+        // known one whose app isn't read yet.
+        let words = try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))
+        try expectEqual(ToolKinds.why(r[1], app: "Gmail", words), words("may_do.kind.guessed_why"))
+        try expectEqual(ToolKinds.why(r[3], app: "Gmail", words), "Checked by KIFF for Gmail. You can make it stricter.")
+        try expectEqual(ToolKinds.why(r[3], app: " ", words), nil)
+        try expectEqual(ToolKinds.why(r[0], app: "Gmail", words), nil)
     },
     Test("a card is read with its words and its options, and an option that can't be read or answered is left out") {
         let all = try cards()

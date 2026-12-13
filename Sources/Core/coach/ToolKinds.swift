@@ -75,6 +75,18 @@ enum ToolKinds {
         return rows
     }
 
+    /// What a click on a row's mark says, as the iPad's: why KIFF guessed it, or that KIFF checked it for the app. None for
+    /// an unmarked row, nor for a known one whose app isn't read yet: "Checked by KIFF for ." would say nothing.
+    static func why(_ row: ToolKindRow, app: String, _ words: Words) -> String? {
+        switch row.sureness {
+        case .guessed: return words("may_do.kind.guessed_why")
+        case .known:
+            let name = app.trimmingCharacters(in: .whitespacesAndNewlines)
+            return name.isEmpty ? nil : words("may_do.kind.known_why", ["app": name])
+        case .unmarked: return nil
+        }
+    }
+
     static func choices(floor: ToolKind, toolClass: ToolKind) -> [ToolKind] {
         if toolClass == .money || floor == .money { return [.money] }
         return ToolKind.allCases.filter { $0 >= floor && $0 <= .delete }

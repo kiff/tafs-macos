@@ -172,7 +172,7 @@ struct ApprovalDraft: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             // What it may do, by kind, as KIFF classes each tool (design/coach-tool-kinds.md §2), as the iPad's.
-            ToolKindsSection(rows: ToolKinds.rows(draft.cards ?? []))
+            ToolKindsSection(rows: ToolKinds.rows(draft.cards ?? []), app: grant?.vendor ?? "")
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
