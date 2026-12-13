@@ -27,6 +27,31 @@ let approvalsHeldContinueTests: [Test] = [
         let wentOn = CloudRefusal(status: 409, body: Data(#"{"error":"the run has ended: send it as a new message"}"#.utf8))
         try expectEqual(HeldContinue.said(words, summary: "Refund", error: wentOn), nil)
     },
+    Test("the continue answer names the chat that asked, read leniently, as the iPad's HeldContinued", awaiting: {
+        let named = CannedTransport([(200, #"{"status":"running","chat":{"taf":"taf_1","session":" s_9 "}}"#)])
+        let chat = try await CloudClient(transport: named, session: session).continueHeld(taf: "taf_1", hold: "exc_1")
+        try expectEqual(chat, HeldContinue.AskingChat(taf: "taf_1", session: "s_9"))
+        for odd in [#"{"status":"running"}"#, #"{"chat":{"taf":"taf_1"}}"#, #"{"chat":{"taf":"","session":"s"}}"#,
+                    #"{"chat":{"taf":7,"session":"s"}}"#, #"{"chat":"taf_1"}"#, #"[]"#, ""] {
+            try expect(HeldContinue.askingChat(Data(odd.utf8)) == nil, odd)
+        }
+    }),
+    Test("back to the chat that asked only for the held call's own taf, or Coach's, as the iPad's backTo") {
+        let own = HeldContinue.AskingChat(taf: "taf_1", session: "s_1")
+        let coach = HeldContinue.AskingChat(taf: "setup", session: "s_2")
+        let other = HeldContinue.AskingChat(taf: "taf_2", session: "s_3")
+        try expectEqual(HeldContinue.backTo(own, heldBy: "taf_1"), own)
+        try expectEqual(HeldContinue.backTo(coach, heldBy: "taf_1"), coach)
+        try expectEqual(HeldContinue.backTo(other, heldBy: "taf_1"), nil)
+        try expectEqual(HeldContinue.backTo(nil, heldBy: "taf_1"), nil)
+    },
+    Test("a step names the chat its run waits in, when tafs cloud does") {
+        let named = try JSONDecoder().decode(YourStep.self, from: Data(#"{"handoff":"h1","session":" s_4 ","taf":{"id":"taf_1"}}"#.utf8))
+        try expectEqual(named.session, "s_4")
+        for odd in [#"{"handoff":"h1"}"#, #"{"handoff":"h1","session":3}"#] {
+            try expect(try JSONDecoder().decode(YourStep.self, from: Data(odd.utf8)).session == "", odd)
+        }
+    },
     Test("any other refusal, or tafs cloud not reached, says what didn't go through and why") {
         let refused = CloudRefusal(status: 500, body: Data(#"{"error":"the agents service didn't answer"}"#.utf8))
         try expectEqual(HeldContinue.said(words, summary: "Refund", error: refused), "“Refund” didn't go through. the agents service didn't answer")

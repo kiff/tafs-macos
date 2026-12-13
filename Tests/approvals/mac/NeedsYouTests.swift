@@ -492,6 +492,33 @@ let approvalsScreenTests: [Test] = [
         try expectEqual(signed, [.confirmDraft(id: "dr_9", version: "v7")])
         try expectEqual(answered, [])
     }),
+    Test("Approved on Needs you: back to the chat that asked, once the list is read again; refused, another taf's chat or none: Needs you stays", awaiting: { @MainActor in
+        @MainActor func run(_ continued: String, refuse: Bool = false) async throws -> HeldContinue.AskingChat? {
+            // A refusal is sent to KIFF first, then the run is asked to go on; an approval goes through the key (stubbed).
+            let answers: [(Int, String)] = refuse ? [(200, one), (200, "{}"), (200, continued), (200, none)] : [(200, one), (200, continued), (200, none)]
+            let transport = CannedTransport(answers)
+            let account = AccountClient(transport: transport, session: session, signMessage: { _ in "SIG" })
+            let model = NeedsYouModel(account: account, route: .passkey, confirm: { _ in }, cloud: CloudClient(transport: transport, session: session))
+            model.tafOf = { $0 == "a" ? "taf_1" : nil }
+            model.answerWithKey = { _, _ in }
+            await model.load()
+            guard case .loaded(let calls) = model.state, let call = calls.first else { throw Failure(description: "not loaded") }
+            if refuse { await model.refuse(call) } else { await model.approveOnce(call) }
+            try expect(transport.sent.contains { $0.path == "/v1/tafs/taf_1/holds/exc_1/continue" }, "the run asked to go on")
+            try expectEqual(model.state, .loaded([]))
+            return model.backTo
+        }
+        let own = try await run(#"{"status":"running","chat":{"taf":"taf_1","session":"s_1"}}"#)
+        try expectEqual(own, HeldContinue.AskingChat(taf: "taf_1", session: "s_1"))
+        let coach = try await run(#"{"status":"running","chat":{"taf":"setup","session":"s_2"}}"#)
+        try expectEqual(coach, HeldContinue.AskingChat(taf: "setup", session: "s_2"))
+        let other = try await run(#"{"status":"running","chat":{"taf":"taf_2","session":"s_3"}}"#)
+        try expect(other == nil, "another taf's chat opens nothing")
+        let unnamed = try await run(#"{"status":"running"}"#)
+        try expect(unnamed == nil, "no chat named: Needs you stays")
+        let refused = try await run(#"{"status":"running","chat":{"taf":"taf_1","session":"s_1"}}"#, refuse: true)
+        try expect(refused == nil, "only an approval goes back")
+    }),
     Test("A held install offers no Approve once on its card, and its card's answer is refused; the version going live answers it", awaiting: { @MainActor in
         let (model, _) = model([(200, install), (200, install), (200, none), (200, none), (200, none)], route: .passkey)
         var approved: [String] = []

@@ -24,11 +24,37 @@ enum HeldContinue {
         }
         return words("common.didnt_go_through", ["what": summary, "why": words("error.offline")])
     }
+
+    /// The chat that asked, as tafs cloud's continue answers it (`chat: {taf, session}`, the iPad's `AskingChat`): tafs
+    /// cloud's taf id, or Coach's `setup`, and the chat's session.
+    struct AskingChat: Equatable {
+        let taf: String
+        let session: String
+    }
+
+    /// The continue answer's chat, read leniently, as the iPad's `HeldContinued`: none when it's missing, empty or of
+    /// another shape, so an answer this Mac can't read opens nothing.
+    static func askingChat(_ answer: Data) -> AskingChat? {
+        guard let o = (try? JSONSerialization.jsonObject(with: answer)) as? [String: Any], let chat = o["chat"] as? [String: Any],
+              let taf = (chat["taf"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !taf.isEmpty,
+              let session = (chat["session"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !session.isEmpty
+        else { return nil }
+        return AskingChat(taf: taf, session: session)
+    }
+
+    /// Back to the chat that asked after an approval on Needs you (design/approve-back-to-chat-mockup), as the iPad's
+    /// `backTo`: only the held call's own taf's chat, or Coach's; another taf's chat opens nothing, and Needs you stays.
+    static func backTo(_ chat: AskingChat?, heldBy taf: String) -> AskingChat? {
+        guard let chat, chat.taf == taf || chat.taf == CoachStart.agentID else { return nil }
+        return chat
+    }
 }
 
 extension CloudClient {
-    /// Asks tafs cloud to continue the taf's run that paused on the hold KIFF just took an answer to (`HeldContinue`).
-    func continueHeld(taf: String, hold: String) async throws {
-        _ = try await post(HeldContinue.path(taf: taf, hold: hold), [String: String]())
+    /// Asks tafs cloud to continue the taf's run that paused on the hold KIFF just took an answer to (`HeldContinue`), and
+    /// gives the chat that asked, when tafs cloud names it.
+    @discardableResult
+    func continueHeld(taf: String, hold: String) async throws -> HeldContinue.AskingChat? {
+        HeldContinue.askingChat(try await post(HeldContinue.path(taf: taf, hold: hold), [String: String]()))
     }
 }

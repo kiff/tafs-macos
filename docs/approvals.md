@@ -579,3 +579,12 @@ Card unit requests and Coach's chats too, as the iPad's `briefNeedsYouLine` (`:2
 
 `scripts/test.sh approvals` writes `build/screenshots/needs-you-*.png`, with
 `needs-you-coach-waiting-en.png` and its `-dark` twin for Coach's waiting chats.
+
+### Back to the chat that asked (`HeldContinue.backTo`, `NeedsYouModel.backTo`, `MoreNeedYouPill`)
+
+After an approval on Needs you, the Mac opens the chat that asked, at the request, as the iPhone does (design/approve-back-to-chat-mockup, the owner's "yes back after every approval"). Only an approval goes back: Approve once, or Extra room (`Answer.grants`). A refusal, a failure, or an answer whose chat isn't named stays on Needs you, with the reason when there is one.
+
+- **A held call:** tafs cloud's continue answer names the chat (`chat: {taf, session}`, read leniently by `HeldContinue.askingChat`). Only the held call's own taf, or Coach's `setup`, is opened (`HeldContinue.backTo`); another taf's chat opens nothing. A version installed on its taf's page stays there.
+- **A step marked Done on Needs you:** its `session` (`your_steps[].session`) and its taf. The card says "Asked in {taf}'s chat" when tafs cloud names it. Done on the taf's own page stays there.
+- **Where it opens:** Coach on that chat, for someone who may use Coach; else the taf's page on its chat at that session. A taf this Mac doesn't list opens nothing.
+- **"{n} more need you":** at the chat's top, once, counted after Needs you is read again. A click opens Needs you; it goes when clicked or when that chat closes.
