@@ -22,6 +22,8 @@ final class DataExportModel: ObservableObject {
     nonisolated static let poll: UInt64 = 5_000_000_000
     /// This model's own, for tests that can't wait five seconds a read.
     var pollEvery: UInt64 = DataExportModel.poll
+    /// The line a refused read put under the row, so a later good read takes only that one away.
+    private var refusedLine: String?
 
     /// The session for the zip: it follows no redirect, so it never leaves the one https link tafs cloud gave.
     nonisolated static let session = URLSession(configuration: .ephemeral, delegate: NoRedirects(), delegateQueue: nil)
@@ -107,9 +109,13 @@ final class DataExportModel: ObservableObject {
             try? await Task.sleep(nanoseconds: pollEvery)
             guard !Task.isCancelled else { return }
             if let refused = await load() {
-                why = refused.words ?? words.line(DataExport.refusedKey(status: refused.status))
+                let line = refused.words ?? words.line(DataExport.refusedKey(status: refused.status))
+                why = line
+                refusedLine = line
                 return
             }
+            // A good read clears the refusal's line, never a start's or a save's (as Android's).
+            if let shown = refusedLine, why == shown { why = nil; refusedLine = nil }
         }
     }
 
@@ -127,8 +133,19 @@ final class DataExportModel: ObservableObject {
         fetching = true
         why = nil
         defer { fetching = false }
-        await load()
-        guard !ended else { return nil }
+        // The link comes only from a read made at this click: one that fails says why, and the earlier read's link, which
+        // may have run out or be for a session tafs cloud now refuses, is never fetched (as the iPhone, Linux and Windows).
+        do {
+            let fresh = try await cloud.dataExport()
+            guard !ended else { return nil }
+            on = fresh != nil
+            state = fresh
+        } catch {
+            guard !ended else { return nil }
+            why = words.line(DataExport.tapFailedKey(error))
+            if let refused = error as? CloudRefusal, let said = refused.words { why = said }
+            return nil
+        }
         guard let read = state, let link = read.url else {
             // Made, then gone (24 hours passed, or deleted): no longer kept, never "couldn't be prepared".
             why = words.line(state?.status == DataExport.Status.none ? "export.download_gone" : "export.download_failed")
