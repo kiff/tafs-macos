@@ -36,9 +36,21 @@ extension AccountClient {
                 var purchase: Present?
                 /// A key that's there, whatever it holds: what matters is that this app can't word it.
                 struct Present: Decodable, Equatable { init(from decoder: Decoder) throws {} }
+                /// The tool's kind as the Card signs it, its class as KIFF's tables say, the lowest kind a Card may give it,
+                /// and whether review covers it (`kind`, `tool_class`, `kind_floor`, `kind_known`: kiff/cloud
+                /// docs/k4-universal-classes.md), as the iPad's. Each read leniently: one of another shape is none.
+                var kindText: Loose?
+                var toolClassText: Loose?
+                var kindFloorText: Loose?
+                var kindKnownFlag: LooseBool?
+                var kind: String? { kindText?.value }
+                var toolClass: String? { toolClassText?.value }
+                var kindFloor: String? { kindFloorText?.value }
+                var kindKnown: Bool { kindKnownFlag?.value == true }
                 enum CodingKeys: String, CodingKey {
                     case action, title, perActionMax = "per_action_max", resources, entityStates = "entity_states", nextSteps = "next_steps"
                     case opens, purchase
+                    case kindText = "kind", toolClassText = "tool_class", kindFloorText = "kind_floor", kindKnownFlag = "kind_known"
                 }
             }
             struct Aggregate: Decodable, Equatable {

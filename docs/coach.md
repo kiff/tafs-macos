@@ -319,6 +319,10 @@ on Windows' passkey route (tafs-windows `CoachStart.StartAsync`), for an account
   nothing is minted). The iPad's "Starting asks for {biometry} once." isn't shown on this route:
   the shared words have no line for the security key there, and the PIN sheet says what it asks.
 
+## What this taf may do, by kind (`ToolKinds`, `ToolKindsSection`)
+
+The setup approval draws, under KIFF's draft Card, each tool of the job grouped by the kind it signs (`design/coach-tool-kinds.md` §2), as the iPad's: reads (always allowed), changes (on their own, for this job), can't be undone (asks you each time), deletes (closed) and money (asks you every time). A row is ? guessed where KIFF's `kind_floor` is below the tool's `tool_class`, ✓ known only where KIFF serves `kind_known: true`, and unmarked otherwise; a click on a guessed mark says why. Rows come from the drafted grants' `tool_class` (a grant with none isn't drawn), with `kind` and `kind_floor`, each read leniently in Core. Hands-out tools sit under their class until KIFF marks them. Nothing here signs: the sheet that changes a kind comes with its route.
+
 ## Improving a taf (`CoachModel.improve`, `ask(about:words:mayUseCoach:manages:)`)
 
 As the iPad's `improveTaf`, `askCoachAbout` and `deliverSetup`'s improvement
