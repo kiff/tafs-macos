@@ -19,8 +19,19 @@ struct DoorCase: Decodable, Equatable, Identifiable {
     let at: String
     var messages: [Message] = []
     var actions: [Action] = []
+    /// The status in tafs cloud's words and tone (`state`), as an item's state is served: drawn beside the name, never
+    /// worded here.
+    var state: TafItem.State? = nil
+    /// Where the thread came in, in tafs cloud's words ("By email"): `label` is the connected app's ("Gmail"), never the
+    /// channel, so the thread draws this line and none of its own.
+    var sourceLine: String? = nil
+    /// "Since 14 Dec", from the case's own `at` in the person's language and zone, as tafs cloud words it.
+    var sinceLine: String? = nil
 
-    enum CodingKeys: String, CodingKey { case id, door, app, label, from, name, subject, status, proposal, closed, at, messages, actions }
+    enum CodingKeys: String, CodingKey {
+        case id, door, app, label, from, name, subject, status, proposal, closed, at, messages, actions, state
+        case sourceLine = "source_line", sinceLine = "since_line"
+    }
 
     init(id: String, door: String, from: String, status: String, at: String) {
         self.id = id; self.door = door; self.from = from; self.status = status; self.at = at
@@ -42,6 +53,35 @@ struct DoorCase: Decodable, Equatable, Identifiable {
         at = try c.decode(String.self, forKey: .at)
         messages = try c.decodeIfPresent([Message].self, forKey: .messages) ?? []
         actions = try c.decodeIfPresent([Action].self, forKey: .actions) ?? []
+        // The thread's lines are drawn only as served: one that doesn't read is left out, never a failed case.
+        state = try? c.decodeIfPresent(TafItem.State.self, forKey: .state)
+        sourceLine = Self.line(try? c.decodeIfPresent(String.self, forKey: .sourceLine))
+        sinceLine = Self.line(try? c.decodeIfPresent(String.self, forKey: .sinceLine))
+    }
+
+    /// A served line as drawn: one line, no direction or invisible character, nil when nothing is left.
+    static func line(_ text: String?) -> String? {
+        guard let text else { return nil }
+        let shown = fileName(text)
+        return shown.isEmpty ? nil : shown
+    }
+
+    /// A name from outside (a file's, as the writer's mail gave it) as drawn: no direction mark (U+202A–202E, U+2066–2069,
+    /// U+200E, U+200F, U+061C), no zero-width character (U+200B–200D, U+FEFF), no deprecated format character (U+206A–206F),
+    /// no tag character (U+E0000–E007F), and each other control character a space, so "invoice\u{202E}fdp.exe" can't be
+    /// drawn as "invoiceexe.pdf".
+    static func fileName(_ text: String) -> String {
+        var kept = String.UnicodeScalarView()
+        for scalar in Words.withoutDirection(text).unicodeScalars where !hidden(scalar.value) {
+            kept.append(scalar.properties.generalCategory == .control || scalar.properties.generalCategory == .lineSeparator
+                || scalar.properties.generalCategory == .paragraphSeparator ? " " : scalar)
+        }
+        return String(kept).trimmingCharacters(in: .whitespaces)
+    }
+
+    /// The invisible characters `fileName` drops besides direction marks.
+    private static func hidden(_ v: UInt32) -> Bool {
+        (0x200B...0x200D).contains(v) || v == 0xFEFF || (0x206A...0x206F).contains(v) || (0xE0000...0xE007F).contains(v)
     }
 
     /// Who wrote, as the screen names them: their name, else how the door has them.
@@ -131,7 +171,12 @@ struct DoorCase: Decodable, Equatable, Identifiable {
         var by: String? = nil
         let label: String
         let text: String
-        enum CodingKeys: String, CodingKey { case by, label, text }
+        /// When the taf wrote it, and its line, wide and narrow, saying it went to nobody ("Note from Support · not sent to
+        /// Lucie Martin"), in tafs cloud's words; without them the label is drawn, as before.
+        var at: String? = nil
+        var line: String? = nil
+        var shortLine: String? = nil
+        enum CodingKeys: String, CodingKey { case by, label, text, at, line, shortLine = "short_line" }
         /// Drawn only as the taf's, with a label and a text that aren't blank, as every app draws it.
         var shown: Bool {
             by == "taf" && !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -146,7 +191,12 @@ struct DoorCase: Decodable, Equatable, Identifiable {
         let subject: String
         let text: String
         let textSHA256: String
-        enum CodingKeys: String, CodingKey { case to, name, subject, text, textSHA256 = "text_sha256" }
+        /// When the taf drafted it, and its line, wide and narrow ("To Lucie Martin · by email · not sent yet"), in tafs
+        /// cloud's words.
+        var at: String? = nil
+        var line: String? = nil
+        var shortLine: String? = nil
+        enum CodingKeys: String, CodingKey { case to, name, subject, text, textSHA256 = "text_sha256", at, line, shortLine = "short_line" }
         /// The text drawn here is the text tafs cloud holds: `hash` of it (this Mac's SHA-256, hex, of its UTF-8) equals
         /// `text_sha256`. Only then is Send of the draft as drawn offered and signed, as the other apps.
         func drawnAsServed(_ hash: (String) -> String) -> Bool { hash(text) == textSHA256 }
@@ -168,11 +218,16 @@ struct DoorCase: Decodable, Equatable, Identifiable {
         var proof: String? = nil
         /// A reply's sender: `taf` (sent on its own) or `owner`.
         var by: String? = nil
+        /// A reply's sender in tafs cloud's words ("Sent by Support", "Sent by a person"); never "you", which a manager
+        /// opening the case isn't.
+        var byLine: String? = nil
         let at: String
         var run: String? = nil
         enum CodingKeys: String, CodingKey {
-            case id, dir, from, name, to, subject, text, attachments, attachmentNames = "attachment_names", proof, by, at, run
+            case id, dir, from, name, to, subject, text, attachments, attachmentNames = "attachment_names", proof, by, byLine = "by_line", at, run
         }
+        /// The attachments' names as drawn (`DoorCase.fileName`): a name left blank by the cleaning isn't drawn.
+        var shownAttachmentNames: [String] { (attachmentNames ?? []).map(DoorCase.fileName).filter { !$0.isEmpty } }
     }
 
     /// One button: what's sent, its words, and for the signed ones the words the security key's sheet shows.

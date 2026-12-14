@@ -225,6 +225,57 @@ let tafDoorCasesTests: [Test] = [
             try expect(read.drawnActions.contains { $0.id == "send" }, "Send is drawn with its reasons in \(lang)")
         }
     },
+    Test("the thread reads tafs cloud's lines: its state, source and since, a reply's Sent by, and the note's and draft's time and lines") {
+        let body: [String: Any] = [
+            "id": "c1", "door": "email", "from": "lucie@shop.example", "name": "Lucie Martin", "status": "waiting_on_you",
+            "at": "2026-12-14T09:12:00.000Z", "source_line": "By email", "since_line": "Since 14 Dec",
+            "state": ["code": "waiting_on_you", "label": "Needs you", "tone": "waiting_on_you"],
+            "messages": [
+                ["dir": "in", "from": "lucie@shop.example", "at": "2026-12-14T09:12:00.000Z", "text": "Where is it?"],
+                ["dir": "out", "from": "support@us.example", "by": "taf", "by_line": "Sent by Support", "at": "2026-12-14T09:20:00.000Z"],
+            ],
+            "proposal": [
+                "kind": "draft",
+                "reason": ["by": "taf", "label": "Note from Support", "text": "Delivered yesterday.", "at": "2026-12-14T09:13:00.000Z",
+                           "line": "Note from Support · not sent to Lucie Martin", "short_line": "Note from Support · not sent"],
+                "draft": ["to": "lucie@shop.example", "subject": "Re: Order", "text": "Hello", "text_sha256": "ab",
+                          "at": "2026-12-14T09:13:00.000Z", "line": "To Lucie Martin · by email · not sent yet", "short_line": "Not sent yet"],
+            ] as [String: Any],
+        ]
+        let read = try AccountClient.decoder.decode(DoorCase.self, from: JSONSerialization.data(withJSONObject: body))
+        try expectEqual(read.state?.label, "Needs you")
+        try expectEqual(read.sourceLine, "By email")
+        try expectEqual(read.sinceLine, "Since 14 Dec")
+        try expectEqual(read.messages.map(\.byLine), [nil, "Sent by Support"])
+        try expectEqual(read.proposal?.reason?.at, "2026-12-14T09:13:00.000Z")
+        try expectEqual(read.proposal?.reason?.shortLine, "Note from Support · not sent")
+        try expectEqual(read.proposal?.draft?.line, "To Lucie Martin · by email · not sent yet")
+        try expectEqual(read.proposal?.draft?.shortLine, "Not sent yet")
+        // Served before the lines are: the case reads as before, with none of them.
+        var bare = body
+        for key in ["source_line", "since_line", "state"] { bare[key] = nil }
+        bare["proposal"] = ["kind": "draft", "reason": ["by": "taf", "label": "Note from Support", "text": "Delivered yesterday."]]
+        let old = try AccountClient.decoder.decode(DoorCase.self, from: JSONSerialization.data(withJSONObject: bare))
+        try expect(old.state == nil && old.sourceLine == nil && old.sinceLine == nil, "no line of the app's own")
+        try expect(old.proposal?.reason?.line == nil && old.proposal?.reason?.at == nil, "the note keeps its label")
+        // A state or line that doesn't read is left out, never a failed case.
+        var odd = body
+        odd["state"] = "needs you"; odd["source_line"] = 3
+        let kept = try AccountClient.decoder.decode(DoorCase.self, from: JSONSerialization.data(withJSONObject: odd))
+        try expect(kept.state == nil && kept.sourceLine == nil, "an odd line is dropped")
+        try expectEqual(kept.messages.count, 2)
+    },
+    Test("a file's name from outside is drawn without direction marks, zero-width characters or controls: it can't lie about its kind") {
+        for mark in ["\u{202A}", "\u{202B}", "\u{202C}", "\u{202D}", "\u{202E}", "\u{2066}", "\u{2067}", "\u{2068}", "\u{2069}",
+                     "\u{200B}", "\u{200C}", "\u{200D}", "\u{200E}", "\u{200F}", "\u{061C}", "\u{FEFF}",
+                     "\u{206A}", "\u{206F}", "\u{E0001}", "\u{E0041}", "\u{E007F}"] {
+            let shown = DoorCase.fileName("invoice\(mark)fdp.exe")
+            try expect(shown == "invoicefdp.exe", "U+\(String(mark.unicodeScalars.first!.value, radix: 16)) dropped: \(shown)")
+        }
+        try expectEqual(DoorCase.fileName("a\nb\u{2028}c.pdf"), "a b c.pdf")
+        let message = DoorCase.Message(dir: "in", from: "x@y.example", attachmentNames: ["report\u{202E}fdp.exe", "\u{200B}", "photo.jpg"], at: "2026-12-14T09:12:00Z")
+        try expectEqual(message.shownAttachmentNames, ["reportfdp.exe", "photo.jpg"])
+    },
 ]
 
 private extension Optional {

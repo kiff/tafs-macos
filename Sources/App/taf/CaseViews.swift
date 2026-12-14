@@ -45,19 +45,34 @@ struct CaseThreadView: View {
     @State private var asking = false
     @State private var say = Words.app("door.do_it.default")
 
+    /// The thread's width: under `narrow`, the note's and the draft's short lines are drawn (frames 3 and 6).
+    @State private var width: CGFloat = 600
+    static let narrow: CGFloat = 460
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(verbatim: view.who).font(.system(size: 16, weight: .bold)).foregroundColor(Theme.ink)
-            if let subject = view.subject, !subject.isEmpty {
-                Text(verbatim: subject).font(.system(size: 14)).foregroundColor(Theme.soft)
+            header
+            ForEach(Array(view.messages.enumerated()), id: \.offset) { _, m in
+                CaseMessageCard(message: m, source: view.sourceLine)
             }
-            ForEach(Array(view.messages.enumerated()), id: \.offset) { _, m in CaseMessageCard(message: m) }
-            // The taf's own one-line reason: its words, under its label, plain; never the app's voice, never deciding a button.
+            // The taf's own one-line reason: its words, under tafs cloud's line saying it went to nobody (else its label),
+            // apart from the mail; never the app's voice, never deciding a button.
             if let reason = view.proposal?.reason, reason.shown {
-                DoorPanel {
-                    Text(verbatim: reason.label).font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.soft)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(verbatim: Self.pick(wide: reason.line, short: reason.shortLine, narrow: width < Self.narrow) ?? reason.label)
+                            .font(.system(size: 11, weight: .semibold)).foregroundColor(Theme.soft)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("case.reason_line")
+                        Spacer(minLength: 8)
+                        time(reason.at)
+                    }
                     Text(verbatim: reason.text).font(.system(size: 14)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(RoundedRectangle(cornerRadius: Look.panelRadius, style: .continuous)
+                    .stroke(Theme.line, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
                 .accessibilityIdentifier("case.reason")
             }
             concernLines
@@ -71,11 +86,59 @@ struct CaseThreadView: View {
                 Text(verbatim: error).font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("case.error")
             }
-            ForEach(view.drawnActions) { action in actionButton(action) }
+            // One bar, in tafs cloud's order, wrapping only when it doesn't fit: Send is the only main button.
+            let bar = barActions
+            if !bar.isEmpty {
+                WrapRow(count: bar.count, spacing: 6) { index in actionButton(bar[index]) }
+                    .accessibilityIdentifier("case.bar")
+            }
         }
+        .background(GeometryReader { space in Color.clear.preference(key: CaseThreadWidth.self, value: space.size.width) })
+        .onPreferenceChange(CaseThreadWidth.self) { width = $0 }
         .accessibilityIdentifier("case.thread")
         .onAppear { edited = view.proposal?.draft?.text ?? "" }
     }
+
+    /// The name, tafs cloud's status in its words and tone, the subject, and "Since …".
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(verbatim: view.who).font(.system(size: 16, weight: .bold)).foregroundColor(Theme.ink)
+                Spacer(minLength: 8)
+                if let label = DoorCase.line(view.state?.label), let tone = view.state?.tone {
+                    let color = TafItemCardView.color(TafItem.drawnTone(tone))
+                    Text(verbatim: label).font(.system(size: 11, weight: .semibold)).foregroundColor(color)
+                        .padding(.horizontal, 8).padding(.vertical, 2)
+                        .background(Capsule().fill(color.opacity(0.14)))
+                        .accessibilityIdentifier("case.state")
+                }
+            }
+            if let subject = view.subject, !subject.isEmpty {
+                Text(verbatim: subject).font(.system(size: 14)).foregroundColor(Theme.soft)
+            }
+            if let since = view.sinceLine {
+                Text(verbatim: since).font(.system(size: 12)).foregroundColor(Theme.dim).accessibilityIdentifier("case.since")
+            }
+        }
+    }
+
+    @ViewBuilder private func time(_ at: String?) -> some View {
+        if let at, let shown = CaseTime.line(at, words: words) {
+            Text(verbatim: shown).font(.system(size: 11)).foregroundColor(Theme.dim).lineLimit(1).fixedSize()
+        }
+    }
+
+    /// The wide line, or the short one in a narrow window; either when only one is served.
+    static func pick(wide: String?, short: String?, narrow: Bool) -> String? {
+        let wide = DoorCase.line(wide), short = DoorCase.line(short)
+        return narrow ? (short ?? wide) : (wide ?? short)
+    }
+
+    /// The buttons drawn: tafs cloud's, in its order; Connect an app only for someone who manages the taf.
+    private var barActions: [DoorCase.Action] { view.drawnActions.filter { $0.id != "connect_app" || openConnect != nil } }
+
+    /// Only Send is the main button: a signed action keeps its key mark and its sheet, but signing doesn't make it main.
+    static func isMain(_ action: DoorCase.Action) -> Bool { action.id == "send" }
 
     /// Why the draft was held, in tafs cloud's words, before the draft and Send: one click would send what they name. Any that
     /// can't be read says so, right above Send, which stays.
@@ -94,6 +157,16 @@ struct CaseThreadView: View {
 
     @ViewBuilder private func draftPanel(_ draft: DoorCase.Draft) -> some View {
         DoorPanel(stroke: Theme.amber.opacity(0.45)) {
+            // Who it goes to and that it isn't sent yet, in tafs cloud's words; the draft is drawn whole at every width.
+            if let line = Self.pick(wide: draft.line, short: draft.shortLine, narrow: width < Self.narrow) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(verbatim: line).font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.amberText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("case.draft_line")
+                    Spacer(minLength: 8)
+                    time(draft.at)
+                }
+            }
             if !draft.subject.isEmpty {
                 Text(verbatim: draft.subject).font(.system(size: 13, weight: .medium)).foregroundColor(Theme.soft)
             }
@@ -123,22 +196,15 @@ struct CaseThreadView: View {
         let enabled = !doors.busy && (action.id != "reply_myself" || !replying || !blank(own))
             && (action.id != "do_it" || !asking || !blank(say))
             && (action.id != "send" || !editing || !blank(edited))
-        if action.isSigned {
-            Button { tap(action) } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "key.fill").accessibilityHidden(true)
-                    Text(verbatim: action.label)
-                }
+        Button { tap(action) } label: {
+            HStack(spacing: 6) {
+                if action.isSigned { Image(systemName: "key.fill").font(.system(size: 11)).accessibilityHidden(true) }
+                Text(verbatim: action.label)
             }
-            .buttonStyle(PrimaryButtonStyle())
-            .disabled(!enabled)
-            .accessibilityIdentifier("case.action.\(action.id)")
-        } else if action.id != "connect_app" || openConnect != nil {
-            Button(action.label) { tap(action) }
-                .buttonStyle(OutlineButtonStyle())
-                .disabled(!enabled)
-                .accessibilityIdentifier("case.action.\(action.id)")
         }
+        .buttonStyle(CaseBarButtonStyle(main: Self.isMain(action)))
+        .disabled(!enabled)
+        .accessibilityIdentifier("case.action.\(action.id)")
     }
 
     private func tap(_ action: DoorCase.Action) {
@@ -161,21 +227,41 @@ struct CaseThreadView: View {
     }
 }
 
-/// One message on the thread: who wrote it, its text as kept, and its attachments by name, or by count when tafs cloud
-/// names none.
+/// One message on the thread: who wrote it (a reply, tafs cloud's "Sent by …"), where it came in, its time, its text as
+/// kept, and its attachments by name, or by count when tafs cloud names none. A message in sits left, a reply right.
 struct CaseMessageCard: View {
     @Environment(\.words) private var words
     let message: DoorCase.Message
+    /// The case's source line ("By email"), as tafs cloud words it.
+    var source: String? = nil
+
+    private var out: Bool { message.dir == "out" }
+
+    /// Who the message is from: a reply's served "Sent by …" line, else the writer's name, else how the door has them.
+    var sender: String {
+        if out, let by = DoorCase.line(message.byLine) { return by }
+        return message.name.flatMap { $0.isEmpty ? nil : $0 } ?? message.from
+    }
 
     var body: some View {
-        DoorPanel {
-            Text(verbatim: message.name.flatMap { $0.isEmpty ? nil : $0 } ?? message.from)
-                .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.ink).lineLimit(1)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(verbatim: sender).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.ink).lineLimit(1)
+                if let source {
+                    Text(verbatim: "· " + source).font(.system(size: 12)).foregroundColor(Theme.dim).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                if let shown = CaseTime.line(message.at, words: words) {
+                    Text(verbatim: shown).font(.system(size: 11)).foregroundColor(Theme.dim).lineLimit(1).fixedSize()
+                        .accessibilityIdentifier("case.message_time")
+                }
+            }
             if let text = message.text, !text.isEmpty {
                 Text(verbatim: text).font(.system(size: 14)).foregroundColor(Theme.ink).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if let names = message.attachmentNames, !names.isEmpty {
+            let names = message.shownAttachmentNames
+            if !names.isEmpty {
                 ForEach(Array(names.enumerated()), id: \.offset) { _, name in
                     Text(verbatim: name).font(.system(size: 12)).foregroundColor(Theme.soft).lineLimit(1)
                 }
@@ -183,6 +269,86 @@ struct CaseMessageCard: View {
                 Text(words.lineCount("door.knock.attachments", count)).font(.system(size: 12)).foregroundColor(Theme.dim)
             }
         }
-        .accessibilityIdentifier(message.dir == "in" ? "case.message_in" : "case.message_out")
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Look.panelRadius, style: .continuous).fill(out ? Theme.ok.opacity(0.06) : Theme.panel))
+        .overlay(RoundedRectangle(cornerRadius: Look.panelRadius, style: .continuous).stroke(out ? Theme.ok.opacity(0.25) : Theme.line))
+        .padding(out ? .leading : .trailing, 36)
+        .accessibilityIdentifier(out ? "case.message_out" : "case.message_in")
     }
+}
+
+/// A message's time as the thread draws it, in the app's language and on this Mac's clock: the hour alone today, the day
+/// and hour before ("14 Dec, 09:12"), with the year when it isn't this one. Nil for a time that doesn't read.
+enum CaseTime {
+    static func line(_ iso: String, words: Words, now: Date = Date(), zone: TimeZone = .current,
+                     region: String? = Locale.current.regionCode, twentyFour: Bool = HourCycle.macTwentyFour) -> String? {
+        let precise = ISO8601DateFormatter()
+        precise.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        guard let date = precise.date(from: iso) ?? ISO8601DateFormatter().date(from: iso) else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let hour = twentyFour ? "Hmm" : "hmm"
+        let template: String
+        if calendar.isDate(date, inSameDayAs: now) {
+            template = hour
+        } else if calendar.component(.year, from: date) == calendar.component(.year, from: now) {
+            template = "dMMM" + hour
+        } else {
+            template = "dMMMy" + hour
+        }
+        let formatter = DateFormatter()
+        formatter.locale = AppDates.locale(words, region: region)
+        formatter.timeZone = zone
+        formatter.setLocalizedDateFormatFromTemplate(template)
+        return formatter.string(from: date)
+    }
+}
+
+/// The case bar's buttons: compact, so four fit on one row of a narrow window; Send on the brand, the others outlined.
+struct CaseBarButtonStyle: ButtonStyle {
+    let main: Bool
+
+    func makeBody(configuration: Configuration) -> some View { Look(configuration: configuration, main: main) }
+
+    private struct Look: View {
+        let configuration: Configuration
+        let main: Bool
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            configuration.label
+                .font(.system(size: 13, weight: .semibold))
+                .lineLimit(1)
+                .padding(.horizontal, 12)
+                .frame(minHeight: 30)
+                .foregroundColor(ink)
+                .background(fill.clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous)))
+                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(edge))
+                .contentShape(Rectangle())
+                .opacity(main || isEnabled ? 1 : 0.4)
+        }
+
+        private var ink: Color {
+            guard main else { return Theme.ink }
+            return isEnabled ? .white : Theme.soft
+        }
+
+        @ViewBuilder private var fill: some View {
+            if !main {
+                Theme.ink.opacity(configuration.isPressed ? 0.08 : 0)
+            } else if isEnabled {
+                Theme.brand.opacity(configuration.isPressed ? 0.8 : 1)
+            } else {
+                Theme.dim.opacity(0.22)
+            }
+        }
+
+        private var edge: Color { main ? Color.clear : Theme.ink.opacity(0.25) }
+    }
+}
+
+private struct CaseThreadWidth: PreferenceKey {
+    static var defaultValue: CGFloat = 600
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
