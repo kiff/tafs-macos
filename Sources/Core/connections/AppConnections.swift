@@ -125,7 +125,7 @@ enum AppConnections {
         var setupReadsAsk: SetupReadsAsk?
         /// The re-ask this Mac draws: only on a connected grant, and only with a digest. It's approved on the phone or the
         /// iPad, with the approval key: this Mac signs nothing at planque (`PlanqueClient.routes`).
-        var reask: SetupReadsAsk? { connected ? setupReadsAsk.flatMap { $0.digest.isEmpty ? nil : $0 } : nil }
+        var reask: SetupReadsAsk? { setupReadsAsk.flatMap { $0.digest.isEmpty ? nil : $0 } }
 
         /// The Card actions it connects, as the iPad's `g.tools ?? request.tools.filter(\.tafs).map(\.action)`.
         var cardActions: Set<String> { Set(heldTools ?? tools.filter(\.tafs).map(\.action)) }

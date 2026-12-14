@@ -327,7 +327,7 @@ extension AccountClient {
     /// a read with the session, never signed, read as a one-Card draft keyed `reask:<grant>` at the re-ask's digest. This
     /// Mac only draws it.
     func setupReadsPreview(grant: String, ask: AppConnections.Grant.SetupReadsAsk) async throws -> Draft {
-        let raw = try await send("GET", Self.setupReadsPreviewPath(grant: grant, tools: ask.tools))
+        let raw = try await send("GET", Self.setupReadsPreviewPath(grant: grant, tools: ask.tools), signed: true)
         return try Self.reaskDraft(grant: grant, digest: ask.digest, card: raw)
     }
 

@@ -27,7 +27,7 @@ final class PlanqueClient {
     /// approves nothing at planque, so `send` refuses any other path before anything is signed or
     /// sent. Adding one is a change to this list, which `PlanqueRoutesTests` pins. Ending a
     /// connection (`disconnect`) is its own method, `DELETE` only, which `PlanqueRoutesTests` pins too.
-    static let routes: Set<String> = ["enrolment"]
+    static let routes: Set<String> = ["enrolment", "setup-reads"]
 
     /// planque's address, as the iPad's `baseURL`.
     static let baseURL = "https://planque.kiff.dev"
