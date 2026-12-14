@@ -304,7 +304,12 @@ and kept 24 hours for them alone (`DataExportModel`, `DownloadMyDataRow`, `Core/
 - **The click** sends `POST /v1/me/data-export` with planque's proofs for its own export reads, signed by the device key
   with no prompt (they read, they grant nothing): the person's own (`export/mine`), and the account's (`export`) only
   for someone KIFF lets export the account (`account.export`). Without a proof, planque's part is left out and the
-  zip's README says so.
+  zip's README says so. For that same admin, it also sends `kiff_signature` (`DataExport.kiffExportSignature`): the
+  device key's `KIFF-Device-Signature` over exactly `GET /v1/me/export` with an empty body (`kiff.request.v1`), with no
+  Touch ID, as the iPhone and Android do. tafs cloud passes it to KIFF as it came, for KIFF's account part. A view-only
+  session signs it too, as KIFF takes it (cloud#644): exporting approves nothing. A member, or a Mac with no device key,
+  sends none, and the body leaves the key out. This Mac never calls KIFF's
+  export itself.
 - **Save** asks where, named `tafs-data-{day}.zip` (the day of the click, in the Mac's zone), reads a fresh link (each
   lasts a minute), and downloads straight there. **Share** downloads into Export my chats' folder and opens macOS's
   share menu. A ready state is read only with an `https` link to a host with no user or password in it (else it reads
