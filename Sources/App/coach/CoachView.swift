@@ -1793,12 +1793,23 @@ struct CoachView: View {
                     ForEach(Array(TafChatTimeline.placed(items: page.items.map(\.at), extras: extras.map(\.at)).enumerated()), id: \.offset) { _, slot in
                         switch slot {
                         case .item(let index):
-                            // A time on the first item, and after an hour's gap, as on the iPad.
-                            if page.showsTime(at: index), let at = page.items[index].at {
-                                Text(verbatim: Self.when(at, words: words)).font(.system(size: 12)).foregroundColor(Theme.dim).frame(maxWidth: .infinity)
+                            // A header where a day starts, as the iPad's `ChatDayHeader`: Today, Yesterday, then the date.
+                            if page.startsDay(at: index, calendar: Calendar.current), let at = page.items[index].at {
+                                Text(verbatim: ChatDay.heading(at, words: words)).font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(Theme.dim).frame(maxWidth: .infinity).padding(.top, 6)
+                                    .accessibilityAddTraits(.isHeader).accessibilityIdentifier("chat.day")
                             }
                             // An answer to a card shown here reads once, on the card's folded line.
-                            if !Self.hidden(page.items[index], in: page) { self.item(page.items[index]) }
+                            if !Self.hidden(page.items[index], in: page) {
+                                self.item(page.items[index])
+                                // The small time under a message, on its side, as the iPad's `ChatSentTime`.
+                                if case .message(let message, _) = page.items[index], !message.isNote, let at = message.at {
+                                    Text(verbatim: ChatDay.time(at, words: words)).font(.system(size: 11).monospacedDigit())
+                                        .foregroundColor(Theme.dim)
+                                        .frame(maxWidth: .infinity, alignment: message.fromPerson || message.from == "said" ? .trailing : .leading)
+                                        .accessibilityIdentifier("chat.time")
+                                }
+                            }
                         case .extra(let index):
                             extras[index].view
                         }

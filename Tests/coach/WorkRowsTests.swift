@@ -44,6 +44,22 @@ let coachWorkRowsTests: [Test] = [
         let page = try JSONDecoder().decode(Thread.Page.self, from: Data(json.utf8))
         try expectEqual((0..<6).map { page.showsTime(at: $0) }, [true, false, true, false, true, false])
     },
+    Test("a day starts at the first item with a time, and at the first on a later day than the last one before it with a time") {
+        let json = #"""
+        {"items":[
+          {"type":"message","message":{"id":"m0","from":"taf","text":"no time"}},
+          {"type":"message","message":{"id":"m1","at":"2026-12-13T21:00:00Z","from":"owner","text":"a"}},
+          {"type":"message","message":{"id":"m2","at":"2026-12-13T21:40:00Z","from":"taf","text":"b"}},
+          {"type":"message","message":{"id":"m3","from":"owner","text":"c"}},
+          {"type":"message","message":{"id":"m4","at":"2026-12-14T08:00:00Z","from":"owner","text":"d"}},
+          {"type":"message","message":{"id":"m5","at":"2026-12-14T09:00:00Z","from":"taf","text":"e"}}
+        ]}
+        """#
+        let page = try JSONDecoder().decode(Thread.Page.self, from: Data(json.utf8))
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Paris")!
+        try expectEqual((0..<7).map { page.startsDay(at: $0, calendar: calendar) }, [false, true, false, false, true, false, false])
+    },
     Test("a sign-in card carries its app, its note, and tafs cloud's words for its yes and no") {
         let json = #"{"items":[{"type":"card","card":{"key":"k","component":{"id":"s","type":"sign_in","waits":"owner","service":"Sheets","note":"The vendor's page opens.","yes":"Sign in","no":"Not now"}}}]}"#
         guard case .card(let card, _) = try JSONDecoder().decode(Thread.Page.self, from: Data(json.utf8)).items[0] else { throw Failure(description: "no card") }

@@ -25,7 +25,7 @@ The app draws the list as it comes. It places and folds nothing itself.
 
 | Item | Drawn as |
 |---|---|
-| A message from the person | Their words on the brand's gradient, at the right. A time, centred, on the first item and after an hour's gap |
+| A message from the person | Their words on the brand's gradient, at the right. Its time under it, on its side; a header, centred, where a day starts (Today, Yesterday, then the date) |
 | A message from Coach | "Worked for 32 s", which opens the run's steps folded as the iPad's (`WorkRows`); then its words, with no bubble |
 | A job's instruction (`kickoff`) | A small note |
 | The plan (`steps`) | tafs cloud's `line` and the step in hand with its mark; opened, every step with its mark, the one in hand semibold, a skipped one struck through |
@@ -124,8 +124,10 @@ read from `component`, and the card's key, its chat and tafs cloud's answer from
   tries; a failed step is left out once something worked, or while the answer still runs;
   when nothing worked, the failures stay; a step not made and not tried again stays. The live
   steps fold the same way, and the step at work is the live line, never a row.
-- **A time shows** on the first item, and on one an hour or more after the one before it, as
-  the iPad's `gapTime` (`Thread.Page.showsTime`). A card's time is the card's `at`.
+- **A day header and each message's time,** as the iPad's `ChatTime`: a header, centred, where a day starts (`Thread.Page.startsDay`):
+  `calendar.today`, `chat.day.yesterday`, else the weekday and date, with the year only when it isn't this one (`ChatDay.heading`).
+  Under each message, its time on this Mac's 12- or 24-hour clock, on the sender's side (`ChatDay.time`). Both in the app's
+  language.
 - **Coach's words are read as the iPad's `MarkdownText` reads them**, so no mark shows as
   written (`Rich`): bold, italic, inline code, headings, bulleted and numbered items. **A link
   is drawn as its label only, and an image as its words: nothing leads anywhere.** HTML and a
