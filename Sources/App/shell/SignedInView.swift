@@ -205,8 +205,7 @@ struct SignedInView: View {
         .task {
             // The account's part of Download my data goes only to whom KIFF lets export the account.
             dataExport.exportsAccount = { [accountModel] in accountModel.me?.capabilities?.contains("account.export") ?? false }
-            // KIFF's account part: an admin's click signs KIFF's export with the device key, never a view-only session's.
-            dataExport.viewOnly = { [accountModel] in accountModel.me?.viewOnly ?? true }
+            // KIFF's account part: an admin's click signs KIFF's export with the device key, a view-only session's too.
             dataExport.signRequest = account.sign
             await accountModel.load()
         }

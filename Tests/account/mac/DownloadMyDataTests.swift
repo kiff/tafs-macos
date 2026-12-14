@@ -56,15 +56,14 @@ let accountDownloadMyDataTests: [Test] = [
         try expectEqual(bodies[0]?["planque_signatures"] as? [String: String], ["mine": "M"])
         try expectEqual(bodies[1]?["planque_signatures"] as? [String: String], ["mine": "M", "account": "A"])
     }),
-    Test("an admin's click signs KIFF's whole-account export with this Mac's device key; a member, view-only or keyless one doesn't", awaiting: { @MainActor in
+    Test("an admin's click signs KIFF's whole-account export with this Mac's device key, view-only too; a member or keyless one doesn't", awaiting: { @MainActor in
         let key = SoftwareKey(key: .init())
         let sign: (HTTPRequest) throws -> String = { request in
             try Signing.header(key: key, tenant: "acme-1", method: request.method, path: request.path, body: request.body)
         }
         let preparing = (200, #"{"status":"preparing"}"#)
-        let (model, transport, _) = make([preparing, preparing, preparing, preparing])
+        let (model, transport, _) = make([preparing, preparing, preparing])
         model.exportsAccount = { true }
-        model.viewOnly = { false }
         model.signRequest = sign
         await model.start(words: words)
         let body = { (i: Int) in (try? JSONSerialization.jsonObject(with: transport.sent[i].body)) as? [String: Any] }
@@ -75,20 +74,17 @@ let accountDownloadMyDataTests: [Test] = [
                                           signedAt: String(parts[0].dropFirst(2)))
         try expect(Signing.verifies(String(parts[1].dropFirst(3)), over: message, publicKeyDER: key.publicKeyDER),
                    "the device key over exactly GET /v1/me/export, empty body")
-        // A member, a view-only session, a Mac with no device key: none, and no key in the body at all.
+        // A member, a Mac with no device key: none, and no key in the body at all. (A view-only session signs: KIFF takes it.)
         model.exportsAccount = { false }
         await model.start(words: words)
         model.exportsAccount = { true }
-        model.viewOnly = { true }
-        await model.start(words: words)
-        model.viewOnly = { false }
         model.signRequest = nil
         await model.start(words: words)
-        for i in 1...3 { try expect(body(i)?.keys.contains("kiff_signature") == false, "click \(i): no kiff_signature") }
+        for i in 1...2 { try expect(body(i)?.keys.contains("kiff_signature") == false, "click \(i): no kiff_signature") }
         try expect(!transport.sent.contains { $0.path.hasPrefix("/v1/me/export") }, "this Mac never calls KIFF's export")
         // The signed-in window gives the model KIFF's read of who may, and the session's own signer.
         let view = try String(contentsOfFile: "Sources/App/shell/SignedInView.swift", encoding: .utf8)
-        try expect(view.contains("dataExport.viewOnly = { [accountModel] in accountModel.me?.viewOnly ?? true }"), "view-only from KIFF's read")
+        try expect(!view.contains("dataExport.viewOnly"), "no view-only guard: KIFF takes a view-only desktop's signed export")
         try expect(view.contains("dataExport.signRequest = account.sign"), "the session's device-key signer")
     }),
     Test("signed out elsewhere while it's preparing: the refused read says so under the row and the reads stop, as the iPhone's; a read that only failed keeps reading", awaiting: { @MainActor in

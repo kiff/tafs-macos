@@ -98,13 +98,12 @@ let accountDataExportTests: [Test] = [
         _ = try await CloudClient(transport: kiffSent, session: session).startDataExport(mine: "M", account: "A", kiff: "t=1,v1=s")
         let withKIFF = try JSONSerialization.jsonObject(with: kiffSent.sent[0].body) as? [String: Any]
         try expectEqual(withKIFF?["kiff_signature"] as? String, "t=1,v1=s")
-        // Only an admin's, outside view-only, with a signer; one that throws gives none.
+        // Only an admin's, with a signer; one that throws gives none.
         let sign: (HTTPRequest) throws -> String = { request in "\(request.method) \(request.path) \(request.body.count)" }
-        try expectEqual(DataExport.kiffExportSignature(admin: true, viewOnly: false, sign: sign), "GET /v1/me/export 0")
-        try expect(DataExport.kiffExportSignature(admin: false, viewOnly: false, sign: sign) == nil, "a member")
-        try expect(DataExport.kiffExportSignature(admin: true, viewOnly: true, sign: sign) == nil, "view-only")
-        try expect(DataExport.kiffExportSignature(admin: true, viewOnly: false, sign: nil) == nil, "no device key")
-        try expect(DataExport.kiffExportSignature(admin: true, viewOnly: false, sign: { _ in throw KIFFError.unreadable }) == nil, "a key that refuses")
+        try expectEqual(DataExport.kiffExportSignature(admin: true, sign: sign), "GET /v1/me/export 0")
+        try expect(DataExport.kiffExportSignature(admin: false, sign: sign) == nil, "a member")
+        try expect(DataExport.kiffExportSignature(admin: true, sign: nil) == nil, "no device key")
+        try expect(DataExport.kiffExportSignature(admin: true, sign: { _ in throw KIFFError.unreadable }) == nil, "a key that refuses")
     }),
     Test("the export proofs sign planque's own reads: the person's own, and the account's only when asked", awaiting: {
         let planque = PlanqueClient()

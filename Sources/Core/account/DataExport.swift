@@ -86,11 +86,12 @@ struct DataExport: Equatable {
     /// KIFF's whole-account export, for an admin (`account.export`) only, as the iPhone's and Android's: this Mac's
     /// device-key signature over exactly `GET /v1/me/export` with an empty body (`kiff.request.v1`), as `t=…,v1=…`, with
     /// no Touch ID: exporting approves nothing, as planque's read proofs. tafs cloud passes it to KIFF as it came; this Mac
-    /// never calls KIFF's export itself. Nil for a member, a view-only session, a Mac with no device key, or a key that
-    /// can't sign: KIFF's account part is then left out, and the zip's README says so.
+    /// never calls KIFF's export itself. A view-only session signs it too: KIFF takes a signed export from one on purpose
+    /// (cloud#644), since exporting approves nothing, as it signs planque's read proofs. Nil for a member, a Mac with no
+    /// device key, or a key that can't sign: KIFF's account part is then left out, and the zip's README says so.
     static let kiffExportPath = "/v1/me/export"
-    static func kiffExportSignature(admin: Bool, viewOnly: Bool, sign: ((HTTPRequest) throws -> String)?) -> String? {
-        guard admin, !viewOnly, let sign else { return nil }
+    static func kiffExportSignature(admin: Bool, sign: ((HTTPRequest) throws -> String)?) -> String? {
+        guard admin, let sign else { return nil }
         return try? sign(HTTPRequest(method: "GET", path: kiffExportPath, headers: [:], body: Data()))
     }
 }
