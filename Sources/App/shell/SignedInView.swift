@@ -205,6 +205,9 @@ struct SignedInView: View {
         .task {
             // The account's part of Download my data goes only to whom KIFF lets export the account.
             dataExport.exportsAccount = { [accountModel] in accountModel.me?.capabilities?.contains("account.export") ?? false }
+            // KIFF's account part: an admin's click signs KIFF's export with the device key, never a view-only session's.
+            dataExport.viewOnly = { [accountModel] in accountModel.me?.viewOnly ?? true }
+            dataExport.signRequest = account.sign
             await accountModel.load()
         }
         // Alerts with tafs closed, in a build made with PUSH=1: this Mac's token given again at each launch while alerts are on.

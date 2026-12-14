@@ -34,6 +34,10 @@ final class DataExportModel: ObservableObject {
     private let proofs: (_ account: Bool) async -> (mine: String, account: String?)?
     /// Whether this person also gets the account's part (KIFF's `account.export`): set once the account is read.
     var exportsAccount: () -> Bool = { false }
+    /// Whether this session only views (KIFF's `approval_mode: view`): it signs nothing for KIFF's export.
+    var viewOnly: () -> Bool = { true }
+    /// The device key's `KIFF-Device-Signature` for a request, with no prompt (`AccountClient.sign`); nil with no key.
+    var signRequest: ((HTTPRequest) throws -> String)?
     /// Where the zip waits for the share menu: inside Export my chats' folder, which every session change removes.
     let folder: URL
     /// How the zip is fetched to a temporary file; tests stand in for it.
@@ -82,10 +86,11 @@ final class DataExportModel: ObservableObject {
         why = nil
         defer { starting = false }
         let signed = await proofs(exportsAccount())
+        let kiff = DataExport.kiffExportSignature(admin: exportsAccount(), viewOnly: viewOnly(), sign: signRequest)
         // Signed out while the proofs were made: nothing is started for the person before.
         guard !ended else { return }
         do {
-            let started = try await cloud.startDataExport(mine: signed?.mine, account: signed?.account)
+            let started = try await cloud.startDataExport(mine: signed?.mine, account: signed?.account, kiff: kiff)
             guard !ended else { return }
             on = started != nil
             state = started

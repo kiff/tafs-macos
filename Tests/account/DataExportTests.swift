@@ -92,6 +92,19 @@ let accountDataExportTests: [Test] = [
         // No proof at all: no signatures object, so planque's part is left out and the zip's README says so.
         let unsigned = try JSONSerialization.jsonObject(with: sent[2].body) as? [String: Any]
         try expect(unsigned?["planque_signatures"] == nil || unsigned?["planque_signatures"] is NSNull, "no signatures: \(String(decoding: sent[2].body, as: UTF8.self))")
+        // KIFF's account part: `kiff_signature` only when there's one, never a null.
+        try expect(signed?.keys.contains("kiff_signature") == false && unsigned?.keys.contains("kiff_signature") == false, "no kiff_signature")
+        let kiffSent = CannedTransport([(200, #"{"status":"preparing"}"#)])
+        _ = try await CloudClient(transport: kiffSent, session: session).startDataExport(mine: "M", account: "A", kiff: "t=1,v1=s")
+        let withKIFF = try JSONSerialization.jsonObject(with: kiffSent.sent[0].body) as? [String: Any]
+        try expectEqual(withKIFF?["kiff_signature"] as? String, "t=1,v1=s")
+        // Only an admin's, outside view-only, with a signer; one that throws gives none.
+        let sign: (HTTPRequest) throws -> String = { request in "\(request.method) \(request.path) \(request.body.count)" }
+        try expectEqual(DataExport.kiffExportSignature(admin: true, viewOnly: false, sign: sign), "GET /v1/me/export 0")
+        try expect(DataExport.kiffExportSignature(admin: false, viewOnly: false, sign: sign) == nil, "a member")
+        try expect(DataExport.kiffExportSignature(admin: true, viewOnly: true, sign: sign) == nil, "view-only")
+        try expect(DataExport.kiffExportSignature(admin: true, viewOnly: false, sign: nil) == nil, "no device key")
+        try expect(DataExport.kiffExportSignature(admin: true, viewOnly: false, sign: { _ in throw KIFFError.unreadable }) == nil, "a key that refuses")
     }),
     Test("the export proofs sign planque's own reads: the person's own, and the account's only when asked", awaiting: {
         let planque = PlanqueClient()
