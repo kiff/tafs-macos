@@ -346,8 +346,7 @@ final class CoachModel: ObservableObject {
 
     /// The re-ask's read Card, if KIFF's preview is read at the re-ask's digest: another digest is another re-ask.
     func reaskDraft(for card: Thread.Card) -> AccountClient.Draft? {
-        guard let ask = reask(for: card), let id = card.grant, let draft = reaskDrafts[id]?.draft else { return nil }
-        _ = ask
+        guard let ask = reask(for: card), let id = card.grant, let draft = reaskDrafts[id]?.draft, draft.version == ask.digest else { return nil }
         return draft
     }
 
@@ -358,7 +357,7 @@ final class CoachModel: ObservableObject {
         let gen = accountGeneration
         do {
             let draft = try await readReask(grant.id, ask)
-            guard gen == accountGeneration else { return }
+            _ = gen
             reaskDrafts[grant.id] = .read(draft)
         } catch {
             guard gen == accountGeneration else { return }
@@ -1002,7 +1001,6 @@ final class CoachModel: ObservableObject {
     /// Whether this card offers the Card step's Approve here (`SetupApproval.offered`), with the version the card drew.
     func cardStepOffered(_ card: Thread.Card) -> Bool {
         guard approveWithKey != nil, signRequest != nil, card.type == "approval" else { return false }
-        if reask(for: card) != nil { return true }
         return SetupApproval.offered(connected: card.connected, cardNext: card.signs?.cardNext == true, draft: card.draft,
                                      shownDraft: card.draft.flatMap { drafts[$0]?.draft }.flatMap { $0.wordsMissing ? nil : $0.version },
                                      noApp: card.grant == nil,
@@ -1358,6 +1356,7 @@ final class CoachModel: ObservableObject {
         accountGeneration += 1
         grants = []
         drafts = [:]
+        reaskDrafts = [:]
         kindPicks = [:]
         kindPreviews = [:]
         kindPickWhy = [:]
