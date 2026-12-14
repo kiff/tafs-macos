@@ -312,6 +312,33 @@ extension AccountClient {
         return try read(try await send("GET", "/v1/me/agent-drafts/\(CloudClient.escaped(id))" + (query.isEmpty ? "" : "?" + query)))
     }
 
+    /// The key a re-ask's Setup read Card is kept under, read as a draft, as the iPhone's: `reask:<grant>`.
+    static let reaskPrefix = "reask:"
+
+    /// The path of KIFF's preview of Setup's read Card for planque's re-ask of `grant`, as the iPhone's
+    /// `setupReadsPreviewPath` with no picks: the grant and every tool asked, sorted. Picks are made where it's approved,
+    /// on the phone or the iPad.
+    static func setupReadsPreviewPath(grant: String, tools: [String]) -> String {
+        let query = ["grant=" + KindPicks.escapedQuery(grant)] + tools.sorted().map { "tool=" + KindPicks.escapedQuery($0) }
+        return "/v1/me/setup-reads/preview?" + query.joined(separator: "&")
+    }
+
+    /// Setup's read Card for planque's re-ask, as KIFF would issue it on the approve, as the iPhone's `setupReadsPreview`:
+    /// a read with the session, never signed, read as a one-Card draft keyed `reask:<grant>` at the re-ask's digest. This
+    /// Mac only draws it.
+    func setupReadsPreview(grant: String, ask: AppConnections.Grant.SetupReadsAsk) async throws -> Draft {
+        let raw = try await send("GET", Self.setupReadsPreviewPath(grant: grant, tools: ask.tools))
+        return try Self.reaskDraft(grant: grant, digest: ask.digest, card: raw)
+    }
+
+    /// KIFF's preview answer (one Card) as the draft the card draws, as the iPhone's `reaskDraft`.
+    static func reaskDraft(grant: String, digest: String, card: Data) throws -> Draft {
+        let object = (try? JSONSerialization.jsonObject(with: card)) as? [String: Any] ?? [:]
+        let wrapped: [String: Any] = ["id": reaskPrefix + grant, "agent_id": "", "status": "draft", "version": digest, "cards": [object]]
+        guard let draft = try? decoder.decode(Draft.self, from: JSONSerialization.data(withJSONObject: wrapped)) else { throw KIFFError.unreadable }
+        return draft
+    }
+
     /// A draft and its bytes as KIFF sent them, for the check that reads every key of its Cards before the security key
     /// signs it (`HoldAllow.keysKnown`), as the iPad's `draftRaw(id:)`.
     func draftRaw(id: String) async throws -> (draft: Draft, raw: Data) {

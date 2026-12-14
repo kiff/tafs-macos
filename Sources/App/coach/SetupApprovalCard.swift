@@ -129,7 +129,13 @@ struct ApprovalDraft: View {
         let read = card.draft.flatMap { model.drafts[$0] }
         let draft = read?.draft
         return Group {
-            if let draft, ApprovalLines.drawsDraft(card, draft) {
+            if let ask = model.reask(for: card), let grant, !replaced, card.answerState == nil {
+                // planque asks again for Setup's reads on a connection already made: its read Card as KIFF previews it,
+                // by kind, as the iPhone draws it. It's approved on the phone or the iPad with the approval key, so
+                // nothing here approves it or picks a kind (`onPhone`), and Approve's place says so (`answers`).
+                reaskDrawn(model.reaskDraft(for: card), grant: grant)
+                    .task(id: ask.digest) { await model.loadReask(grant) }
+            } else if let draft, ApprovalLines.drawsDraft(card, draft) {
                 drawn(draft)
             } else if let draft, draft.wordsMissing {
                 // A Card that opens a category without KIFF's lines would read as less than it allows: not drawn, and
@@ -154,6 +160,32 @@ struct ApprovalDraft: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("approval.card-next")
             }
+        }
+    }
+
+    /// The re-ask's read Card, or, before KIFF's preview is read, that it's being read or why it couldn't be.
+    @ViewBuilder private func reaskDrawn(_ draft: AccountClient.Draft?, grant: AppConnections.Grant) -> some View {
+        if let draft, draft.drawable {
+            VStack(alignment: .leading, spacing: 6) {
+                Eyebrow(text: draft.cardTitle(words))
+                ForEach(Array(draft.lines(words).enumerated()), id: \.offset) { _, line in
+                    Text(verbatim: line).font(.system(size: 12, design: .monospaced)).foregroundColor(Theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                ToolKindsSection(rows: ToolKinds.rows(draft.cards ?? []), app: grant.vendor, onPhone: true)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.raised))
+            .accessibilityIdentifier("approval.reask")
+        } else if let draft, draft.wordsMissing {
+            Text(words.line("coach.card_draft_not_read", ["why": words("approval.card_words_missing")]))
+                .font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
+        } else if case .failed(let why)? = model.reaskDrafts[grant.id] {
+            Text(words.line("coach.card_draft_not_read", ["why": why])).font(.system(size: 13)).foregroundColor(Theme.no)
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            Text(words.line("coach.reading_kiff_words")).font(.system(size: 13)).foregroundColor(Theme.dim)
         }
     }
 

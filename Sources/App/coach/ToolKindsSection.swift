@@ -14,6 +14,9 @@ struct ToolKindsSection: View {
     /// The approval's picks, and how one is kept or taken back (`CoachModel.pickKinds`).
     var pick: ([String: ToolKind]) -> Void = { _ in }
     var picks: [String: ToolKind] = [:]
+    /// Approved on the phone or the iPad, not here (a re-ask of Setup's reads): no "It only reads", and an unknown tool's
+    /// line says where it's said (`ToolKinds.why`).
+    var onPhone = false
     @State private var explained: String?
     /// The tool whose "It only reads" is being said: its line shows before the pick is kept.
     @State private var saying: String?
@@ -32,7 +35,7 @@ struct ToolKindsSection: View {
                         Text(verbatim: words.line(group.kind.nameKey) + " · " + words.line(group.kind.ruleKey))
                             .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.ink)
                         ForEach(group.rows, id: \.action) { row in
-                            let why = ToolKinds.why(row, app: app, words)
+                            let why = ToolKinds.why(row, app: app, words, onPhone: onPhone)
                             Button { explained = explained == row.action ? nil : row.action } label: {
                                 HStack {
                                     Text(verbatim: row.title).font(.system(size: 13)).foregroundColor(Theme.ink)
@@ -45,7 +48,7 @@ struct ToolKindsSection: View {
                             if explained == row.action, let why {
                                 Text(verbatim: why).font(.system(size: 12)).foregroundColor(Theme.soft)
                                     .fixedSize(horizontal: false, vertical: true)
-                                if row.sureness == .unknown { sayReads(row) }
+                                if row.sureness == .unknown, !onPhone { sayReads(row) }
                             }
                         }
                     }

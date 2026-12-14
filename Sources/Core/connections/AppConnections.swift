@@ -108,6 +108,25 @@ enum AppConnections {
         /// for it are read before it's shown (`ProfileWords`). Set by `GrantDigest.check`, never decoded.
         var profile: JCS.Value?
 
+        /// planque asking again for Setup's reads on a connection already made (`setup_reads_ask`, kiff/planque#811): the
+        /// tools it asks again for and its digest, as the iPhone's `PlanqueClient.Grant.SetupReadsAsk`. Read leniently:
+        /// one that doesn't read is none, never the grant.
+        struct SetupReadsAsk: Decodable, Equatable {
+            let tools: [String]
+            let digest: String
+            enum CodingKeys: String, CodingKey { case tools, digest }
+            init(tools: [String], digest: String) { self.tools = tools; self.digest = digest }
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                tools = ((try? c.decodeIfPresent([String].self, forKey: .tools)) ?? nil) ?? []
+                digest = (((try? c.decodeIfPresent(String.self, forKey: .digest)) ?? nil) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        }
+        var setupReadsAsk: SetupReadsAsk?
+        /// The re-ask this Mac draws: only on a connected grant, and only with a digest. It's approved on the phone or the
+        /// iPad, with the approval key: this Mac signs nothing at planque (`PlanqueClient.routes`).
+        var reask: SetupReadsAsk? { connected ? setupReadsAsk.flatMap { $0.digest.isEmpty ? nil : $0 } : nil }
+
         /// The Card actions it connects, as the iPad's `g.tools ?? request.tools.filter(\.tafs).map(\.action)`.
         var cardActions: Set<String> { Set(heldTools ?? tools.filter(\.tafs).map(\.action)) }
 
@@ -137,6 +156,7 @@ enum AppConnections {
         enum CodingKeys: String, CodingKey {
             case id, status, title, account, request, health, actions, entry, text, terms, digest, heldTools = "tools"
             case statusWords = "status_words", vendorName = "vendor", agentName = "agent_name", usedBy = "used_by", signedIn = "signed_in"
+            case setupReadsAsk = "setup_reads_ask"
         }
         enum RequestKeys: String, CodingKey { case server, agent, connector, kind, tools }
 
@@ -175,6 +195,7 @@ enum AppConnections {
             self.text = text(.text)
             terms = ((try? c.decodeIfPresent([String].self, forKey: .terms)) ?? nil).flatMap { $0.isEmpty ? nil : $0 }
             digest = text(.digest)
+            setupReadsAsk = (try? c.decodeIfPresent(SetupReadsAsk.self, forKey: .setupReadsAsk)) ?? nil
         }
 
         /// planque draws this connection's row: its health and its actions.

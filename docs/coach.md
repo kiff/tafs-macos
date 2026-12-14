@@ -336,6 +336,17 @@ and each previewed Card's `kinds_said` beside `version`, in sorted keys (`KeyAct
 signs. A preview KIFF refuses, or one for another version, drops the pick, and a confirm that didn't go through reads the
 preview again. The picks are kept by the draft's version (`CoachModel.kindPicks`) and go at sign-out.
 
+**Setup's reads asked again** (planque's `setup_reads_ask`, kiff/planque#811): on a connection already made, planque may ask
+again for Setup's own reads, with the tools it asks for and a digest. An approval card with no draft whose grant is connected
+and carries one (`AppConnections.Grant.reask`, `CoachModel.reask(for:)`) draws Setup's read Card as KIFF previews it:
+`AccountClient.setupReadsPreview`, `GET /v1/me/setup-reads/preview?grant=…&tool=…` with the tools sorted and no picks, read
+with the session and never signed, as a one-Card draft `reask:<grant>` at the re-ask's digest (`CoachModel.reaskDrafts`,
+read once per digest, gone at sign-out). It's drawn by kind with `ToolKindsSection(onPhone: true)`, so a tool KIFF doesn't
+know says `may_do.kind.unknown_why_phone`, and nothing offers "It only reads" here. A re-ask's approve is signed by the
+approval key, on the phone or the iPad, and this Mac signs nothing at planque but its enrolment (`PlanqueClient.routes`). So
+the card offers no Approve (`cardStepOffered` needs a draft), Approve's place says `approval.device_can_not_approve_approve`,
+and nothing is sent for it, as Windows draws it.
+
 ## Improving a taf (`CoachModel.improve`, `ask(about:words:mayUseCoach:manages:)`)
 
 As the iPad's `improveTaf`, `askCoachAbout` and `deliverSetup`'s improvement
