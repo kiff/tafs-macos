@@ -660,7 +660,7 @@ struct TafKnocksPanel: View {
             VStack(alignment: .leading, spacing: 14) {
                 Button(words.line("common.back")) { doors.closeCase() }.buttonStyle(OutlineButtonStyle())
                     .accessibilityIdentifier("case.back")
-                CaseThreadView(view: thread, doors: doors, openConnect: openConnect).id(thread.id)
+                CaseThreadView(view: thread).id(thread.id)
             }
         } else {
             list(open: open, waiting: waiting, paired: paired)

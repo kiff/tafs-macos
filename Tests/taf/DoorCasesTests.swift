@@ -268,13 +268,36 @@ let tafDoorCasesTests: [Test] = [
     Test("a file's name from outside is drawn without direction marks, zero-width characters or controls: it can't lie about its kind") {
         for mark in ["\u{202A}", "\u{202B}", "\u{202C}", "\u{202D}", "\u{202E}", "\u{2066}", "\u{2067}", "\u{2068}", "\u{2069}",
                      "\u{200B}", "\u{200C}", "\u{200D}", "\u{200E}", "\u{200F}", "\u{061C}", "\u{FEFF}",
-                     "\u{206A}", "\u{206F}", "\u{E0001}", "\u{E0041}", "\u{E007F}"] {
+                     "\u{206A}", "\u{206F}", "\u{E0001}", "\u{E0041}", "\u{E007F}",
+                     "\u{00AD}", "\u{180E}", "\u{2060}", "\u{2061}", "\u{2062}", "\u{2063}", "\u{2064}"] {
             let shown = DoorCase.fileName("invoice\(mark)fdp.exe")
             try expect(shown == "invoicefdp.exe", "U+\(String(mark.unicodeScalars.first!.value, radix: 16)) dropped: \(shown)")
         }
         try expectEqual(DoorCase.fileName("a\nb\u{2028}c.pdf"), "a b c.pdf")
         let message = DoorCase.Message(dir: "in", from: "x@y.example", attachmentNames: ["report\u{202E}fdp.exe", "\u{200B}", "photo.jpg"], at: "2026-12-14T09:12:00Z")
         try expectEqual(message.shownAttachmentNames, ["reportfdp.exe", "photo.jpg"])
+    },
+    Test("the writer's name, the subject and a message's sender are drawn cleaned too: a mark in them can't reorder what's read") {
+        let body: [String: Any] = [
+            "id": "c1", "door": "email", "from": "lucie@shop.example", "name": "Lucie\u{202E}nitraM", "status": "waiting_on_you",
+            "subject": "Refund \u{2066}€00.01\u{2069}", "at": "2026-12-14T09:12:00.000Z",
+            "messages": [["dir": "in", "from": "x\u{200B}@shop.example", "name": "Lu\u{2060}cie", "at": "2026-12-14T09:12:00.000Z"]],
+        ]
+        let read = try AccountClient.decoder.decode(DoorCase.self, from: JSONSerialization.data(withJSONObject: body))
+        try expectEqual(read.who, "LucienitraM")
+        try expectEqual(read.shownSubject, "Refund €00.01")
+        try expectEqual(read.messages.first?.writer, "Lucie")
+        var nameless = body
+        nameless["name"] = "\u{200B}"
+        nameless["subject"] = "\u{202E}"
+        let bare = try AccountClient.decoder.decode(DoorCase.self, from: JSONSerialization.data(withJSONObject: nameless))
+        try expectEqual(bare.who, "lucie@shop.example")
+        try expect(bare.shownSubject == nil, "a subject of marks only isn't drawn")
+        var rowBody = body
+        rowBody["messages"] = 1
+        let row = try AccountClient.decoder.decode(DoorCaseRow.self, from: JSONSerialization.data(withJSONObject: rowBody))
+        try expectEqual(row.who, "LucienitraM")
+        try expectEqual(row.shownSubject, "Refund €00.01")
     },
 ]
 

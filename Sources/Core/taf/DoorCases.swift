@@ -25,7 +25,7 @@ struct DoorCase: Decodable, Equatable, Identifiable {
     /// Where the thread came in, in tafs cloud's words ("By email"): `label` is the connected app's ("Gmail"), never the
     /// channel, so the thread draws this line and none of its own.
     var sourceLine: String? = nil
-    /// "Since 14 Dec", from the case's own `at` in the person's language and zone, as tafs cloud words it.
+    /// "Since 14 Dec", from when the case opened, in the person's language and zone, as tafs cloud words it.
     var sinceLine: String? = nil
 
     enum CodingKeys: String, CodingKey {
@@ -66,10 +66,11 @@ struct DoorCase: Decodable, Equatable, Identifiable {
         return shown.isEmpty ? nil : shown
     }
 
-    /// A name from outside (a file's, as the writer's mail gave it) as drawn: no direction mark (U+202A–202E, U+2066–2069,
-    /// U+200E, U+200F, U+061C), no zero-width character (U+200B–200D, U+FEFF), no deprecated format character (U+206A–206F),
-    /// no tag character (U+E0000–E007F), and each other control character a space, so "invoice\u{202E}fdp.exe" can't be
-    /// drawn as "invoiceexe.pdf".
+    /// A line from outside (a file's name, the writer's name, the subject, as the writer's mail gave them) as drawn: the
+    /// characters tafs cloud drops from names (its `HIDDEN_IN_NAMES`) dropped here too: direction marks (U+202A–202E,
+    /// U+2066–2069, U+200E, U+200F, U+061C), zero-width and invisible ones (U+00AD, U+180E, U+200B–200D, U+2060–2064,
+    /// U+FEFF), deprecated format characters (U+206A–206F) and tags (U+E0000–E007F); each control character becomes a
+    /// space. So "invoice\u{202E}fdp.exe" can't be drawn as "invoiceexe.pdf".
     static func fileName(_ text: String) -> String {
         var kept = String.UnicodeScalarView()
         for scalar in Words.withoutDirection(text).unicodeScalars where !hidden(scalar.value) {
@@ -81,11 +82,14 @@ struct DoorCase: Decodable, Equatable, Identifiable {
 
     /// The invisible characters `fileName` drops besides direction marks.
     private static func hidden(_ v: UInt32) -> Bool {
-        (0x200B...0x200D).contains(v) || v == 0xFEFF || (0x206A...0x206F).contains(v) || (0xE0000...0xE007F).contains(v)
+        v == 0x00AD || v == 0x180E || (0x200B...0x200D).contains(v) || (0x2060...0x2064).contains(v) || v == 0xFEFF
+            || (0x206A...0x206F).contains(v) || (0xE0000...0xE007F).contains(v)
     }
 
-    /// Who wrote, as the screen names them: their name, else how the door has them.
-    var who: String { name.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 } ?? from }
+    /// Who wrote, as the screen names them: their name, else how the door has them, each cleaned as a line from outside.
+    var who: String { Self.line(name) ?? Self.line(from) ?? "" }
+    /// The subject as drawn, cleaned as a line from outside; nil when nothing is left.
+    var shownSubject: String? { Self.line(subject) }
 
     /// Send's signed act: the draft as drawn (its hash only), or the owner's edit of it (the text and its own hash). Nil unless
     /// this Mac's hash of the draft drawn is tafs cloud's (`drawnAsServed`), so nothing is signed for a draft that changed.
@@ -226,6 +230,8 @@ struct DoorCase: Decodable, Equatable, Identifiable {
         enum CodingKeys: String, CodingKey {
             case id, dir, from, name, to, subject, text, attachments, attachmentNames = "attachment_names", proof, by, byLine = "by_line", at, run
         }
+        /// Who wrote it as drawn: the writer's name, else how the door has them, cleaned as a line from outside.
+        var writer: String { DoorCase.line(name) ?? DoorCase.line(from) ?? "" }
         /// The attachments' names as drawn (`DoorCase.fileName`): a name left blank by the cleaning isn't drawn.
         var shownAttachmentNames: [String] { (attachmentNames ?? []).map(DoorCase.fileName).filter { !$0.isEmpty } }
     }
@@ -295,7 +301,9 @@ struct DoorCaseRow: Decodable, Equatable, Identifiable {
         unrecordedLine = try c.decodeIfPresent(String.self, forKey: .unrecordedLine)
     }
 
-    var who: String { name.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 } ?? from }
+    var who: String { DoorCase.line(name) ?? DoorCase.line(from) ?? "" }
+    /// The subject as drawn, cleaned as a line from outside.
+    var shownSubject: String? { DoorCase.line(subject) }
 }
 
 /// The list, read whole: a row that doesn't read fails the read, so the screen keeps its last list and says it wasn't read,

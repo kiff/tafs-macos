@@ -247,18 +247,20 @@ app (an email address, a WhatsApp number), with the answer going back the same w
   words, `pair` or `ignore`). Pair reads the doors again; Ignore and Do it take the knock away.
   Too many at once says the app's line (`door.knock.too_many`), not tafs cloud's.
 - **A read that fails is tried twice more**, after 1 and 3 seconds; only then does it say so.
-- **A mail thread (a case) reads as a conversation** (`CaseThreadView`). It shows:
+- **A mail thread (a case) is the record, read-only** (`CaseThreadView`). It shows:
   - in the header, tafs cloud's state chip (`state`) and its "Since …" line (`since_line`);
   - each message with who sent it (a reply's `by_line`, "Sent by Support" or "Sent by a person"), the case's
-    `source_line` ("By email") and its time (`CaseTime`: the hour today, else the day and hour, in the app's language);
+    `source_line` ("By email") and its time (`CaseTime`: the hour today, else the day and hour, in the app's language).
+    A long sender wraps;
   - the taf's note apart, dashed, under its `line` ("Note from Support · not sent to Lucie Martin");
   - the draft under its `line` ("To Lucie Martin · by email · not sent yet"), always whole.
   - Under 460 points wide, the note's and the draft's `short_line` are drawn instead.
-  - **One action bar** wraps only when it doesn't fit. **Only Send is the main button:** Reply myself keeps its key mark and
-    its security-key sheet, but signing doesn't make a button main.
+  - **No button:** what to do with a case is answered in the taf's chat, through the case's own signed routes, which stay
+    in `DoorsModel`. Whatever actions tafs cloud serves, the thread draws none.
   - Each line is drawn only as served, never worded here. A case served without them reads as before.
-  - **A file's name from outside** is drawn without direction marks, zero-width, tag or deprecated format characters
-    (`DoorCase.fileName`), so a name can't lie about its kind.
+  - **Lines from outside** (the writer's name, the subject, the draft's subject, a file's name) are drawn without the
+    characters tafs cloud drops from names: direction marks, zero-width and invisible ones, deprecated format characters
+    and tags (`DoorCase.fileName`, `DoorCase.line`). So a name can't reorder what's read or lie about a file's kind.
 - **A Slack door with its channel's subscription isn't removed here:** the iPad stops planque's
   subscription first, signed; without planque it says to start from Connected apps first
   (`door.start_connected_tools_first_slack`), and so does this Mac.

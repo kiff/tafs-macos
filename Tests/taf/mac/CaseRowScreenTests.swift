@@ -39,24 +39,21 @@ let caseRowMacTests: [Test] = [
             CaseTime.line(iso, words: words, now: now, zone: paris, region: "FR", twentyFour: twentyFour)
         }
         try expectEqual(at("2026-12-14T08:12:00.000Z", en), "09:12")
-        try expectEqual(at("2026-12-14T08:12:00Z", en, false), "9:12 AM")
+        // Newer macOS joins the day period with a narrow no-break space (U+202F), macOS 12 with a plain one.
+        try expectEqual(at("2026-12-14T08:12:00Z", en, false)?.replacingOccurrences(of: "\u{202F}", with: " "), "9:12 AM")
         let yesterday = at("2026-12-13T17:40:00.000Z", fr) ?? ""
         try expect(yesterday.contains("13") && yesterday.contains("déc") && yesterday.contains("18:40") && !yesterday.contains("2026"), yesterday)
         let lastYear = at("2025-12-13T17:40:00.000Z", en) ?? ""
         try expect(lastYear.contains("2025") && lastYear.contains("Dec"), lastYear)
         try expect(at("not a time", en) == nil, "a time that doesn't read draws none")
     },
-    Test("the case's bar: only Send is the main button; Reply myself keeps its key but isn't main; the short line in a narrow window") {
-        let send = DoorCase.Action(id: "send", label: "Send"), own = DoorCase.Action(id: "reply_myself", label: "Reply myself")
-        try expect(CaseThreadView.isMain(send) && !CaseThreadView.isMain(own), "Send only")
-        try expect(own.isSigned, "Reply myself stays signed")
-        try expect(!CaseThreadView.isMain(DoorCase.Action(id: "close", label: "Close")), "Close isn't main")
+    Test("the thread's note and draft lines: the short one in a narrow window, either when only one is served") {
         try expectEqual(CaseThreadView.pick(wide: "To Lucie Martin · not sent yet", short: "Not sent yet", narrow: true), "Not sent yet")
         try expectEqual(CaseThreadView.pick(wide: "To Lucie Martin · not sent yet", short: "Not sent yet", narrow: false), "To Lucie Martin · not sent yet")
         try expectEqual(CaseThreadView.pick(wide: "Wide", short: nil, narrow: true), "Wide")
         try expectEqual(CaseThreadView.pick(wide: " ", short: nil, narrow: false), nil)
     },
-    Test("a thread with tafs cloud's lines draws them: the state, the since line, a reply's Sent by and the draft whole", awaiting: { @MainActor in
+    Test("a thread with tafs cloud's lines draws them: the state, the since line, a reply's Sent by and the draft whole; Activity draws no button", awaiting: { @MainActor in
         let words = Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["en"])
         let text = String(repeating: "I'm opening an inquiry with the carrier and will get back to you. ", count: 6)
         let body: [String: Any] = [
@@ -73,15 +70,19 @@ let caseRowMacTests: [Test] = [
         var bare = body
         for key in ["source_line", "since_line", "state"] { bare[key] = nil }
         let old = try AccountClient.decoder.decode(DoorCase.self, from: JSONSerialization.data(withJSONObject: bare))
-        let session = Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: nil)
-        let doors = DoorsModel(cloud: CloudClient(transport: CannedTransport([]), session: session), taf: "taf-1")
         @MainActor func height(_ c: DoorCase, _ width: CGFloat) -> CGFloat {
-            let view = CaseThreadView(view: c, doors: doors).frame(width: width).environment(\.words, words)
+            let view = CaseThreadView(view: c).frame(width: width).environment(\.words, words)
             return NSHostingView(rootView: view).fittingSize.height
         }
         // The draft is drawn whole: a narrow window is taller, never cut.
         try expect(height(thread, 380) > height(thread, 700) + 40, "the whole draft wraps in a narrow window")
         // The header's served lines are drawn: with them, the thread is taller.
         try expect(height(thread, 700) > height(old, 700) + 8, "the since line is drawn")
+        // Activity is the record: whatever actions tafs cloud offers, the thread draws none, so it's no taller with them.
+        var noActions = body
+        noActions["actions"] = nil
+        let actionless = try AccountClient.decoder.decode(DoorCase.self, from: JSONSerialization.data(withJSONObject: noActions))
+        try expect(!thread.drawnActions.isEmpty, "the case offers Send, Edit, Reply myself and Close")
+        try expectEqual(height(thread, 700), height(actionless, 700))
     }),
 ]
