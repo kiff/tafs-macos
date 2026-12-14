@@ -182,8 +182,13 @@ struct ApprovalDraft: View {
             Text(words.line("coach.card_draft_not_read", ["why": words("approval.card_words_missing")]))
                 .font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
         } else if case .failed(let why)? = model.reaskDrafts[grant.id] {
-            Text(words.line("coach.card_draft_not_read", ["why": why])).font(.system(size: 13)).foregroundColor(Theme.no)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(words.line("coach.card_draft_not_read", ["why": why])).font(.system(size: 13)).foregroundColor(Theme.no)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button(words.line("common.try_again")) { Task { await model.loadReask(grant) } }
+                    .font(.system(size: 13, weight: .semibold))
+                    .accessibilityIdentifier("approval.reask-try-again")
+            }
         } else {
             Text(words.line("coach.reading_kiff_words")).font(.system(size: 13)).foregroundColor(Theme.dim)
         }
