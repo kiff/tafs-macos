@@ -30,6 +30,20 @@ private func make(_ preview: @escaping (String, AppConnections.Grant.SetupReadsA
 
 private final class Asked: @unchecked Sendable { var grants: [String] = [] }
 
+/// Holds a preview read until it's opened, so a sign-out can come between the read and its answer.
+private final class Gate: @unchecked Sendable {
+    var hold = false
+    /// Set once a read is waiting at the gate.
+    private(set) var entered = false
+    private var waiting: CheckedContinuation<Void, Never>?
+    private var opened = false
+    func wait() async {
+        if opened { return }
+        await withCheckedContinuation { waiting = $0; entered = true }
+    }
+    func open() { opened = true; waiting?.resume(); waiting = nil }
+}
+
 /// The Mac's re-ask, as Windows' way: Setup's read Card drawn by kind from KIFF's preview, with no Approve here; it's
 /// approved on the phone or the iPad, with the approval key. Nothing is signed or sent from this Mac to approve it.
 let coachReaskMacTests: [Test] = [
@@ -56,6 +70,27 @@ let coachReaskMacTests: [Test] = [
         await model.approveCard(card)
         try expectEqual(transport.sent.count, before)
         try expectEqual(transport.sent.filter { $0.method != "GET" }.map(\.path), [])
+    }),
+    Test("a sign-out forgets the re-ask's Card, and a preview that comes back after it is dropped", awaiting: { @MainActor in
+        let gate = Gate()
+        let (model, _, card) = try await make { grant, ask in
+            if gate.hold { await gate.wait() }
+            return try AccountClient.reaskDraft(grant: grant, digest: ask.digest, card: Data(reaskCard.utf8))
+        }
+        let grant = try AccountClient.decoder.decode([AppConnections.Grant].self, from: Data(reaskGrant.utf8))[0]
+        await model.loadReask(grant)
+        try expect(model.reaskDrafts["g1"] != nil, "read")
+        model.signedOut()
+        try expect(model.reaskDrafts.isEmpty, "gone at sign-out")
+        // A read started before the sign-out that lands after it is for nothing on screen.
+        gate.hold = true
+        let late = Task { await model.loadReask(grant) }
+        while !gate.entered { await Task.yield() }
+        model.signedOut()
+        gate.open()
+        await late.value
+        try expect(model.reaskDrafts.isEmpty, "a late preview is dropped")
+        _ = card
     }),
     Test("a preview read for another digest isn't drawn, and one that fails says why", awaiting: { @MainActor in
         let (model, _, card) = try await make { grant, _ in
