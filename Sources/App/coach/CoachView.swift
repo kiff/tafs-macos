@@ -357,11 +357,7 @@ final class CoachModel: ObservableObject {
         let gen = accountGeneration
         do {
             let draft = try await readReask(grant.id, ask)
-<<<<<<< HEAD
-            _ = gen
-=======
             guard gen == accountGeneration else { return }
->>>>>>> 8b67880
             reaskDrafts[grant.id] = .read(draft)
         } catch {
             guard gen == accountGeneration else { return }
