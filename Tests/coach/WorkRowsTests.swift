@@ -46,6 +46,14 @@ let coachWorkRowsTests: [Test] = [
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Europe/Paris")!
         try expectEqual((0..<7).map { page.startsDay(at: $0, calendar: calendar) }, [false, true, false, false, true, false, false])
+        // A day's first item left out (an answer folded onto its card): the header moves to the next item drawn that day.
+        let shown: (Thread.Item) -> Bool = { item in if case .message(let m, _) = item { return m.id != "m4" }; return true }
+        try expectEqual((0..<7).map { page.startsDay(at: $0, calendar: calendar, shown: shown) }, [false, true, false, false, false, true, false])
+        // The same chat in the account's other zone: in Tokyo, 21:00Z on the 13th is already the 14th, so m1 to m5 are one
+        // day and m4 starts none.
+        var tokyo = Calendar(identifier: .gregorian)
+        tokyo.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+        try expectEqual((0..<7).map { page.startsDay(at: $0, calendar: tokyo) }, [false, true, false, false, false, false, false])
     },
     Test("a sign-in card carries its app, its note, and tafs cloud's words for its yes and no") {
         let json = #"{"items":[{"type":"card","card":{"key":"k","component":{"id":"s","type":"sign_in","waits":"owner","service":"Sheets","note":"The vendor's page opens.","yes":"Sign in","no":"Not now"}}}]}"#

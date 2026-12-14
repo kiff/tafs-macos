@@ -669,10 +669,11 @@ enum Thread {
         }
 
         /// Whether the item at `index` starts a day, as the iPad's `ChatTime.startsDay`: the first item with a time, or the
-        /// first on a later day than the last item before it that has one. An item with no time starts none.
-        func startsDay(at index: Int, calendar: Calendar) -> Bool {
-            guard items.indices.contains(index), let at = items[index].at else { return false }
-            guard let before = items[..<index].last(where: { $0.at != nil })?.at else { return true }
+        /// first on a later day than the last item before it that has one. An item with no time starts none, and neither
+        /// does one `shown` leaves out, so a day's header sits on the first item drawn that day.
+        func startsDay(at index: Int, calendar: Calendar, shown: (Item) -> Bool = { _ in true }) -> Bool {
+            guard items.indices.contains(index), shown(items[index]), let at = items[index].at else { return false }
+            guard let before = items[..<index].last(where: { $0.at != nil && shown($0) })?.at else { return true }
             return !calendar.isDate(at, inSameDayAs: before)
         }
 

@@ -1545,6 +1545,8 @@ struct CoachView: View {
     var close: (() -> Void)? = nil
     /// Coach's own screen has its name at the top and its wash; a taf's chat sits in its page.
     var embedded = false
+    /// The account's time zone: a chat's days and times are the account's, as on the iPad and Linux, never this Mac's.
+    var timeZone: String? = nil
     /// Coach over the screen fills the window while this is on, as the iPad's ⤢; nil draws no ⤢.
     var fullScreen: Binding<Bool>? = nil
     /// The tafs listed, for the taf a new version's card is about (`Thread.Card.improvedTaf`).
@@ -1794,8 +1796,8 @@ struct CoachView: View {
                         switch slot {
                         case .item(let index):
                             // A header where a day starts, as the iPad's `ChatDayHeader`: Today, Yesterday, then the date.
-                            if page.startsDay(at: index, calendar: Calendar.current), let at = page.items[index].at {
-                                Text(verbatim: ChatDay.heading(at, words: words)).font(.system(size: 12, weight: .semibold))
+                            if page.startsDay(at: index, calendar: AccountTime(timeZone).calendar, shown: { !Self.hidden($0, in: page) }), let at = page.items[index].at {
+                                Text(verbatim: ChatDay.heading(at, words: words, calendar: AccountTime(timeZone).calendar)).font(.system(size: 12, weight: .semibold))
                                     .foregroundColor(Theme.dim).frame(maxWidth: .infinity).padding(.top, 6)
                                     .accessibilityAddTraits(.isHeader).accessibilityIdentifier("chat.day")
                             }
@@ -1804,7 +1806,7 @@ struct CoachView: View {
                                 self.item(page.items[index])
                                 // The small time under a message, on its side, as the iPad's `ChatSentTime`.
                                 if case .message(let message, _) = page.items[index], !message.isNote, let at = message.at {
-                                    Text(verbatim: ChatDay.time(at, words: words)).font(.system(size: 11).monospacedDigit())
+                                    Text(verbatim: ChatDay.time(at, words: words, zone: AccountTime(timeZone).zone)).font(.system(size: 11).monospacedDigit())
                                         .foregroundColor(Theme.dim)
                                         .frame(maxWidth: .infinity, alignment: message.fromPerson || message.from == "said" ? .trailing : .leading)
                                         .accessibilityIdentifier("chat.time")

@@ -127,7 +127,8 @@ read from `component`, and the card's key, its chat and tafs cloud's answer from
 - **A day header and each message's time,** as the iPad's `ChatTime`: a header, centred, where a day starts (`Thread.Page.startsDay`):
   `calendar.today`, `chat.day.yesterday`, else the weekday and date, with the year only when it isn't this one (`ChatDay.heading`).
   Under each message, its time on this Mac's 12- or 24-hour clock, on the sender's side (`ChatDay.time`). Both in the app's
-  language.
+  language, and in the account's time zone (`CoachView.timeZone`, `AccountTime`), never this Mac's, as on the iPad and
+  Linux. A day starts at the first item drawn that day: an answer folded onto its card starts none.
 - **Coach's words are read as the iPad's `MarkdownText` reads them**, so no mark shows as
   written (`Rich`): bold, italic, inline code, headings, bulleted and numbered items. **A link
   is drawn as its label only, and an image as its words: nothing leads anywhere.** HTML and a
