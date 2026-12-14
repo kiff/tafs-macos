@@ -82,6 +82,18 @@ struct DataExport: Equatable {
     }
 
     static let path = "/v1/me/data-export"
+
+    /// KIFF's whole-account export, for an admin (`account.export`) only, as the iPhone's and Android's: this Mac's
+    /// device-key signature over exactly `GET /v1/me/export` with an empty body (`kiff.request.v1`), as `t=…,v1=…`, with
+    /// no Touch ID: exporting approves nothing, as planque's read proofs. tafs cloud passes it to KIFF as it came; this Mac
+    /// never calls KIFF's export itself. A view-only session signs it too: KIFF takes a signed export from one on purpose
+    /// (cloud#644), since exporting approves nothing, as it signs planque's read proofs. Nil for a member, a Mac with no
+    /// device key, or a key that can't sign: KIFF's account part is then left out, and the zip's README says so.
+    static let kiffExportPath = "/v1/me/export"
+    static func kiffExportSignature(admin: Bool, sign: ((HTTPRequest) throws -> String)?) -> String? {
+        guard admin, let sign else { return nil }
+        return try? sign(HTTPRequest(method: "GET", path: kiffExportPath, headers: [:], body: Data()))
+    }
 }
 
 extension CloudClient {
@@ -97,13 +109,14 @@ extension CloudClient {
 
     /// Starts it, or answers the one already preparing. `mine` and `account` are this Mac's device-key proofs for
     /// planque's own export reads (`account` only for an admin); without `mine`, planque's part is left out and the
-    /// zip's README says so.
-    func startDataExport(mine: String?, account: String?) async throws -> DataExport? {
+    /// zip's README says so. `kiff` is this Mac's signature over KIFF's whole-account export, for an admin only
+    /// (`DataExport.kiffExportSignature`), sent as `kiff_signature`; left out when there's none.
+    func startDataExport(mine: String?, account: String?, kiff: String? = nil) async throws -> DataExport? {
         struct Signatures: Encodable { let mine: String?; let account: String? }
-        struct Start: Encodable { let planque_signatures: Signatures? }
+        struct Start: Encodable { let planque_signatures: Signatures?; let kiff_signature: String? }
         let signatures = mine == nil && account == nil ? nil : Signatures(mine: mine, account: account)
         do {
-            return DataExport.read(try await post(DataExport.path, body: Start(planque_signatures: signatures)))
+            return DataExport.read(try await post(DataExport.path, body: Start(planque_signatures: signatures, kiff_signature: kiff)))
         } catch let refusal as CloudRefusal where refusal.status == 404 {
             return nil
         }
