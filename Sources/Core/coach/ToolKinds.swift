@@ -59,7 +59,9 @@ struct ToolKindRow: Equatable {
     /// Whether `kind` is the person's pick on this approval, not the Card's own.
     var picked: Bool = false
     /// The person said it only reads: signed with the Card's confirm, with KIFF's preview of it.
-    var saidReads: Bool { picked && kind == .read }
+    /// The tool is said to only read: picked on this approval, or a read the Card already signs for a tool KIFF doesn't know
+    /// (KIFF then runs it as a read within the Card's limits), so it's never offered again, and never "asks you each time".
+    var saidReads: Bool { kind == .read && toolClass > .read && (picked || sureness == .unknown) }
     /// A `read` floor above its class: "It only reads" may be said. Off it, or on a read class, KIFF only asks each time.
     var mayBeSaidToRead: Bool { choices.contains(.read) && toolClass > .read }
 }
@@ -100,6 +102,9 @@ enum ToolKinds {
             let name = app.trimmingCharacters(in: .whitespacesAndNewlines)
             return name.isEmpty ? nil : words("may_do.kind.known_why", ["app": name])
         case .unmarked: return nil
+        case .unknown where row.saidReads && !row.picked:
+            // The Card already signs it as a read: the mark says so, and there's nothing more to say or ask.
+            return nil
         case .unknown:
             // "It only reads" is offered only on a `read` floor; on any other, only that KIFF asks each time.
             guard row.mayBeSaidToRead else { return words("may_do.kind.unknown_why_write") }

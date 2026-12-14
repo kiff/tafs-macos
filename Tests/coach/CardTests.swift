@@ -115,6 +115,16 @@ let coachCardTests: [Test] = [
         try expect(said[0].saidReads, "marked as the person's word")
         try expectEqual(said[1].kind, .irreversible)
         try expectEqual(ToolKinds.groups(said).first { $0.rows.contains { $0.action == "wiki.page" } }?.kind, .irreversible)
+        // The Card already signs it as a read (KIFF's served shape for a tool no rule knows, said to read before): marked as
+        // said, with no "It only reads" offered again and no why line, so never "asks you each time"; only a pick on this
+        // approval can be taken back, so this one isn't picked.
+        let signed = try rows(#"{"action":"stripe_get_balance","title":"Get the balance","tool_class":"irreversible","kind_floor":"read","kind_unknown":true,"kind":"read"}"#)
+        try expectEqual(signed[0].kind, .read)
+        try expect(signed[0].saidReads && !signed[0].picked, "the Card's own signed read is marked as said")
+        try expect(ToolKinds.why(signed[0], app: "Stripe", words) == nil, "no why line, no asks each time")
+        // A known read stays unmarked: only an unknown tool is "said".
+        let known = try rows(#"{"action":"s.list","tool_class":"irreversible","kind_floor":"read","kind_known":true,"kind":"read"}"#)
+        try expect(!known[0].saidReads, "a known tool isn't said")
         // A read class on a read floor isn't "not known": nothing is stricter to say, so it stays unmarked.
         let reads = try rows(#"{"action":"wiki.list","title":"List pages","tool_class":"read","kind_floor":"read"}"#)
         try expectEqual(reads[0].sureness, .unmarked)

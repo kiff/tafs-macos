@@ -73,7 +73,10 @@ struct ToolKindsSection: View {
 
     /// "It only reads", on a `read` floor: its line first, then OK keeps the pick; said, Cancel takes it back.
     @ViewBuilder private func sayReads(_ row: ToolKindRow) -> some View {
-        if row.saidReads {
+        if row.saidReads && !row.picked {
+            // The Card's own signed read: nothing to say again, and only this approval's pick can be taken back.
+            EmptyView()
+        } else if row.saidReads {
             Button(words.line("common.cancel")) { var p = picks; p[row.action] = nil; pick(p) }
                 .font(.system(size: 12, weight: .semibold)).accessibilityIdentifier("kinds.unsay.\(row.action)")
         } else if saying == row.action {

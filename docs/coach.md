@@ -329,7 +329,9 @@ as KIFF and the other apps do. Only where KIFF also serves `kind_floor: read` ab
 Card counts its calls) are its choices `read`, or its class and stricter, never `write`: a click there says `unknown_why` and
 offers "It only reads", whose line (`you_say_reads`) shows before OK keeps the pick. On any other floor a click says
 `unknown_why_write`, with no button. The row then reads
-"you said it only reads", with no ✓ (KIFF's mark), and stays under its class. A pick reads KIFF's preview of the draft with it
+"you said it only reads", with no ✓ (KIFF's mark), and stays under its class. **A read the Card already signs** for a
+tool KIFF doesn't know (`kind: read` above its class) reads "you said it only reads" too: no "It only reads" is offered
+again, no why line is shown, and there's no Cancel, since only this approval's pick can be taken back. A pick reads KIFF's preview of the draft with it
 (`AccountClient.draft(id:kinds:)`, `?kind=<action>:<kind>`), and the card draws that preview's lines. Approve waits until it
 has come (`kindsWaiting`), so the security key is never asked for a body KIFF would refuse. The confirm then carries `kinds`
 and each previewed Card's `kinds_said` beside `version`, in sorted keys (`KeyAct.confirmDraftKinds`), in the bytes the key
