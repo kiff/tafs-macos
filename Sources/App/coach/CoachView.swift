@@ -97,7 +97,8 @@ final class CoachModel: ObservableObject {
          now: @escaping () -> Date = Date.init, store: FileStore = URLSessionFileStore(), proof: (() async -> String?)? = nil,
          grants: (() async throws -> [AppConnections.Grant])? = nil, drafts: ((String) async throws -> AccountClient.Draft)? = nil,
          profileWords: ((JCS.Value) async throws -> ProfileWords)? = nil,
-         previews: ((String, [String: String]) async throws -> AccountClient.Draft)? = nil) {
+         previews: ((String, [String: String]) async throws -> AccountClient.Draft)? = nil,
+         reaskPreviews: ((String, AppConnections.Grant.SetupReadsAsk) async throws -> AccountClient.Draft)? = nil) {
         self.cloud = cloud
         self.fixed = taf
         self.proof = proof
@@ -120,15 +121,20 @@ final class CoachModel: ObservableObject {
             let preview: (String, [String: String]) async throws -> AccountClient.Draft = { id, kinds in
                 try await AccountClient(transport: NetworkTransport(), session: cloud.session, language: cloud.language).draft(id: id, kinds: kinds)
             }
+            let reask: (String, AppConnections.Grant.SetupReadsAsk) async throws -> AccountClient.Draft = { grant, ask in
+                try await AccountClient(transport: NetworkTransport(), session: cloud.session, language: cloud.language).setupReadsPreview(grant: grant, ask: ask)
+            }
             self.readGrants = grants ?? planque
             self.readDraft = drafts ?? kiff
             self.readProfileWords = profileWords ?? words
             self.readPreview = previews ?? preview
+            self.readReask = reaskPreviews ?? reask
         } else {
             self.readGrants = taf == nil ? grants : nil
             self.readDraft = taf == nil ? drafts : nil
             self.readProfileWords = taf == nil ? profileWords : nil
             self.readPreview = taf == nil ? previews : nil
+            self.readReask = taf == nil ? reaskPreviews : nil
         }
     }
 
@@ -155,6 +161,14 @@ final class CoachModel: ObservableObject {
     private let readGrants: (() async throws -> [AppConnections.Grant])?
     private let readDraft: ((String) async throws -> AccountClient.Draft)?
     private let readPreview: ((String, [String: String]) async throws -> AccountClient.Draft)?
+    private let readReask: ((String, AppConnections.Grant.SetupReadsAsk) async throws -> AccountClient.Draft)?
+
+    // MARK: planque's re-ask of Setup's reads, drawn here and approved on the phone or the iPad
+
+    /// Setup's read Card for each grant's re-ask, as KIFF previews it (`AccountClient.setupReadsPreview`), by grant: read,
+    /// or why not. Only drawn: this Mac signs nothing at planque, so its Approve is the phone's or the iPad's. Kept in
+    /// memory only, and gone at sign-out.
+    @Published private(set) var reaskDrafts: [String: DraftRead] = [:]
 
     // MARK: The person's kinds on the setup approval, as the iPhone's `AppModel.kindPicks`
 
@@ -320,6 +334,34 @@ final class CoachModel: ObservableObject {
             guard gen == accountGeneration else { return }
             // A draft read once stays drawn: only one never read says why.
             if drafts[id]?.draft == nil { drafts[id] = .failed(Self.why(error)) }
+        }
+    }
+
+    /// The re-ask an approval card shows: on a card with no draft, its connection's re-ask, if planque holds one, as the
+    /// iPhone's `reask(for:)`.
+    func reask(for card: Thread.Card) -> AppConnections.Grant.SetupReadsAsk? {
+        guard card.type == "approval", card.draft == nil else { return nil }
+        return grant(for: card)?.reask
+    }
+
+    /// The re-ask's read Card, if KIFF's preview is read at the re-ask's digest: another digest is another re-ask.
+    func reaskDraft(for card: Thread.Card) -> AccountClient.Draft? {
+        guard let ask = reask(for: card), let id = card.grant, let draft = reaskDrafts[id]?.draft, draft.version == ask.digest else { return nil }
+        return draft
+    }
+
+    /// Reads KIFF's preview of the re-ask's read Card for `grant`, once per digest: a read with the session, never signed.
+    func loadReask(_ grant: AppConnections.Grant) async {
+        guard let readReask, let ask = grant.reask else { return }
+        if reaskDrafts[grant.id]?.draft?.version == ask.digest { return }
+        let gen = accountGeneration
+        do {
+            let draft = try await readReask(grant.id, ask)
+            guard gen == accountGeneration else { return }
+            reaskDrafts[grant.id] = .read(draft)
+        } catch {
+            guard gen == accountGeneration else { return }
+            reaskDrafts[grant.id] = .failed(Self.why(error))
         }
     }
 
@@ -1314,6 +1356,7 @@ final class CoachModel: ObservableObject {
         accountGeneration += 1
         grants = []
         drafts = [:]
+        reaskDrafts = [:]
         kindPicks = [:]
         kindPreviews = [:]
         kindPickWhy = [:]

@@ -91,7 +91,9 @@ enum ToolKinds {
 
     /// What a click on a row's mark says, as the iPad's: why KIFF guessed it, or that KIFF checked it for the app. None for
     /// an unmarked row, nor for a known one whose app isn't read yet: "Checked by KIFF for ." would say nothing.
-    static func why(_ row: ToolKindRow, app: String, _ words: Words) -> String? {
+    /// `onPhone`: the approval is made on the phone or the iPad (a re-ask of Setup's reads, which this Mac doesn't approve),
+    /// so "It only reads" is said there, and the line says so (`may_do.kind.unknown_why_phone`).
+    static func why(_ row: ToolKindRow, app: String, _ words: Words, onPhone: Bool = false) -> String? {
         switch row.sureness {
         case .guessed: return words("may_do.kind.guessed_why")
         case .known:
@@ -102,7 +104,7 @@ enum ToolKinds {
             // "It only reads" is offered only on a `read` floor; on any other, only that KIFF asks each time.
             guard row.mayBeSaidToRead else { return words("may_do.kind.unknown_why_write") }
             let name = app.trimmingCharacters(in: .whitespacesAndNewlines)
-            return name.isEmpty ? nil : words("may_do.kind.unknown_why", ["app": name])
+            return name.isEmpty ? nil : words(onPhone ? "may_do.kind.unknown_why_phone" : "may_do.kind.unknown_why", ["app": name])
         }
     }
 
