@@ -31,19 +31,6 @@ let coachWorkRowsTests: [Test] = [
         _ = live.take(.activity(words: "Read…", call: "c3"))
         try expectEqual(live.rows, [.init(words: "Connect", status: .done, tries: 2)])
     },
-    Test("a time shows on the first item, and on one an hour or more after the one before") {
-        let json = #"""
-        {"items":[
-          {"type":"message","message":{"id":"m1","at":"2026-11-15T09:00:00Z","from":"owner","text":"a"}},
-          {"type":"message","message":{"id":"m2","at":"2026-11-15T09:20:00Z","from":"taf","text":"b"}},
-          {"type":"card","card":{"key":"k","at":"2026-11-15T10:20:00Z","component":{"id":"c","type":"notice","text":"c"}}},
-          {"type":"message","message":{"id":"m4","from":"owner","text":"d"}},
-          {"type":"message","message":{"id":"m5","at":"2026-11-15T12:00:00Z","from":"owner","text":"e"}}
-        ]}
-        """#
-        let page = try JSONDecoder().decode(Thread.Page.self, from: Data(json.utf8))
-        try expectEqual((0..<6).map { page.showsTime(at: $0) }, [true, false, true, false, true, false])
-    },
     Test("a day starts at the first item with a time, and at the first on a later day than the last one before it with a time") {
         let json = #"""
         {"items":[

@@ -668,20 +668,12 @@ enum Thread {
             return false
         }
 
-        /// Whether the item at this place shows its time, by the iPad's rule: the first one, and
-        /// any that comes an hour or more after the one before it. One with no time shows none.
         /// Whether the item at `index` starts a day, as the iPad's `ChatTime.startsDay`: the first item with a time, or the
         /// first on a later day than the last item before it that has one. An item with no time starts none.
         func startsDay(at index: Int, calendar: Calendar) -> Bool {
             guard items.indices.contains(index), let at = items[index].at else { return false }
             guard let before = items[..<index].last(where: { $0.at != nil })?.at else { return true }
             return !calendar.isDate(at, inSameDayAs: before)
-        }
-
-        func showsTime(at index: Int) -> Bool {
-            guard items.indices.contains(index), let at = items[index].at else { return false }
-            guard index > 0, let before = items[index - 1].at else { return true }
-            return at.timeIntervalSince(before) >= 3600
         }
 
         /// The cards in the chat, in its order.

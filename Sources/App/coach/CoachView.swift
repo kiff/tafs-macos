@@ -2283,10 +2283,6 @@ struct CoachView: View {
         return false
     }
 
-    static func when(_ at: Date, words: Words) -> String {
-        AppDates.formatter(words, date: Calendar.current.isDateInToday(at) ? .none : .medium, time: .short).string(from: at)
-    }
-
     @ViewBuilder private func item(_ item: Thread.Item) -> some View {
         switch item {
         case .message(let message, _):
