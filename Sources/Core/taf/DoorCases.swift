@@ -19,8 +19,19 @@ struct DoorCase: Decodable, Equatable, Identifiable {
     let at: String
     var messages: [Message] = []
     var actions: [Action] = []
+    /// The status in tafs cloud's words and tone (`state`), as an item's state is served: drawn beside the name, never
+    /// worded here.
+    var state: TafItem.State? = nil
+    /// Where the thread came in, in tafs cloud's words ("By email"): `label` is the connected app's ("Gmail"), never the
+    /// channel, so the thread draws this line and none of its own.
+    var sourceLine: String? = nil
+    /// "Since 14 Dec", from when the case opened, in the person's language and zone, as tafs cloud words it.
+    var sinceLine: String? = nil
 
-    enum CodingKeys: String, CodingKey { case id, door, app, label, from, name, subject, status, proposal, closed, at, messages, actions }
+    enum CodingKeys: String, CodingKey {
+        case id, door, app, label, from, name, subject, status, proposal, closed, at, messages, actions, state
+        case sourceLine = "source_line", sinceLine = "since_line"
+    }
 
     init(id: String, door: String, from: String, status: String, at: String) {
         self.id = id; self.door = door; self.from = from; self.status = status; self.at = at
@@ -42,10 +53,43 @@ struct DoorCase: Decodable, Equatable, Identifiable {
         at = try c.decode(String.self, forKey: .at)
         messages = try c.decodeIfPresent([Message].self, forKey: .messages) ?? []
         actions = try c.decodeIfPresent([Action].self, forKey: .actions) ?? []
+        // The thread's lines are drawn only as served: one that doesn't read is left out, never a failed case.
+        state = try? c.decodeIfPresent(TafItem.State.self, forKey: .state)
+        sourceLine = Self.line(try? c.decodeIfPresent(String.self, forKey: .sourceLine))
+        sinceLine = Self.line(try? c.decodeIfPresent(String.self, forKey: .sinceLine))
     }
 
-    /// Who wrote, as the screen names them: their name, else how the door has them.
-    var who: String { name.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 } ?? from }
+    /// A served line as drawn: one line, no direction or invisible character, nil when nothing is left.
+    static func line(_ text: String?) -> String? {
+        guard let text else { return nil }
+        let shown = fileName(text)
+        return shown.isEmpty ? nil : shown
+    }
+
+    /// A line from outside (a file's name, the writer's name, the subject, as the writer's mail gave them) as drawn: the
+    /// characters tafs cloud drops from names (its `HIDDEN_IN_NAMES`) dropped here too: direction marks (U+202A–202E,
+    /// U+2066–2069, U+200E, U+200F, U+061C), zero-width and invisible ones (U+00AD, U+180E, U+200B–200D, U+2060–2064,
+    /// U+FEFF), deprecated format characters (U+206A–206F) and tags (U+E0000–E007F); each control character becomes a
+    /// space. So "invoice\u{202E}fdp.exe" can't be drawn as "invoiceexe.pdf".
+    static func fileName(_ text: String) -> String {
+        var kept = String.UnicodeScalarView()
+        for scalar in Words.withoutDirection(text).unicodeScalars where !hidden(scalar.value) {
+            kept.append(scalar.properties.generalCategory == .control || scalar.properties.generalCategory == .lineSeparator
+                || scalar.properties.generalCategory == .paragraphSeparator ? " " : scalar)
+        }
+        return String(kept).trimmingCharacters(in: .whitespaces)
+    }
+
+    /// The invisible characters `fileName` drops besides direction marks.
+    private static func hidden(_ v: UInt32) -> Bool {
+        v == 0x00AD || v == 0x180E || (0x200B...0x200D).contains(v) || (0x2060...0x2064).contains(v) || v == 0xFEFF
+            || (0x206A...0x206F).contains(v) || (0xE0000...0xE007F).contains(v)
+    }
+
+    /// Who wrote, as the screen names them: their name, else how the door has them, each cleaned as a line from outside.
+    var who: String { Self.line(name) ?? Self.line(from) ?? "" }
+    /// The subject as drawn, cleaned as a line from outside; nil when nothing is left.
+    var shownSubject: String? { Self.line(subject) }
 
     /// Send's signed act: the draft as drawn (its hash only), or the owner's edit of it (the text and its own hash). Nil unless
     /// this Mac's hash of the draft drawn is tafs cloud's (`drawnAsServed`), so nothing is signed for a draft that changed.
@@ -131,7 +175,12 @@ struct DoorCase: Decodable, Equatable, Identifiable {
         var by: String? = nil
         let label: String
         let text: String
-        enum CodingKeys: String, CodingKey { case by, label, text }
+        /// When the taf wrote it, and its line, wide and narrow, saying it went to nobody ("Note from Support · not sent to
+        /// Lucie Martin"), in tafs cloud's words; without them the label is drawn, as before.
+        var at: String? = nil
+        var line: String? = nil
+        var shortLine: String? = nil
+        enum CodingKeys: String, CodingKey { case by, label, text, at, line, shortLine = "short_line" }
         /// Drawn only as the taf's, with a label and a text that aren't blank, as every app draws it.
         var shown: Bool {
             by == "taf" && !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -146,7 +195,12 @@ struct DoorCase: Decodable, Equatable, Identifiable {
         let subject: String
         let text: String
         let textSHA256: String
-        enum CodingKeys: String, CodingKey { case to, name, subject, text, textSHA256 = "text_sha256" }
+        /// When the taf drafted it, and its line, wide and narrow ("To Lucie Martin · by email · not sent yet"), in tafs
+        /// cloud's words.
+        var at: String? = nil
+        var line: String? = nil
+        var shortLine: String? = nil
+        enum CodingKeys: String, CodingKey { case to, name, subject, text, textSHA256 = "text_sha256", at, line, shortLine = "short_line" }
         /// The text drawn here is the text tafs cloud holds: `hash` of it (this Mac's SHA-256, hex, of its UTF-8) equals
         /// `text_sha256`. Only then is Send of the draft as drawn offered and signed, as the other apps.
         func drawnAsServed(_ hash: (String) -> String) -> Bool { hash(text) == textSHA256 }
@@ -168,11 +222,18 @@ struct DoorCase: Decodable, Equatable, Identifiable {
         var proof: String? = nil
         /// A reply's sender: `taf` (sent on its own) or `owner`.
         var by: String? = nil
+        /// A reply's sender in tafs cloud's words ("Sent by Support", "Sent by a person"); never "you", which a manager
+        /// opening the case isn't.
+        var byLine: String? = nil
         let at: String
         var run: String? = nil
         enum CodingKeys: String, CodingKey {
-            case id, dir, from, name, to, subject, text, attachments, attachmentNames = "attachment_names", proof, by, at, run
+            case id, dir, from, name, to, subject, text, attachments, attachmentNames = "attachment_names", proof, by, byLine = "by_line", at, run
         }
+        /// Who wrote it as drawn: the writer's name, else how the door has them, cleaned as a line from outside.
+        var writer: String { DoorCase.line(name) ?? DoorCase.line(from) ?? "" }
+        /// The attachments' names as drawn (`DoorCase.fileName`): a name left blank by the cleaning isn't drawn.
+        var shownAttachmentNames: [String] { (attachmentNames ?? []).map(DoorCase.fileName).filter { !$0.isEmpty } }
     }
 
     /// One button: what's sent, its words, and for the signed ones the words the security key's sheet shows.
@@ -240,7 +301,9 @@ struct DoorCaseRow: Decodable, Equatable, Identifiable {
         unrecordedLine = try c.decodeIfPresent(String.self, forKey: .unrecordedLine)
     }
 
-    var who: String { name.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 } ?? from }
+    var who: String { DoorCase.line(name) ?? DoorCase.line(from) ?? "" }
+    /// The subject as drawn, cleaned as a line from outside.
+    var shownSubject: String? { DoorCase.line(subject) }
 }
 
 /// The list, read whole: a row that doesn't read fails the read, so the screen keeps its last list and says it wasn't read,
