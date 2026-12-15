@@ -148,9 +148,15 @@ let usageOfferingTests: [Test] = [
         // A line without the mark is no scheduled card.
         let unmarked = try offering(#""scheduled_line":"\#(line)""#)
         try expectEqual(unmarked.webSlot(unmarked.plans[1]), .billedElsewhere)
-        // A plan a click would buy keeps its Choose, as Android's cardSlot: kiff.dev bills, and KIFF sends a buy.
-        let buyable = try offering(#""scheduled":true,"scheduled_line":"\#(line)","buy":true,"product":"solo_plus","price":{"text":"€19"}"#, billedBy: "stripe")
-        try expectEqual(buyable.webSlot(buyable.plans[1]), buyable.draw(buyable.plans[1]) == .choose ? .choose : .scheduled)
+        // A plan a click would buy keeps Get, as Android's cardSlot: no plan billed yet and no current plan, so KIFF's buy
+        // stands (`draw` is `.choose`), and the mark and its line change nothing.
+        let buyable = try JSONDecoder().decode(Offering.self, from: Data(#"""
+        {"channel":"web","words":{"per_month":"a month"},
+         "items":[{"id":"solo_plus","kind":"plan","name":"Solo Plus","line":"1500 credits","credits":1500,"buy":true,"product":"solo_plus",
+                   "price":{"text":"€19"},"scheduled":true,"scheduled_line":"\#(line)"}]}
+        """#.utf8))
+        try expectEqual(buyable.draw(buyable.plans[0]), .choose)
+        try expectEqual(buyable.webSlot(buyable.plans[0]), .choose)
     },
     Test("the offering is KIFF's GET /v1/offering?channel=web", awaiting: {
         let transport = CannedTransport([(200, #"{"channel":"web","items":[]}"#)])
