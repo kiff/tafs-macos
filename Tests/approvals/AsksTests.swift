@@ -21,8 +21,8 @@ private func pathOf(_ url: String) -> String? {
 }
 
 let approvalsAsksTests: [Test] = [
-    Test("none of KIFF's 18 never-askable routes is ever asked: each needs a match in the askable seven, and none has one") {
-        try expectEqual(Asks.neverAskable.count, 18)
+    Test("none of KIFF's 21 never-askable routes is ever asked: each needs a match in the askable eight, and none has one") {
+        try expectEqual(Asks.neverAskable.count, 21)
         // Each route with an id or a version in its `{}`, as a request names it.
         let filled = Asks.neverAskable.map { ($0.method, $0.path.replacingOccurrences(of: "{id}", with: "x_1").replacingOccurrences(of: "{subject}", with: "u_1")) }
         for (method, path) in filled {
@@ -79,6 +79,26 @@ let approvalsAsksTests: [Test] = [
         // A quote, a backslash and a newline in the body: escaped as JSON writes them.
         let ask = Ask.of(method: "POST", path: "/v1/me/mandates", body: Data("x\"y\\\n".utf8)).map { String(decoding: $0.body, as: UTF8.self) }
         try expectEqual(ask, #"{"method":"POST","url":"https://api.kiff.dev/v1/me/mandates","body":"x\"y\\\u000a"}"#)
+    },
+    Test("a held call's Approve once is asked with no body, naming only the hold; its other routes are never asked") {
+        // KIFF's `asks.Askable` gains only approve-once (the design for approving from a computer, §1): the phone reads
+        // the held call itself, by its id, and signs its own answer, so the ask carries no body.
+        try expectEqual(try wire(Ask.approveOnce(heldID: "h_1")),
+                        ["method": "POST", "url": "https://api.kiff.dev/v1/me/card-exceptions/h_1/approve-once", "body": ""])
+        try expectEqual(Ask.approveOnce(heldID: "h_1"), Ask.of(method: "POST", path: "/v1/me/card-exceptions/h_1/approve-once", body: Data()))
+        // A body is the computer's words signed as the person's: never asked, even an empty object.
+        try expect(Ask.of(method: "POST", path: "/v1/me/card-exceptions/h_1/approve-once", body: Data("{}".utf8)) == nil, "a body")
+        // An id the phone wouldn't read names no hold.
+        for id in ["", "..", "a/b", "h 1", String(repeating: "a", count: 129)] {
+            try expect(Ask.approveOnce(heldID: id) == nil, "the id \(id)")
+        }
+        // Change Card and Allow widen a Card, which a draft's confirm asks with its own frame; reading the hold is the
+        // phone's own; a refusal needs no phone. None of them is ever asked.
+        for (method, path) in [("POST", "/v1/me/card-exceptions/h_1/change-card"), ("POST", "/v1/me/card-exceptions/h_1/allow-draft"),
+                               ("GET", "/v1/me/card-exceptions/h_1"), ("POST", "/v1/me/card-exceptions/h_1/reject")] {
+            try expect(Ask.of(method: method, path: path, body: Data()) == nil, "\(method) \(path) was asked")
+        }
+        try expect(Asks.askable(method: "POST", path: "/v1/me/card-exceptions/h_1/approve-once") == .kiff, "approve-once is KIFF's")
     },
     Test("only a phone session with a tenant and a device key asks; KIFF's phone reads as view for everything else") {
         try expect(Asks.mayAsk(approvalMode: "phone", tenant: "t1", hasDeviceKey: true), "phone")
