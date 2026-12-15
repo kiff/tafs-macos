@@ -27,9 +27,15 @@ struct Offering: Decodable, Equatable {
         var once = false
         /// KIFF's price for it in this channel, as KIFF writes it (`price.text`, "€49"); nil when KIFF sends none.
         var priceText: String? = nil
+        /// KIFF's mark: the store has scheduled the account's move to this plan at its renewal (a downgrade chosen in the
+        /// period), so there's nothing to choose, which would ask for the same change again.
+        var scheduled = false
+        /// KIFF's line for a `scheduled` plan, drawn in the button's place as sent ("You'll move to … on …").
+        var scheduledLine: String? = nil
 
         enum CodingKeys: String, CodingKey {
-            case id, kind, name, line, credits, who, badge, included, product, current, featured, buy, change, once, price
+            case id, kind, name, line, credits, who, badge, included, product, current, featured, buy, change, once, price, scheduled
+            case scheduledLine = "scheduled_line"
             case barPercent = "bar_pct"
         }
         enum PriceKeys: String, CodingKey { case text }
@@ -59,6 +65,8 @@ struct Offering: Decodable, Equatable {
             buy = Offering.flag(c, .buy)
             change = Offering.text(c, .change)
             once = Offering.flag(c, .once)
+            scheduled = Offering.flag(c, .scheduled)
+            scheduledLine = Offering.text(c, .scheduledLine)
             if let price = try? c.nestedContainer(keyedBy: PriceKeys.self, forKey: .price) { priceText = Offering.text(price, .text) }
         }
     }
@@ -201,6 +209,8 @@ extension Offering {
         case choose
         /// "Current plan".
         case current
+        /// KIFF's `scheduled_line`: the store already holds the account's move to this plan at the renewal.
+        case scheduled
         /// KIFF's `billed_elsewhere` line: another channel bills the account's plan.
         case billedElsewhere = "billed_elsewhere"
         /// KIFF's `cancel_first` line: kiff.dev bills the plan, and its checkout never changes one.
@@ -218,6 +228,8 @@ extension Offering {
 
     func webSlot(_ item: Item) -> WebSlot {
         if item.current { return .current }
+        // KIFF's mark with its line, where a click wouldn't buy (as Android's `cardSlot`); a mark with no line is any card.
+        if item.scheduled, item.scheduledLine != nil, draw(item) != .choose { return .scheduled }
         if draw(item) == .choose { return webPrice(item) == nil ? .notPriced : .choose }
         if billedByAnother, billedElsewhere != nil { return .billedElsewhere }
         if let billedBy, billedBy == Self.biller(of: store ?? channel), cancelFirst != nil { return .cancelFirst }
