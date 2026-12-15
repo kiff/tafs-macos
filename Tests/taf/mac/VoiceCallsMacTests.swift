@@ -64,7 +64,7 @@ private final class Cloud: Transport, @unchecked Sendable {
 }
 
 /// How many times the microphone was asked for (set and read on the main actor only).
-private final class Asked: @unchecked Sendable { var count = 0 }
+private final class MicrophoneAsks: @unchecked Sendable { var count = 0 }
 
 /// Whether the app is the active one, as the test sets it (set and read on the main actor only).
 private final class Active: @unchecked Sendable { var now = true }
@@ -523,7 +523,7 @@ let tafVoiceCallsMacTests: [Test] = [
 
     Test("consent A comes before the microphone, and Not now asks for nothing", awaiting: { @MainActor in
         let c = try contract()
-        let cloud = Cloud(), dialer = Dialer(), asked = Asked()
+        let cloud = Cloud(), dialer = Dialer(), asked = MicrophoneAsks()
         try cloud.answer("GET /v1/me/voice", 200, try (c["consent_read"] as Any?).unwrap("consent_read"))
         try cloud.answer("POST /v1/me/voice/consent", 200, try (c["consent_given"] as Any?).unwrap("consent_given"))
         try cloud.answer("POST session", 200, try startAnswer())
