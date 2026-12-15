@@ -352,9 +352,10 @@ offers "It only reads", whose line (`you_say_reads`) shows before OK keeps the p
 `unknown_why_write`, with no button. The row then reads
 "you said it only reads", with no ✓ (KIFF's mark), and stays under its class. A pick reads KIFF's preview of the draft with it
 (`AccountClient.draft(id:kinds:)`, `?kind=<action>:<kind>`), and the card draws that preview's lines. Each row's gate
-(`gate`, `gate_why`, `gate_when`, `gate_else`, `gate_limit`, `gate_from`) is then the preview's grant for its action, so the
-lines and the rows are one read; the kind, the floor and the offer to say it only reads stay the draft's (`ToolKinds.rows`'s
-`preview`); the iPhone and Android take the same rule. Approve waits until it
+(`gate`, `gate_why`, `gate_when`, `gate_else`, `gate_limit`) is then the preview's grant for its action, so the lines and
+the rows are one read; the kind, the floor, the offer to say it only reads and KIFF's "you said it only reads" mark
+(`gate_from`) stay the draft's, since a preview marks a pick before it's signed and a pick must stay one that can be taken
+back (`ToolKinds.rows`'s `preview`); the iPhone and Android take the same rule. Approve waits until it
 has come (`kindsWaiting`), so the security key is never asked for a body KIFF would refuse. The confirm then carries `kinds`
 and each previewed Card's `kinds_said` beside `version`, in sorted keys (`KeyAct.confirmDraftKinds`), in the bytes the key
 signs. A preview KIFF refuses, or one for another version, drops the pick, and a confirm that didn't go through reads the

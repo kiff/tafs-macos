@@ -64,6 +64,9 @@ struct ToolKindRow: Equatable {
     var markedRead = false
     /// The kind KIFF drafted (never the person's pick): KIFF's served gate describes this one. Nil reads `kind`.
     var drafted: ToolKind? = nil
+    /// The gate as the draft served it, before any pick's preview: a row the person said only reads keeps its why from it,
+    /// so the why, and the pick's Cancel under it, stay. Nil reads `gate`.
+    var draftGate: Gate? = nil
 
     /// What KIFF does with the grant's calls, served by KIFF and never worked out here, as the iPhone's and Android's.
     /// `.missing`: KIFF served no gate, or one of a value this app doesn't know, drawn as not known, never a softer line.
@@ -90,8 +93,10 @@ enum ToolKinds {
     /// Every grant KIFF shows a class for, once, in the drafted Cards' order; a grant with none isn't drawn.
     /// `picks`: the kinds the person picked on this approval, by action, each kept only where it's one of the row's choices.
     /// `preview`: KIFF's preview of the draft with those picks, once read. A row's gate (`gate`, `gate_why`, `gate_when`,
-    /// `gate_else`, `gate_limit`, `gate_from`) is then that preview's grant for the same action, so the sheet draws one read
-    /// with the "You said…" lines above it. The kind, the floor and the offer to say it only reads stay the draft's.
+    /// `gate_else`, `gate_limit`) is then that preview's grant for the same action, so the sheet draws one read with the
+    /// "You said…" lines above it. The kind, the floor, the offer to say it only reads, and KIFF's "you said it only reads"
+    /// mark (`gate_from`) stay the draft's: a preview marks a pick `person_read` before anything is signed, and the mark
+    /// would hide the row's why and its Cancel, so a pick could no longer be taken back (as Android's `withGatesOf`).
     static func rows(_ cards: [AccountClient.Draft.Card], picks: [String: ToolKind] = [:],
                      preview: [AccountClient.Draft.Card]? = nil) -> [ToolKindRow] {
         var previewed: [String: AccountClient.Draft.Card.Grant] = [:]
@@ -121,10 +126,21 @@ enum ToolKinds {
                                         // No gate_else with an access gate: every call of the tool can give someone access.
                                         gateElse: access ? served.gateElse.map { ToolKindRow.Gate.of($0) } : nil,
                                         guardLimit: served.gateLimit == "guard",
-                                        markedRead: served.gateFrom == "person_read" && gate == .limits && !access, drafted: signed))
+                                        markedRead: ToolKinds.markedRead(g), drafted: signed, draftGate: ToolKinds.gate(g)))
             }
         }
         return rows
+    }
+
+    /// KIFF's "you said it only reads" mark, from the draft as served: `gate_from: person_read` beside a `limits` gate for
+    /// every call (no access gate).
+    static func markedRead(_ g: AccountClient.Draft.Card.Grant) -> Bool {
+        g.gateFrom == "person_read" && gate(g) == .limits && g.gateWhy != "access"
+    }
+
+    /// A grant's served gate as drawn: a `gate_why` this app doesn't know (anything but `access`) is "not known".
+    static func gate(_ g: AccountClient.Draft.Card.Grant) -> ToolKindRow.Gate {
+        g.gateWhy == nil || g.gateWhy == "access" ? ToolKindRow.Gate.of(g.gate) : .missing
     }
 
     /// What a click on a row's mark says, as the iPad's: why KIFF guessed it, or that KIFF checked it for the app. None for
@@ -150,7 +166,8 @@ enum ToolKinds {
     /// (and, where "It only reads" is on offer, that it may be said), closed that KIFF refuses it, unknown that KIFF can't yet
     /// say whether a call hands out access, and no gate served that it isn't known. A Card that counts it needs no why line.
     static func unknownWhy(_ row: ToolKindRow, app: String, _ words: Words, onPhone: Bool = false) -> String? {
-        switch row.gate {
+        // A row the person said only reads keeps the why of the gate it was drafted with, so its Cancel stays.
+        switch row.saidReads ? row.draftGate ?? row.gate : row.gate {
         case .asks:
             guard row.mayBeSaidToRead, !onPhone else { return words("may_do.kind.unknown_why_write") }
             let name = app.trimmingCharacters(in: .whitespacesAndNewlines)
