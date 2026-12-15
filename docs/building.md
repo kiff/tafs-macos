@@ -117,7 +117,16 @@ part. Today: `shell`, `strings`, `contracts`, `pairing`, `account`, `approvals`,
 scripts/test.sh                   # every part
 scripts/test.sh shell             # one part
 scripts/test.sh --core shell      # only the tests that need no Mac
+scripts/test.sh --compile-all shell   # every part's tests built, only shell's run
+scripts/test.sh --compile-only ...    # built, not run
 ```
+
+A change in one part's code can break another part's test, and the parts a change names alone
+never build it: tafs-macos#449 added a Core type, `Asked`, that two Mac-only tests in other parts
+also declared. So CI builds every part's tests and runs the parts touched (`--compile-all`):
+on Linux on every change, and on a Mac only on a push to `main`, with the tests built and not
+run when the change ran no Mac (`mac-compile`), so pull requests keep the Mac runners free.
+`guards` also fails when a test declares a top-level type by a name a source declares.
 
 A test file lists its tests in `let <part>Tests: [Test]`, or `let <part>MacTests: [Test]` in
 the `mac/` folder. The runner prints one line per test and fails if any did.

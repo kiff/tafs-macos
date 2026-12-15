@@ -398,8 +398,10 @@ enum Thread {
         let working: Bool
         /// Each run's result card no person's chat started (`results`, `TafResult`), one per id, oldest first.
         var results: [RunResult] = []
+        /// The taf's running list (`handling`, `more`), only while its block's switch is on: nil draws nothing.
+        var handling: Handling? = nil
 
-        enum Keys: String, CodingKey { case items, working, results }
+        enum Keys: String, CodingKey { case items, working, results, handling, more }
 
         init(items: [Item], working: Bool, results: [RunResult] = []) { self.items = items; self.working = working; self.results = results }
         /// A new conversation, before its first message: nothing to read yet.
@@ -634,6 +636,17 @@ enum Thread {
                 }
             }
             results = RunResult.unique(read)
+            // The running list is its own block: a list that can't be read is no list, never a failed chat.
+            if var list = try? c.nestedUnkeyedContainer(forKey: .handling) {
+                var rows: [Handling.Row] = []
+                while !list.isAtEnd {
+                    if let served = try? list.decode(Handling.Served.self) {
+                        if let row = served.row { rows.append(row) }
+                    } else { _ = try? list.decode(Skipped.self) }
+                }
+                let more = max(0, ((try? c.decodeIfPresent(Int.self, forKey: .more)) ?? nil) ?? 0)
+                handling = Handling(rows: rows, more: more)
+            }
         }
 
         private struct Skipped: Decodable {}

@@ -348,3 +348,41 @@ let guardsTextTests: [Test] = [
         try expectEqual(found, [])
     },
 ]
+
+/// Every top-level type a file declares (`class`, `struct`, `enum`, `protocol`, `typealias`, `actor`), after any
+/// attributes (`@MainActor`) and modifiers on its line: what the one test module compiles side by side.
+func topLevelTypes(_ text: String) -> [String] {
+    let declaration = try! NSRegularExpression(
+        pattern: #"^(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:private|fileprivate|public|internal|package|open|final|indirect|nonisolated)\s+)*(?:class|struct|enum|protocol|typealias|actor)\s+([A-Za-z_][A-Za-z0-9_]*)"#,
+        options: [.anchorsMatchLines])
+    return declaration.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap {
+        Range($0.range(at: 1), in: text).map { String(text[$0]) }
+    }
+}
+
+/// The tests compile in one module with the app's sources, and `test.sh` builds only the parts a change names: a test
+/// type that takes a name the sources declare breaks the build of its own part alone, which a change elsewhere never
+/// builds (tafs-macos#449's `Asked`, redeclared by two Mac-only tests). So no test declares a top-level type by a
+/// name a source declares, `private` or not.
+let guardsNameTests: [Test] = [
+    Test("no test file declares a top-level type by a name the app's sources declare, Mac-only tests included") {
+        func files(_ root: String) -> [(path: String, text: String)] {
+            (FileManager.default.enumerator(atPath: root)?.compactMap { $0 as? String } ?? [])
+                .filter { $0.hasSuffix(".swift") }
+                .compactMap { path in (try? String(contentsOf: URL(fileURLWithPath: root + "/" + path), encoding: .utf8)).map { (root + "/" + path, $0) } }
+        }
+        let sources = files("Sources"), tests = files("Tests")
+        try expect(sources.count > 50 && tests.count > 50, "the sources and tests were read")
+        let declared = Set(sources.flatMap { topLevelTypes($0.text) })
+        try expect(declared.contains("Asked") && declared.contains("Offering"), "the reader finds the sources' types")
+        let clashes = tests.flatMap { file in topLevelTypes(file.text).filter(declared.contains).map { "\(file.path): \($0)" } }
+        try expectEqual(clashes, [])
+        // The reader, planted: a test's private class by a source's name is found; a nested type or a comment isn't.
+        try expectEqual(topLevelTypes("private final class Asked: @unchecked Sendable { var n = 0 }"), ["Asked"])
+        // With an attribute or a modifier before the keyword, on its line: `@MainActor`, `open`, `nonisolated`.
+        try expectEqual(topLevelTypes("@MainActor private final class Asked {}"), ["Asked"])
+        try expectEqual(topLevelTypes("@available(macOS 12, *) open class Asked {}\nnonisolated final class Line {}"), ["Asked", "Line"])
+        try expectEqual(topLevelTypes("struct A {\n    struct Asked {}\n}\n// class Offering"), ["A"])
+    },
+]
+

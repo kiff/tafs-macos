@@ -129,6 +129,13 @@ read from `component`, and the card's key, its chat and tafs cloud's answer from
   Under each message, its time on this Mac's 12- or 24-hour clock, on the sender's side (`ChatDay.time`). Both in the app's
   language, and in the account's time zone (`CoachView.timeZone`, `AccountTime`), never this Mac's, as on the iPad and
   Linux. A day starts at the first item drawn that day: an answer folded onto its card starts none.
+- **The taf's running list** (kiff/tafs docs/chat.md › What I'm handling), its own block, drawn only when tafs cloud
+  serves `handling` (its switch on): `chat.handling.title`, each row's served `line` with what names it in the account's
+  own words only (a case's `door`, the door's name tafs cloud serves in the person's language, as
+  `chat.handling.case_from`; a run as `chat.handling.run`, since a schedule has no name that is words), its time, and
+  `chat.handling.more`. A case with no `door` yet draws its line alone. A case's row opens its record, read only
+  (`HandlingBlock`); a run's opens nothing. A row without an id, a known kind or its line is left out; an unreadable
+  list is none.
 - **Coach's words are read as the iPad's `MarkdownText` reads them**, so no mark shows as
   written (`Rich`): bold, italic, inline code, headings, bulleted and numbered items. **A link
   is drawn as its label only, and an image as its words: nothing leads anywhere.** HTML and a

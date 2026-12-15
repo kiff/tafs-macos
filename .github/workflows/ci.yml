@@ -174,10 +174,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Every part's tests are built, the parts touched are run: a change in one part's code can break another part's
+      # test, which the parts touched alone never build (tafs-macos#449's `Asked`).
       - name: The tests that need no Mac
         env:
           PARTS: ${{ needs.parts.outputs.parts }}
-        run: scripts/test.sh --core $PARTS
+        run: scripts/test.sh --core --compile-all $PARTS
 
   mac:
     needs: parts
@@ -215,10 +217,12 @@ jobs:
           for license in libfido2 libcbor openssl secp256k1; do
             test -s "build/tafs.app/Contents/Resources/licenses/$license.txt"
           done
+      # On a push to main, every part's tests are built too, Mac-only ones included; a pull request builds only its own.
       - name: The parts' tests, with the app's views
         env:
           PARTS: ${{ needs.parts.outputs.parts }}
-        run: scripts/test.sh $PARTS
+          ALL: ${{ github.event_name == 'push' && '--compile-all' || '' }}
+        run: scripts/test.sh $ALL $PARTS
       # The screens the tests drew, so a pull request can show them: kept for 14 days.
       - name: The screenshots
         if: always()
@@ -228,3 +232,28 @@ jobs:
           path: build/screenshots/*.png
           if-no-files-found: ignore
           retention-days: 14
+
+  # A change to the Core alone runs no Mac on a pull request, so the Mac runners stay free. A Core type or call can still
+  # break a Mac-only test (tafs-macos#449's `Asked`, redeclared by two of them): the push to main builds every part's
+  # tests on a Mac, Mac-only ones included, without running them, whenever `mac` above didn't run.
+  mac-compile:
+    needs: parts
+    if: github.event_name == 'push' && needs.parts.outputs.mac != 'true'
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The native libraries, as built before by this script
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            build/fido/x86_64
+            build/fido/arm64
+            build/fido/licenses
+          key: fido-${{ runner.os }}-${{ hashFiles('scripts/fido.sh') }}
+      - name: The tools the library's build needs
+        run: command -v pkg-config || HOMEBREW_NO_AUTO_UPDATE=1 brew install pkgconf
+      - name: Every part's tests built, Mac-only ones included, none run
+        run: scripts/test.sh --compile-all --compile-only strings
