@@ -89,7 +89,13 @@ struct ToolKindRow: Equatable {
 enum ToolKinds {
     /// Every grant KIFF shows a class for, once, in the drafted Cards' order; a grant with none isn't drawn.
     /// `picks`: the kinds the person picked on this approval, by action, each kept only where it's one of the row's choices.
-    static func rows(_ cards: [AccountClient.Draft.Card], picks: [String: ToolKind] = [:]) -> [ToolKindRow] {
+    /// `preview`: KIFF's preview of the draft with those picks, once read. A row's gate (`gate`, `gate_why`, `gate_when`,
+    /// `gate_else`, `gate_limit`, `gate_from`) is then that preview's grant for the same action, so the sheet draws one read
+    /// with the "You said…" lines above it. The kind, the floor and the offer to say it only reads stay the draft's.
+    static func rows(_ cards: [AccountClient.Draft.Card], picks: [String: ToolKind] = [:],
+                     preview: [AccountClient.Draft.Card]? = nil) -> [ToolKindRow] {
+        var previewed: [String: AccountClient.Draft.Card.Grant] = [:]
+        for card in preview ?? [] { for g in card.grants ?? [] where previewed[g.action] == nil { previewed[g.action] = g } }
         var seen = Set<String>()
         var rows: [ToolKindRow] = []
         for card in cards {
@@ -105,15 +111,17 @@ enum ToolKinds {
                     : (g.kindUnknown ? .unknown : (floor < cls ? .guessed : .unmarked))
                 let these = choices(floor: floor, toolClass: cls)
                 let pick = picks[g.action].flatMap { these.contains($0) ? $0 : nil }
-                let access = g.gateWhy == "access"
+                // The gate the sheet draws: the picks' preview's, once read, else the draft's.
+                let served = previewed[g.action] ?? g
+                let access = served.gateWhy == "access"
                 // A `gate_why` this app doesn't know (anything but `access`) is no gate it can draw: "not known".
-                let gate = g.gateWhy == nil || access ? ToolKindRow.Gate.of(g.gate) : .missing
+                let gate = served.gateWhy == nil || access ? ToolKindRow.Gate.of(served.gate) : .missing
                 rows.append(ToolKindRow(action: g.action, title: title, kind: pick ?? signed, toolClass: cls, sureness: sureness,
-                                        choices: these, picked: pick != nil, gate: gate, gateWhen: g.gateWhen, access: access,
+                                        choices: these, picked: pick != nil, gate: gate, gateWhen: served.gateWhen, access: access,
                                         // No gate_else with an access gate: every call of the tool can give someone access.
-                                        gateElse: access ? g.gateElse.map { ToolKindRow.Gate.of($0) } : nil,
-                                        guardLimit: g.gateLimit == "guard",
-                                        markedRead: g.gateFrom == "person_read" && gate == .limits && !access, drafted: signed))
+                                        gateElse: access ? served.gateElse.map { ToolKindRow.Gate.of($0) } : nil,
+                                        guardLimit: served.gateLimit == "guard",
+                                        markedRead: served.gateFrom == "person_read" && gate == .limits && !access, drafted: signed))
             }
         }
         return rows

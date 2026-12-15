@@ -216,7 +216,8 @@ struct ApprovalDraft: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             // What it may do, by kind, as KIFF classes each tool (design/coach-tool-kinds.md §2), as the iPad's.
-            ToolKindsSection(rows: ToolKinds.rows(draft.cards ?? [], picks: model.kindPicks[picksKey] ?? [:]), app: grant?.vendor ?? "",
+            ToolKindsSection(rows: ToolKinds.rows(draft.cards ?? [], picks: model.kindPicks[picksKey] ?? [:],
+                                                  preview: model.kindPreviews[picksKey]?.cards), app: grant?.vendor ?? "",
                              pick: { model.pickKinds($0, draft: draft.id, version: draft.version) },
                              picks: model.kindPicks[picksKey] ?? [:])
             if let why = model.kindPickWhy[picksKey] {

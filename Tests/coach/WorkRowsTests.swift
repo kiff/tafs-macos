@@ -65,12 +65,17 @@ let coachWorkRowsTests: [Test] = [
           {"kind":"case","state":"working","line":"No id"},
           {"item":"x","kind":"note","state":"working","line":"Unknown kind"},
           {"item":"c3","kind":"case","state":"working"},
+          {"item":"c4","kind":"case","state":"working","line":"\u200F\u202E"},
+          {"item":"c5","kind":"case","state":"working","line":"Wor\u202Eking","door":"E\u200Bmail"},
           7
         ]}
         """#
         let page = try JSONDecoder().decode(Thread.Page.self, from: Data(json.utf8))
         guard let handling = page.handling else { try expect(false, "the served list is read"); return }
-        try expectEqual(handling.rows.map(\.item), ["c1", "r1", "r2", "c2"])
+        try expectEqual(handling.rows.map(\.item), ["c1", "r1", "r2", "c2", "c5"])
+        // Served words are drawn as written, less the marks tafs cloud drops from names: a line of marks only is no line.
+        try expectEqual(handling.rows[4].line, "Working")
+        try expectEqual(handling.rows[4].door, "Email")
         try expectEqual(handling.more, 3)
         try expectEqual(handling.rows[0].door, "Email")
         try expectEqual(handling.rows[0].since, Record.time("2026-12-14T21:00:00.123Z"))

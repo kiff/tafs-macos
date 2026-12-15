@@ -280,4 +280,26 @@ let coachCardTests: [Test] = [
         let money = try rows(#"{"action":"lookup","tool_class":"money","gate":"closed"},{"action":"refund","tool_class":"money","gate":"asks"}"#)
         try expectEqual(ToolKinds.groups(money).map(\.kind), [.money, .money])
     },
+    Test("with the picks' preview read, a row's gate is the preview's grant for its action; the kind, floor and offer stay the draft's") {
+        func cards(_ grants: String) throws -> [AccountClient.Draft.Card] {
+            let json = #"{"id":"d1","agent_id":"a","status":"pending","version":"1","cards":[{"grants":["# + grants + #"]}]}"#
+            return try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(json.utf8)).cards ?? []
+        }
+        let draft = try cards(#"{"action":"t","title":"Refund","tool_class":"irreversible","kind_floor":"read","kind":"irreversible","gate":"asks"},{"action":"u","tool_class":"money","gate":"closed"}"#)
+        let preview = try cards(#"{"action":"t","tool_class":"write","kind_floor":"write","kind":"read","gate":"unknown","gate_when":"later","gate_from":"person_read"}"#)
+        let r = ToolKinds.rows(draft, picks: ["t": .read], preview: preview)
+        try expectEqual(r.map(\.action), ["t", "u"])
+        try expectEqual(r[0].gate, .unknown)
+        try expect(r[0].gateNotKnown, "the preview's unknown gate reads not known, never the draft's asks")
+        try expectEqual(r[0].gateWhen, "later")
+        try expectEqual(r[0].toolClass, .irreversible)
+        try expectEqual(r[0].choices.first, .read)
+        try expectEqual(r[0].drafted, .irreversible)
+        try expect(r[0].picked && r[0].kind == .read, "the pick stays the person's")
+        try expectEqual(r[0].title, "Refund")
+        // An action the preview doesn't carry keeps the draft's gate; with no preview, every gate is the draft's.
+        try expectEqual(r[1].gate, .closed)
+        try expectEqual(ToolKinds.rows(draft, picks: ["t": .read]).map(\.gate), [.asks, .closed])
+        try expectEqual(ToolKinds.rows(draft, picks: ["t": .read], preview: []).map(\.gate), [.asks, .closed])
+    },
 ]

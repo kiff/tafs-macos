@@ -1565,6 +1565,8 @@ struct CoachView: View {
     @State private var versionsShown: CoachVersions?
     /// A case the running list opened, drawn whole as its record (read only).
     @State private var handledCase: DoorCase?
+    /// Why the case a running-list row named couldn't be read, as Doors says it (`NeedsYouModel.why`); nil once one opens.
+    @State private var handledError: String?
     /// The answered approvals opened again from their folded line, by card key.
     @State private var opened: Set<String> = []
     /// The answers whose work is unfolded, and the plan.
@@ -1800,8 +1802,20 @@ struct CoachView: View {
                     // The taf's running list, its own block: drawn only when tafs cloud serves it (its switch on).
                     if let handling = page.handling, !handling.isEmpty {
                         HandlingBlock(handling: handling, open: { id in
-                            Task { handledCase = try? await model.doorCase(taf: chat.id, case: id) }
+                            Task {
+                                do {
+                                    handledCase = try await model.doorCase(taf: chat.id, case: id)
+                                    handledError = nil
+                                } catch is CancellationError {
+                                } catch {
+                                    handledError = NeedsYouModel.why(error)
+                                }
+                            }
                         })
+                        if let handledError {
+                            Text(verbatim: handledError).font(.system(size: 12)).foregroundColor(Theme.no)
+                                .accessibilityIdentifier("handling.error")
+                        }
                     }
                     // A taf's chat places its Record outcomes and its door's knocks among the thread's items by time,
                     // as the iPad's `chatItems`; Coach's own chat has none.
