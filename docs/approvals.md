@@ -481,6 +481,29 @@ route while `Features.macPasskeyApprovals` is off.
    `credential_proof`. The screen and the proof are in (part 5); a real key can't run in CI.
 4. tafs cloud's first start's pair (`RequestsTogether` on the key), with the tools step.
 
+## Asking the phone (`Asks`, `AsksClient`; KIFF's asks, "Add this computer")
+
+A Mac added with a phone that still stands, its key in software, is KIFF's `phone`: it approves nothing itself, and
+`Me.viewOnly` reads it as view for every check (`Me.asksPhone` says it asks). Instead it asks that phone to sign one
+act: it sends KIFF the act's exact request, and the phone shows it, signs it, or declines. The phone's signature grants;
+the ask grants nothing, so the device key signs it with nothing asked of the person, over `POST /v1/me/asks` and the
+ask's own bytes (`Signing.header`, in the app).
+
+- **Only KIFF's askable acts** (`Asks.askableRoutes`, KIFF's `asks.Askable`): a draft confirmed, a Card issued or
+  widened, and tafs cloud's switch, go-back, live and trial install. Every route KIFF never lets an ask name
+  (`Asks.neverAskable`, all 18) is refused here too. This Mac asks four: a draft confirmed (`KeyAct.confirmDraft`,
+  `.confirmTrial`, `.confirmDraftKinds`), a version made live (`.installVersion`), and a trial installed by its route.
+- **Only what the phone draws** (`.shared/vectors/asks-act.json`): a plain path under `/v1/` with no `%`, query,
+  fragment, empty, `.` or `..` segment; ids of 1 to 128 URL-safe characters (`~` written as itself, as the acts'
+  escaping keeps it); a version a positive whole number written plainly, at most 2147483647.
+- **The ask** is `{"method","url","body"}` in that order, the body as text byte for byte, at most 64 KB, the url on
+  the host of the service that owns the route (`api.kiff.dev` or `cloud.tafs.kiff.dev`).
+- **KIFF's answers:** a `201` must name an id the phone reads and an end (`Asked.isTime`, RFC 3339 read by hand:
+  `ISO8601DateFormatter` disagrees with the other apps on macOS 12), or it isn't an ask. The ask is read again at its
+  own path, and an answer about another ask is none. A status this app doesn't know is never done, and waits on.
+  KIFF's refusals are read by word: `ask_open`, `asks_paused`, `view_only`, `not_askable`, `ask_unavailable`.
+- **No screen yet:** it waits for its words in kiff/tafs, as on Linux and Windows.
+
 ## Tests
 
 `scripts/test.sh approvals`: the hold as KIFF sends it, the answer's message line by line,

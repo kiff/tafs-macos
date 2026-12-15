@@ -38,7 +38,7 @@ struct Me: Decodable, Equatable {
     let account: String?
     /// The account's id (its slug), as the iPad's `Account.slug`.
     let slug: String?
-    /// How this session approves, in KIFF's word: `view`, `key`, `passkey`. Nil from a KIFF
+    /// How this session approves, in KIFF's word: `view`, `key`, `passkey`, `phone`. Nil from a KIFF
     /// that doesn't say: the app then claims nothing about it.
     let approvalMode: String?
     /// What this person may do on the account, as KIFF says ("cards.manage", …); nil from a
@@ -95,8 +95,11 @@ struct Me: Decodable, Equatable {
     /// capabilities, and may.
     var mayDeleteAccount: Bool { capabilities.map { $0.contains("account.delete") } ?? true }
 
-    /// The session reads everything and approves nothing here: exactly when KIFF says `view`.
-    var viewOnly: Bool { approvalMode == "view" }
+    /// The session reads everything and approves nothing here: when KIFF says `view`, or `phone` (a Mac added with a
+    /// phone, which asks that phone to sign its acts: `Asks`, and approves nothing itself).
+    var viewOnly: Bool { approvalMode == "view" || approvalMode == "phone" }
+    /// A Mac added with a phone: it asks that phone to sign its acts (`Asks`).
+    var asksPhone: Bool { approvalMode == "phone" }
 
     /// The "Signed in as" row: the email, unless it is the account's own name, as on the iPad.
     var signedInAs: String? {
