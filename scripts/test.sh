@@ -3,11 +3,21 @@
 #   scripts/test.sh                 every part
 #   scripts/test.sh approvals       one part
 #   scripts/test.sh --core shell    only the tests that need no Mac (they run on Linux too)
+#   scripts/test.sh --compile-all shell     every part's tests built, only shell's run: a change in one part's code can
+#                                   break another part's test, which the parts named alone never build
+#   scripts/test.sh --compile-only ...      built, not run (CI's Mac check on a push to main)
 set -eu
 cd "$(dirname "$0")/.."
 
-CORE=0
-if [ "${1:-}" = "--core" ]; then CORE=1; shift; fi
+CORE=0; ALL=0; RUN=1
+while :; do
+    case "${1:-}" in
+        --core) CORE=1; shift ;;
+        --compile-all) ALL=1; shift ;;
+        --compile-only) RUN=0; shift ;;
+        *) break ;;
+    esac
+done
 PARTS="$*"
 [ -n "$PARTS" ] || PARTS=$(ls Tests | grep -v '^Runner$')
 
@@ -45,6 +55,14 @@ for part in $PARTS; do
         echo "suites.append((\"$part, on a Mac\", ${part}MacTests))" >> "$MAIN"
     fi
 done
+# Every other part's tests too, built and not run: a type or a call they share with the sources is checked.
+if [ "$ALL" = 1 ]; then
+    for part in $(ls Tests | grep -v '^Runner$'); do
+        case " $PARTS " in *" $part "*) continue ;; esac
+        if ls "Tests/$part"/*.swift >/dev/null 2>&1; then ls "Tests/$part"/*.swift >> "$FILES"; fi
+        if [ "$CORE" = 0 ] && ls "Tests/$part/mac"/*.swift >/dev/null 2>&1; then ls "Tests/$part/mac"/*.swift >> "$FILES"; fi
+    done
+fi
 echo "exit(run(suites))" >> "$MAIN"
 echo "$MAIN" >> "$FILES"
 
@@ -60,4 +78,5 @@ if [ "$(uname)" = "Darwin" ]; then
 fi
 # shellcheck disable=SC2086
 xargs swiftc -swift-version 5 -Onone $TARGET -module-name TafsTests -o "$OUT/run" < "$FILES"
+[ "$RUN" = 0 ] && { echo "Built every test named, not run."; exit 0; }
 "$OUT/run"
