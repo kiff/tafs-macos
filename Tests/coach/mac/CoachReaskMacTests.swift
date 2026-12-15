@@ -28,7 +28,8 @@ private func make(_ preview: @escaping (String, AppConnections.Grant.SetupReadsA
     return (model, transport, card)
 }
 
-private final class Asked: @unchecked Sendable { var grants: [String] = [] }
+/// The grants whose preview was read. Its own name: `Asked` is KIFF's answer about an ask (`Asks`).
+private final class PreviewsRead: @unchecked Sendable { var grants: [String] = [] }
 
 /// Holds a preview read until it's opened, so a sign-out can come between the read and its answer.
 private final class Gate: @unchecked Sendable {
@@ -48,7 +49,7 @@ private final class Gate: @unchecked Sendable {
 /// approved on the phone or the iPad, with the approval key. Nothing is signed or sent from this Mac to approve it.
 let coachReaskMacTests: [Test] = [
     Test("a re-ask's card is drawn from KIFF's preview at its digest, offers no Approve, and Approve sends nothing", awaiting: { @MainActor in
-        let asked = Asked()
+        let asked = PreviewsRead()
         let (model, transport, card) = try await make { grant, ask in
             asked.grants.append(grant)
             return try AccountClient.reaskDraft(grant: grant, digest: ask.digest, card: Data(reaskCard.utf8))

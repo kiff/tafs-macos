@@ -123,8 +123,11 @@ amber with a warning, and the warning takes the same colour.
   Linux (`Offering.webSlot`, `webPrice`, `lines`):
   - its name and who it's for, KIFF's price with its period (`words.per_month`; never a price without it);
   - in the button's place, never empty: **Get {plan} on kiff.dev** (`choose`), **Current plan**, KIFF's
-    `billed_elsewhere` line, KIFF's `cancel_first` line while kiff.dev bills the plan, or **Not available here
-    right now** (`not_priced`, `not_available`). Get is off while the last read failed;
+    `scheduled_line` on a plan KIFF marks `scheduled` (`scheduled`: the store already holds the account's move to it
+    at the renewal, a downgrade chosen in the period; KIFF marks it on kiff.dev's channel too, from the account's
+    record, so it comes before the lines below, and where a click would buy, Get stays; a mark with no visible line is
+    any card, as Android's and Windows'), KIFF's `billed_elsewhere` line, KIFF's `cancel_first` line while kiff.dev bills
+    the plan, or **Not available here right now** (`not_priced`, `not_available`). Get is off while the last read failed;
   - its lines, under **Everything in {plan before}, plus:** where it builds on the plan before;
   - KIFF's `none` line with no plan listed, and its `renews` line under the cards.
   - Each opens kiff.dev's one page for buying tafs, `https://app.kiff.dev/upgrade`, in the browser:

@@ -81,6 +81,9 @@ struct SetupApprovalCard: View {
 
     /// Decline, while it waits, and in Approve's place where to approve; a request planque refused
     /// says Coach has to change it instead.
+    /// This card is a re-ask of Setup's reads, drawn as one below (`reaskDrawn`): the same test.
+    private var isReask: Bool { model.reask(for: card) != nil && grant != nil && !replaced && card.answerState == nil }
+
     @ViewBuilder private var answers: some View {
         if ApprovalLines.requestRefused(state, grant: grant) {
             Text(words.line("coach.coach_mode_has_change_request")).font(.system(size: 13)).foregroundColor(Theme.soft)
@@ -101,10 +104,11 @@ struct SetupApprovalCard: View {
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(model.answering != nil)
                     .accessibilityIdentifier("approval.card-step.approve")
-            } else if !canApprove {
-                // No Approve here: this Mac can't sign one. The phone has the same card.
-                Text(words.line("approval.device_can_not_approve_approve")).font(.system(size: 12)).foregroundColor(Theme.soft)
+            } else if let key = ApprovalLines.approvePlaceKey(reask: isReask, canApprove: canApprove) {
+                // No Approve here. A re-ask can't be approved here and can be declined; any other card, on another device.
+                Text(words.line(key)).font(.system(size: 12)).foregroundColor(Theme.soft)
                     .frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("approval.approve-place")
             }
             if let why = model.notAnswered[card.key] {
                 Text(words.line("coach.answer.failed_why", ["value": why])).font(.system(size: 12)).foregroundColor(Theme.no)

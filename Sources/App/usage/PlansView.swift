@@ -107,6 +107,8 @@ struct PlansView: View {
         case .current:
             Text(words.line("plans.current")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ok)
                 .accessibilityIdentifier("plans.current.\(plan.id)")
+        case .scheduled:
+            line(plan.scheduledLine).accessibilityIdentifier("plans.scheduled.\(plan.id)")
         case .billedElsewhere:
             line(offering.billedElsewhere)
         case .cancelFirst:
