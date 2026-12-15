@@ -209,6 +209,15 @@ enum ApprovalLines {
         state.isFailure && grant?.status == "failed"
     }
 
+    /// What Approve's place says where no Approve is offered here, as Windows' `ApprovalCard.GateLine` and Linux's
+    /// `coach_lines`: a re-ask of Setup's reads can't be approved on any computer, and no phone or iPad that approves one is
+    /// on sale yet, so it says it can't be approved here and can be declined, whatever this Mac can sign. Any other card
+    /// this Mac can't sign says to approve on another device. Nil where there's nothing to say: Approve is offered.
+    static func approvePlaceKey(reask: Bool, canApprove: Bool) -> String? {
+        if reask { return "approval.ask_cant_approve_here" }
+        return canApprove ? nil : "approval.device_can_not_approve_approve"
+    }
+
     /// Whether an approval offers Decline, as the iPad's `SetupApproval` (SetupChatView.swift:1757-1764):
     /// not replaced, not a request planque refused, and waiting or failed, even one already
     /// answered that didn't go through. Declining grants nothing, so it is never signed.
