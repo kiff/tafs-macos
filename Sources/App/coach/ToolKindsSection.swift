@@ -30,10 +30,16 @@ struct ToolKindsSection: View {
                     Text(verbatim: "? " + words.count("may_do.kind.unknown_count", unknown)).font(.system(size: 12))
                         .foregroundColor(Theme.amberText).accessibilityIdentifier("kinds.unknown-count")
                 }
-                ForEach(ToolKinds.groups(rows), id: \.kind) { group in
+                // One heading per kind and served rule: a kind can hold two (a lookup that asks, one that's closed).
+                ForEach(Array(ToolKinds.groups(rows).enumerated()), id: \.offset) { _, group in
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(verbatim: words.line(group.kind.nameKey) + " · " + words.line(group.kind.ruleKey))
+                        Text(verbatim: words.line(group.kind.nameKey) + " · " + (group.rows.first.map { ToolKinds.rule($0, words) } ?? ""))
                             .font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.ink)
+                        // An access gate: which calls ask or are closed, and what the tool's other calls get.
+                        ForEach(Array((group.rows.first.map { ToolKinds.accessLines($0, words) } ?? []).enumerated()), id: \.offset) { _, line in
+                            Text(verbatim: line).font(.system(size: 12)).foregroundColor(Theme.soft)
+                                .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("kinds.access-line")
+                        }
                         ForEach(group.rows, id: \.action) { row in
                             let why = ToolKinds.why(row, app: app, words, onPhone: onPhone)
                             Button { explained = explained == row.action ? nil : row.action } label: {
@@ -48,7 +54,7 @@ struct ToolKindsSection: View {
                             if explained == row.action, let why {
                                 Text(verbatim: why).font(.system(size: 12)).foregroundColor(Theme.soft)
                                     .fixedSize(horizontal: false, vertical: true)
-                                if row.sureness == .unknown, !onPhone { sayReads(row) }
+                                if row.sureness == .unknown || row.gateNotKnown, !onPhone { sayReads(row) }
                             }
                         }
                     }
@@ -60,6 +66,19 @@ struct ToolKindsSection: View {
     }
 
     @ViewBuilder private func mark(_ row: ToolKindRow) -> some View {
+        if row.markedRead {
+            // KIFF's mark: the Card signs it a read the person said. No ✓, since it's the person's word.
+            Text(verbatim: words.line("may_do.kind.you_said_reads")).font(.system(size: 12)).foregroundColor(Theme.ink)
+                .accessibilityIdentifier("kinds.said-reads.\(row.action)")
+        } else if row.gateNotKnown, !(row.sureness == .unknown && row.saidReads) {
+            // A gate KIFF didn't serve, or can't say yet: "not known" before any ✓ or guess, as the iPhone's and Android's.
+            Text(verbatim: "? " + words.line("may_do.kind.unknown")).font(.system(size: 12)).foregroundColor(Theme.amberText)
+        } else {
+            sureness(row)
+        }
+    }
+
+    @ViewBuilder private func sureness(_ row: ToolKindRow) -> some View {
         switch row.sureness {
         case .known: Text(verbatim: "✓ " + words.line("may_do.kind.known")).font(.system(size: 12)).foregroundColor(Theme.ok)
         case .guessed: Text(verbatim: "? " + words.line("may_do.kind.guessed")).font(.system(size: 12)).foregroundColor(Theme.amber)

@@ -70,11 +70,11 @@ let coachCardTests: [Test] = [
             return ToolKinds.rows(try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(json.utf8)).cards ?? [])
         }
         let r = try rows("""
-        {"action":"gmail.list","title":"Read your inbox","tool_class":"read","kind_floor":"read"},
-        {"action":"gmail.label","title":"Add a label","tool_class":"irreversible","kind_floor":"write"},
-        {"action":"gmail.draft","title":"Save a draft","tool_class":"write","kind_floor":"write"},
-        {"action":"gmail.send","title":"Send","tool_class":"irreversible","kind_floor":"irreversible","kind_known":true},
-        {"action":"shop.refund","title":"Refund","tool_class":"money","kind_floor":"money"},
+        {"action":"gmail.list","title":"Read your inbox","tool_class":"read","kind_floor":"read","gate":"none"},
+        {"action":"gmail.label","title":"Add a label","tool_class":"irreversible","kind_floor":"write","gate":"asks"},
+        {"action":"gmail.draft","title":"Save a draft","tool_class":"write","kind_floor":"write","gate":"none"},
+        {"action":"gmail.send","title":"Send","tool_class":"irreversible","kind_floor":"irreversible","kind_known":true,"gate":"asks"},
+        {"action":"shop.refund","title":"Refund","tool_class":"money","kind_floor":"money","gate":"asks"},
         {"action":"old.tool"}
         """)
         try expectEqual(r.map(\.action), ["gmail.list", "gmail.label", "gmail.draft", "gmail.send", "shop.refund"])
@@ -83,7 +83,7 @@ let coachCardTests: [Test] = [
         try expectEqual(r[4].choices, [.money])
         try expectEqual(ToolKinds.groups(r).map(\.kind), [.read, .write, .irreversible, .money])
         // A value of another shape is none, never the draft with it.
-        let odd = try rows(#"{"action":"a.b","tool_class":7},{"action":"a.c","tool_class":"write","kind":["x"],"kind_known":"yes"}"#)
+        let odd = try rows(#"{"action":"a.b","tool_class":7},{"action":"a.c","tool_class":"write","kind":["x"],"kind_known":"yes","gate":"none"}"#)
         try expectEqual(odd.map(\.action), ["a.c"])
         try expectEqual(odd.first?.sureness, .unmarked)
         // A click on a mark says why: KIFF guessed it, or KIFF checked it for the app; an unmarked row says nothing, nor a
@@ -99,7 +99,7 @@ let coachCardTests: [Test] = [
             let json = #"{"id":"d1","agent_id":"a","status":"pending","version":"1","cards":[{"grants":["# + grants + #"]}]}"#
             return ToolKinds.rows(try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(json.utf8)).cards ?? [], picks: picks)
         }
-        let grants = #"{"action":"wiki.page","title":"Read a page","tool_class":"irreversible","kind_floor":"read","kind_unknown":true},{"action":"gmail.label","title":"Add a label","tool_class":"irreversible","kind_floor":"write"},{"action":"gmail.list","title":"Read your inbox","tool_class":"read","kind_floor":"read","kind_known":true}"#
+        let grants = #"{"action":"wiki.page","title":"Read a page","tool_class":"irreversible","kind_floor":"read","kind_unknown":true,"gate":"asks"},{"action":"gmail.label","title":"Add a label","tool_class":"irreversible","kind_floor":"write","gate":"asks"},{"action":"gmail.list","title":"Read your inbox","tool_class":"read","kind_floor":"read","kind_known":true,"gate":"none"}"#
         let r = try rows(grants)
         try expectEqual(r[0].sureness, .unknown)
         try expectEqual(r[0].choices, [.read, .irreversible, .delete])
@@ -116,19 +116,19 @@ let coachCardTests: [Test] = [
         try expectEqual(said[1].kind, .irreversible)
         try expectEqual(ToolKinds.groups(said).first { $0.rows.contains { $0.action == "wiki.page" } }?.kind, .irreversible)
         // A read class on a read floor isn't "not known": nothing is stricter to say, so it stays unmarked.
-        let reads = try rows(#"{"action":"wiki.list","title":"List pages","tool_class":"read","kind_floor":"read"}"#)
+        let reads = try rows(#"{"action":"wiki.list","title":"List pages","tool_class":"read","kind_floor":"read","gate":"none"}"#)
         try expectEqual(reads[0].sureness, .unmarked)
         try expectEqual(ToolKinds.unknownCount(reads), 0)
         // KIFF's word, on any floor: one unknown tool on a read floor and one on its class are two, and the second
         // offers no "It only reads"; a `"true"` string isn't KIFF's word.
-        let two = try rows(#"{"action":"wiki.page","title":"Read a page","tool_class":"irreversible","kind_floor":"read","kind_unknown":true},{"action":"wiki.edit","title":"Edit a page","tool_class":"write","kind_floor":"write","kind_unknown":true},{"action":"wiki.tag","title":"Tag","tool_class":"write","kind_floor":"write","kind_unknown":"true"}"#)
+        let two = try rows(#"{"action":"wiki.page","title":"Read a page","tool_class":"irreversible","kind_floor":"read","kind_unknown":true,"gate":"asks"},{"action":"wiki.edit","title":"Edit a page","tool_class":"write","kind_floor":"write","kind_unknown":true,"gate":"asks"},{"action":"wiki.tag","title":"Tag","tool_class":"write","kind_floor":"write","kind_unknown":"true","gate":"none"}"#)
         try expectEqual(two.map(\.sureness), [.unknown, .unknown, .unmarked])
         try expectEqual(ToolKinds.unknownCount(two), 2)
         try expectEqual(words.count("may_do.kind.unknown_count", ToolKinds.unknownCount(two)), "2 tools KIFF doesn't know")
         try expect(!two[1].choices.contains(.read), "no It only reads off a read floor")
         try expectEqual(ToolKinds.why(two[1], app: "Wiki", words), words("may_do.kind.unknown_why_write"))
         // A read class on a read floor that KIFF doesn't know: not known, but nothing stricter to say, so no It only reads.
-        let readClass = try rows(#"{"action":"wiki.count","title":"Count pages","tool_class":"read","kind_floor":"read","kind_unknown":true}"#)
+        let readClass = try rows(#"{"action":"wiki.count","title":"Count pages","tool_class":"read","kind_floor":"read","kind_unknown":true,"gate":"asks"}"#)
         try expectEqual(readClass[0].sureness, .unknown)
         try expect(!readClass[0].mayBeSaidToRead, "a read class: nothing to say")
         try expectEqual(ToolKinds.why(readClass[0], app: "Wiki", words), words("may_do.kind.unknown_why_write"))
@@ -229,4 +229,55 @@ let coachCardTests: [Test] = [
         }
         try expectEqual(transport.sent.count, 0)
     }),
+    Test("every case of the shared gate vector draws as it says: the rule, the lines under it and the not-known why, as every app") {
+        let vector = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: ".shared/vectors/card-gate.json"))) as? [String: Any]
+        let cases = vector?["cases"] as? [[String: Any]] ?? []
+        try expect(cases.count >= 30, "the vector holds every case")
+        let words = try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))
+        for c in cases {
+            let name = c["name"] as? String ?? ""
+            var grant = c["grant"] as? [String: Any] ?? [:]
+            grant["action"] = "t"
+            let draft: [String: Any] = ["id": "d1", "agent_id": "a", "status": "pending", "version": "1", "cards": [["grants": [grant]]]]
+            let rows = ToolKinds.rows(try AccountClient.decoder.decode(AccountClient.Draft.self, from: JSONSerialization.data(withJSONObject: draft)).cards ?? [])
+            try expect(rows.count == 1, name)
+            guard let row = rows.first else { continue }
+            let rule = words(c["rule"] as? String ?? "")
+            let expected = (c["rule_when"] as? Bool) == true ? words("may_do.kind.rule_when", ["rule": rule, "when": grant["gate_when"] as? String ?? ""]) : rule
+            try expect(ToolKinds.rule(row, words) == expected, "\(name): \(ToolKinds.rule(row, words))")
+            let lines = (c["lines"] as? [[String: Any]] ?? []).map { l -> String in
+                let key = l["key"] as? String ?? ""
+                return key == "may_do.kind.access_else" ? words(key, ["rule": words(l["rule"] as? String ?? "")]) : words(key)
+            }
+            try expect(ToolKinds.accessLines(row, words) == lines, "\(name): lines")
+            let why = (c["why"] as? String).map { $0 == "may_do.kind.unknown_why" ? words($0, ["app": "Stripe"]) : words($0) }
+            // The vector's why is the not-known one, drawn where KIFF doesn't know the tool or its gate, as Android's test reads it.
+            let drawn = row.sureness == .unknown || row.gateNotKnown ? ToolKinds.unknownWhy(row, app: "Stripe", words) : nil
+            try expect(drawn == why, "\(name): why \(drawn ?? "nil")")
+        }
+    },
+    Test("KIFF's said-reads mark: only beside a limits gate for every call, no why, under its class; a re-pick reads the drafted kind's rule") {
+        func rows(_ grants: String, picks: [String: ToolKind] = [:]) throws -> [ToolKindRow] {
+            let json = #"{"id":"d1","agent_id":"a","status":"pending","version":"1","cards":[{"grants":["# + grants + #"]}]}"#
+            return ToolKinds.rows(try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(json.utf8)).cards ?? [], picks: picks)
+        }
+        let words = try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))
+        let r = try rows(#"{"action":"marked","tool_class":"irreversible","kind_floor":"read","kind":"read","kind_unknown":true,"gate":"limits","gate_from":"person_read"},{"action":"asks","tool_class":"irreversible","kind_floor":"read","kind":"read","gate":"asks","gate_from":"person_read"},{"action":"access","tool_class":"irreversible","kind_floor":"read","kind":"read","gate":"limits","gate_why":"access","gate_from":"person_read"},{"action":"other","tool_class":"irreversible","kind_floor":"read","kind":"read","gate":"limits","gate_from":"person_reads"}"#)
+        try expectEqual(r.filter(\.markedRead).map(\.action), ["marked"])
+        try expectEqual(ToolKinds.why(r[0], app: "Stripe", words), nil)
+        try expectEqual(ToolKinds.rule(r[0], words), words("may_do.kind.opened_limits"))
+        try expectEqual(ToolKinds.groups([r[0]]).map(\.kind), [.irreversible])
+        try expect(!r[1].mayBeSaidToRead, "a Card already signed a read: nothing more to say")
+        let picked = try rows(#"{"action":"t","tool_class":"irreversible","kind_floor":"read","kind":"read","gate":"none"}"#, picks: ["t": .irreversible])
+        try expectEqual(ToolKinds.rule(picked[0], words), words("may_do.kind.read_rule"))
+        // An access gate KIFF can't say yet names no access line; a gate_why of another value reads "not known".
+        let gaps = try rows(#"{"action":"a","tool_class":"irreversible","gate":"unknown","gate_why":"access","gate_else":"limits"},{"action":"b","tool_class":"irreversible","kind_floor":"read","kind":"read","gate":"limits","gate_why":"spend","gate_from":"person_read"},{"action":"c","tool_class":"irreversible","gate":"unknown","gate_why":"access"}"#)
+        try expectEqual(ToolKinds.accessLines(gaps[0], words), [words("may_do.kind.access_else", ["rule": words("may_do.kind.opened_limits")])])
+        try expect(gaps[1].gateNotKnown && !gaps[1].markedRead, "an unknown gate_why: not known, no mark")
+        try expectEqual(ToolKinds.rule(gaps[1], words), words("may_do.kind.unknown"))
+        try expectEqual(ToolKinds.accessLines(gaps[2], words), [])
+        // Two served gates in one kind are two headings.
+        let money = try rows(#"{"action":"lookup","tool_class":"money","gate":"closed"},{"action":"refund","tool_class":"money","gate":"asks"}"#)
+        try expectEqual(ToolKinds.groups(money).map(\.kind), [.money, .money])
+    },
 ]
