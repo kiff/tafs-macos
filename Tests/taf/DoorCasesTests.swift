@@ -299,6 +299,16 @@ let tafDoorCasesTests: [Test] = [
         try expectEqual(row.who, "LucienitraM")
         try expectEqual(row.shownSubject, "Refund €00.01")
     },
+    Test("a case after the taf replied on its own reads as tafs cloud's contract: each sent message's by_line, the source and since lines") {
+        let file = URL(fileURLWithPath: ".shared/contracts/door-case-sent.json")
+        let root = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any]
+        let answer = try JSONSerialization.data(withJSONObject: root?["answer"] ?? [:])
+        let sent = try AccountClient.decoder.decode(DoorCase.self, from: answer)
+        try expectEqual(sent.sourceLine, "By email")
+        try expectEqual(sent.sinceLine, "Since 24 Oct")
+        // Only a sent message names whose reply it was; one that came in has no by_line.
+        try expectEqual(sent.messages.map(\.byLine), [nil, "Sent by Refunds"])
+    },
 ]
 
 private extension Optional {
