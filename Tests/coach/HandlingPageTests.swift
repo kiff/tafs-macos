@@ -36,8 +36,8 @@ let coachHandlingPageTests: [Test] = [
         try expect(HandlingPage.read(Data("[]".utf8)) == nil, "not tafs cloud's page")
     },
     Test("the next page is asked with its cursor escaped and a limit from 1 to 50") {
-        try expectEqual(HandlingPage.path(taf: "t_1", cursor: nil), "/v1/tafs/t_1/handling?limit=30")
-        try expectEqual(HandlingPage.path(taf: "t_1", cursor: "a+b/c=", limit: 80), "/v1/tafs/t_1/handling?cursor=a%2Bb%2Fc%3D&limit=50")
+        try expectEqual(HandlingPage.path(taf: "t_1", cursor: nil), "/v1/tafs/t_1/handling?limit=20")
+        try expectEqual(HandlingPage.path(taf: "t_1", cursor: "a+b/c=", limit: 80), "/v1/tafs/t_1/handling?cursor=a%2Bb%2Fc%3D&limit=20")
         try expectEqual(HandlingPage.path(taf: "t/1", cursor: nil, limit: 0), "/v1/tafs/t%2F1/handling?limit=1")
     },
     Test("a later page joins the one shown: the same group continues, an item already shown isn't drawn twice") {

@@ -31,9 +31,9 @@ struct HandlingPage: Equatable {
     /// The next page's cursor; nil on the last page.
     let next: String?
 
-    /// The most rows a page asks for, and tafs cloud's default.
-    static let maxLimit = 50
-    static let defaultLimit = 30
+    /// The most rows a page asks for, and tafs cloud's default: every list pages at 20 (tafs cloud serves 1–20).
+    static let maxLimit = 20
+    static let defaultLimit = 20
 
     /// tafs cloud's page, read leniently: a group with no title or no row it can draw isn't drawn, and a row is read as the
     /// chat's rows are (`Handling.Served`). Nil for a body that isn't a page.
@@ -53,7 +53,7 @@ struct HandlingPage: Equatable {
         return HandlingPage(sections: sections, next: next)
     }
 
-    /// The route for a page: the first with no cursor, then each `next`, escaped as a query value; `limit` kept to 1–50.
+    /// The route for a page: the first with no cursor, then each `next`, escaped as a query value; `limit` kept to 1–20.
     static func path(taf: String, cursor: String?, limit: Int = defaultLimit) -> String {
         let limit = min(max(limit, 1), maxLimit)
         let at = cursor.map { "cursor=\(KindPicks.escapedQuery($0))&" } ?? ""
