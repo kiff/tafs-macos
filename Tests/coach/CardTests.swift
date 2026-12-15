@@ -313,6 +313,13 @@ let coachCardTests: [Test] = [
         try expect(ToolKinds.why(picked[0], app: "Stripe", words) != nil, "the picked row keeps its why, so its Cancel shows")
         try expect(picked[0].saidReads, "the pick is a said read")
         try expectEqual(picked[0].sureness, .unknown)
+        // A pick that isn't a read keeps the preview's why: picked as a change, the preview closes it, and the why says so,
+        // never the draft's "it asks each time… you can say it only reads".
+        let closed = try cards(#"{"action":"t","tool_class":"irreversible","kind_floor":"read","kind":"irreversible","kind_from":"person","gate":"closed"}"#)
+        let pw = ToolKinds.rows(unknown, picks: ["t": .irreversible], preview: closed)
+        try expectEqual(pw[0].gate, .closed)
+        try expect(!pw[0].saidReads, "a change is no said read")
+        try expectEqual(ToolKinds.why(pw[0], app: "Stripe", words), words("may_do.kind.unknown_why_closed_write"))
         // Signed as a read (the draft itself says person_read): the mark shows, from the draft.
         try expect(ToolKinds.rows(said)[0].markedRead, "a draft's own mark still shows")
     },
