@@ -361,8 +361,10 @@ be said on the phone or the iPad (`may_do.kind.unknown_why_phone`) is held back,
 build and an iPhone/iPad build that approve a re-ask are both in customers' hands: until
 then it would point to an approval no phone people have can give. The key stays in the words for that day. A re-ask's approve is signed by the
 approval key, on the phone or the iPad, and this Mac signs nothing at planque but its enrolment (`PlanqueClient.routes`). So
-the card offers no Approve (`cardStepOffered` needs a draft), Approve's place says `approval.device_can_not_approve_approve`,
-and nothing is sent for it, as Windows draws it.
+the card offers no Approve (`cardStepOffered` needs a draft), and Approve's place says `approval.ask_cant_approve_here`
+("This request can't be approved here. You can decline it.", `ApprovalLines.approvePlaceKey`), whatever this Mac signs, and
+nothing is sent for it, as Windows and Linux draw it. Any other card this Mac can't sign says
+`approval.device_can_not_approve_approve`.
 
 ## Improving a taf (`CoachModel.improve`, `ask(about:words:mayUseCoach:manages:)`)
 
