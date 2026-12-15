@@ -295,7 +295,7 @@ and kept 24 hours for them alone (`DataExportModel`, `DownloadMyDataRow`, `Core/
   `GET /v1/me/data-export`. A 404 (`data_export_off`, or a tafs cloud from before it) keeps Export my chats as it is.
 - **The row:** its title and what it carries, then its state: Download my data; Preparing your data… (the person can
   leave; it's read again every 5 seconds while the row shows, until a read tafs cloud refuses (401 or 403: the session ended
-  elsewhere, or the right was taken), which stops the reads and says why under the row, as the iPhone, Linux and Windows do); Ready · {size}, with Save and Share; or that it couldn't
+  elsewhere, or the right was taken), which stops the reads and says why under the row, as the iPhone, Linux and Windows do); Ready · {size}, with Save and Share (with no usable size, a missing one or one below zero, it reads Ready alone, as Android, Linux and Windows do: `DataExport.readyLine`); or that it couldn't
   be prepared, with Try again.
 - **Save and Share** read the state again at the click and use a link only from that read: one that fails says why (tafs
   cloud's words or the plain line for 401 and 403; offline where nothing was sent; else `error.ours`), and the row's earlier

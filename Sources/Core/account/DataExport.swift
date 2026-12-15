@@ -43,7 +43,8 @@ struct DataExport: Equatable {
     }
 
     /// Read leniently: an unknown status is none, and ready counts only with an https link (else it reads failed, so the
-    /// person can start again rather than wait on a link that won't come). A size that isn't a whole number is left out.
+    /// person can start again rather than wait on a link that won't come). A size that isn't a whole number, or is below
+    /// zero, is left out, as Android's: the line then reads "Ready" with no size.
     static func read(_ data: Data) -> DataExport {
         struct Lenient: Decodable {
             let status: String?, at: String?, size: Int?, url: String?
@@ -63,7 +64,16 @@ struct DataExport: Equatable {
         guard let s = o.url, let url = URL(string: s), url.scheme == "https", url.host != nil, url.user == nil, url.password == nil else {
             return DataExport(status: .failed, at: o.at)
         }
-        return DataExport(status: .ready, at: o.at, size: o.size, url: url)
+        return DataExport(status: .ready, at: o.at, size: o.size.flatMap { $0 >= 0 ? $0 : nil }, url: url)
+    }
+
+    /// The ready line: "Ready · {size}" with the size as the Mac draws it, or, with no usable size, the same line with the
+    /// size left out and its separator trimmed, so it reads "Ready" as on Android, Linux and Windows, never a dangling "·".
+    static func readyLine(size: String?, words: Words) -> String {
+        guard let size, !size.isEmpty else {
+            return words.line("export.download_ready", ["size": ""]).trimmingCharacters(in: CharacterSet(charactersIn: " \u{00A0}\u{00B7}"))
+        }
+        return words.line("export.download_ready", ["size": size])
     }
 
     /// The zip's day for its name: the day of the click that made it (tafs cloud's `at`), else today, in the Mac's zone.
