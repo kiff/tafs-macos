@@ -249,7 +249,7 @@ struct DownloadMyDataRow: View {
             Text(verbatim: words.line("export.download_leave")).font(.system(size: 13)).foregroundColor(Theme.dim)
                 .fixedSize(horizontal: false, vertical: true)
         case .ready:
-            Text(verbatim: words.line("export.download_ready", ["size": Self.size(model.state?.size)]))
+            Text(verbatim: DataExport.readyLine(size: Self.size(model.state?.size), words: words))
                 .font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ok)
                 .accessibilityIdentifier("download-ready")
             HStack(spacing: 16) {
@@ -288,7 +288,7 @@ struct DownloadMyDataRow: View {
 
     /// The zip's size as the system writes a file's (e.g. "12.4 MB"); empty when tafs cloud didn't say.
     static func size(_ bytes: Int?) -> String {
-        guard let bytes else { return "" }
+        guard let bytes, bytes >= 0 else { return "" }
         return ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
     }
 }

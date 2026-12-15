@@ -282,11 +282,11 @@ struct TafView: View {
             if let pages, let trial = pages.trial, let trialChat = pages.trialChat {
                 VStack(alignment: .leading, spacing: 10) {
                     TrialBar(model: pages, trial: trial, name: taf.name)
-                    CoachView(model: trialChat, embedded: true)
+                    CoachView(model: trialChat, embedded: true, timeZone: me?.timeZone)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                CoachView(model: chat, openUsage: openUsage, embedded: true, dictation: dictation, askCoach: askCoach, onScroll: fold, extras: chatExtras,
+                CoachView(model: chat, openUsage: openUsage, embedded: true, timeZone: me?.timeZone, dictation: dictation, askCoach: askCoach, onScroll: fold, extras: chatExtras,
                           talk: voice.flatMap { v in taf.tafID.map { TalkTarget(voice: v, cloudID: $0, name: taf.name) } })
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
