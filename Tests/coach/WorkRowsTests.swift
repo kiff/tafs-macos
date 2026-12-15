@@ -104,6 +104,7 @@ let coachWorkRowsTests: [Test] = [
         try expect(try page(#"{"items":[],"failed":{"run":"r1","words":"No answer"},"ended":"# + said + "}").ended == nil, "a failed run: no end line")
         try expect(try page(#"{"items":[],"failed":null,"ended":"# + said + "}").ended != nil, "a null failed is none")
         try expect(try page(#"{"items":[],"ended":{"run":"r1"}}"#).ended == nil, "no words: nothing drawn")
+        try expect(try page(#"{"items":[],"ended":{"words":"Ended at 11:23"}}"#).ended == nil, "no run: nothing drawn")
         try expect(try page(#"{"items":[],"ended":"done"}"#).ended == nil, "an end of another shape is none, never a failed chat")
         try expect(try page(#"{"items":[]}"#).ended == nil, "a tafs cloud of before it: none")
         // Words drawn as served, less the marks tafs cloud drops from names.
