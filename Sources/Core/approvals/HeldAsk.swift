@@ -26,9 +26,11 @@ enum HeldAsk {
     }
 
     /// Whether this card offers Approve once by asking the phone: KIFF allows Approve once for the call, this session
-    /// asks its phone, and the call is one the phone can read and approve whole.
+    /// asks its phone, and the call is one the phone can read and approve whole. Never a purchase, readable or not: it's
+    /// answered on the phone alone, over what the phone drew, and KIFF never takes it as an ask.
     static func offers(_ call: HeldCall, mayAsk: Bool) -> Bool {
         mayAsk && call.canApproveOnce && call.accountingVersion != nil && !call.fillsInChrome && !call.purchaseUnreadable
+            && call.purchase == nil && call.purchaseBinding == nil
             && !call.partlyRead && !call.isInstall && Ask.approveOnce(heldID: call.id) != nil
     }
 
@@ -42,16 +44,20 @@ enum HeldAsk {
         case .ended: return .noPhone
         case .cancelled: return .cancelled
         case .open, .notKnown:
-            guard let end = Self.end(asked), end > now else { return .noAnswer }
+            // Read on for `grace` past the end, as Windows and Linux do, so a late answer from the phone still shows.
+            guard let end = Self.end(asked), end.addingTimeInterval(grace) > now else { return .noAnswer }
             return .waiting(left: left(until: end, at: now))
         }
     }
+
+    /// How long past its end an ask KIFF still reads as open is read again, before it's no answer (seconds).
+    static let grace: TimeInterval = 30
 
     /// What a refused ask shows.
     static func shown(_ refused: AskRefused) -> Shown {
         switch refused {
         case .paused: return .paused
-        case .noPhoneToAsk, .viewOnly: return .noPhone
+        case .noPhoneToAsk, .viewOnly, .notAskable: return .noPhone
         default: return .notTaken
         }
     }

@@ -517,6 +517,8 @@ final class NeedsYouModel: ObservableObject {
     struct PhoneAsk: Equatable {
         var asked: Asked?
         var shown: HeldAsk.Shown
+        /// The phone KIFF named in a refusal (a paused one), when no ask was taken.
+        var phoneName: String? = nil
     }
 
     /// The asks on held calls' cards, by the call's id.
@@ -548,8 +550,8 @@ final class NeedsYouModel: ObservableObject {
         case .asked(let asked)?:
             phoneAsks[call.id] = PhoneAsk(asked: asked, shown: HeldAsk.shown(asked, now: Date()))
             watch(call.id)
-        case .refused(let why)?:
-            phoneAsks[call.id] = PhoneAsk(asked: nil, shown: HeldAsk.shown(why))
+        case .refused(let why, let phone)?:
+            phoneAsks[call.id] = PhoneAsk(asked: nil, shown: HeldAsk.shown(why), phoneName: phone)
         default:
             phoneAsks[call.id] = PhoneAsk(asked: nil, shown: .notTaken)
         }
@@ -561,7 +563,10 @@ final class NeedsYouModel: ObservableObject {
         let client = AsksClient(transport: account.transport, session: account.session)
         guard let path = asked.path else { return }
         let checked = try? await client.cancel(asked) { body in try sign(HTTPRequest(method: "POST", path: "\(path)/cancel", body: body)) }
-        if case .now(let now)? = checked { settle(call.id, now) }
+        if case .now(let now)? = checked { settle(call.id, now); return }
+        // Not cancelled (`409 ask_not_open`: the phone answered first, or the ask ended): read it once, so the card shows how
+        // it ended rather than counting down as if Cancel did nothing.
+        if case .now(let now)? = try? await client.check(asked) { settle(call.id, now) }
     }
 
     /// Reads the ask on `id` again every few seconds until it's over or its end has passed.
@@ -1133,12 +1138,13 @@ struct NeedsYouView: View {
     /// is drawn from KIFF's end each second, not from the last read.
     @ViewBuilder private func phoneAsk(_ call: HeldCall) -> some View {
         let ask = model.phoneAsks[call.id]
-        let phone = ask?.asked?.phoneName ?? ""
+        // KIFF's name for the phone; with none, the in-force "A device", as Windows and Linux draw it.
+        let phone = ask?.asked?.phoneName ?? ask?.phoneName ?? words("settings.devices.unnamed")
         if let ask {
             TimelineView(.periodic(from: Date(), by: 1)) { context in
                 let shown = ask.asked.map { ask.shown == .cancelled ? .cancelled : HeldAsk.shown($0, now: context.date) } ?? ask.shown
                 VStack(alignment: .leading, spacing: 6) {
-                    if case .waiting = shown, !phone.isEmpty {
+                    if case .waiting = shown {
                         Text(words.line("approval.sent_to_device", ["device": phone])).font(.system(size: 13)).foregroundColor(Theme.ink)
                     }
                     if let line = HeldAsk.line(shown, device: phone) {

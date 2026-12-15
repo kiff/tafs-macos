@@ -139,6 +139,7 @@ let approvalsAsksTests: [Test] = [
         try expect(none.sent.isEmpty, "nothing sent")
         let refusals: [(Int, String, AskSent)] = [
             (409, #"{"error":"ask_open"}"#, .refused(.askOpen)), (403, #"{"error":"asks_paused"}"#, .refused(.paused)),
+            (403, #"{"error":"asks_paused","phone_name":"Sam's iPhone"}"#, .refused(.paused, phoneName: "Sam's iPhone")),
             (403, #"{"error":"view_only"}"#, .refused(.viewOnly)), (400, #"{"error":"not_askable"}"#, .refused(.notAskable)),
             (503, "", .refused(.unavailable)), (403, #"{"error":"other"}"#, .refused(.other)), (401, "", .signedOut),
         ]

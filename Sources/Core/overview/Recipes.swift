@@ -186,6 +186,9 @@ struct Recipes: Decodable, Equatable {
 
     /// The first taf to try, as tafs cloud served it, or nil.
     var homeFirstTaf: Home.FirstTaf? { home?.firstTaf }
+    /// The card Home draws: the first taf to try, only while Home lists the jobs, where it leads the list (as Windows and
+    /// Linux draw it). With the list not shown there's no card.
+    var homeFirstTafCard: Home.FirstTaf? { homeListsRecipes ? homeFirstTaf : nil }
     /// tafs cloud's line for Home with no taf; nil when it sent none.
     var homeWords: String? {
         guard let words = home?.words.trimmingCharacters(in: .whitespacesAndNewlines), !words.isEmpty else { return nil }

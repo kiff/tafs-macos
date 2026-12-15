@@ -498,10 +498,11 @@ ask's own bytes (`Signing.header`, in the app).
   `{"method":"POST","url":"…/card-exceptions/{id}/approve-once","body":""}`. The phone reads the held call itself, by
   its id, and signs its own answer, so the ask names the hold and nothing of it; any body isn't asked.
 - **The card, while it waits and after** (`HeldAsk`, Needs you on a Mac with no key here): Approve once asks the phone.
-  While the ask waits, "Sent to {phone}" (KIFF's `phone_name`, cleaned and capped at 64), the time left from KIFF's end,
+  While the ask waits, "Sent to {phone}" (KIFF's `phone_name`, cleaned and capped at 64; with none, "A device"), the time
+  left from KIFF's end, read on for 30 seconds past it so a late answer from the phone still shows,
   drawn each second, and Cancel (`AsksClient.cancel`, `POST /v1/me/asks/{id}/cancel`, signed, no body, a miss toward the
   pause). Once over, its line: approved (the list is read again), declined or no answer with Ask again,
-  `ended` or `403 no_phone_to_ask` as "This device can't approve", paused with no Ask again, and nothing new after this
+  `ended`, `403 no_phone_to_ask` or `400 not_askable` as "This device can't approve", with no Ask again; paused, naming the phone from the refusal's `phone_name`, with no Ask again; and nothing new after this
   Mac's own Cancel. An ask still read as open past its end is no answer, never done.
 - **Only what the phone draws** (`.shared/vectors/asks-act.json`): a plain path under `/v1/` with no `%`, query,
   fragment, empty, `.` or `..` segment; ids of 1 to 128 URL-safe characters (`~` written as itself, as the acts'

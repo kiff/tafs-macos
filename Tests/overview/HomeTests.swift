@@ -195,6 +195,10 @@ let overviewHomeTests: [Test] = [
             try expect(read?.homeFirstTaf == nil, "\(partial) is no card")
         }
         try expect(reads(#"{"recipes":[\#(ok)],"home":{"shown":false,"words":"x"}}"#)?.homeFirstTaf == nil, "none served, no card")
+        // The card leads Home's list, only while Home lists the jobs (docs/onboarding.md › A first taf to try): served with
+        // the list hidden, it isn't drawn.
+        try expect(first?.homeFirstTafCard == nil, "the list not shown, no card")
+        try expectEqual(lenient?.homeFirstTafCard, lenient?.homeFirstTaf)
     },
     Test("who may use Coach, as the iPad's mayUseCoach: KIFF's answer for Setup, else an account admin") {
         try expectEqual(Access.mayUseCoach(setup: Access(use: true), capabilities: nil), true)

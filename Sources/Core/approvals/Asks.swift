@@ -231,9 +231,17 @@ struct Asked: Equatable {
         func text(_ key: String) -> String? { (object[key] as? String).flatMap { $0.isEmpty ? nil : $0 } }
         guard let id = text("id"), let status = text("status"), let end = text("expires_at"),
               Asked.isTime(end) else { return nil }
-        let phone = (object["phone_name"] as? String).map { String(CallNames.visible($0).prefix(maxPhoneName)) }
+        return Asked(id: id, status: AskStatus(status), expiresAt: end, phoneName: name(object["phone_name"]))
+    }
+
+    /// The phone KIFF names in a body (an ask, or a refusal such as `asks_paused`), cleaned and capped; nil for none.
+    static func phoneName(in body: Data) -> String? {
+        name(((try? JSONSerialization.jsonObject(with: body)) as? [String: Any])?["phone_name"])
+    }
+
+    private static func name(_ value: Any?) -> String? {
+        (value as? String).map { String(CallNames.visible($0).prefix(maxPhoneName)) }
             .flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
-        return Asked(id: id, status: AskStatus(status), expiresAt: end, phoneName: phone)
     }
 
     /// An RFC 3339 time, as KIFF's Go writes one and RFC 3339 allows: `T`, `t` or a space between date and time, 0 to
@@ -311,8 +319,8 @@ enum AskRefused: Equatable {
 enum AskSent: Equatable {
     /// KIFF took it: the phone has it, and this Mac waits on it (`AsksClient.check`).
     case asked(Asked)
-    /// KIFF didn't take it, and why.
-    case refused(AskRefused)
+    /// KIFF didn't take it, and why; with the phone KIFF names in the refusal, if any (`asks_paused` names it).
+    case refused(AskRefused, phoneName: String? = nil)
     /// Nothing sent: this session may not ask, or the act isn't one a phone is asked for.
     case notAsked
     /// KIFF's `401`: the session ended.
@@ -353,7 +361,7 @@ struct AsksClient {
         case 200...299:
             guard let asked = Asked.read(body), asked.path != nil else { return .unexpected }
             return .asked(asked)
-        default: return .refused(AskRefused(status: status, body: body))
+        default: return .refused(AskRefused(status: status, body: body), phoneName: Asked.phoneName(in: body))
         }
     }
 

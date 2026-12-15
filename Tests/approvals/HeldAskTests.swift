@@ -12,6 +12,16 @@ private func asked(_ status: String, ends: String = "2026-12-15T15:04:12Z") -> A
     Asked(id: "ask_1", status: AskStatus(status), expiresAt: ends, phoneName: "Sam's iPhone")
 }
 
+/// A held call with the contract's readable purchase (`contracts/purchase.json`'s approval), as KIFF's held list serves it.
+private func heldPurchase() throws -> HeldCall {
+    let data = try Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/purchase.json"))
+    guard let contract = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let approval = (contract["approval"] as? [String: Any])?["value"] else { throw KIFFError.unreadable }
+    let one: [String: Any] = ["id": "ce_9", "subject": "support-1", "action": "buy", "created_at": "2026-12-15T15:02:00Z",
+                              "accounting_version": 3, "purchase": approval]
+    return try AccountClient.decoder.decode(HeldCall.self, from: JSONSerialization.data(withJSONObject: one))
+}
+
 let approvalsHeldAskTests: [Test] = [
     Test("a Mac that asks its phone offers Approve once by asking, only where the phone can approve the call whole") {
         let call = try heldCall()
@@ -20,15 +30,40 @@ let approvalsHeldAskTests: [Test] = [
         try expect(!HeldAsk.offers(try heldCall(extra: #","can_approve_once":false"#), mayAsk: true), "over a total")
         // An id the phone wouldn't read names no hold, so nothing is asked.
         try expect(!HeldAsk.offers(try heldCall("a b"), mayAsk: true), "an id with a space")
+        // Each call the phone can't approve whole: no ask, as Android, Windows and Linux.
+        let refused: [(String, String)] = [
+            ("no accounting version", "no accounting version"),
+            (#","browser":{"site":"shop.example","fill":{"field_ref":"f1"}}"#, "a step that fills a field in Chrome"),
+            (#","purchase":"not a purchase""#, "a purchase that can't be read"),
+            (#","summary":7"#, "a card read in part"),
+            (#","action":"version_install""#, "an install"),
+        ]
+        for (extra, why) in refused {
+            // The no-version case leaves the key out, so no key is sent twice.
+            let version = extra == "no accounting version" ? "" : #","accounting_version":3"#
+            let json = #"{"id":"ce_9","subject":"support-1","title":"Send a reply","created_at":"2026-12-15T15:02:00Z""# + version
+                + (extra.contains("\"action\"") ? "" : #","action":"send_reply""#) + (version.isEmpty ? "" : extra) + "}"
+            let call = try AccountClient.decoder.decode(HeldCall.self, from: Data(json.utf8))
+            try expect(!HeldAsk.offers(call, mayAsk: true), why)
+        }
+        // A readable purchase is answered on the phone alone, over what it drew: KIFF never takes it as an ask.
+        let purchase = try heldPurchase()
+        try expect(purchase.purchase != nil, "the contract's purchase reads")
+        try expect(!HeldAsk.offers(purchase, mayAsk: true), "a readable purchase")
     },
     Test("the wait (M2) counts down to the ask's end, and reads as no answer once it's past, never as done") {
         try expectEqual(HeldAsk.shown(asked("open"), now: at), .waiting(left: "4:12"))
         try expectEqual(HeldAsk.shown(asked("open", ends: "2026-12-15T15:00:00.5Z"), now: at), .waiting(left: "0:00"))
         try expectEqual(HeldAsk.shown(asked("open", ends: "2026-12-15T16:04:12+01:00"), now: at), .waiting(left: "4:12"))
-        try expectEqual(HeldAsk.shown(asked("open", ends: "2026-12-15T15:00:00Z"), now: at), .noAnswer)
+        // Past its end KIFF is read for 30 seconds more, so a late answer from the phone still shows; then it's no answer.
+        try expectEqual(HeldAsk.shown(asked("open", ends: "2026-12-15T15:00:00Z"), now: at), .waiting(left: "0:00"))
+        try expectEqual(HeldAsk.shown(asked("open", ends: "2026-12-15T14:59:31Z"), now: at), .waiting(left: "0:00"))
+        try expectEqual(HeldAsk.shown(asked("open", ends: "2026-12-15T14:59:29Z"), now: at), .noAnswer)
+        try expectEqual(HeldAsk.shown(asked("open", ends: "2026-12-15T14:00:00Z"), now: at), .noAnswer)
         // A word this app doesn't know waits as open does: shown as waiting, never as approved.
         try expectEqual(HeldAsk.shown(asked("signing"), now: at), .waiting(left: "4:12"))
         try expectEqual(HeldAsk.shown(asked("signing", ends: "2026-12-15T14:59:00Z"), now: at), .noAnswer)
+        try expectEqual(HeldAsk.grace, 30)
     },
     Test("the outcomes (M3), as the words' table: approved, declined, no answer, cancelled, no phone, not taken; paused has no Ask again") {
         try expectEqual(HeldAsk.shown(asked("done"), now: at), .approved)
@@ -38,13 +73,15 @@ let approvalsHeldAskTests: [Test] = [
         try expectEqual(HeldAsk.shown(asked("ended"), now: at), .noPhone)
         try expectEqual(HeldAsk.shown(.noPhoneToAsk), .noPhone)
         try expectEqual(HeldAsk.shown(.viewOnly), .noPhone)
+        // Not askable: the can't-approve line, with no Ask again, as Windows and Linux draw it.
+        try expectEqual(HeldAsk.shown(.notAskable), .noPhone)
         try expect(!HeldAsk.asksAgain(.noPhone), "no phone, no Ask again")
         try expectEqual(HeldAsk.line(.noPhone, device: "P")?.key, "approval.device_can_not_approve_approve")
         // This Mac's own Cancel: the reply stays held, with no line, and Send asks again.
         try expectEqual(HeldAsk.shown(asked("cancelled"), now: at), .cancelled)
         try expect(HeldAsk.line(.cancelled, device: "P") == nil && HeldAsk.asksAgain(.cancelled), "cancelled")
         try expectEqual(HeldAsk.shown(.paused), .paused)
-        for refused in [AskRefused.askOpen, .notAskable, .unavailable, .other] {
+        for refused in [AskRefused.askOpen, .unavailable, .other] {
             try expectEqual(HeldAsk.shown(refused), .notTaken)
         }
         try expectEqual([HeldAsk.Shown.declined, .noAnswer, .notTaken].map(HeldAsk.asksAgain), [true, true, true])
@@ -75,6 +112,9 @@ let approvalsHeldAskTests: [Test] = [
         try expectEqual(AskStatus("cancelled"), .cancelled)
         try expect(AskStatus.cancelled.isOver, "a cancelled ask is over")
         try expectEqual(AskRefused(status: 403, body: Data(#"{"error":"no_phone_to_ask"}"#.utf8)), .noPhoneToAsk)
+        // A paused refusal names the phone it would have asked, cleaned as an ask's name is.
+        try expectEqual(Asked.phoneName(in: Data(#"{"error":"asks_paused","phone_name":"Sam\u200f's iPhone"}"#.utf8)), "Sam's iPhone")
+        try expect(Asked.phoneName(in: Data(#"{"error":"asks_paused"}"#.utf8)) == nil, "no name")
     },
     Test("Cancel is this Mac's signed POST to the ask's cancel route, with no body; KIFF's view after it must be the same ask", awaiting: {
         let session = Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: "dev_mac", approvalMode: "phone")
