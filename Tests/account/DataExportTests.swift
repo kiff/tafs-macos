@@ -51,10 +51,20 @@ let accountDataExportTests: [Test] = [
         // A size that isn't a whole number is left out, never the whole answer.
         try expectEqual(read(#"{"status":"ready","size":true,"url":"https://e.example/z"}"#).size, nil)
         try expectEqual(read(#"{"status":"ready","size":"12","url":"https://e.example/z"}"#).status, .ready)
+        // A size below zero is left out too, and the answer still reads ready.
+        try expectEqual(read(#"{"status":"ready","size":-1,"url":"https://e.example/z"}"#).size, nil)
+        try expectEqual(read(#"{"status":"ready","size":-1,"url":"https://e.example/z"}"#).status, .ready)
+        try expectEqual(read(#"{"status":"ready","size":0,"url":"https://e.example/z"}"#).size, 0)
         // An unknown status, or no object at all, is none.
         try expectEqual(read(#"{"status":"later"}"#).status, DataExport.Status.none)
         try expectEqual(read("[]").status, DataExport.Status.none)
         try expectEqual(read("").status, DataExport.Status.none)
+    },
+    Test("Ready with no usable size reads Ready, never a dangling separator, as on Android, Linux and Windows") {
+        let words = try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))
+        try expectEqual(DataExport.readyLine(size: nil, words: words), "Ready")
+        try expectEqual(DataExport.readyLine(size: "", words: words), "Ready")
+        try expectEqual(DataExport.readyLine(size: "12.4 MB", words: words), "Ready · 12.4 MB")
     },
     Test("the zip is named for the day of the click, in the Mac's zone, else today") {
         let paris = TimeZone(identifier: "Europe/Paris")!
