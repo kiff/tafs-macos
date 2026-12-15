@@ -82,6 +82,27 @@ let overviewHomeTests: [Test] = [
         try expectEqual(page.tafs[0].waiting, 2)
         try expectEqual(page.tafs[0].trouble, nil)
     }),
+    Test("the sidebar lists a taf by tafs cloud's relevant_now, else by the iPad's rule: waiting on the person, or run or changed in a day") {
+        func taf(_ json: String) throws -> Home.Taf { try AccountClient.decoder.decode(Home.Taf.self, from: Data(json.utf8)) }
+        let base = #""kiff_agent":"a","name":"A","state":"idle""#
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let waitingBase = #""kiff_agent":"a","name":"A","state":"waiting""#
+        // Which tafs the sidebar lists (the iPad's `relevantNow`): tafs cloud's word first, else the iPad's own rule.
+        let day: TimeInterval = 24 * 60 * 60
+        func iso(_ d: Date) -> String { ISO8601DateFormatter().string(from: d) }
+        try expect(try taf("{\(base),\"relevant_now\":true}").relevant(held: false, now: now), "tafs cloud says now")
+        try expect(!(try taf("{\(waitingBase),\"relevant_now\":false}").relevant(held: true, now: now)),
+                   "tafs cloud's no wins, as on every app")
+        let quiet = try taf("{\(base),\"last_run\":\"\(iso(now - 2 * day))\"}")
+        try expect(!quiet.relevant(held: false, now: now), "nothing in two days: on the Overview only")
+        try expect(quiet.relevant(held: true, now: now), "a call held for the person")
+        try expect(try taf("{\(waitingBase)}").relevant(held: false, now: now), "waiting on the person")
+        try expect(try taf("{\(base),\"last_run\":\"\(iso(now - day + 60))\"}").relevant(held: false, now: now), "ran within a day")
+        let changed = try taf("{\(base),\"last_change\":\"\(iso(now - 3600))\"}")
+        try expectEqual(changed.lastChange, now - 3600)
+        try expect(changed.relevant(held: false, now: now), "changed within a day")
+        try expect(try taf("{\(base),\"relevant_now\":\"yes\",\"last_change\":7}").relevantNow == nil, "a field of another shape is none")
+    },
     Test("now follows the state as the iPad's mapping; what went wrong is the work line, only when flagged", awaiting: {
         let page = try await cloud([(200, homePage)]).0.home()
         let words = try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))

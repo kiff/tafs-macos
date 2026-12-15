@@ -207,7 +207,16 @@ enum AppConnections {
             setupReadsAsk = (try? c.decodeIfPresent(SetupReadsAsk.self, forKey: .setupReadsAsk)) ?? nil
             // Each picked file by its id and title; one without an id is left out, never the grant. A list of another
             // shape is none.
-            struct File: Decodable { let id: String?; let title: String? }
+            struct File: Decodable {
+                let id: String?, title: String?
+                enum Keys: String, CodingKey { case id, title }
+                // Each read on its own: a title that isn't text is no title, so the file still shows, by its id.
+                init(from decoder: Decoder) throws {
+                    let c = try decoder.container(keyedBy: Keys.self)
+                    id = (try? c.decodeIfPresent(String.self, forKey: .id)) ?? nil
+                    title = (try? c.decodeIfPresent(String.self, forKey: .title)) ?? nil
+                }
+            }
             struct Item: Decodable { let value: File?; init(from decoder: Decoder) throws { value = try? File(from: decoder) } }
             picked = ((try? c.decodeIfPresent([Item].self, forKey: .picked)) ?? nil)?.compactMap { item in
                 guard let f = item.value, let id = f.id?.trimmingCharacters(in: .whitespacesAndNewlines), !id.isEmpty

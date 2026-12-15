@@ -339,6 +339,9 @@ let appConnectionsTests: [Test] = [
         try expectEqual(g.pickedLine(words), words.line("connect.picked.reaches", ["files": "Orders 2026, Stock list, f3, f4"]))
         try expect(try grant("[]").pickedLine(words) == nil, "nothing picked: no line")
         try expect(try grant(#""all""#).picked == nil, "a list of another shape is none, never the grant")
+        // A title that isn't text is no title: the file is shown by its id, as on the iPhone, Android, Windows and Linux.
+        let odd = try grant(#"[{"id":"f5","title":12},{"id":"f6","title":{"x":1}},{"id":7,"title":"No text id"}]"#)
+        try expectEqual(odd.picked ?? [], [AppConnections.Grant.Picked(id: "f5", title: "f5"), AppConnections.Grant.Picked(id: "f6", title: "f6")])
         let none = try JSONDecoder().decode(AppConnections.Grant.self, from: Data(#"{"id":"g","status":"connected","request":{"server":"s","agent":"a"}}"#.utf8))
         try expect(none.picked == nil && none.pickedLine(words) == nil, "a grant with no picked: no line")
     },

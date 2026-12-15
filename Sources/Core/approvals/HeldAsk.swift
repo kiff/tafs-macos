@@ -97,8 +97,15 @@ enum HeldAsk {
 
     /// "4:12": minutes and seconds left, never below 0:00.
     static func left(until end: Date, at now: Date) -> String {
-        let seconds = max(0, Int(end.timeIntervalSince(now).rounded(.down)))
-        return String(format: "%d:%02d", seconds / 60, seconds % 60)
+        clock(max(0, Int(end.timeIntervalSince(now).rounded(.down))))
+    }
+
+    /// A time left as a clock: m:ss, or h:mm:ss from an hour. The one formatter for every countdown on the Mac: an ask's
+    /// wait here, and a held call's time left in Needs you (`NeedsYouView.left`).
+    static func clock(_ seconds: Int) -> String {
+        seconds >= 3600
+            ? String(format: "%d:%02d:%02d", seconds / 3600, seconds % 3600 / 60, seconds % 60)
+            : String(format: "%d:%02d", seconds / 60, seconds % 60)
     }
 
     /// The ask's end as a date, read as `Asked.isTime` takes one.

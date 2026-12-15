@@ -45,6 +45,16 @@ let connectionsBrowserWaysTests: [Test] = [
         try expect(try way(#"{"way":"chrome","paired":false,"words":{"title":"Your Chrome","line":"L"}}"#).unpairedChrome, "none paired")
         try expect(!(try way(#"{"way":"chrome","paired":true,"words":{"title":"Your Chrome","line":"L"}}"#).unpairedChrome), "paired")
         try expect(!(try way(#"{"way":"chrome","words":{"title":"Your Chrome","line":"L"}}"#).unpairedChrome), "unsaid: the grants unread")
+        // Pair a Chrome on the card (Android's dead end, read back on 194): tafs cloud's no, or, unsaid, planque's list
+        // read empty. A list not read, or one with a Chrome, leads nowhere; the cloud browser's card never pairs.
+        let unsaid = try way(#"{"way":"chrome","words":{"title":"Your Chrome","line":"L"}}"#)
+        try expect(unsaid.leadsToPairing(chromesRead: 0), "unsaid, and planque lists none: Pair a Chrome")
+        try expect(!unsaid.leadsToPairing(chromesRead: nil), "unsaid, and the list not read: nothing claimed")
+        try expect(!unsaid.leadsToPairing(chromesRead: 1), "unsaid, and planque lists one")
+        try expect(try way(#"{"way":"chrome","paired":false,"words":{"title":"Your Chrome","line":"L"}}"#).leadsToPairing(chromesRead: nil), "tafs cloud's no")
+        try expect(!(try way(#"{"way":"chrome","paired":true,"words":{"title":"Your Chrome","line":"L"}}"#).leadsToPairing(chromesRead: 0)),
+                   "tafs cloud's yes wins over an empty list")
+        try expect(!(try way(#"{"way":"cloud","words":{"title":"Cloud","line":"L"}}"#).leadsToPairing(chromesRead: 0)), "the cloud browser")
     },
     Test("a route a site refused shows tafs cloud's words, never a switch to the owner's Chrome; one without a refusal is as before") {
         func browsing(_ extra: String) throws -> BrowserWays.Browsing {

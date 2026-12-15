@@ -19,6 +19,13 @@ enum BrowserWays {
         var notOffered: String? { way == "cloud" && available == false ? words.reason : nil }
         /// No Chrome is paired yet: the card leads to Account › Chrome to pair one.
         var unpairedChrome: Bool { way == "chrome" && paired == false }
+        /// Whether the Chrome card ends with Pair a Chrome, as Android's (read back on 194): tafs cloud says none is
+        /// paired, or, where it doesn't say, planque's list of this person's Chromes was read and holds none
+        /// (`chromesRead`: how many it listed; nil when it wasn't read).
+        func leadsToPairing(chromesRead: Int?) -> Bool {
+            guard way == "chrome" else { return false }
+            return paired.map { !$0 } ?? (chromesRead == 0)
+        }
 
         enum CodingKeys: String, CodingKey { case way, words, available, paired }
         init(from decoder: Decoder) throws {

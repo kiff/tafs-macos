@@ -232,7 +232,8 @@ struct AccountView: View {
             link(words("settings.devices.title")) { pages.append(.devices) }
             divider
             // Chrome, after Devices, as the iPad's: only once planque offers Chromes.
-            if let chrome, chrome.chromes != nil {
+            // Also when the list's first read failed: the page says why, with Try again, never no row at all.
+            if let chrome, chrome.chromes != nil || chrome.unread {
                 link(words("chrome.title")) { pages.append(.chrome) }
                 divider
             }

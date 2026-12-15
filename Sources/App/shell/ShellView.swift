@@ -18,6 +18,9 @@ struct ShellView: View {
     /// Whether a taf was shared with this person to use, not theirs to manage
     /// (`Access.sharedWithMe`): it's listed under Shared with you.
     var sharedWithMe: (Home.Taf) -> Bool = { _ in false }
+    /// Whether a taf is listed here now (`Home.Taf.relevant`), as the iPad's one sidebar (HomeSplitView.swift:336-338):
+    /// the rest are on the Overview, which lists them all.
+    var relevant: (Home.Taf) -> Bool = { _ in true }
     /// The tafs being set up, among the person's tafs as the iPad's sidebar lists them (HomeSplitView.swift:343-357):
     /// by name, with tafs cloud's Finish setting up line, and Discard for the person who started it (`discard`).
     var settingUp: [SettingUp] = []
@@ -102,7 +105,7 @@ struct ShellView: View {
                     // Theirs, then the ones shared with them, as the iPad's sidebar (HomeSplitView.swift:338-368):
                     // someone with only shared tafs sees just those.
                     // A taf being set up is among their own, by name, as the iPad's (HomeSplitView.swift:343-357).
-                    if !ownTafs.isEmpty || !settingUp.isEmpty || sharedTafs.isEmpty {
+                    if !ownTafs.isEmpty || !settingUp.isEmpty || tafs.isEmpty {
                         eyebrow(words("home.your_tafs"), color: Theme.soft)
                         if tafs.isEmpty, let line = noTafsLine {
                             Text(verbatim: line).font(.system(size: 13)).foregroundColor(Theme.soft)
@@ -226,10 +229,11 @@ struct ShellView: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    /// The person's own tafs, in the list's order.
-    private var ownTafs: [Home.Taf] { tafs.filter { !sharedWithMe($0) } }
-    /// The tafs shared with this person, in the list's order.
-    private var sharedTafs: [Home.Taf] { tafs.filter(sharedWithMe) }
+    /// The person's own tafs relevant now, in the list's order; the open taf stays listed while its page is open.
+    private var ownTafs: [Home.Taf] { listed.filter { !sharedWithMe($0) } }
+    /// The tafs shared with this person relevant now, in the list's order.
+    private var sharedTafs: [Home.Taf] { listed.filter(sharedWithMe) }
+    private var listed: [Home.Taf] { tafs.filter { relevant($0) || $0.kiffAgent == openTaf } }
 
     /// A taf's row: the open taf sits on the chosen row's grey, as on the iPad.
     private func tafButton(_ taf: Home.Taf) -> some View {

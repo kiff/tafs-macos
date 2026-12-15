@@ -1205,10 +1205,7 @@ struct NeedsYouView: View {
     static func left(until expires: Date, at date: Date, words: Words) -> String {
         let seconds = Int(expires.timeIntervalSince(date))
         guard seconds >= 1 else { return words("needs_you.expired") }
-        let time = seconds >= 3600
-            ? String(format: "%d:%02d:%02d", seconds / 3600, seconds % 3600 / 60, seconds % 60)
-            : String(format: "%d:%02d", seconds / 60, seconds % 60)
-        return words("needs_you.left", ["time": time])
+        return words("needs_you.left", ["time": HeldAsk.clock(seconds)])
     }
 }
 

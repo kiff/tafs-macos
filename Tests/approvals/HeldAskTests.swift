@@ -58,6 +58,12 @@ let approvalsHeldAskTests: [Test] = [
         try expect(!HeldAsk.noPurchase(read: false, binding: false, unreadable: true), "one that didn't read, alone")
         try expect(!HeldAsk.noPurchase(read: true, binding: true, unreadable: false), "as KIFF serves a readable one")
     },
+    Test("one clock for every countdown: m:ss, then h:mm:ss from an hour") {
+        try expectEqual(HeldAsk.clock(0), "0:00")
+        try expectEqual(HeldAsk.clock(486), "8:06")
+        try expectEqual(HeldAsk.clock(3599), "59:59")
+        try expectEqual(HeldAsk.clock(3725), "1:02:05")
+    },
     Test("the wait (M2) counts down to the ask's end, and reads as no answer once it's past, never as done") {
         try expectEqual(HeldAsk.shown(asked("open"), now: at), .waiting(left: "4:12"))
         try expectEqual(HeldAsk.shown(asked("open", ends: "2026-12-15T15:00:00.5Z"), now: at), .waiting(left: "0:00"))
