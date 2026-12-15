@@ -21,6 +21,15 @@ private func pathOf(_ url: String) -> String? {
 }
 
 let approvalsAsksTests: [Test] = [
+    Test("none of KIFF's 18 never-askable routes is ever asked: each needs a match in the askable seven, and none has one") {
+        try expectEqual(Asks.neverAskable.count, 18)
+        // Each route with an id or a version in its `{}`, as a request names it.
+        let filled = Asks.neverAskable.map { ($0.method, $0.path.replacingOccurrences(of: "{id}", with: "x_1").replacingOccurrences(of: "{subject}", with: "u_1")) }
+        for (method, path) in filled {
+            try expect(Ask.of(method: method, path: path, body: Data("{}".utf8)) == nil, "\(method) \(path) was asked")
+            try expect(Asks.askable(method: method, path: path) == nil, "\(method) \(path) is askable")
+        }
+    },
     Test("every act a phone draws is asked from this Mac exactly as the phone reads it, and nothing it never draws is") {
         let vector = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: ".shared/vectors/asks-act.json"))) as? [String: Any]
         let drawn = vector?["drawn"] as? [[String: Any]] ?? []
