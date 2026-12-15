@@ -400,8 +400,18 @@ enum Thread {
         var results: [RunResult] = []
         /// The taf's running list (`handling`, `more`), only while its block's switch is on: nil draws nothing.
         var handling: Handling? = nil
+        /// How the latest run ended when it finished with no answer while a call wasn't sent or its outcome isn't known
+        /// (`ended: {run, words}`, kiff/tafs docs/chat.md): tafs cloud's words, drawn as served as the chat's last line, and
+        /// only while the read has no `failed` and the taf isn't at work. Nil from a tafs cloud of before it.
+        var ended: Ended? = nil
 
-        enum Keys: String, CodingKey { case items, working, results, handling, more }
+        struct Ended: Equatable {
+            let run: String
+            let words: String
+        }
+
+        enum Keys: String, CodingKey { case items, working, results, handling, more, ended, failed }
+        enum EndedKeys: String, CodingKey { case run, words }
 
         init(items: [Item], working: Bool, results: [RunResult] = []) { self.items = items; self.working = working; self.results = results }
         /// A new conversation, before its first message: nothing to read yet.
@@ -430,7 +440,12 @@ enum Thread {
 
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: Keys.self)
-            working = ((try? c.decodeIfPresent(Bool.self, forKey: .working)) ?? nil) ?? false
+            // Coach's chat serves a flag; a taf's conversation serves the run at work (`{session, run}`) or null.
+            if let flag = (try? c.decodeIfPresent(Bool.self, forKey: .working)) ?? nil {
+                working = flag
+            } else {
+                working = c.contains(.working) && !((try? c.decodeNil(forKey: .working)) ?? true)
+            }
             // The ordered list must be there: an answer without it is unreadable.
             var list = try c.nestedUnkeyedContainer(forKey: .items)
             var items: [Item] = []
@@ -646,6 +661,14 @@ enum Thread {
                 }
                 let more = max(0, ((try? c.decodeIfPresent(Int.self, forKey: .more)) ?? nil) ?? 0)
                 handling = Handling(rows: rows, more: more)
+            }
+            // A run's end said in the thread: read leniently, and none while a run failed (`failed` served, not null) or
+            // the taf is at work.
+            let failedServed = c.contains(.failed) && !((try? c.decodeNil(forKey: .failed)) ?? false)
+            if !working, !failedServed, let e = try? c.nestedContainer(keyedBy: EndedKeys.self, forKey: .ended),
+               let run = DoorCase.line((try? e.decodeIfPresent(String.self, forKey: .run)) ?? nil),
+               let said = DoorCase.line((try? e.decodeIfPresent(String.self, forKey: .words)) ?? nil) {
+                ended = Ended(run: run, words: said)
             }
         }
 
