@@ -317,6 +317,11 @@ private struct ConnectionRow: View {
 
     /// planque's own row: the tafs that use it and its health, as sent.
     @ViewBuilder private var planqueLines: some View {
+        // The files it reaches, when only picked ones (read only: choosing them again is the phone's signed pair).
+        if let picked = grant.pickedLine(words) {
+            Text(verbatim: picked).font(.system(size: 13)).foregroundColor(Theme.soft)
+                .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("connect.picked")
+        }
         if let used = grant.usedBy, !used.isEmpty {
             Text(words.line("connect.apps.used_by", ["tafs": used.joined(separator: ", ")])).font(.system(size: 13)).foregroundColor(Theme.soft)
         }

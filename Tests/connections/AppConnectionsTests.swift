@@ -327,4 +327,19 @@ let appConnectionsTests: [Test] = [
             try expect(words.count("connect.clear_removed.title", 2) != "connect.clear_removed.title", "clear's title in \(language)")
         }
     },
+    Test("a grant's picked files are read leniently and drawn as one line, read only, a file with no title by its id; none picked, no line") {
+        func grant(_ picked: String) throws -> AppConnections.Grant {
+            let json = #"{"id":"g","status":"connected","request":{"server":"sheets.googleapis.com","agent":"a"},"picked":"# + picked + "}"
+            return try JSONDecoder().decode(AppConnections.Grant.self, from: Data(json.utf8))
+        }
+        let words = try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))
+        let g = try grant(#"[{"id":"f1","title":"Orders 2026"},{"id":"f2","title":"Stock\u202E list"},{"id":"","title":"No id"},{"id":"f3"},{"id":"f4","title":"  "},7]"#)
+        try expectEqual(g.picked ?? [], [AppConnections.Grant.Picked(id: "f1", title: "Orders 2026"), AppConnections.Grant.Picked(id: "f2", title: "Stock list"),
+                                          AppConnections.Grant.Picked(id: "f3", title: "f3"), AppConnections.Grant.Picked(id: "f4", title: "f4")])
+        try expectEqual(g.pickedLine(words), words.line("connect.picked.reaches", ["files": "Orders 2026, Stock list, f3, f4"]))
+        try expect(try grant("[]").pickedLine(words) == nil, "nothing picked: no line")
+        try expect(try grant(#""all""#).picked == nil, "a list of another shape is none, never the grant")
+        let none = try JSONDecoder().decode(AppConnections.Grant.self, from: Data(#"{"id":"g","status":"connected","request":{"server":"s","agent":"a"}}"#.utf8))
+        try expect(none.picked == nil && none.pickedLine(words) == nil, "a grant with no picked: no line")
+    },
 ]

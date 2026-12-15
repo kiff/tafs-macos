@@ -81,6 +81,15 @@ enum AppConnections {
         let agentName: String?
         /// The tafs that use it, by name, as planque sends them.
         let usedBy: [String]?
+        /// The files it may act on, when the owner picked them (`picked`, Google Sheets with only the sheets chosen in
+        /// Google's picker, planque docs): each by its title, as served and stripped again. Nil when planque sends none.
+        /// Read only here: changing them is a signed pair (`picking`, `picked`) that the phone approves.
+        var picked: [Picked]? = nil
+
+        struct Picked: Equatable, Identifiable {
+            let id: String
+            let title: String
+        }
         let health: Health?
         /// The actions that work for it now, as planque sends them; nil when it sends none.
         let actions: [Action]?
@@ -156,7 +165,7 @@ enum AppConnections {
         enum CodingKeys: String, CodingKey {
             case id, status, title, account, request, health, actions, entry, text, terms, digest, heldTools = "tools"
             case statusWords = "status_words", vendorName = "vendor", agentName = "agent_name", usedBy = "used_by", signedIn = "signed_in"
-            case setupReadsAsk = "setup_reads_ask"
+            case setupReadsAsk = "setup_reads_ask", picked
         }
         enum RequestKeys: String, CodingKey { case server, agent, connector, kind, tools }
 
@@ -196,6 +205,17 @@ enum AppConnections {
             terms = ((try? c.decodeIfPresent([String].self, forKey: .terms)) ?? nil).flatMap { $0.isEmpty ? nil : $0 }
             digest = text(.digest)
             setupReadsAsk = (try? c.decodeIfPresent(SetupReadsAsk.self, forKey: .setupReadsAsk)) ?? nil
+            // Each picked file by its id and title; one without an id is left out, never the grant. A list of another
+            // shape is none.
+            struct File: Decodable { let id: String?; let title: String? }
+            struct Item: Decodable { let value: File?; init(from decoder: Decoder) throws { value = try? File(from: decoder) } }
+            picked = ((try? c.decodeIfPresent([Item].self, forKey: .picked)) ?? nil)?.compactMap { item in
+                guard let f = item.value, let id = f.id?.trimmingCharacters(in: .whitespacesAndNewlines), !id.isEmpty
+                else { return nil }
+                // No title left: the file's id, as the iPhone's `shownTitle` and Windows' `ShownTitle`.
+                let t = (f.title.map(CallNames.visible) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                return Picked(id: id, title: t.isEmpty ? CallNames.visible(id) : t)
+            }
         }
 
         /// planque draws this connection's row: its health and its actions.
@@ -206,6 +226,12 @@ enum AppConnections {
             if let t = title?.trimmingCharacters(in: .whitespaces), !t.isEmpty { return t }
             if !throughProvider, let a = account?.trimmingCharacters(in: .whitespaces), !a.isEmpty { return a }
             return nil
+        }
+        /// The picked files' line ("Reaches only: …", `connect.picked.reaches`), as the iPhone's: the titles joined by ", ".
+        /// Nil when no file is picked.
+        func pickedLine(_ words: Words) -> String? {
+            guard let files = picked, !files.isEmpty else { return nil }
+            return words.line("connect.picked.reaches", ["files": files.map(\.title).joined(separator: ", ")])
         }
         var connected: Bool { status == "connected" }
         /// planque holds its sign-in and reads what the vendor offers, as the iPad's `listed`.
