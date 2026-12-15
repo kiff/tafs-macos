@@ -356,7 +356,10 @@ and carries one (`AppConnections.Grant.reask`, `CoachModel.reask(for:)`) draws S
 `AccountClient.setupReadsPreview`, `GET /v1/me/setup-reads/preview?grant=…&tool=…` with the tools sorted and no picks, read
 with the session and never signed, as a one-Card draft `reask:<grant>` at the re-ask's digest (`CoachModel.reaskDrafts`,
 read once per digest, gone at sign-out). It's drawn by kind with `ToolKindsSection(onPhone: true)`, so a tool KIFF doesn't
-know says `may_do.kind.unknown_why_phone`, and nothing offers "It only reads" here. A re-ask's approve is signed by the
+know just asks each time (`may_do.kind.unknown_why_write`), and nothing offers "It only reads" here. The line that says it can
+be said on the phone or the iPad (`may_do.kind.unknown_why_phone`) is held back, as on Windows and Linux, until an Android
+build and an iPhone/iPad build that approve a re-ask are both in customers' hands: until
+then it would point to an approval no phone people have can give. The key stays in the words for that day. A re-ask's approve is signed by the
 approval key, on the phone or the iPad, and this Mac signs nothing at planque but its enrolment (`PlanqueClient.routes`). So
 the card offers no Approve (`cardStepOffered` needs a draft), Approve's place says `approval.device_can_not_approve_approve`,
 and nothing is sent for it, as Windows draws it.

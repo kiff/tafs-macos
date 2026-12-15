@@ -121,8 +121,11 @@ enum ToolKinds {
 
     /// What a click on a row's mark says, as the iPad's: why KIFF guessed it, or that KIFF checked it for the app. None for
     /// an unmarked row, nor for a known one whose app isn't read yet: "Checked by KIFF for ." would say nothing.
-    /// `onPhone`: the approval is made on the phone or the iPad (a re-ask of Setup's reads, which this Mac doesn't approve),
-    /// so "It only reads" is said there, and the line says so (`may_do.kind.unknown_why_phone`).
+    /// `onPhone`: the approval is made on the phone or the iPad (a re-ask of Setup's reads, which this Mac doesn't approve).
+    /// The line that says "It only reads" can be said there (`may_do.kind.unknown_why_phone`) comes back only once an
+    /// Android build and an iPhone/iPad build that approve a re-ask are both in customers' hands, as on Windows and Linux
+    /// (`lines_on_phone`): until then it would point to an approval no phone people have can give, so such a row just asks
+    /// each time (`may_do.kind.unknown_why_write`). The key stays in the words for that day.
     static func why(_ row: ToolKindRow, app: String, _ words: Words, onPhone: Bool = false) -> String? {
         if row.markedRead { return nil }
         if row.sureness == .unknown || row.gateNotKnown { return unknownWhy(row, app: app, words, onPhone: onPhone) }
@@ -141,9 +144,9 @@ enum ToolKinds {
     static func unknownWhy(_ row: ToolKindRow, app: String, _ words: Words, onPhone: Bool = false) -> String? {
         switch row.gate {
         case .asks:
-            guard row.mayBeSaidToRead else { return words("may_do.kind.unknown_why_write") }
+            guard row.mayBeSaidToRead, !onPhone else { return words("may_do.kind.unknown_why_write") }
             let name = app.trimmingCharacters(in: .whitespacesAndNewlines)
-            return name.isEmpty ? nil : words(onPhone ? "may_do.kind.unknown_why_phone" : "may_do.kind.unknown_why", ["app": name])
+            return name.isEmpty ? nil : words("may_do.kind.unknown_why", ["app": name])
         case .closed: return words("may_do.kind.unknown_why_closed_write")
         case .unknown: return words("may_do.kind.unknown_why_hands_out")
         case .missing: return words("may_do.kind.unknown_why_gate_missing")

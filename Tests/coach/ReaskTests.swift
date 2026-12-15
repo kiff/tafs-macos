@@ -47,13 +47,18 @@ let coachReaskTests: [Test] = [
         try expectEqual(draft.cards?.count, 1)
         try expect(draft.drawable, "drawn from KIFF's lines")
     }),
-    Test("an unknown tool on a re-ask says it's said on the phone or the iPad, and planque's routes here are still enrolment only") {
+    Test("an unknown tool on a re-ask just asks each time until both phones approve a re-ask, and planque's routes here are still enrolment only") {
         let draft = try AccountClient.reaskDraft(grant: "g1", digest: "sha256:aa", card: Data(reaskCard.utf8))
         let rows = ToolKinds.rows(draft.cards ?? [])
         guard let unknown = rows.first(where: { $0.action == "wiki.page" }) else { throw KIFFError.unreadable }
         try expectEqual(unknown.sureness, .unknown)
         let words = try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))
-        try expectEqual(ToolKinds.why(unknown, app: "Wiki", words, onPhone: true), words("may_do.kind.unknown_why_phone", ["app": "Wiki"]))
+        // Until both phones approve a re-ask, the line doesn't point to one: it just asks each time, as on Windows and Linux.
+        try expectEqual(ToolKinds.why(unknown, app: "Wiki", words, onPhone: true), words("may_do.kind.unknown_why_write"))
+        try expect(ToolKinds.why(unknown, app: "Wiki", words, onPhone: true) != words("may_do.kind.unknown_why_phone", ["app": "Wiki"]),
+                   "the phone line is held back")
+        // On this Mac's own approval the line is unchanged.
+        try expectEqual(ToolKinds.why(unknown, app: "Wiki", words), words("may_do.kind.unknown_why", ["app": "Wiki"]))
         try expect(ToolKinds.why(unknown, app: "Wiki", words, onPhone: true) != ToolKinds.why(unknown, app: "Wiki", words), "not the line that offers it here")
         // This Mac signs nothing at planque but its enrolment, so a re-ask's approve can't be sent from here.
         try expectEqual(PlanqueClient.routes, ["enrolment"])
