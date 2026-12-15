@@ -400,6 +400,9 @@ enum Thread {
         var results: [RunResult] = []
         /// The taf's running list (`handling`, `more`), only while its block's switch is on: nil draws nothing.
         var handling: Handling? = nil
+        /// The running list's count and tafs cloud's line for it (`handling_count`): the chat's one line, which opens the
+        /// full page (`HandlingPage`). Nil when it sends none, or one that isn't a count.
+        var handlingCount: HandlingCount? = nil
         /// How the latest run ended when it finished with no answer while a call wasn't sent or its outcome isn't known
         /// (`ended: {run, words}`, kiff/tafs docs/chat.md): tafs cloud's words, drawn as served as the chat's last line, and
         /// only while the read has no `failed` and the taf isn't at work. Nil from a tafs cloud of before it.
@@ -410,7 +413,7 @@ enum Thread {
             let words: String
         }
 
-        enum Keys: String, CodingKey { case items, working, results, handling, more, ended, failed }
+        enum Keys: String, CodingKey { case items, working, results, handling, more, ended, failed, handlingCount = "handling_count" }
         enum EndedKeys: String, CodingKey { case run, words }
 
         init(items: [Item], working: Bool, results: [RunResult] = []) { self.items = items; self.working = working; self.results = results }
@@ -662,6 +665,7 @@ enum Thread {
                 let more = max(0, ((try? c.decodeIfPresent(Int.self, forKey: .more)) ?? nil) ?? 0)
                 handling = Handling(rows: rows, more: more)
             }
+            handlingCount = ((try? c.decodeIfPresent(HandlingCount.Lenient.self, forKey: .handlingCount)) ?? nil)?.value
             // A run's end said in the thread: read leniently, and none while a run failed (`failed` served, not null) or
             // the taf is at work.
             let failedServed = c.contains(.failed) && !((try? c.decodeNil(forKey: .failed)) ?? false)

@@ -784,6 +784,12 @@ final class CoachModel: ObservableObject {
         return try await client.doorCase(taf, case: id)
     }
 
+    /// One page of a taf's running list (`HandlingPage`): the first with no cursor, then each `next`.
+    func handlingPage(taf: String, cursor: String?) async throws -> HandlingPage {
+        let client = cloud
+        return try await client.handlingPage(taf, cursor: cursor)
+    }
+
     /// A taf's live dial, for an app event card's stop: read only, since approving the event is the phone's.
     func knob(taf: String) async throws -> Knob {
         let client = cloud
@@ -1565,6 +1571,22 @@ struct CoachView: View {
     @State private var versionsShown: CoachVersions?
     /// A case the running list opened, drawn whole as its record (read only).
     @State private var handledCase: DoorCase?
+    /// The running list's full page, open for this taf.
+    @State private var handlingPage: HandlingPageShown?
+    struct HandlingPageShown: Identifiable { let taf: String; var id: String { taf } }
+
+    /// Opens a case of the running list, from the chat's block or its full page: its record, read only; why when it can't.
+    private func openHandledCase(taf: String, id: String) {
+        Task {
+            do {
+                handledCase = try await model.doorCase(taf: taf, case: id)
+                handledError = nil
+            } catch is CancellationError {
+            } catch {
+                handledError = NeedsYouModel.why(error)
+            }
+        }
+    }
     /// Why the case a running-list row named couldn't be read, as Doors says it (`NeedsYouModel.why`); nil once one opens.
     @State private var handledError: String?
     /// The answered approvals opened again from their folded line, by card key.
@@ -1799,19 +1821,13 @@ struct CoachView: View {
                     Text(words.line("coach.conversation_not_loaded", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
                     Button(words.line("common.try_again")) { Task { await model.load() } }
                 case .loaded(let chat, let page):
+                    // The running list's one line, tafs cloud's words whole: it opens the full page, grouped and paged.
+                    if let count = page.handlingCount, count.open > 0, let line = count.line {
+                        HandlingLine(line: line) { handlingPage = HandlingPageShown(taf: chat.id) }
+                    }
                     // The taf's running list, its own block: drawn only when tafs cloud serves it (its switch on).
                     if let handling = page.handling, !handling.isEmpty {
-                        HandlingBlock(handling: handling, open: { id in
-                            Task {
-                                do {
-                                    handledCase = try await model.doorCase(taf: chat.id, case: id)
-                                    handledError = nil
-                                } catch is CancellationError {
-                                } catch {
-                                    handledError = NeedsYouModel.why(error)
-                                }
-                            }
-                        })
+                        HandlingBlock(handling: handling, open: { id in openHandledCase(taf: chat.id, id: id) })
                         if let handledError {
                             Text(verbatim: handledError).font(.system(size: 12)).foregroundColor(Theme.no)
                                 .accessibilityIdentifier("handling.error")
@@ -1942,6 +1958,12 @@ struct CoachView: View {
         // A new version's See version: that taf's Versions, as the iPad's `VersionsScreen`.
         .sheet(item: $versionsShown) { shown in
             VersionsView(model: shown.model) { versionsShown = nil }.environment(\.words, words)
+        }
+        // The running list's full page: a case's row closes it and opens that case's record.
+        .sheet(item: $handlingPage) { shown in
+            HandlingPageView(read: { [model] cursor in try await model.handlingPage(taf: shown.taf, cursor: cursor) },
+                             openCase: { openHandledCase(taf: shown.taf, id: $0) }, close: { handlingPage = nil })
+                .environment(\.words, words)
         }
         // A case the running list opened: its record, read only, as Doors draws it.
         .sheet(item: $handledCase) { thread in

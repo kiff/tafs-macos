@@ -87,12 +87,71 @@ struct HandlingCount: Equatable {
     /// nil when it sends none.
     var line: String? = nil
 
-    /// The count from a conversation read; nil when tafs cloud sends none, or one that isn't a count.
+    /// The count from a conversation read; nil when tafs cloud sends none, or one that isn't a count. Read with the
+    /// decoder, not JSONSerialization, so a `true` is never a count of one on any platform.
     static func read(_ body: Data) -> HandlingCount? {
-        guard let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any],
-              let count = object["handling_count"] as? [String: Any],
-              let open = count["open"] as? Int, let needYou = count["need_you"] as? Int,
-              open >= 0, needYou >= 0, needYou <= open else { return nil }
-        return HandlingCount(open: open, needYou: needYou, line: DoorCase.line(count["line"] as? String))
+        struct Body: Decodable {
+            let count: Lenient?
+            enum CodingKeys: String, CodingKey { case count = "handling_count" }
+        }
+        return ((try? JSONDecoder().decode(Body.self, from: body))?.count)?.value
+    }
+
+    /// `handling_count` read leniently: whole numbers only, need-you no more than open; else nil, never a failed read.
+    struct Lenient: Decodable {
+        let value: HandlingCount?
+        enum CodingKeys: String, CodingKey { case open, needYou = "need_you", line }
+        init(from decoder: Decoder) throws {
+            guard let c = try? decoder.container(keyedBy: CodingKeys.self),
+                  let open = try? c.decode(Int.self, forKey: .open), let needYou = try? c.decode(Int.self, forKey: .needYou),
+                  open >= 0, needYou >= 0, needYou <= open else { value = nil; return }
+            value = HandlingCount(open: open, needYou: needYou,
+                                  line: DoorCase.line((try? c.decodeIfPresent(String.self, forKey: .line)) ?? nil))
+        }
+    }
+}
+
+extension CloudClient {
+    /// One page of a taf's running list (`GET /v1/tafs/{id}/handling`): the first with no cursor, then each `next`. A body
+    /// that isn't a page is unreadable, never an empty list.
+    func handlingPage(_ taf: String, cursor: String? = nil) async throws -> HandlingPage {
+        let body = try await read(HandlingPage.path(taf: taf, cursor: cursor), saying: true)
+        guard let page = HandlingPage.read(body) else { throw KIFFError.unreadable }
+        return page
+    }
+}
+
+/// The full page as the person scrolls it: the first page, then each next one joined in place (`appending`). A page that
+/// can't be read says why with Try again, the first or a later one, and keeps what was shown; a read already under way
+/// isn't asked twice.
+struct HandlingPaging: Equatable {
+    private(set) var page: HandlingPage?
+    /// Why the last read failed, in the shared words; nil after a read that worked.
+    private(set) var problem: String?
+    private(set) var loading = false
+
+    /// Whether a next page is there to ask for: the last read gave a cursor, and none is under way.
+    var canGoOn: Bool { !loading && (page == nil || page?.next != nil) }
+
+    /// The cursor the next read asks with: none for the first page. Nil when there's nothing to ask (`canGoOn`).
+    mutating func begin() -> String?? {
+        guard canGoOn else { return nil }
+        loading = true
+        return .some(page?.next)
+    }
+
+    mutating func finish(_ read: Result<HandlingPage, Error>, why: (Error) -> String) {
+        loading = false
+        switch read {
+        case .success(let later):
+            page = page.map { $0.appending(later) } ?? later
+            problem = nil
+        case .failure(let error):
+            problem = why(error)
+        }
+    }
+
+    static func == (a: HandlingPaging, b: HandlingPaging) -> Bool {
+        a.page == b.page && a.problem == b.problem && a.loading == b.loading
     }
 }

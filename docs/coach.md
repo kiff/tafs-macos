@@ -142,6 +142,13 @@ read from `component`, and the card's key, its chat and tafs cloud's answer from
   `chat.handling.more`. A case with no `door` yet draws its line alone. A case's row opens its record, read only
   (`HandlingBlock`); a run's opens nothing. A row without an id, a known kind or its line is left out; an unreadable
   list is none.
+- **The running list's line and full page** (kiff/tafs docs/chat.md › The full page), as the iPhone's: above the block,
+  tafs cloud's `handling_count.line` written whole ("Handling 11 · 2 need you"), drawn only when it sends one with
+  something open (`HandlingLine`). A click opens the full page (`HandlingPageView`, `GET /v1/tafs/{id}/handling`):
+  tafs cloud's groups and titles in order, Needs you first, each row as the block draws it, and the next page read as
+  the end is reached, joined in place with no row twice (`HandlingPaging`). A page that can't be read, the first or a
+  later one, says why with Try again and keeps what was shown. A case's row closes the page and opens its record. The
+  count is read with the decoder, so a `true` is never a count of one.
 - **Coach's words are read as the iPad's `MarkdownText` reads them**, so no mark shows as
   written (`Rich`): bold, italic, inline code, headings, bulleted and numbered items. **A link
   is drawn as its label only, and an image as its words: nothing leads anywhere.** HTML and a

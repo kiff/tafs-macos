@@ -55,6 +55,31 @@ let coachHandlingPageTests: [Test] = [
         try expectEqual(rows[0].open?.opens(in: "t_1"), true)
         try expectEqual(rows[0].open?.opens(in: "t_9"), false)
     },
+    Test("the full page as scrolled: the first page, each next one joined, a failed read says why and keeps what was shown") {
+        func page(_ json: String) throws -> HandlingPage {
+            guard let p = HandlingPage.read(Data(json.utf8)) else { throw Failure(description: "page") }
+            return p
+        }
+        let first = try page(#"{"groups":[{"group":"need_you","title":"Needs you","items":[{"item":"c1","kind":"case","state":"waiting_on_you","line":"Needs you","door":"email","open":{"screen":"case","taf":"t","case":"c1"}}]}],"next":"n 2"}"#)
+        let second = try page(#"{"groups":[{"group":"today","title":"Today","items":[{"item":"r1","kind":"run","state":"working","line":"Working"}]}]}"#)
+        var paging = HandlingPaging()
+        guard case .some(.none) = paging.begin() else { throw Failure(description: "the first page asks with no cursor") }
+        try expect(paging.begin() == nil, "a read under way isn't asked twice")
+        paging.finish(.failure(KIFFError.unreadable), why: { _ in "Couldn't read it" })
+        try expectEqual(paging.problem, "Couldn't read it")
+        try expect(paging.page == nil && paging.canGoOn, "the first page failed: Try again asks it again")
+        _ = paging.begin()
+        paging.finish(.success(first), why: { _ in "" })
+        try expect(paging.problem == nil, "a read that worked clears why")
+        guard case .some(.some("n 2")) = paging.begin() else { throw Failure(description: "the next page asks with its cursor") }
+        paging.finish(.failure(KIFFError.unreadable), why: { _ in "Couldn't read more" })
+        try expectEqual(paging.page, first)
+        try expectEqual(paging.problem, "Couldn't read more")
+        guard case .some(.some("n 2")) = paging.begin() else { throw Failure(description: "Try again asks the same page") }
+        paging.finish(.success(second), why: { _ in "" })
+        try expectEqual(paging.page?.sections.map(\.title), ["Needs you", "Today"])
+        try expect(!paging.canGoOn && paging.begin() == nil, "the last page: nothing more to ask")
+    },
     Test("the chat's count: open and need-you from handling_count, nil when tafs cloud sends none") {
         try expectEqual(HandlingCount.read(Data(#"{"handling_count":{"open":11,"need_you":2}}"#.utf8)), HandlingCount(open: 11, needYou: 2))
         try expectEqual(HandlingCount.read(Data(#"{"handling_count":{"open":11,"need_you":2,"line":"Handling 11 · 2 need you"}}"#.utf8))?.line,
@@ -62,5 +87,15 @@ let coachHandlingPageTests: [Test] = [
         try expect(HandlingCount.read(Data(#"{"handling":[]}"#.utf8)) == nil, "none sent")
         try expect(HandlingCount.read(Data(#"{"handling_count":{"open":-1,"need_you":2}}"#.utf8)) == nil, "not a count")
         try expect(HandlingCount.read(Data(#"{"handling_count":{"open":1,"need_you":2}}"#.utf8)) == nil, "more need you than open")
+        // A true isn't a count of one, nor a float a count: only whole numbers.
+        try expect(HandlingCount.read(Data(#"{"handling_count":{"open":true,"need_you":0}}"#.utf8)) == nil, "true isn't 1")
+        try expect(HandlingCount.read(Data(#"{"handling_count":{"open":3,"need_you":false}}"#.utf8)) == nil, "false isn't 0")
+        try expect(HandlingCount.read(Data(#"{"handling_count":{"open":2.5,"need_you":0}}"#.utf8)) == nil, "not whole")
+        try expect(HandlingCount.read(Data(#"{"handling_count":{"open":3,"need_you":1,"line":7}}"#.utf8))?.line == nil, "a line that isn't words")
+        // The chat's read carries it too, as the line's source.
+        let chat = try JSONDecoder().decode(Thread.Page.self, from: Data(#"{"items":[],"working":false,"handling_count":{"open":11,"need_you":2,"line":"Handling 11 · 2 need you"}}"#.utf8))
+        try expectEqual(chat.handlingCount, HandlingCount(open: 11, needYou: 2, line: "Handling 11 · 2 need you"))
+        let none = try JSONDecoder().decode(Thread.Page.self, from: Data(#"{"items":[],"working":false,"handling_count":{"open":true,"need_you":0}}"#.utf8))
+        try expect(none.handlingCount == nil, "a count that isn't one leaves the line out, never the chat")
     },
 ]
