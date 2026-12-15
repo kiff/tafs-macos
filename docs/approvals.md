@@ -490,9 +490,20 @@ the ask grants nothing, so the device key signs it with nothing asked of the per
 ask's own bytes (`Signing.header`, in the app).
 
 - **Only KIFF's askable acts** (`Asks.askableRoutes`, KIFF's `asks.Askable`): a draft confirmed, a Card issued or
-  widened, and tafs cloud's switch, go-back, live and trial install. Every route KIFF never lets an ask name
-  (`Asks.neverAskable`, all 18) is refused here too. This Mac asks four: a draft confirmed (`KeyAct.confirmDraft`,
-  `.confirmTrial`, `.confirmDraftKinds`), a version made live (`.installVersion`), and a trial installed by its route.
+  widened, tafs cloud's switch, go-back, live and trial install, and a held call's Approve once. Every route KIFF never
+  lets an ask name (`Asks.neverAskable`, all 21, a held call's Change Card, Allow and read among them) is refused here
+  too. This Mac asks five: a draft confirmed (`KeyAct.confirmDraft`, `.confirmTrial`, `.confirmDraftKinds`), a version
+  made live (`.installVersion`), a trial installed by its route, and a held call's Approve once (`Ask.approveOnce`).
+- **A held call's Approve once is asked with no body** (`Asks.noBody`; the design for approving from a computer, §1):
+  `{"method":"POST","url":"…/card-exceptions/{id}/approve-once","body":""}`. The phone reads the held call itself, by
+  its id, and signs its own answer, so the ask names the hold and nothing of it; any body isn't asked.
+- **The card, while it waits and after** (`HeldAsk`, Needs you on a Mac with no key here): Approve once asks the phone.
+  While the ask waits, "Sent to {phone}" (KIFF's `phone_name`, cleaned and capped at 64; with none, "A device"), the time
+  left from KIFF's end, read on for 30 seconds past it so a late answer from the phone still shows,
+  drawn each second, and Cancel (`AsksClient.cancel`, `POST /v1/me/asks/{id}/cancel`, signed, no body, a miss toward the
+  pause). Once over, its line: approved (the list is read again), declined or no answer with Ask again,
+  `ended`, `403 no_phone_to_ask` or `400 not_askable` as "This device can't approve", with no Ask again; paused, naming the phone from the refusal's `phone_name`, with no Ask again; and nothing new after this
+  Mac's own Cancel. An ask still read as open past its end is no answer, never done.
 - **Only what the phone draws** (`.shared/vectors/asks-act.json`): a plain path under `/v1/` with no `%`, query,
   fragment, empty, `.` or `..` segment; ids of 1 to 128 URL-safe characters (`~` written as itself, as the acts'
   escaping keeps it); a version a positive whole number written plainly, at most 2147483647.

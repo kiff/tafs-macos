@@ -337,6 +337,8 @@ struct OverviewView: View {
     /// "Say it in your own words" still leading to Coach.
     @ViewBuilder private var noTaf: some View {
         if let recipes = model.recipes, recipes.homeListsRecipes {
+            // A first taf to try leads the list, above tafs cloud's line and the jobs.
+            firstTaf
             HomeRecipesView(recipes: recipes, ownWords: mayUseCoach ? ownWords : nil, canHand: mayUseCoach, hand: hand, sampleLabel: model.gallery?.sampleLabel)
         } else {
             // Board 2, no tafs yet (docs/window.md › Illustrations), above the empty line.
@@ -362,7 +364,6 @@ struct OverviewView: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.panel))
-        firstTaf
         HStack(spacing: 12) {
             Button(words.line("coach.ask"), action: ownWords).buttonStyle(PrimaryButtonStyle()).frame(maxWidth: 260)
             Button(words.line("onboarding.how_it_works")) { showingHowItWorks = true }.buttonStyle(OutlineButtonStyle()).frame(maxWidth: 260)
@@ -373,10 +374,10 @@ struct OverviewView: View {
     }
 
     /// A first taf to try (first run v2): tafs cloud's first proved job in this person's language, its title and line as
-    /// served, and Set it up with Coach, which puts its words in Coach's box to edit and send. None served, or no Coach
-    /// for this person: nothing here.
+    /// served, and Set it up with Coach, which puts its words in Coach's box to edit and send. It leads Home's list, only
+    /// while Home lists the jobs. None served, the list not shown, or no Coach for this person: nothing here.
     @ViewBuilder private var firstTaf: some View {
-        if mayUseCoach, let first = model.recipes?.homeFirstTaf {
+        if mayUseCoach, let first = model.recipes?.homeFirstTafCard {
             VStack(alignment: .leading, spacing: 8) {
                 Eyebrow(text: words.line("home.first_taf_try"))
                 Text(verbatim: words.served(first.title)).font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.ink)

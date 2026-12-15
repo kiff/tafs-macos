@@ -7,7 +7,7 @@ import Foundation
 /// person, over `POST /v1/me/asks` (`Signing.header`, in the app).
 ///
 /// Only an act KIFF lists as askable is ever asked (`Asks.askable`: confirming a draft, issuing or widening a Card,
-/// and tafs cloud's switch, go-back, live and trial install), and every route KIFF never lets an ask name is refused
+/// and tafs cloud's switch, go-back, live and trial install, and a held call's Approve once), and every route KIFF never lets an ask name is refused
 /// here too (`Asks.neverAskable`). The routes, the ids and the versions are the ones every phone draws
 /// (`.shared/vectors/asks-act.json`), as tafs-linux's and tafs-windows's `asks` read them. This Mac has acts for
 /// four of KIFF's seven: a draft confirmed (`KeyAct.confirmDraft`, `.confirmTrial`, `.confirmDraftKinds`), a
@@ -44,7 +44,15 @@ enum Asks {
         Route(service: .tafs, method: "POST", path: "/v1/tafs/{taf}/versions/{n}/go-back"),
         Route(service: .tafs, method: "POST", path: "/v1/tafs/{taf}/versions/{n}/live"),
         Route(service: .tafs, method: "POST", path: "/v1/tafs/{taf}/trial/install"),
+        Route(service: .kiff, method: "POST", path: approveOnce),
     ]
+
+    /// A held call's Approve once: askable with no body. The phone reads the hold itself, by its id, and signs its own
+    /// answer, so the ask names the hold and nothing of it (the design for approving from a computer, §1).
+    static let approveOnce = "/v1/me/card-exceptions/{id}/" + Answer.approveOnce.rawValue
+
+    /// Askable routes whose ask carries no body: KIFF refuses one that does.
+    static let noBody: [Route] = [Route(service: .kiff, method: "POST", path: approveOnce)]
 
     /// KIFF's `asks.NeverAskable`: routes no ask names, whatever `askableRoutes` says.
     static let neverAskable: [Route] = [
@@ -66,6 +74,11 @@ enum Asks {
         Route(service: .tafs, method: "POST", path: "/v1/account/delete"),
         Route(service: .kiff, method: "POST", path: path),
         Route(service: .kiff, method: "POST", path: "/v1/me/asks/{id}/decline"),
+        // A held call's other answers widen a Card, which a draft's confirm asks with its own frame; reading it is
+        // the phone's own.
+        Route(service: .kiff, method: "POST", path: "/v1/me/card-exceptions/{id}/change-card"),
+        Route(service: .kiff, method: "POST", path: "/v1/me/card-exceptions/{id}/allow-draft"),
+        Route(service: .kiff, method: "GET", path: "/v1/me/card-exceptions/{id}"),
     ]
 
     /// An id as the phone reads one: 1 to 128 URL-safe characters (letters, digits, `.`, `_`, `~`, `-`).
@@ -140,11 +153,18 @@ struct Ask: Equatable {
     /// longer than `Asks.maxAsk`.
     static func of(method: String, path: String, body: Data) -> Ask? {
         guard let service = Asks.askable(method: method, path: path), body.count <= Asks.maxBody,
-              let text = String(data: body, encoding: .utf8) else { return nil }
+              let text = String(data: body, encoding: .utf8),
+              body.isEmpty || !Asks.noBody.contains(where: { $0.method == method && Asks.matches($0.path, path) })
+        else { return nil }
         let wire = "{\"method\":" + Asks.quoted(method) + ",\"url\":" + Asks.quoted("https://\(service.host)\(path)")
             + ",\"body\":" + Asks.quoted(text) + "}"
         let bytes = Data(wire.utf8)
         return bytes.count <= Asks.maxAsk ? Ask(body: bytes) : nil
+    }
+
+    /// The ask for a held call's Approve once, by the hold's id: nil for an id the phone wouldn't read.
+    static func approveOnce(heldID: String) -> Ask? {
+        of(method: "POST", path: Asks.approveOnce.replacingOccurrences(of: "{id}", with: heldID), body: Data())
     }
 
     /// The ask for an act, its request as the act would send it: nil for an act KIFF won't take as an ask.
@@ -170,6 +190,8 @@ enum AskStatus: Equatable {
     case expired
     /// Ended without the phone's answer (the phone removed, the act gone).
     case ended
+    /// This computer cancelled it (`AsksClient.cancel`): nothing was sent, and it counts as a miss.
+    case cancelled
     /// A word this app doesn't know: shown as not known, never as done, and still waited on until the ask's end.
     case notKnown
 
@@ -180,6 +202,7 @@ enum AskStatus: Equatable {
         case "declined": self = .declined
         case "expired": self = .expired
         case "ended": self = .ended
+        case "cancelled": self = .cancelled
         default: self = .notKnown
         }
     }
@@ -194,6 +217,12 @@ struct Asked: Equatable {
     let id: String
     let status: AskStatus
     let expiresAt: String
+    /// The name of the phone the ask waits on, as Devices lists it (KIFF's `phone_name`), cleaned and capped as a
+    /// device's name is drawn; nil when KIFF names none.
+    var phoneName: String? = nil
+
+    /// The most of a phone's name drawn, as for a computer's name on the phone.
+    static let maxPhoneName = 64
 
     /// The ask's id, status and end, as KIFF said them. No id, no status or no end (a time) isn't KIFF's answer: KIFF
     /// always says when an ask ends, and a wait with no end would never stop.
@@ -202,7 +231,17 @@ struct Asked: Equatable {
         func text(_ key: String) -> String? { (object[key] as? String).flatMap { $0.isEmpty ? nil : $0 } }
         guard let id = text("id"), let status = text("status"), let end = text("expires_at"),
               Asked.isTime(end) else { return nil }
-        return Asked(id: id, status: AskStatus(status), expiresAt: end)
+        return Asked(id: id, status: AskStatus(status), expiresAt: end, phoneName: name(object["phone_name"]))
+    }
+
+    /// The phone KIFF names in a body (an ask, or a refusal such as `asks_paused`), cleaned and capped; nil for none.
+    static func phoneName(in body: Data) -> String? {
+        name(((try? JSONSerialization.jsonObject(with: body)) as? [String: Any])?["phone_name"])
+    }
+
+    private static func name(_ value: Any?) -> String? {
+        (value as? String).map { String(CallNames.visible($0).prefix(maxPhoneName)) }
+            .flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
     }
 
     /// An RFC 3339 time, as KIFF's Go writes one and RFC 3339 allows: `T`, `t` or a space between date and time, 0 to
@@ -257,6 +296,8 @@ enum AskRefused: Equatable {
     case notAskable
     /// `503 ask_unavailable`: try again.
     case unavailable
+    /// `403 no_phone_to_ask`: no phone approved this computer's pairing, or it was removed.
+    case noPhoneToAsk
     /// Anything else.
     case other
 
@@ -266,6 +307,7 @@ enum AskRefused: Equatable {
         case (409, "ask_open"): self = .askOpen
         case (403, "asks_paused"): self = .paused
         case (403, "view_only"): self = .viewOnly
+        case (403, "no_phone_to_ask"): self = .noPhoneToAsk
         case (400, "not_askable"): self = .notAskable
         case (503, _): self = .unavailable
         default: self = .other
@@ -277,8 +319,8 @@ enum AskRefused: Equatable {
 enum AskSent: Equatable {
     /// KIFF took it: the phone has it, and this Mac waits on it (`AsksClient.check`).
     case asked(Asked)
-    /// KIFF didn't take it, and why.
-    case refused(AskRefused)
+    /// KIFF didn't take it, and why; with the phone KIFF names in the refusal, if any (`asks_paused` names it).
+    case refused(AskRefused, phoneName: String? = nil)
     /// Nothing sent: this session may not ask, or the act isn't one a phone is asked for.
     case notAsked
     /// KIFF's `401`: the session ended.
@@ -319,7 +361,24 @@ struct AsksClient {
         case 200...299:
             guard let asked = Asked.read(body), asked.path != nil else { return .unexpected }
             return .asked(asked)
-        default: return .refused(AskRefused(status: status, body: body))
+        default: return .refused(AskRefused(status: status, body: body), phoneName: Asked.phoneName(in: body))
+        }
+    }
+
+    /// Withdraws `asked`, which this Mac made: `POST /v1/me/asks/{id}/cancel`, no body, signed by the device key as the
+    /// ask was. KIFF counts it as a miss, and refuses a phone's answer that lands after it. Its answer is the ask's view,
+    /// `cancelled`; another ask's, or a refusal (another device's `404`, `409 ask_not_open`), is no answer.
+    func cancel(_ asked: Asked, sign: (Data) throws -> String) async throws -> AskChecked {
+        guard let path = asked.path else { return .unexpected }
+        let (status, body) = try await transport.send(HTTPRequest(method: "POST", path: "\(path)/cancel", headers: [
+            "Authorization": "Bearer \(session.accessToken)", "KIFF-Device-Signature": try sign(Data()),
+        ], body: Data()))
+        switch status {
+        case 401: return .signedOut
+        case 200...299:
+            guard let now = Asked.read(body), now.id == asked.id else { return .unexpected }
+            return .now(now)
+        default: return .unexpected
         }
     }
 

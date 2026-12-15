@@ -511,6 +511,93 @@ final class NeedsYouModel: ObservableObject {
         }
     }
 
+    // MARK: Approve once, asked of the phone (the design for approving from a computer: M1-M3)
+
+    /// An ask on one held call's card: KIFF's view of it once taken, and what the card shows.
+    struct PhoneAsk: Equatable {
+        var asked: Asked?
+        var shown: HeldAsk.Shown
+        /// The phone KIFF named in a refusal (a paused one), when no ask was taken.
+        var phoneName: String? = nil
+    }
+
+    /// The asks on held calls' cards, by the call's id.
+    @Published private(set) var phoneAsks: [String: PhoneAsk] = [:]
+    /// Whether this session asks its phone (KIFF's `phone`, from Account's `me`), set by the window.
+    var mayAskPhone: () -> Bool = { false }
+    /// How often an open ask is read again.
+    nonisolated static let askReadEvery: UInt64 = 3_000_000_000
+    private var askWatches: [String: Task<Void, Never>] = [:]
+
+    /// Whether this card offers Approve once by asking the phone: a Mac with no key here, on a session that asks its
+    /// phone, for a call the phone can approve whole, with no ask waiting on it.
+    func offersAsk(_ call: HeldCall) -> Bool {
+        route == .phoneOrPasskey && answerWithKey == nil && account.sign != nil
+            && HeldAsk.offers(call, mayAsk: mayAskPhone()) && phoneAsks[call.id].map { HeldAsk.asksAgain($0.shown) } ?? true
+    }
+
+    /// Asks the phone to approve `call` once: the ask names the hold and nothing of it, signed by the device key with
+    /// nothing asked of the person (`Ask.approveOnce`). The card then waits on it (M2).
+    func askPhone(_ call: HeldCall) async {
+        guard offersAsk(call), let sign = account.sign, answering == nil else { return }
+        answering = call.id
+        defer { answering = nil }
+        let client = AsksClient(transport: account.transport, session: account.session)
+        let sent = try? await client.send(Ask.approveOnce(heldID: call.id), hasDeviceKey: true) { body in
+            try sign(HTTPRequest(method: "POST", path: Asks.path, body: body))
+        }
+        switch sent {
+        case .asked(let asked)?:
+            phoneAsks[call.id] = PhoneAsk(asked: asked, shown: HeldAsk.shown(asked, now: Date()))
+            watch(call.id)
+        case .refused(let why, let phone)?:
+            phoneAsks[call.id] = PhoneAsk(asked: nil, shown: HeldAsk.shown(why), phoneName: phone)
+        default:
+            phoneAsks[call.id] = PhoneAsk(asked: nil, shown: .notTaken)
+        }
+    }
+
+    /// Withdraws the open ask on `call` (M2's Cancel). KIFF counts it as a miss; the reply stays held.
+    func cancelAsk(_ call: HeldCall) async {
+        guard let asked = phoneAsks[call.id]?.asked, let sign = account.sign else { return }
+        let client = AsksClient(transport: account.transport, session: account.session)
+        guard let path = asked.path else { return }
+        let checked = try? await client.cancel(asked) { body in try sign(HTTPRequest(method: "POST", path: "\(path)/cancel", body: body)) }
+        if case .now(let now)? = checked { settle(call.id, now); return }
+        // Not cancelled (`409 ask_not_open`: the phone answered first, or the ask ended): read it once, so the card shows how
+        // it ended rather than counting down as if Cancel did nothing.
+        if case .now(let now)? = try? await client.check(asked) { settle(call.id, now) }
+    }
+
+    /// Reads the ask on `id` again every few seconds until it's over or its end has passed.
+    private func watch(_ id: String) {
+        askWatches[id]?.cancel()
+        askWatches[id] = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: Self.askReadEvery)
+                guard let self, let asked = self.phoneAsks[id]?.asked else { return }
+                let client = AsksClient(transport: self.account.transport, session: self.account.session)
+                if case .now(let now)? = try? await client.check(asked) { self.settle(id, now) }
+                // The countdown moves on; past its end, an ask still read as open is no answer, and the wait stops.
+                guard let current = self.phoneAsks[id]?.asked else { return }
+                let shown = HeldAsk.shown(current, now: Date())
+                self.phoneAsks[id]?.shown = shown
+                if case .waiting = shown { continue }
+                return
+            }
+        }
+    }
+
+    /// KIFF's newer view of the ask on `id`. Approved on the phone: the list is read again, and the call leaves it as
+    /// any answered one does.
+    private func settle(_ id: String, _ now: Asked) {
+        guard phoneAsks[id]?.asked?.id == now.id else { return }
+        let shown = HeldAsk.shown(now, now: Date())
+        phoneAsks[id] = PhoneAsk(asked: now, shown: shown)
+        if now.status.isOver { askWatches[id]?.cancel(); askWatches[id] = nil }
+        if shown == .approved { Task { await load() } }
+    }
+
     /// Whether this card offers Approve once: KIFF allows it for the call, and this Mac approves with its key.
     /// Never for a step that fills a field in Chrome: that needs the phone's release, which this Mac can't make. Never on
     /// the card of a held install either: it's installed from its taf's card, and the version going live answers it
@@ -959,6 +1046,8 @@ struct NeedsYouView: View {
             Text(words.line("needs_you.held_unreadable")).font(.system(size: 13)).foregroundColor(Theme.soft)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("needs_you.held_unreadable")
+        } else if model.route == .phoneOrPasskey, model.offersAsk(call) || model.phoneAsks[call.id] != nil {
+            phoneAsk(call)
         } else if model.route == .phoneOrPasskey {
             Text(words.line("approval.device_can_not_approve_approve")).font(.system(size: 13)).foregroundColor(Theme.soft)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1041,6 +1130,49 @@ struct NeedsYouView: View {
                 }
             }
             .accessibilityIdentifier("needs_you.next_steps")
+        }
+    }
+
+    /// Approve once on a Mac that can't sign, asked of the phone (M1-M3): while the ask waits, the phone's name, the time
+    /// left and Cancel; once it's over, its outcome in one line, and Ask again where the design offers it. The time left
+    /// is drawn from KIFF's end each second, not from the last read.
+    @ViewBuilder private func phoneAsk(_ call: HeldCall) -> some View {
+        let ask = model.phoneAsks[call.id]
+        // KIFF's name for the phone; with none, the in-force "A device", as Windows and Linux draw it.
+        let phone = ask?.asked?.phoneName ?? ask?.phoneName ?? words("settings.devices.unnamed")
+        if let ask {
+            TimelineView(.periodic(from: Date(), by: 1)) { context in
+                let shown = ask.asked.map { ask.shown == .cancelled ? .cancelled : HeldAsk.shown($0, now: context.date) } ?? ask.shown
+                VStack(alignment: .leading, spacing: 6) {
+                    if case .waiting = shown {
+                        Text(words.line("approval.sent_to_device", ["device": phone])).font(.system(size: 13)).foregroundColor(Theme.ink)
+                    }
+                    if let line = HeldAsk.line(shown, device: phone) {
+                        Text(words.line(line.key, line.values.merging(["what": words("needs_you.approve_once")]) { kept, _ in kept }))
+                            .font(.system(size: 13))
+                            .foregroundColor(shown == .approved ? Theme.ink : Theme.soft)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if case .waiting = shown {
+                        Button(words.line("common.cancel")) { Task { await model.cancelAsk(call) } }
+                            .buttonStyle(OutlineButtonStyle())
+                            .accessibilityIdentifier("needs_you.ask_cancel")
+                    }
+                }
+                .accessibilityIdentifier("needs_you.phone_ask")
+            }
+        }
+        if model.offersAsk(call) {
+            Button { Task { await model.askPhone(call) } } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "iphone").accessibilityHidden(true)
+                    Text(words.line(ask == nil || ask?.shown == .cancelled ? "needs_you.approve_once" : "approval.ask_again"))
+                    if model.answering == call.id { ProgressView().controlSize(.small) }
+                }
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            .disabled(model.answering != nil)
+            .accessibilityIdentifier("needs_you.ask_phone")
         }
     }
 
