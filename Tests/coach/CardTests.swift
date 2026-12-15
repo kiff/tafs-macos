@@ -280,4 +280,47 @@ let coachCardTests: [Test] = [
         let money = try rows(#"{"action":"lookup","tool_class":"money","gate":"closed"},{"action":"refund","tool_class":"money","gate":"asks"}"#)
         try expectEqual(ToolKinds.groups(money).map(\.kind), [.money, .money])
     },
+    Test("with the picks' preview read, a row's gate is the preview's grant for its action; the kind, floor and offer stay the draft's") {
+        func cards(_ grants: String) throws -> [AccountClient.Draft.Card] {
+            let json = #"{"id":"d1","agent_id":"a","status":"pending","version":"1","cards":[{"grants":["# + grants + #"]}]}"#
+            return try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(json.utf8)).cards ?? []
+        }
+        let draft = try cards(#"{"action":"t","title":"Refund","tool_class":"irreversible","kind_floor":"read","kind":"irreversible","gate":"asks"},{"action":"u","tool_class":"money","gate":"closed"}"#)
+        let preview = try cards(#"{"action":"t","tool_class":"write","kind_floor":"write","kind":"read","gate":"unknown","gate_when":"later","gate_from":"person_read"}"#)
+        let r = ToolKinds.rows(draft, picks: ["t": .read], preview: preview)
+        try expectEqual(r.map(\.action), ["t", "u"])
+        try expectEqual(r[0].gate, .unknown)
+        try expect(r[0].gateNotKnown, "the preview's unknown gate reads not known, never the draft's asks")
+        try expectEqual(r[0].gateWhen, "later")
+        try expectEqual(r[0].toolClass, .irreversible)
+        try expectEqual(r[0].choices.first, .read)
+        try expectEqual(r[0].drafted, .irreversible)
+        try expect(r[0].picked && r[0].kind == .read, "the pick stays the person's")
+        try expectEqual(r[0].title, "Refund")
+        // An action the preview doesn't carry keeps the draft's gate; with no preview, every gate is the draft's.
+        try expectEqual(r[1].gate, .closed)
+        try expectEqual(ToolKinds.rows(draft, picks: ["t": .read]).map(\.gate), [.asks, .closed])
+        try expectEqual(ToolKinds.rows(draft, picks: ["t": .read], preview: []).map(\.gate), [.asks, .closed])
+        // A preview marks the pick `person_read` before anything is signed: the row isn't marked, so its why, and with it
+        // the pick's Cancel, can still be reached.
+        let words = try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))
+        let unknown = try cards(#"{"action":"t","tool_class":"irreversible","kind_floor":"read","kind":"irreversible","kind_unknown":true,"gate":"asks"}"#)
+        let said = try cards(#"{"action":"t","tool_class":"irreversible","kind_floor":"read","kind":"read","kind_from":"person","gate":"limits","gate_from":"person_read"}"#)
+        let picked = ToolKinds.rows(unknown, picks: ["t": .read], preview: said)
+        try expectEqual(picked[0].gate, .limits)
+        try expect(!picked[0].markedRead, "the mark is the draft's: nothing is signed yet")
+        // The Cancel (`kinds.unsay.<action>`) shows on a why, a said read, and a kind KIFF doesn't know: all three hold.
+        try expect(ToolKinds.why(picked[0], app: "Stripe", words) != nil, "the picked row keeps its why, so its Cancel shows")
+        try expect(picked[0].saidReads, "the pick is a said read")
+        try expectEqual(picked[0].sureness, .unknown)
+        // A pick that isn't a read keeps the preview's why: picked as a change, the preview closes it, and the why says so,
+        // never the draft's "it asks each time… you can say it only reads".
+        let closed = try cards(#"{"action":"t","tool_class":"irreversible","kind_floor":"read","kind":"irreversible","kind_from":"person","gate":"closed"}"#)
+        let pw = ToolKinds.rows(unknown, picks: ["t": .irreversible], preview: closed)
+        try expectEqual(pw[0].gate, .closed)
+        try expect(!pw[0].saidReads, "a change is no said read")
+        try expectEqual(ToolKinds.why(pw[0], app: "Stripe", words), words("may_do.kind.unknown_why_closed_write"))
+        // Signed as a read (the draft itself says person_read): the mark shows, from the draft.
+        try expect(ToolKinds.rows(said)[0].markedRead, "a draft's own mark still shows")
+    },
 ]
