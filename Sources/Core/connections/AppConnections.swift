@@ -205,15 +205,16 @@ enum AppConnections {
             terms = ((try? c.decodeIfPresent([String].self, forKey: .terms)) ?? nil).flatMap { $0.isEmpty ? nil : $0 }
             digest = text(.digest)
             setupReadsAsk = (try? c.decodeIfPresent(SetupReadsAsk.self, forKey: .setupReadsAsk)) ?? nil
-            // Each picked file by its id and title; one without either is left out, never the grant. A list of another
+            // Each picked file by its id and title; one without an id is left out, never the grant. A list of another
             // shape is none.
             struct File: Decodable { let id: String?; let title: String? }
             struct Item: Decodable { let value: File?; init(from decoder: Decoder) throws { value = try? File(from: decoder) } }
             picked = ((try? c.decodeIfPresent([Item].self, forKey: .picked)) ?? nil)?.compactMap { item in
-                guard let f = item.value, let id = f.id?.trimmingCharacters(in: .whitespacesAndNewlines), !id.isEmpty,
-                      let t = f.title.map(CallNames.visible)?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty
+                guard let f = item.value, let id = f.id?.trimmingCharacters(in: .whitespacesAndNewlines), !id.isEmpty
                 else { return nil }
-                return Picked(id: id, title: t)
+                // No title left: the file's id, as the iPhone's `shownTitle` and Windows' `ShownTitle`.
+                let t = (f.title.map(CallNames.visible) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                return Picked(id: id, title: t.isEmpty ? CallNames.visible(id) : t)
             }
         }
 

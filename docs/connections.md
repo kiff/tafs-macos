@@ -21,7 +21,7 @@ so tafs cloud names the removed tafs' connections. A fresh one each read: planqu
 | "Company" or "Yours" | `whose`, as sent |
 | How it connects | `method`, else `how`, through the shared lines `connect.how.*` |
 | Which tafs use it | `used_by[].name`, through `connect.apps.used_by`; a user that doesn't read is left out |
-| The files it reaches, when only picked ones | `picked[]` (`id`, `title`), through `connect.picked.reaches`, the titles joined by ", " and stripped of direction marks and control characters; a file without an id or a title is left out, and a list of another shape is none. Read only: choosing other files is a signed `picking`/`picked` pair the phone approves, so the Mac offers no button (planque's `PLANQUE_PICKED_FILES`) |
+| The files it reaches, when only picked ones | `picked[]` (`id`, `title`), through `connect.picked.reaches`, the titles joined by ", " and stripped of direction marks and control characters; a file without an id is left out, and one with no title left is shown by its id, as the iPhone and Windows, and a list of another shape is none. Read only: choosing other files is a signed `picking`/`picked` pair the phone approves, so the Mac offers no button (planque's `PLANQUE_PICKED_FILES`) |
 | Which list it is in | `state`: `connected` and `needs_reconnect` are **Yours**, the rest **Discover** |
 | The app's icon | `logo`, only as tafs cloud's own `/v1/logos/` and 32 lowercase hex digits (`Apps.logoPath`), as the iPad keeps it; any other address is dropped. Read through `AppLogos` (below, "Logos") |
 | Which tafs need it | `needed_by[]` (`taf`, `name`), for the button's words; a list that doesn't read is none sent |
