@@ -35,15 +35,6 @@ enum ToolKind: String, CaseIterable, Comparable {
         case .money: return "may_do.category.money"
         }
     }
-    var ruleKey: String {
-        switch self {
-        case .read: return "may_do.kind.read_rule"
-        case .write: return "may_do.kind.change_rule"
-        case .irreversible: return "may_do.kind.asks_each"
-        case .delete: return "may_do.kind.closed"
-        case .money: return "may_do.kind.asks_always"
-        }
-    }
 }
 
 struct ToolKindRow: Equatable {
@@ -58,10 +49,41 @@ struct ToolKindRow: Equatable {
     let choices: [ToolKind]
     /// Whether `kind` is the person's pick on this approval, not the Card's own.
     var picked: Bool = false
+    /// What KIFF does with the grant's calls on its Card, as KIFF serves it (`gate`); `.missing` when it serves none.
+    var gate: Gate = .missing
+    /// KIFF's own words for the values an opening holds for (`gate_when`), drawn as served; nil when it holds for every call.
+    var gateWhen: String? = nil
+    /// Only the calls that may hand out access get `gate` (`gate_why: access`); the tool's other calls get `gateElse`.
+    var access = false
+    /// What the tool's other calls get when `access` (`gate_else`); nil otherwise, or when every call can hand out access.
+    var gateElse: Gate? = nil
+    /// The only count `.limits` rests on is KIFF's daily safety limit (`gate_limit: guard`), not the owner's.
+    var guardLimit = false
+    /// KIFF's mark that the Card signs this tool a read the person said and counts it (`gate_from: person_read` beside a
+    /// `limits` gate for every call): "you said it only reads", with no why and nothing to pick.
+    var markedRead = false
+    /// The kind KIFF drafted (never the person's pick): KIFF's served gate describes this one. Nil reads `kind`.
+    var drafted: ToolKind? = nil
+
+    /// What KIFF does with the grant's calls, served by KIFF and never worked out here, as the iPhone's and Android's.
+    /// `.missing`: KIFF served no gate, or one of a value this app doesn't know, drawn as not known, never a softer line.
+    enum Gate: String, CaseIterable, Hashable {
+        case none, asks, limits, open, closed, unknown, missing
+        static func of(_ wire: String?) -> Gate { wire.flatMap { $0 == "missing" ? nil : Gate(rawValue: $0) } ?? .missing }
+    }
+
     /// The person said it only reads: signed with the Card's confirm, with KIFF's preview of it.
     var saidReads: Bool { picked && kind == .read }
-    /// A `read` floor above its class: "It only reads" may be said. Off it, or on a read class, KIFF only asks each time.
-    var mayBeSaidToRead: Bool { choices.contains(.read) && toolClass > .read }
+    /// A `read` floor above its class.
+    var readFloor: Bool { choices.first == .read && toolClass > .read }
+    /// "It only reads" may be said: on a `read` floor, only where the kind on offer is above a read.
+    var mayBeSaidToRead: Bool { readFloor && (picked ? toolClass : kind) > .read }
+    /// KIFF served no gate, can't say yet whether a call hands out access, or served `none` on a kind that isn't a read or a
+    /// change: the row reads "not known" and says why.
+    var gateNotKnown: Bool {
+        let k = drafted ?? kind
+        return gate == .unknown || gate == .missing || (gate == .none && k != .read && k != .write)
+    }
 }
 
 enum ToolKinds {
@@ -73,8 +95,9 @@ enum ToolKinds {
         for card in cards {
             for g in card.grants ?? [] {
                 guard let cls = g.toolClass.flatMap(ToolKind.init(rawValue:)), seen.insert(g.action).inserted else { continue }
-                let signed = g.kind.flatMap(ToolKind.init(rawValue:)) ?? cls
                 let floor = g.kindFloor.flatMap(ToolKind.init(rawValue:)) ?? cls
+                // A signed kind below KIFF's floor is one KIFF refuses: drawn at the class instead.
+                let signed = g.kind.flatMap(ToolKind.init(rawValue:)).flatMap { $0 >= floor ? $0 : nil } ?? cls
                 let title = (g.title?.isEmpty == false ? g.title : nil) ?? g.action
                 // "Not known" is KIFF's own word (`kind_unknown`), on any floor: a `read` floor where the app marks it
                 // read-only and the Card counts its calls, its class elsewhere. Never inferred from the floor.
@@ -82,8 +105,15 @@ enum ToolKinds {
                     : (g.kindUnknown ? .unknown : (floor < cls ? .guessed : .unmarked))
                 let these = choices(floor: floor, toolClass: cls)
                 let pick = picks[g.action].flatMap { these.contains($0) ? $0 : nil }
+                let access = g.gateWhy == "access"
+                // A `gate_why` this app doesn't know (anything but `access`) is no gate it can draw: "not known".
+                let gate = g.gateWhy == nil || access ? ToolKindRow.Gate.of(g.gate) : .missing
                 rows.append(ToolKindRow(action: g.action, title: title, kind: pick ?? signed, toolClass: cls, sureness: sureness,
-                                        choices: these, picked: pick != nil))
+                                        choices: these, picked: pick != nil, gate: gate, gateWhen: g.gateWhen, access: access,
+                                        // No gate_else with an access gate: every call of the tool can give someone access.
+                                        gateElse: access ? g.gateElse.map { ToolKindRow.Gate.of($0) } : nil,
+                                        guardLimit: g.gateLimit == "guard",
+                                        markedRead: g.gateFrom == "person_read" && gate == .limits && !access, drafted: signed))
             }
         }
         return rows
@@ -94,18 +124,67 @@ enum ToolKinds {
     /// `onPhone`: the approval is made on the phone or the iPad (a re-ask of Setup's reads, which this Mac doesn't approve),
     /// so "It only reads" is said there, and the line says so (`may_do.kind.unknown_why_phone`).
     static func why(_ row: ToolKindRow, app: String, _ words: Words, onPhone: Bool = false) -> String? {
+        if row.markedRead { return nil }
+        if row.sureness == .unknown || row.gateNotKnown { return unknownWhy(row, app: app, words, onPhone: onPhone) }
         switch row.sureness {
         case .guessed: return words("may_do.kind.guessed_why")
         case .known:
             let name = app.trimmingCharacters(in: .whitespacesAndNewlines)
             return name.isEmpty ? nil : words("may_do.kind.known_why", ["app": name])
-        case .unmarked: return nil
-        case .unknown:
-            // "It only reads" is offered only on a `read` floor; on any other, only that KIFF asks each time.
+        case .unmarked, .unknown: return nil
+        }
+    }
+
+    /// Why a tool runs as its gate says, under a row KIFF doesn't know or whose gate isn't known: asks says it asks each time
+    /// (and, where "It only reads" is on offer, that it may be said), closed that KIFF refuses it, unknown that KIFF can't yet
+    /// say whether a call hands out access, and no gate served that it isn't known. A Card that counts it needs no why line.
+    static func unknownWhy(_ row: ToolKindRow, app: String, _ words: Words, onPhone: Bool = false) -> String? {
+        switch row.gate {
+        case .asks:
             guard row.mayBeSaidToRead else { return words("may_do.kind.unknown_why_write") }
             let name = app.trimmingCharacters(in: .whitespacesAndNewlines)
             return name.isEmpty ? nil : words(onPhone ? "may_do.kind.unknown_why_phone" : "may_do.kind.unknown_why", ["app": name])
+        case .closed: return words("may_do.kind.unknown_why_closed_write")
+        case .unknown: return words("may_do.kind.unknown_why_hands_out")
+        case .missing: return words("may_do.kind.unknown_why_gate_missing")
+        case .none: return row.gateNotKnown ? words("may_do.kind.unknown_why_gate_missing") : nil
+        case .limits, .open: return nil
         }
+    }
+
+    /// One gate's rule, as a word key: for the row's own gate or for what its tool's other calls get.
+    static func ruleKey(_ gate: ToolKindRow.Gate, kind: ToolKind, guardLimit: Bool) -> String {
+        switch gate {
+        case .none:
+            switch kind {
+            case .read: return "may_do.kind.read_rule"
+            case .write: return "may_do.kind.change_rule"
+            default: return "may_do.kind.unknown"
+            }
+        case .closed: return "may_do.kind.closed"
+        case .asks: return kind == .money ? "may_do.kind.asks_always" : "may_do.kind.asks_each"
+        case .limits: return guardLimit ? "may_do.kind.opened_guard_limit" : "may_do.kind.opened_limits"
+        case .open: return "may_do.kind.opened_no_limit"
+        case .unknown, .missing: return "may_do.kind.unknown"
+        }
+    }
+
+    /// How a row's calls run, from the gate KIFF serves for them, never from the kind alone. With `gate_when`, the rule holds
+    /// only for the values KIFF names in its own words, and every other call is closed.
+    static func rule(_ row: ToolKindRow, _ words: Words) -> String {
+        let rule = words(ruleKey(row.gate, kind: row.drafted ?? row.kind, guardLimit: row.guardLimit))
+        return row.gateWhen.map { words("may_do.kind.rule_when", ["rule": rule, "when": $0]) } ?? rule
+    }
+
+    /// For an access gate, the lines under the heading: the calls that can give someone access ask, or are closed, then what
+    /// the tool's other calls get; or, when every call can give someone access, that alone. Empty otherwise.
+    static func accessLines(_ row: ToolKindRow, _ words: Words) -> [String] {
+        guard row.access else { return [] }
+        // Only a gate KIFF says asks or is closed names what the access calls do; one it can't say yet names nothing.
+        let first: [String] = row.gate == .asks ? [words("may_do.kind.access_asks")]
+            : row.gate == .closed ? [words("may_do.kind.access_closed")] : []
+        guard let other = row.gateElse else { return first.isEmpty ? [] : [words("may_do.kind.access_every")] }
+        return first + [words("may_do.kind.access_else", ["rule": words(ruleKey(other, kind: row.drafted ?? row.kind, guardLimit: row.guardLimit))])]
     }
 
     /// How many tools here KIFF doesn't know, for the section's count (`may_do.kind.unknown_count`).
@@ -119,12 +198,23 @@ enum ToolKinds {
         return ToolKind.allCases.filter { $0 >= floor && $0 <= .delete }
     }
 
-    /// The rows by kind, in the screen's order. A row the person said only reads stays under its class, marked so: their
-    /// read isn't "always allowed" (it runs on its own only within the Card's count, and an amount still asks).
+    /// The rows by kind, in the screen's order, and within a kind by what KIFF serves for their calls (its gate, the values
+    /// it holds for, and for an access gate what the other calls get), so one heading never holds two rules. A read the person
+    /// said, picked here or marked by KIFF, stays under its class, in every app.
     static func groups(_ rows: [ToolKindRow]) -> [(kind: ToolKind, rows: [ToolKindRow])] {
-        ToolKind.allCases.compactMap { kind in
-            let these = rows.filter { ($0.picked ? $0.toolClass : $0.kind) == kind }
-            return these.isEmpty ? nil : (kind, these)
+        ToolKind.allCases.flatMap { kind -> [(kind: ToolKind, rows: [ToolKindRow])] in
+            ToolKindRow.Gate.allCases.flatMap { gate -> [(kind: ToolKind, rows: [ToolKindRow])] in
+                let these = rows.filter { ($0.picked || $0.markedRead ? $0.toolClass : $0.kind) == kind && $0.gate == gate }
+                var order: [String] = []
+                var byRule: [String: [ToolKindRow]] = [:]
+                for row in these {
+                    let key = [row.gateWhen ?? "", row.access ? "access" : "", row.gateElse?.rawValue ?? "", row.guardLimit ? "guard" : ""]
+                        .joined(separator: "\u{1F}")
+                    if byRule[key] == nil { order.append(key) }
+                    byRule[key, default: []].append(row)
+                }
+                return order.map { (kind, byRule[$0] ?? []) }
+            }
         }
     }
 }

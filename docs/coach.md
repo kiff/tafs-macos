@@ -323,6 +323,17 @@ on Windows' passkey route (tafs-windows `CoachStart.StartAsync`), for an account
 
 The setup approval draws, under KIFF's draft Card, each tool of the job grouped by the kind it signs (`design/coach-tool-kinds.md` §2), as the iPad's: reads (always allowed), changes (on their own, for this job), can't be undone (asks you each time), deletes (closed) and money (asks you every time). A row is ? guessed where KIFF's `kind_floor` is below the tool's `tool_class`, ✓ known only where KIFF serves `kind_known: true`, and unmarked otherwise. A click on a mark says why (`ToolKinds.why`): KIFF's guess, or "Checked by KIFF for {app}" with planque's name for the connection; a known row whose connection isn't read yet says nothing and isn't clickable (the iPad would draw the line with no app in it). Rows come from the drafted grants' `tool_class` (a grant with none isn't drawn), with `kind` and `kind_floor`, each read leniently in Core. Hands-out tools sit under their class until KIFF marks them. Nothing here signs: the sheet that changes a kind comes with its route.
 
+**How each row runs is KIFF's served gate, never the kind alone** (`ToolKinds.rule`, `accessLines`, `unknownWhy`; kiff/cloud
+`handlers/card_gate.go`), as the iPhone's and Android's. Each grant carries `gate` (none, closed, asks, limits, open, unknown), with
+`gate_when` (the values an opening holds for, in KIFF's words), `gate_why: access` and `gate_else` (what the tool's other calls get),
+`gate_limit: guard` (the only count is KIFF's daily safety limit) and `gate_from: person_read`. The rows group by kind and served rule,
+so one heading never holds two rules. A grant with no gate, one KIFF can't say yet, or a `gate_why` this app doesn't know reads "not
+known" ahead of any ✓ or guess, with `unknown_why_gate_missing` or `unknown_why_hands_out`; an unknown tool's why follows its gate.
+An access gate names the access calls only for `asks` or `closed`. KIFF's mark for a read the person said (`gate_from: person_read`
+beside a `limits` gate for every call) reads "you said it only reads" under the tool's class, with no why and nothing to pick; "It
+only reads" is offered only where the kind on offer is above a read. A signed kind below KIFF's floor is drawn at its class, and a
+re-picked row's rule is the drafted kind's. Every case of the shared `vectors/card-gate.json` is drawn as it says (`CardTests`).
+
 **A tool KIFF doesn't know, said to only read** (kiff/cloud k4 › the setup's one approval, as the iPhone's): a row is "not
 known" exactly where KIFF serves `kind_unknown: true` (a JSON `true` only), on any floor, and the section counts every such row,
 as KIFF and the other apps do. Only where KIFF also serves `kind_floor: read` above the class (its app marks it read-only and the

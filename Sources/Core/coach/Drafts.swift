@@ -51,10 +51,28 @@ extension AccountClient {
                 var kindFloor: String? { kindFloorText?.value }
                 var kindKnown: Bool { kindKnownFlag?.value == true }
                 var kindUnknown: Bool { kindUnknownFlag?.value == true }
+                /// What KIFF does with the grant's calls on its Card (`gate`), served by KIFF (kiff/cloud handlers/card_gate.go)
+                /// and never worked out here, as the iPhone's: with `gate_when` (the values an opening holds for, in KIFF's
+                /// words), `gate_why: access` and `gate_else` (what the tool's other calls get), `gate_limit: guard` (the only
+                /// count is KIFF's daily safety limit) and `gate_from: person_read` (a read the person said, which KIFF counts).
+                var gateText: Loose?
+                var gateWhyText: Loose?
+                var gateElseText: Loose?
+                var gateWhenText: Loose?
+                var gateLimitText: Loose?
+                var gateFromText: Loose?
+                var gate: String? { gateText?.value }
+                var gateWhy: String? { gateWhyText?.value }
+                var gateElse: String? { gateElseText?.value }
+                var gateWhen: String? { gateWhenText?.value }
+                var gateLimit: String? { gateLimitText?.value }
+                var gateFrom: String? { gateFromText?.value }
                 enum CodingKeys: String, CodingKey {
                     case action, title, perActionMax = "per_action_max", resources, entityStates = "entity_states", nextSteps = "next_steps"
                     case opens, purchase
                     case kindText = "kind", toolClassText = "tool_class", kindFloorText = "kind_floor", kindKnownFlag = "kind_known", kindUnknownFlag = "kind_unknown"
+                    case gateText = "gate", gateWhyText = "gate_why", gateElseText = "gate_else", gateWhenText = "gate_when"
+                    case gateLimitText = "gate_limit", gateFromText = "gate_from"
                 }
             }
             struct Aggregate: Decodable, Equatable {
