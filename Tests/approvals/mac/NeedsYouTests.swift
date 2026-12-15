@@ -45,6 +45,13 @@ let approvalsScreenTests: [Test] = [
             }
         }
     }),
+    Test("planque wanting a window this Mac didn't hold reads as the phone's, on Sign in again in Connect apps and in Needs you alike", awaiting: { @MainActor in
+        let phone = Words.app("approval.device_can_not_approve_approve")
+        // Both callers say a sign-in's failure through `NeedsYouModel.why`; Connect apps sends planque's own words only for `server`.
+        try expectEqual(NeedsYouModel.why(PlanqueClient.PlanqueError.windowRequired), phone)
+        try expectEqual(NeedsYouModel.why(ApproveOnPhone()), phone)
+        try expect(NeedsYouModel.why(PlanqueClient.PlanqueError.server(status: 403, message: "no", words: nil)) != phone, "another 403 isn't the phone's")
+    }),
     Test("a call's time left counts down as a clock, m:ss or h:mm:ss, in the shared words, and says when it expired") {
         let words = Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["en"])
         let at = Date(timeIntervalSince1970: 1_794_679_800)

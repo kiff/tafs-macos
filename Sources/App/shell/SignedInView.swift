@@ -540,11 +540,32 @@ struct SignedInView: View {
                                    try await askSecurityKey(why: words(CoachStart.reasonKey)) { pin in try await passkey.signDraft(body, pin: pin) }
                                },
                                confirm: { try await NeedsYouModel.confirmOwnerForCore(reason) },
-                               enrol: { [planque, account] ended in
+                               enrol: { [planque, account, accountModel, approveWithKey] ended in
+                                   // planque's enrolment is a routine route: in a window this Mac's security key opens,
+                                   // with a minute left at least, or on the phone. Never the device key alone.
+                                   let way = RoutineWay.of(approvalMode: accountModel.me?.approvalMode, keyStore: account.keyStore,
+                                                           hasApprovalKey: false, hasSecurityKey: approveWithKey != nil)
+                                   guard way == .window, let approveWithKey else { return .notSetUp(why: .fromPhone) }
+                                   let device = try? await account.thisDeviceID()
+                                   let act = KeyAct.openWindow(device: device, nonce: Signing.nonce(),
+                                                               expires: KIFFMessage.time(Date().addingTimeInterval(300)))
+                                   let answer: Data
+                                   do {
+                                       answer = try await approveWithKey(act, reason)
+                                   } catch {
+                                       // The person closed the key's sheet: the step ends, as any cancel does.
+                                       return PlanqueEnrolment.cancelled(error) ? .ended : .notSetUp(why: .fromPhone)
+                                   }
+                                   guard let window = KeyAct.openedWindow(answer),
+                                         RoutineWay.enrols(windowEnds: KeyAct.openedWindowEnds(answer), now: Date()) else {
+                                       return .notSetUp(why: .fromPhone)
+                                   }
                                    planque.tenant = account.session.tenant
                                    planque.signer = account.signMessage
                                    planque.bodyHash = Signing.sha256Hex
                                    planque.transport = NetworkTransport(base: URL(string: PlanqueClient.baseURL)!)
+                                   planque.window = window
+                                   defer { planque.window = nil }
                                    defer { planque.signer = nil }
                                    return await PlanqueEnrolment.enrol(planque: planque, account: account, deviceKey: key, ended: ended)
                                },

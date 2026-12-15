@@ -58,6 +58,10 @@ final class PlanqueClient {
     /// `lastRefusalCode`: a 409 an older planque sent with no code at enrolment is another
     /// device's; today's planque names each of its own (`signature_replayed`, …).
     private(set) var lastRefusalCode: String?
+    /// The approval window this Mac's security key opened (`KeyAct.openWindow`), set only for the enrolment that runs in
+    /// it: `send` signs `planque.request.v2` with its id, and planque takes the call with `PLANQUE_COMPUTER_WINDOW_REQUIRED`
+    /// on. Nil: `v1`, by the device key alone.
+    var window: String?
 
     init(baseURL: String = PlanqueClient.baseURL) { self.baseURL = baseURL }
 
@@ -126,16 +130,27 @@ final class PlanqueClient {
         if deviceID == nil, let load = deviceLoader { deviceID = await load() }
         guard let device = deviceID else { throw PlanqueError.noDevice }
         let at = SigningTime.next()
-        let message = Self.message(base: baseURL, tenant: tenant, method: method, uri: uri, bodyHash: bodyHash(bytes), signedAt: at)
+        let signature: String
+        if let window {
+            guard Self.isWindowID(window) else { throw PlanqueError.windowRequired }
+            let message = Self.message(base: baseURL, tenant: tenant, method: method, uri: uri, bodyHash: bodyHash(bytes), signedAt: at,
+                                       window: window)
+            signature = "t=\(at),v2=\(try signer(message)),w=\(window),d=\(device)"
+        } else {
+            let message = Self.message(base: baseURL, tenant: tenant, method: method, uri: uri, bodyHash: bodyHash(bytes), signedAt: at)
+            signature = "t=\(at),v1=\(try signer(message)),d=\(device)"
+        }
         let request = HTTPRequest(method: method, path: uri, headers: [
             "Accept": "application/json", "Content-Type": "application/json", "User-Agent": "tafs-macos",
             // This Mac's zone, for the times in planque's words; not part of what's signed.
             "X-Time-Zone": TimeZone.current.identifier,
-            "Planque-Device-Signature": "t=\(at),v1=\(try signer(message)),d=\(device)",
+            "Planque-Device-Signature": signature,
         ], body: bytes)
         let (status, answer) = try await transport.send(request)
         guard (200..<300).contains(status) else {
             lastRefusalCode = Self.refusalCode(answer)
+            // No window, or one that closed before planque read the call: never sent again another way.
+            if status == 403, lastRefusalCode == "window_required" { throw PlanqueError.windowRequired }
             if status == 409, lastRefusalCode == "needs_key" { throw PlanqueError.needsKey }
             let said = Self.refusal(answer)
             throw PlanqueError.server(status: status, message: said.error ?? "", words: said.words)
@@ -539,6 +554,16 @@ enum RoutineWay: Equatable {
     /// Neither: nothing is sent, and the person does it on the phone. KIFF opens no window for a software device key's
     /// security key (`security_key_each_request`), and planque takes no security key's assertion as a signature.
     case onPhone
+
+    /// The least a window must have left before an enrolment runs in it: the enrolment may mint a connector key and hand it
+    /// to planque, and a window that ends between the two leaves the key live in KIFF, where no device can revoke it.
+    static let enrolRoom: TimeInterval = 60
+
+    /// Whether a window that ends at `ends` has room for an enrolment at `now`.
+    static func enrols(windowEnds ends: Date?, now: Date) -> Bool {
+        guard let ends else { return false }
+        return ends.timeIntervalSince(now) >= enrolRoom
+    }
 
     static func of(approvalMode: String?, keyStore: String?, hasApprovalKey: Bool, hasSecurityKey: Bool) -> RoutineWay {
         switch approvalMode {

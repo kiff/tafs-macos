@@ -41,6 +41,8 @@ enum PlanqueEnrolment {
         case noDevice
         /// An answer that wasn't in its shape.
         case unreadable
+        /// planque wants an approval window this Mac can't open, or one that closed (`window_required`): done on the phone.
+        case fromPhone
         /// Not reached, with the system's own words.
         case other(String)
 
@@ -51,6 +53,7 @@ enum PlanqueEnrolment {
             case PlanqueClient.PlanqueError.needsKey: self = .planque(status: 409, words: nil)
             case PlanqueClient.PlanqueError.notSigning: self = .notSigning
             case PlanqueClient.PlanqueError.noDevice: self = .noDevice
+            case PlanqueClient.PlanqueError.windowRequired, is ApproveOnPhone: self = .fromPhone
             // The mint with no device key to sign it: the same as planque with no signer.
             case KIFFError.refused(_, "no_device_key"): self = .notSigning
             case KIFFError.refused(let status, _): self = .kiff(status: status)
@@ -67,6 +70,7 @@ enum PlanqueEnrolment {
             case .notSigning: return say("error.needs_confirmation_first")
             case .noDevice: return say("error.no_device_name")
             case .unreadable: return say("error.ours")
+            case .fromPhone: return say("approval.device_can_not_approve_approve")
             case .other(let words): return words
             }
         }

@@ -108,6 +108,17 @@ enum KeyAct: Equatable {
         return id
     }
 
+    /// When the window KIFF opened ends (`{"window":{"expires":…}}`, RFC 3339, with or without a fraction); nil when it
+    /// doesn't read.
+    static func openedWindowEnds(_ answer: Data) -> Date? {
+        guard let object = (try? JSONSerialization.jsonObject(with: answer)) as? [String: Any],
+              let window = object["window"] as? [String: Any], let text = window["expires"] as? String else { return nil }
+        let f = ISO8601DateFormatter()
+        if let d = f.date(from: text) { return d }
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f.date(from: text)
+    }
+
     var method: String {
         switch self {
         case .signOutDevice: return "DELETE"

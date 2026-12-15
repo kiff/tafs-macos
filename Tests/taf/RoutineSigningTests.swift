@@ -157,4 +157,48 @@ let routineSigningTests: [Test] = [
         try expectEqual(signed, 0)
         try expect(transport.sent.isEmpty, "nothing sent")
     }),
+    Test("the enrolment, in the window the security key opened: planque.request.v2 with the window's id, `v2` and `w=`", awaiting: {
+        let transport = CannedTransport([(200, #"{"tenant":"acme-1","device":"fp","kept":true}"#)])
+        let planque = routineClient(transport)
+        var signed: [String] = []
+        planque.signer = { signed.append($0); return "SIG" }
+        planque.bodyHash = { _ in PlanqueClient.emptyObjectHash }
+        planque.window = window
+        _ = try await planque.enrol(deviceKey: Data([1]), connectorKey: nil)
+        try expectEqual(signed.first?.split(separator: "\n").first.map(String.init), "planque.request.v2")
+        try expectEqual(signed.first?.split(separator: "\n").last.map(String.init), window)
+        try expect((transport.sent[0].headers["Planque-Device-Signature"] ?? "").contains(",v2=SIG,w=\(window),d=dev_9"), "v2 in the window")
+    }),
+    Test("planque's `403 window_required` on the enrolment is the phone's: nothing else is tried, and the step says so") {
+        try expectEqual(PlanqueEnrolment.Why(PlanqueClient.PlanqueError.windowRequired), .fromPhone)
+        try expectEqual(PlanqueEnrolment.Why(ApproveOnPhone()), .fromPhone)
+        let words = Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["en"])
+        try expectEqual(PlanqueEnrolment.Why.fromPhone.words(words), words("approval.device_can_not_approve_approve"))
+    },
+    Test("the enrolment's refusal for want of a window throws `windowRequired`; another 403 stays planque's own", awaiting: {
+        for (body, required) in [(#"{"error":"no","code":"window_required"}"#, true), (#"{"error":"no","code":"not_allowed"}"#, false)] {
+            let planque = routineClient(CannedTransport([(403, body)]))
+            planque.signer = { _ in "SIG" }
+            planque.bodyHash = { _ in PlanqueClient.emptyObjectHash }
+            do {
+                _ = try await planque.enrol(deviceKey: Data([1]), connectorKey: nil)
+                try expect(false, "taken")
+            } catch PlanqueClient.PlanqueError.windowRequired {
+                try expect(required, "only window_required")
+            } catch PlanqueClient.PlanqueError.server(403, _, _) {
+                try expect(!required, "planque's own")
+            }
+        }
+    }),
+    Test("an enrolment runs in a window only with a minute left: a mint is never handed over by a window about to end") {
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        try expect(RoutineWay.enrols(windowEnds: now.addingTimeInterval(300), now: now), "five minutes")
+        try expect(RoutineWay.enrols(windowEnds: now.addingTimeInterval(60), now: now), "a minute")
+        try expect(!RoutineWay.enrols(windowEnds: now.addingTimeInterval(59), now: now), "under a minute")
+        try expect(!RoutineWay.enrols(windowEnds: nil, now: now), "no end read")
+        let ends = KeyAct.openedWindowEnds(Data(#"{"window":{"id":"x","expires":"2026-12-15T21:30:00Z"}}"#.utf8))
+        try expectEqual(ends.map { KIFFMessage.time($0) }, "2026-12-15T21:30:00Z")
+        try expect(KeyAct.openedWindowEnds(Data(#"{"window":{"expires":"2026-12-15T21:30:00.250Z"}}"#.utf8)) != nil, "with a fraction")
+        try expect(KeyAct.openedWindowEnds(Data(#"{"window":{}}"#.utf8)) == nil, "none")
+    },
 ]
