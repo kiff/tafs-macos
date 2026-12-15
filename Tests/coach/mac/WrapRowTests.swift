@@ -39,3 +39,17 @@ let coachChatDayTests: [Test] = [
         try expectEqual(ChatDay.time(at, words: en, zone: paris, region: "US", twentyFour: false).replacingOccurrences(of: "\u{202F}", with: " "), "2:05 PM")
     },
 ]
+
+/// The running list's rows are named only in the account's own words.
+let coachHandlingTests: [Test] = [
+    Test("a running list row is named by its door, a run by the plain word, a case with no door by nothing") {
+        let en = Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["en"])
+        func row(_ kind: Handling.Kind, door: String? = nil) -> Handling.Row {
+            Handling.Row(item: "i", kind: kind, state: .working, line: "Working on it", since: nil, door: door)
+        }
+        try expectEqual(HandlingBlock.name(row(.caseItem, door: "Email"), words: en),
+                        en.line("chat.handling.case_from", ["door": "Email"]))
+        try expectEqual(HandlingBlock.name(row(.run), words: en), en.line("chat.handling.run"))
+        try expect(HandlingBlock.name(row(.caseItem), words: en) == nil, "a case with no door is named by nothing")
+    },
+]

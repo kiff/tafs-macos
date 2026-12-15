@@ -778,6 +778,12 @@ final class CoachModel: ObservableObject {
         }
     }
 
+    /// A case the taf's running list names, read whole for its record (read only: the record has no buttons).
+    func doorCase(taf: String, case id: String) async throws -> DoorCase {
+        let client = cloud
+        return try await client.doorCase(taf, case: id)
+    }
+
     /// A taf's live dial, for an app event card's stop: read only, since approving the event is the phone's.
     func knob(taf: String) async throws -> Knob {
         let client = cloud
@@ -1557,6 +1563,8 @@ struct CoachView: View {
     var versions: ((String) -> TafPagesModel?)? = nil
     /// The Versions sheet a new version's card opened.
     @State private var versionsShown: CoachVersions?
+    /// A case the running list opened, drawn whole as its record (read only).
+    @State private var handledCase: DoorCase?
     /// The answered approvals opened again from their folded line, by card key.
     @State private var opened: Set<String> = []
     /// The answers whose work is unfolded, and the plan.
@@ -1788,7 +1796,13 @@ struct CoachView: View {
                 case .unread(let why):
                     Text(words.line("coach.conversation_not_loaded", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
                     Button(words.line("common.try_again")) { Task { await model.load() } }
-                case .loaded(_, let page):
+                case .loaded(let chat, let page):
+                    // The taf's running list, its own block: drawn only when tafs cloud serves it (its switch on).
+                    if let handling = page.handling, !handling.isEmpty {
+                        HandlingBlock(handling: handling, open: { id in
+                            Task { handledCase = try? await model.doorCase(taf: chat.id, case: id) }
+                        })
+                    }
                     // A taf's chat places its Record outcomes and its door's knocks among the thread's items by time,
                     // as the iPad's `chatItems`; Coach's own chat has none.
                     let extras = self.extras?.extras ?? []
@@ -1909,6 +1923,15 @@ struct CoachView: View {
         // A new version's See version: that taf's Versions, as the iPad's `VersionsScreen`.
         .sheet(item: $versionsShown) { shown in
             VersionsView(model: shown.model) { versionsShown = nil }.environment(\.words, words)
+        }
+        // A case the running list opened: its record, read only, as Doors draws it.
+        .sheet(item: $handledCase) { thread in
+            VStack(alignment: .leading, spacing: 14) {
+                Button(words.line("common.back")) { handledCase = nil }.buttonStyle(OutlineButtonStyle())
+                    .accessibilityIdentifier("handling.back")
+                ScrollView { CaseThreadView(view: thread).id(thread.id) }
+            }
+            .padding(20).frame(minWidth: 520, minHeight: 480).environment(\.words, words)
         }
     }
 

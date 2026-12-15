@@ -55,6 +55,36 @@ let coachWorkRowsTests: [Test] = [
         tokyo.timeZone = TimeZone(identifier: "Asia/Tokyo")!
         try expectEqual((0..<7).map { page.startsDay(at: $0, calendar: tokyo) }, [false, true, false, false, false, false, false])
     },
+    Test("the running list is read beside the thread: kinds, states, the account's own names, more; a bad row is left out") {
+        let json = #"""
+        {"items":[],"more":3,"handling":[
+          {"item":"c1","kind":"case","state":"waiting_on_you","line":"Needs you","since":"2026-12-14T21:00:00.123Z","door":"Email","from":"a writer@example"},
+          {"item":"r1","kind":"run","state":"waiting_on_you","line":"Needs you","door":"never on a run"},
+          {"item":"r2","kind":"run","state":"working","line":"Working on it"},
+          {"item":"c2","kind":"case","state":"something_new","line":"Odd"},
+          {"kind":"case","state":"working","line":"No id"},
+          {"item":"x","kind":"note","state":"working","line":"Unknown kind"},
+          {"item":"c3","kind":"case","state":"working"},
+          7
+        ]}
+        """#
+        let page = try JSONDecoder().decode(Thread.Page.self, from: Data(json.utf8))
+        guard let handling = page.handling else { try expect(false, "the served list is read"); return }
+        try expectEqual(handling.rows.map(\.item), ["c1", "r1", "r2", "c2"])
+        try expectEqual(handling.more, 3)
+        try expectEqual(handling.rows[0].door, "Email")
+        try expectEqual(handling.rows[0].since, Record.time("2026-12-14T21:00:00.123Z"))
+        try expect(handling.rows[0].since != nil, "since is read, with its fraction")
+        try expect(handling.rows[1].door == nil, "a run row has no door, even when one is served")
+        try expect(handling.rows[2].door == nil, "a case-less row has no door")
+        try expect(handling.rows[3].state == .other, "an unknown state still draws its served line")
+        // Absent: no block at all, never an empty one.
+        let bare = try JSONDecoder().decode(Thread.Page.self, from: Data(#"{"items":[]}"#.utf8))
+        try expect(bare.handling == nil, "no handling served, none read")
+        // A list that isn't a list is no list, never a failed chat.
+        let odd = try JSONDecoder().decode(Thread.Page.self, from: Data(#"{"items":[],"handling":"no"}"#.utf8))
+        try expect(odd.handling == nil, "an unreadable list is none")
+    },
     Test("a sign-in card carries its app, its note, and tafs cloud's words for its yes and no") {
         let json = #"{"items":[{"type":"card","card":{"key":"k","component":{"id":"s","type":"sign_in","waits":"owner","service":"Sheets","note":"The vendor's page opens.","yes":"Sign in","no":"Not now"}}}]}"#
         guard case .card(let card, _) = try JSONDecoder().decode(Thread.Page.self, from: Data(json.utf8)).items[0] else { throw Failure(description: "no card") }
