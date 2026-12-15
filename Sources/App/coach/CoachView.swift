@@ -1849,6 +1849,11 @@ struct CoachView: View {
                     if let stopped = model.stopped {
                         Text(verbatim: stopped).font(.system(size: 13)).foregroundColor(Theme.no)
                     }
+                    // How the latest run ended, when it wrote no answer and a call didn't go through: tafs cloud's words.
+                    if let ended = page.ended, model.live == nil, model.pending == nil {
+                        Text(verbatim: ended.words).font(.system(size: 13)).foregroundColor(Theme.soft)
+                            .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("chat.ended")
+                    }
                     if page.working, model.live == nil {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)

@@ -95,4 +95,25 @@ let coachWorkRowsTests: [Test] = [
         guard case .card(let card, _) = try JSONDecoder().decode(Thread.Page.self, from: Data(json.utf8)).items[0] else { throw Failure(description: "no card") }
         try expectEqual([card.service, card.note, card.yes, card.no], ["Sheets", "The vendor's page opens.", "Sign in", "Not now"])
     },
+    Test("a run's end is said in the thread only while no run failed and none is at work; working is a flag or the run at work") {
+        func page(_ json: String) throws -> Thread.Page { try JSONDecoder().decode(Thread.Page.self, from: Data(json.utf8)) }
+        let said = #"{"run":"r1","words":"Ended at 11:23 · 1 action's outcome isn't known"}"#
+        let ended = try page(#"{"items":[],"working":null,"ended":"# + said + "}")
+        try expectEqual(ended.ended, Thread.Page.Ended(run: "r1", words: "Ended at 11:23 · 1 action's outcome isn't known"))
+        try expect(try page(#"{"items":[],"working":{"session":"s","run":"r2"},"ended":"# + said + "}").ended == nil, "at work: no end line")
+        try expect(try page(#"{"items":[],"failed":{"run":"r1","words":"No answer"},"ended":"# + said + "}").ended == nil, "a failed run: no end line")
+        try expect(try page(#"{"items":[],"failed":null,"ended":"# + said + "}").ended != nil, "a null failed is none")
+        try expect(try page(#"{"items":[],"ended":{"run":"r1"}}"#).ended == nil, "no words: nothing drawn")
+        try expect(try page(#"{"items":[],"ended":{"words":"Ended at 11:23"}}"#).ended == nil, "no run: nothing drawn")
+        try expect(try page(#"{"items":[],"ended":"done"}"#).ended == nil, "an end of another shape is none, never a failed chat")
+        try expect(try page(#"{"items":[]}"#).ended == nil, "a tafs cloud of before it: none")
+        // Words drawn as served, less the marks tafs cloud drops from names.
+        try expectEqual(try page(#"{"items":[],"ended":{"run":"r1","words":"Ended\u202E here"}}"#).ended?.words, "Ended here")
+        // working: Coach's flag, or a taf's run at work, or null.
+        try expect(try page(#"{"items":[],"working":true}"#).working, "the flag")
+        try expect(!(try page(#"{"items":[],"working":false}"#).working), "the flag, off")
+        try expect(try page(#"{"items":[],"working":{"session":"s","run":"r2"}}"#).working, "a taf's run at work")
+        try expect(!(try page(#"{"items":[],"working":null}"#).working), "null: not at work")
+        try expect(!(try page(#"{"items":[]}"#).working), "absent: not at work")
+    },
 ]

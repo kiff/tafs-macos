@@ -129,6 +129,12 @@ read from `component`, and the card's key, its chat and tafs cloud's answer from
   Under each message, its time on this Mac's 12- or 24-hour clock, on the sender's side (`ChatDay.time`). Both in the app's
   language, and in the account's time zone (`CoachView.timeZone`, `AccountTime`), never this Mac's, as on the iPad and
   Linux. A day starts at the first item drawn that day: an answer folded onto its card starts none.
+- **How a silent run ended** (kiff/tafs docs/chat.md, `ended: {run, words}`): when the latest run finished with no answer
+  while a call wasn't sent or its outcome isn't known, tafs cloud's `words` (the line Activity gives the same run) are drawn as
+  the chat's last line, as served. Not while the read has a `failed` or the taf is at work, nor while a message is being sent
+  or an answer streams. One without words, or of another shape, is none. A tafs cloud of before it sends none.
+- **At work** (`working`): Coach's chat serves a flag; a taf's conversation serves the run at work (`{session, run}`) or null,
+  and either is read, so the "working" line shows in a taf's chat too.
 - **The taf's running list** (kiff/tafs docs/chat.md › What I'm handling), its own block, drawn only when tafs cloud
   serves `handling` (its switch on): `chat.handling.title`, each row's served `line` with what names it in the account's
   own words only (a case's `door`, the door's name tafs cloud serves in the person's language, as
