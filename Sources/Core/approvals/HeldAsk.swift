@@ -29,9 +29,15 @@ enum HeldAsk {
     /// asks its phone, and the call is one the phone can read and approve whole. Never a purchase, readable or not: it's
     /// answered on the phone alone, over what the phone drew, and KIFF never takes it as an ask.
     static func offers(_ call: HeldCall, mayAsk: Bool) -> Bool {
-        mayAsk && call.canApproveOnce && call.accountingVersion != nil && !call.fillsInChrome && !call.purchaseUnreadable
-            && call.purchase == nil && call.purchaseBinding == nil
+        mayAsk && call.canApproveOnce && call.accountingVersion != nil && !call.fillsInChrome
+            && noPurchase(read: call.purchase != nil, binding: call.purchaseBinding != nil, unreadable: call.purchaseUnreadable)
             && !call.partlyRead && !call.isInstall && Ask.approveOnce(heldID: call.id) != nil
+    }
+
+    /// No purchase of any kind on the hold: none read, no case read on its own, and none that didn't read. Each is its
+    /// own clause, though KIFF's decoding sets the case with every readable purchase: a change there leaves this whole.
+    static func noPurchase(read: Bool, binding: Bool, unreadable: Bool) -> Bool {
+        !read && !binding && !unreadable
     }
 
     /// Where an ask KIFF took is, at `now`. An ask still open, or in a word this app doesn't know, waits until its end,

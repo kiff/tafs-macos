@@ -51,6 +51,13 @@ let approvalsHeldAskTests: [Test] = [
         try expect(purchase.purchase != nil, "the contract's purchase reads")
         try expect(!HeldAsk.offers(purchase, mayAsk: true), "a readable purchase")
     },
+    Test("a purchase is never asked, each clause on its own: a purchase read, a case read alone, one that didn't read") {
+        try expect(HeldAsk.noPurchase(read: false, binding: false, unreadable: false), "no purchase: askable")
+        try expect(!HeldAsk.noPurchase(read: true, binding: false, unreadable: false), "a purchase read, alone")
+        try expect(!HeldAsk.noPurchase(read: false, binding: true, unreadable: false), "its case alone")
+        try expect(!HeldAsk.noPurchase(read: false, binding: false, unreadable: true), "one that didn't read, alone")
+        try expect(!HeldAsk.noPurchase(read: true, binding: true, unreadable: false), "as KIFF serves a readable one")
+    },
     Test("the wait (M2) counts down to the ask's end, and reads as no answer once it's past, never as done") {
         try expectEqual(HeldAsk.shown(asked("open"), now: at), .waiting(left: "4:12"))
         try expectEqual(HeldAsk.shown(asked("open", ends: "2026-12-15T15:00:00.5Z"), now: at), .waiting(left: "0:00"))

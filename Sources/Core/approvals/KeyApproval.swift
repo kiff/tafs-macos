@@ -94,6 +94,19 @@ enum KeyAct: Equatable {
     /// cloud's check gave them, and beside them the hash this Mac rebuilt, with no wrapper (`BrandCheck.signBody`). It's an approval route, so it's the security key's
     /// or this Mac's passkey's, once, for this one kit; tafs cloud refuses one that changed since (`brand_changed`).
     case signBrand(BrandCheck)
+    /// Opening an approval window for this device (KIFF's `POST /v1/me/window`, `kiff.window.v1`): this Mac's own
+    /// security key, for a Mac whose device key is in hardware, so the device key may sign planque's routine routes
+    /// inside it (`RoutineWay.window`). `device` names this Mac, so KIFF opens it for no other; the nonce keeps two
+    /// openings apart; `expires` is what's asked, which KIFF caps.
+    case openWindow(device: String?, nonce: String, expires: String)
+
+    /// The window's id from KIFF's answer to `openWindow` (`{"window":{"id":…}}`), only in KIFF's shape; else nil.
+    static func openedWindow(_ answer: Data) -> String? {
+        guard let object = (try? JSONSerialization.jsonObject(with: answer)) as? [String: Any],
+              let window = object["window"] as? [String: Any], let id = window["id"] as? String,
+              PlanqueClient.isWindowID(id) else { return nil }
+        return id
+    }
 
     var method: String {
         switch self {
@@ -113,6 +126,7 @@ enum KeyAct: Equatable {
         case .happened: return "POST"
         case .setMember: return "PUT"
         case .signBrand: return "PUT"
+        case .openWindow: return "POST"
         }
     }
 
@@ -148,6 +162,7 @@ enum KeyAct: Equatable {
         case .setMember(let group, let subject, let role):
             return PeopleChange.setMember(group: group, subject: subject, role: role).path
         case .signBrand: return "/v1/brand"
+        case .openWindow: return "/v1/me/window"
         }
     }
 
@@ -206,6 +221,10 @@ enum KeyAct: Equatable {
         // PeopleChange's body, `{"role":…}`: the same bytes as the device-key route sent.
         case .setMember(let group, let subject, let role): return PeopleChange.setMember(group: group, subject: subject, role: role).body
         case .signBrand(let check): return check.signBody
+        case .openWindow(let device, let nonce, let expires):
+            var fields = ["expires": expires, "message": "kiff.window.v1", "nonce": nonce]
+            if let device { fields["device"] = device }
+            return (try? JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys, .withoutEscapingSlashes])) ?? Data()
         }
     }
 
@@ -247,6 +266,8 @@ enum KeyAct: Equatable {
         case .sendHeldReply, .sendOwnReply, .caseAction: return device
         // tafs cloud's prompt from the check this Mac rebuilt, naming the sender and every host signed.
         case .signBrand(let check): return check.prompt
+        // What the window is for, the button's own words ("Sign in again"), in `device`'s place.
+        case .openWindow: return device
         }
     }
 }

@@ -183,6 +183,26 @@ Ending access with Touch ID).
   connections open, never with the catalog's own reads. One that can't be read draws no line,
   and nothing else changes.
 
+
+### Sign in again and Watch the run, in a window (`RoutineCall`)
+
+These two are planque's routine routes (its `s.signed`; the other planque calls here are its `signedSafe`
+reads and removals). With `PLANQUE_COMPUTER_WINDOW_REQUIRED` on, planque takes them only with the approval key, or
+with the device key inside an approval window KIFF opened for this device. So this Mac never sends them with the
+device key alone (`PlanqueClient.safe` refuses them, `PlanqueError.windowRequired`), and goes one of three ways
+(`RoutineWay.of`):
+
+| this Mac | the call |
+|---|---|
+| approves with its own approval key | that key signs it, `v1` (not offered by this app today: it signs in as `passkey`) |
+| approves with its security key, and its device key is in the Secure Enclave | the security key opens a window (`KeyAct.openWindow`, KIFF's `POST /v1/me/window` with `kiff.window.v1` and this device), and the device key signs inside it: `planque.request.v2`, the window's id last, `v2=…,w=…` |
+| anything else: a software device key, no security key here, a view-only session, or the phone's mode | nothing is opened, signed or sent: "This device can't approve", for the phone (`ApproveOnPhone`) |
+
+KIFF opens no window for a software device key's security key (`security_key_each_request`), and planque takes no
+security key's assertion as a signature, so the third row sends nothing. If planque answers `window_required` (the
+window closed before it read the call), the person is sent to the phone too; nothing is sent again, by any key.
+Tests: `Tests/taf/RoutineSigningTests.swift`.
+
 ## The receipt (`ConnectReceipt`, `ConnectReceiptSheet`)
 
 Once an app is connected, a receipt confirms it, as the iPad's `ConnectApprovalSheet.receipt`

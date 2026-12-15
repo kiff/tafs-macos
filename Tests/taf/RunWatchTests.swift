@@ -53,7 +53,7 @@ let runWatchTests: [Test] = [
         planque.deviceID = "dev_9"
         planque.transport = transport
         var signed = 0
-        let data = try await planque.safe(.startWatch(grant: "g 1"), signedBy: { _ in signed += 1; return "SIG" })
+        let data = try await planque.routine(.startWatch(grant: "g 1"), by: .approvalKey({ _ in signed += 1; return "SIG" }))
         try expectEqual(transport.sent.map { $0.method + " " + $0.path }, ["POST /v1/accounts/t_01/grants/g%201/watch"])
         try expectEqual(String(decoding: transport.sent[0].body, as: UTF8.self), "{}")
         try expectEqual(signed, 1)

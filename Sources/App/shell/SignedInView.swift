@@ -228,18 +228,30 @@ struct SignedInView: View {
             brand.approveWithKey = approveWithKey
             // A reported payment halts its taf: the list is read again.
             record.halted = { await readTafs() }
-            // Sign in again on a cloud connection's saved sign-in, in Connect apps and Needs you: planque's live view,
-            // asked for with the device key, fresh each time.
-            let siteSignIn: (String) async throws -> SiteSignInView = { [account, safePlanque] grant in
+            // Sign in again and Watch the run are planque's routine routes (`RoutineCall`): inside a window this Mac's
+            // security key opens, the device key signing in it, else on the phone. Never the device key alone.
+            let routine: (PlanqueClient.Safe, String) async throws -> Data = { [account, accountModel, safePlanque, approveWithKey] route, title in
                 guard let sign = account.signMessage else { throw PlanqueClient.PlanqueError.notSigning }
-                let data = try await safePlanque.safe(.siteSignIn(grant: grant), signedBy: sign)
+                let way = RoutineWay.of(approvalMode: accountModel.me?.approvalMode, keyStore: account.keyStore,
+                                        hasApprovalKey: false, hasSecurityKey: approveWithKey != nil)
+                return try await RoutineCall.run(route, way: way, planque: safePlanque, approvalKey: nil, openWindow: {
+                    guard let approveWithKey else { throw ApproveOnPhone() }
+                    let device = try? await account.thisDeviceID()
+                    let act = KeyAct.openWindow(device: device, nonce: Signing.nonce(), expires: KIFFMessage.time(Date().addingTimeInterval(300)))
+                    guard let window = KeyAct.openedWindow(try await approveWithKey(act, title)) else { throw KIFFError.unreadable }
+                    return window
+                }, deviceKey: sign)
+            }
+            // Sign in again on a cloud connection's saved sign-in, in Connect apps and Needs you: planque's live view,
+            // asked for fresh each time.
+            let siteSignIn: (String) async throws -> SiteSignInView = { [routine, words] grant in
+                let data = try await routine(.siteSignIn(grant: grant), words("connect.sign_in_again"))
                 return try JSONDecoder().decode(SiteSignInView.self, from: data)
             }
             connect.siteSignIn = siteSignIn
-            // Watch the run on a hosted browser connection: the link signed by the device key, then planque's unsigned polls.
-            connect.startWatch = { [account, safePlanque] grant in
-                guard let sign = account.signMessage else { throw PlanqueClient.PlanqueError.notSigning }
-                let data = try await safePlanque.safe(.startWatch(grant: grant), signedBy: sign)
+            // Watch the run on a hosted browser connection: the link asked for as Sign in again is, then planque's unsigned polls.
+            connect.startWatch = { [routine, safePlanque, words] grant in
+                let data = try await routine(.startWatch(grant: grant), words("watch_run.open"))
                 guard let link = safePlanque.watchLink(data) else { throw KIFFError.unreadable }
                 return link
             }
