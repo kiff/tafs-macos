@@ -15,3 +15,27 @@ let coachWrapTests: [Test] = [
         try expect(!red(270, 10), "nothing past the width on the first row")
     },
 ]
+
+/// A chat's day headers and message times, as the iPad's `ChatTime`.
+let coachChatDayTests: [Test] = [
+    Test("a chat's day header reads Today, Yesterday, then the weekday and date, with the year only when it isn't this one") {
+        let en = Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["en"])
+        let fr = Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["fr"])
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Paris")!
+        let now = ISO8601DateFormatter().date(from: "2026-12-14T20:00:00Z")!
+        func day(_ iso: String, _ words: Words) -> String {
+            ChatDay.heading(ISO8601DateFormatter().date(from: iso)!, words: words, now: now, calendar: calendar, region: "FR")
+        }
+        try expectEqual(day("2026-12-14T08:00:00Z", en), en.line("calendar.today"))
+        try expectEqual(day("2026-12-13T08:00:00Z", en), en.line("chat.day.yesterday"))
+        let older = day("2026-12-10T08:00:00Z", fr)
+        try expect(older.contains("10") && older.contains("déc") && !older.contains("2026"), older)
+        let lastYear = day("2025-12-10T08:00:00Z", en)
+        try expect(lastYear.contains("2025") && lastYear.contains("Dec"), lastYear)
+        let paris = TimeZone(identifier: "Europe/Paris")!
+        let at = ISO8601DateFormatter().date(from: "2026-12-14T13:05:00Z")!
+        try expectEqual(ChatDay.time(at, words: en, zone: paris, region: "FR", twentyFour: true), "14:05")
+        try expectEqual(ChatDay.time(at, words: en, zone: paris, region: "US", twentyFour: false).replacingOccurrences(of: "\u{202F}", with: " "), "2:05 PM")
+    },
+]

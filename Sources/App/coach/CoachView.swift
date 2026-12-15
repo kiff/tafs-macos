@@ -1545,6 +1545,8 @@ struct CoachView: View {
     var close: (() -> Void)? = nil
     /// Coach's own screen has its name at the top and its wash; a taf's chat sits in its page.
     var embedded = false
+    /// The account's time zone: a chat's days and times are the account's, as on the iPad and Linux, never this Mac's.
+    var timeZone: String? = nil
     /// Coach over the screen fills the window while this is on, as the iPad's ⤢; nil draws no ⤢.
     var fullScreen: Binding<Bool>? = nil
     /// The tafs listed, for the taf a new version's card is about (`Thread.Card.improvedTaf`).
@@ -1793,12 +1795,23 @@ struct CoachView: View {
                     ForEach(Array(TafChatTimeline.placed(items: page.items.map(\.at), extras: extras.map(\.at)).enumerated()), id: \.offset) { _, slot in
                         switch slot {
                         case .item(let index):
-                            // A time on the first item, and after an hour's gap, as on the iPad.
-                            if page.showsTime(at: index), let at = page.items[index].at {
-                                Text(verbatim: Self.when(at, words: words)).font(.system(size: 12)).foregroundColor(Theme.dim).frame(maxWidth: .infinity)
+                            // A header where a day starts, as the iPad's `ChatDayHeader`: Today, Yesterday, then the date.
+                            if page.startsDay(at: index, calendar: AccountTime(timeZone).calendar, shown: { !Self.hidden($0, in: page) }), let at = page.items[index].at {
+                                Text(verbatim: ChatDay.heading(at, words: words, calendar: AccountTime(timeZone).calendar)).font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(Theme.dim).frame(maxWidth: .infinity).padding(.top, 6)
+                                    .accessibilityAddTraits(.isHeader).accessibilityIdentifier("chat.day")
                             }
                             // An answer to a card shown here reads once, on the card's folded line.
-                            if !Self.hidden(page.items[index], in: page) { self.item(page.items[index]) }
+                            if !Self.hidden(page.items[index], in: page) {
+                                self.item(page.items[index])
+                                // The small time under a message, on its side, as the iPad's `ChatSentTime`.
+                                if case .message(let message, _) = page.items[index], !message.isNote, let at = message.at {
+                                    Text(verbatim: ChatDay.time(at, words: words, zone: AccountTime(timeZone).zone)).font(.system(size: 11).monospacedDigit())
+                                        .foregroundColor(Theme.dim)
+                                        .frame(maxWidth: .infinity, alignment: message.fromPerson || message.from == "said" ? .trailing : .leading)
+                                        .accessibilityIdentifier("chat.time")
+                                }
+                            }
                         case .extra(let index):
                             extras[index].view
                         }
@@ -2270,10 +2283,6 @@ struct CoachView: View {
     static func hidden(_ item: Thread.Item, in page: Thread.Page) -> Bool {
         if case .message(let m, _) = item { return page.answersCard(m) }
         return false
-    }
-
-    static func when(_ at: Date, words: Words) -> String {
-        AppDates.formatter(words, date: Calendar.current.isDateInToday(at) ? .none : .medium, time: .short).string(from: at)
     }
 
     @ViewBuilder private func item(_ item: Thread.Item) -> some View {
