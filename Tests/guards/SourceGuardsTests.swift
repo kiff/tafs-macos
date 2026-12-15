@@ -15,6 +15,12 @@ private func sources() throws -> [(path: String, text: String)] {
 /// open: KIFF's draft confirm, exactly this line, in `KeyAct` alone, signed by the security key.
 enum PlanqueBan {
     static let kiffDraftConfirm = #"case .confirmTrial(let id, _), .confirmDraft(let id, _): return "/v1/me/agent-drafts/\(CloudClient.escaped(id))/confirm""#
+    /// The asks tables, in `Asks` alone, these exact lines: KIFF's own lists of the routes a Mac added with a phone may ask
+    /// that phone to sign (`asks.Askable`, the draft confirm) and may never ask (`asks.NeverAskable`, sign-in among them).
+    /// An ask is checked against them; the phone signs, never this Mac, and the ask grants nothing (docs/approvals.md,
+    /// Asking the phone). With the security read's yes; nothing wider.
+    static let asksConfirm = #"Route(service: .kiff, method: "POST", path: "/v1/me/agent-drafts/{id}/confirm"),"#
+    static let asksNeverSignIn = #"Route(service: .kiff, method: "PUT", path: "/v1/me/sign-in"),"#
     /// The other exception, in `HoldAllow` alone: the JSON keys of a KIFF draft's Card terms, which "Allow this from now on"
     /// reads before the security key signs (`HoldAllow.keysKnown`). A Card's key, never planque's grants list.
     static let kiffCardTermKeys = #"static let term = (grants: "grants", aggregates: "aggregates")"#
@@ -48,6 +54,9 @@ enum PlanqueBan {
             .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
             .joined(separator: "\n")
         if path.hasSuffix("Sources/Core/approvals/KeyApproval.swift") { text = text.replacingOccurrences(of: kiffDraftConfirm, with: "") }
+        if path.hasSuffix("Sources/Core/approvals/Asks.swift") {
+            text = text.replacingOccurrences(of: asksConfirm, with: "").replacingOccurrences(of: asksNeverSignIn, with: "")
+        }
         if path.hasSuffix("Sources/Core/approvals/HoldAllow.swift") { text = text.replacingOccurrences(of: kiffCardTermKeys, with: "") }
         if path.hasSuffix("Sources/Core/taf/PlanqueClient.swift") { text = text.replacingOccurrences(of: siteSignIn, with: "") }
         if path.hasSuffix("Sources/Core/approvals/SignInNeed.swift") { text = text.replacingOccurrences(of: tafsCloudLater, with: "") }
@@ -65,6 +74,14 @@ let guardsPlanqueTests: [Test] = [
         try expect(PlanqueBan.names(path: client, text: #"case .siteSignIn(let g): return "grants/\(g)/sign-in""#) != nil, "another shape is banned")
         try expect(PlanqueBan.names(path: client, text: PlanqueBan.siteSignIn + "\nlet done = \"/sign-in/done\"") != nil, "a second sign-in route beside it is banned")
         try expect(PlanqueBan.names(path: client, text: PlanqueBan.siteSignIn + "\nlet a = \"/approve\"") != nil, "approve stays banned")
+        // The ask's confirm route, exactly, in `Asks` alone; elsewhere, reshaped, or beside another confirm, it's banned.
+        let asks = "Sources/Core/approvals/Asks.swift"
+        try expect(PlanqueBan.names(path: asks, text: PlanqueBan.asksConfirm) == nil, "the ask's confirm route, exactly, there")
+        try expect(PlanqueBan.names(path: client, text: PlanqueBan.asksConfirm) != nil, "the same line elsewhere is banned")
+        try expect(PlanqueBan.names(path: asks, text: #"Route(service: .kiff, method: "POST", path: "/v1/me/agent-drafts/\(id)/confirm"),"#) != nil, "another shape is banned")
+        try expect(PlanqueBan.names(path: asks, text: PlanqueBan.asksNeverSignIn) == nil, "the never-list's sign-in, exactly, there")
+        try expect(PlanqueBan.names(path: client, text: PlanqueBan.asksNeverSignIn) != nil, "the same line elsewhere is banned")
+        try expect(PlanqueBan.names(path: asks, text: PlanqueBan.asksConfirm + "\nlet a = \"/v1/grants/g/approve\"") != nil, "approve beside it is banned")
         // tafs cloud's Later, its own exact line in `SignInNeed` alone; anywhere else, or reshaped, it names a sub-route.
         let need = "Sources/Core/approvals/SignInNeed.swift"
         try expect(PlanqueBan.names(path: need, text: PlanqueBan.tafsCloudLater) == nil, "tafs cloud's Later, exactly, there")
@@ -81,6 +98,10 @@ let guardsPlanqueTests: [Test] = [
         // planque's approve and confirm, and every grant's sub-route, stay banned.
         let allowedIn = all.filter { $0.text.contains(PlanqueBan.kiffDraftConfirm) }.map { URL(fileURLWithPath: $0.path).lastPathComponent }
         try expectEqual(allowedIn, ["KeyApproval.swift"])
+        // The asks tables' two such lines: once each, in `Asks`.
+        for line in [PlanqueBan.asksConfirm, PlanqueBan.asksNeverSignIn] {
+            try expectEqual(all.filter { $0.text.contains(line) }.map { URL(fileURLWithPath: $0.path).lastPathComponent }, ["Asks.swift"])
+        }
         // A KIFF draft's Card term keys, the one other line that names "grants": once, in `HoldAllow`.
         try expectEqual(all.filter { $0.text.contains(PlanqueBan.kiffCardTermKeys) }.map { URL(fileURLWithPath: $0.path).lastPathComponent }, ["HoldAllow.swift"])
         // Every line of code that names planque's account routes or a grants list, exactly: the
@@ -106,6 +127,8 @@ let guardsPlanqueTests: [Test] = [
         ])
         try expectEqual(code("/grants"), [
             #"AppConnections.swift: var path: String { "/v1/accounts/\(CloudClient.escaped(tenant))/grants" }"#,
+            // KIFF's never-askable list in `Asks`: sharing a taf is a route no ask names (`asks.NeverAskable`), listed to refuse it.
+            #"Asks.swift: Route(service: .kiff, method: "POST", path: "/v1/agents/{id}/grants"),"#,
             // KIFF's sharing of a taf's agent, not planque's: an approval KIFF takes from the security key (`KeyAct.share`).
             #"KeyApproval.swift: case .share(let agent, _): return "/v1/agents/\(CloudClient.escaped(agent))/grants""#,
             #"KeyApproval.swift: return "/v1/agents/\(CloudClient.escaped(agent))/grants?\(query)""#,
@@ -195,16 +218,31 @@ let guardsPlanqueTests: [Test] = [
     },
 ]
 
+/// The never-askable list's two deletion routes in `Asks`, exactly: the deletion guard's one exception.
+let asksNeverDeletions = [
+    #"Route(service: .kiff, method: "POST", path: "/v1/me/delete"),"#,
+    #"Route(service: .tafs, method: "POST", path: "/v1/account/delete"),"#,
+]
+
 /// The account's deletion: no source names a deletion route; it's the phone's.
 let guardsAccountTests: [Test] = [
     Test("deleting the account is the phone's: no source names a deletion route, and the Delete row only says to approve elsewhere") {
         // KIFF takes a deletion only signed by the session's approval key (`acceptDeletion`, `tafs.delete-account.v2`), and
         // this app signs in with a passkey, so its session holds none: the Delete row sends nothing (docs/account.md, the
         // checklist's DeleteAccountView).
+        // One exception, in the open: KIFF's never-askable list in `Asks`, these two exact lines there alone, which refuse
+        // an ask for a deletion (KIFF's `asks.NeverAskable`, with the security read's yes). Anywhere else, or reshaped, it fails.
         var texts: [String] = []
         let all = FileManager.default.enumerator(atPath: "Sources")?.compactMap { $0 as? String } ?? []
         for path in all where path.hasSuffix(".swift") {
-            texts.append(try String(contentsOf: URL(fileURLWithPath: "Sources/" + path), encoding: .utf8))
+            var text = try String(contentsOf: URL(fileURLWithPath: "Sources/" + path), encoding: .utf8)
+            if path == "Core/approvals/Asks.swift" { for line in asksNeverDeletions { text = text.replacingOccurrences(of: line, with: "") } }
+            texts.append(text)
+        }
+        for line in asksNeverDeletions {
+            try expectEqual(all.filter { $0.hasSuffix(".swift") }.filter {
+                (try? String(contentsOf: URL(fileURLWithPath: "Sources/" + $0), encoding: .utf8))?.contains(line) == true
+            }, ["Core/approvals/Asks.swift"])
         }
         try expect(!texts.isEmpty, "the sources were read")
         for route in ["/v1/account/delete", "/v1/me/delete", "delete-account.v", "eraseAccount"] {

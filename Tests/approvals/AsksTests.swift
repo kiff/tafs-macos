@@ -1,0 +1,168 @@
+import Foundation
+
+private let phone = Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: "dev_mac",
+                            approvalMode: "phone")
+private let taken = #"{"id":"ask_1","status":"open","expires_at":"2026-12-15T04:00:00Z"}"#
+
+/// The ask's `{method, url, body}` as sent, read back.
+private func wire(_ ask: Ask?) throws -> [String: String] {
+    guard let ask, let object = try JSONSerialization.jsonObject(with: ask.body) as? [String: String] else {
+        throw KIFFError.unreadable
+    }
+    return object
+}
+
+/// A vector url's path, query and fragment, as the request this Mac would make names them; nil for one that isn't
+/// an address.
+private func pathOf(_ url: String) -> String? {
+    guard let scheme = url.range(of: "://") else { return nil }
+    let rest = url[scheme.upperBound...]
+    return rest.firstIndex(of: "/").map { String(rest[$0...]) }
+}
+
+let approvalsAsksTests: [Test] = [
+    Test("none of KIFF's 18 never-askable routes is ever asked: each needs a match in the askable seven, and none has one") {
+        try expectEqual(Asks.neverAskable.count, 18)
+        // Each route with an id or a version in its `{}`, as a request names it.
+        let filled = Asks.neverAskable.map { ($0.method, $0.path.replacingOccurrences(of: "{id}", with: "x_1").replacingOccurrences(of: "{subject}", with: "u_1")) }
+        for (method, path) in filled {
+            try expect(Ask.of(method: method, path: path, body: Data("{}".utf8)) == nil, "\(method) \(path) was asked")
+            try expect(Asks.askable(method: method, path: path) == nil, "\(method) \(path) is askable")
+        }
+    },
+    Test("every act a phone draws is asked from this Mac exactly as the phone reads it, and nothing it never draws is") {
+        let vector = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: ".shared/vectors/asks-act.json"))) as? [String: Any]
+        let drawn = vector?["drawn"] as? [[String: Any]] ?? []
+        let never = vector?["never_drawn"] as? [[String: Any]] ?? []
+        try expect(drawn.count >= 9 && never.count >= 27, "the vector's cases")
+        for case_ in drawn {
+            let method = case_["method"] as? String ?? "", url = case_["url"] as? String ?? "", body = case_["body"] as? String ?? ""
+            let ask = try wire(Ask.of(method: method, path: pathOf(url) ?? "", body: Data(body.utf8)))
+            try expect(ask == ["method": method, "url": url, "body": body], "\(url): \(ask)")
+        }
+        for case_ in never {
+            let why = case_["why"] as? String ?? ""
+            // A body KIFF didn't store, or a digest it can't read, is the phone's check: this Mac stores no digest.
+            if why.contains("stored") || why.contains("digest") { continue }
+            let method = case_["method"] as? String ?? "", url = case_["url"] as? String ?? "", body = case_["body"] as? String ?? ""
+            guard let path = pathOf(url), let ask = Ask.of(method: method, path: path, body: Data(body.utf8)) else { continue }
+            // Asked at all, it's KIFF's own host for that route: never the address the vector refuses.
+            try expect(try wire(ask)["url"] != url, "\(why): \(url) was asked")
+        }
+    },
+    Test("only KIFF's askable acts are asked: the routes it never lets an ask name are refused, and so are paths no phone draws") {
+        for (method, path) in [("POST", "/v1/me/pairings"), ("DELETE", "/v1/me/devices/dev_1"), ("POST", "/v1/me/passkeys"),
+                               ("POST", "/v1/keys"), ("PUT", "/v1/groups/g/members/u"), ("POST", "/v1/agents/a/grants"),
+                               ("POST", "/v1/me/data-export"), ("POST", "/v1/account/delete"), ("POST", "/v1/me/asks"),
+                               ("POST", "/v1/me/asks/ask_1/decline"), ("POST", "/v1/me/mandates/a%7Eb/extra-room"),
+                               ("POST", "/v1/tafs/t_1/versions/2147483648/live"), ("POST", "/v1/tafs/t_1/versions/99999999999999999999/live"),
+                               ("POST", "/v1/me/agent-drafts/d 1/confirm"), ("POST", "/v1/me/agent-drafts/d_1/confirm/")] {
+            try expect(Ask.of(method: method, path: path, body: Data("{}".utf8)) == nil, "\(method) \(path) was asked")
+        }
+        try expect(Ask.of(method: "POST", path: "/v1/tafs/t_1/versions/2147483647/live", body: Data()) != nil, "the highest version")
+        try expect(Ask.of(method: "POST", path: "/v1/me/mandates/\(String(repeating: "a", count: 128))/extra-room", body: Data("{}".utf8)) != nil, "a 128-character id")
+        // The body is text, at most 64 KB; anything past it isn't asked.
+        try expect(Ask.of(method: "POST", path: "/v1/me/mandates", body: Data([0xFF, 0xFE])) == nil, "a body that isn't text")
+        try expect(Ask.of(method: "POST", path: "/v1/me/mandates", body: Data(repeating: 0x61, count: Asks.maxBody + 1)) == nil, "past the limit")
+        try expect(Ask.of(method: "POST", path: "/v1/me/mandates", body: Data(repeating: 0x61, count: Asks.maxBody)) != nil, "at the limit")
+    },
+    Test("this Mac's own acts are asked with the request it would send: a draft confirmed and a version made live; no other act") {
+        let confirm = KeyAct.confirmDraft(id: "d_1", version: "sha256:aa")
+        let asked = try wire(Ask.of(confirm))
+        try expectEqual(asked["url"], "https://api.kiff.dev/v1/me/agent-drafts/d_1/confirm")
+        try expectEqual(asked["body"], String(data: confirm.body, encoding: .utf8))
+        try expectEqual(try wire(Ask.of(.confirmTrial(id: "d_2", version: "sha256:bb")))["url"], "https://api.kiff.dev/v1/me/agent-drafts/d_2/confirm")
+        try expectEqual(try wire(Ask.of(.installVersion(taf: "t_1", n: 3))), ["method": "POST", "url": "https://cloud.tafs.kiff.dev/v1/tafs/t_1/versions/3/live", "body": ""])
+        try expect(Ask.of(.signOutDevice(id: "dev_1")) == nil, "a device's sign-out is never asked")
+        try expect(Ask.of(.setMember(group: "g", subject: "u", role: "admin")) == nil, "a member's role is never asked")
+        // `{"method","url","body"}`, in that order, the body as text byte for byte.
+        // A quote, a backslash and a newline in the body: escaped as JSON writes them.
+        let ask = Ask.of(method: "POST", path: "/v1/me/mandates", body: Data("x\"y\\\n".utf8)).map { String(decoding: $0.body, as: UTF8.self) }
+        try expectEqual(ask, #"{"method":"POST","url":"https://api.kiff.dev/v1/me/mandates","body":"x\"y\\\u000a"}"#)
+    },
+    Test("only a phone session with a tenant and a device key asks; KIFF's phone reads as view for everything else") {
+        try expect(Asks.mayAsk(approvalMode: "phone", tenant: "t1", hasDeviceKey: true), "phone")
+        try expect(!Asks.mayAsk(approvalMode: "view", tenant: "t1", hasDeviceKey: true), "view")
+        try expect(!Asks.mayAsk(approvalMode: "passkey", tenant: "t1", hasDeviceKey: true), "passkey")
+        try expect(!Asks.mayAsk(approvalMode: "phone", tenant: "", hasDeviceKey: true), "no tenant")
+        try expect(!Asks.mayAsk(approvalMode: "phone", tenant: "t1", hasDeviceKey: false), "no device key")
+        let me = try JSONDecoder().decode(Me.self, from: Data(#"{"tenant_slug":"t1","approval_mode":"phone"}"#.utf8))
+        try expect(me.viewOnly && me.asksPhone, "phone approves nothing itself, and asks")
+        let view = try JSONDecoder().decode(Me.self, from: Data(#"{"tenant_slug":"t1","approval_mode":"view"}"#.utf8))
+        try expect(view.viewOnly && !view.asksPhone, "view")
+    },
+    Test("an ask is signed over its own bytes at KIFF's asks route and sent; KIFF's 201 must name an id and an end", awaiting: {
+        let transport = CannedTransport([(201, taken)])
+        var signed: Data?
+        let sent = try await AsksClient(transport: transport, session: phone)
+            .send(Ask.of(.installVersion(taf: "t_1", n: 3)), hasDeviceKey: true) { signed = $0; return "t=x,v1=sig" }
+        try expectEqual(sent, .asked(Asked(id: "ask_1", status: .open, expiresAt: "2026-12-15T04:00:00Z")))
+        try expectEqual(transport.sent.map { $0.method + " " + $0.path }, ["POST /v1/me/asks"])
+        try expectEqual(transport.sent[0].body, signed)
+        try expectEqual(transport.sent[0].headers["KIFF-Device-Signature"], "t=x,v1=sig")
+        try expectEqual(transport.sent[0].headers["Authorization"], "Bearer tok")
+        // No end, an end that isn't a time, or an id the phone wouldn't read: not KIFF's answer.
+        for body in [#"{"id":"ask_1","status":"open"}"#, #"{"id":"ask_1","status":"open","expires_at":"soon"}"#,
+                     #"{"id":"..","status":"open","expires_at":"2026-12-15T04:00:00Z"}"#, #"{"id":"a/b","status":"open","expires_at":"2026-12-15T04:00:00Z"}"#] {
+            let answer = try await AsksClient(transport: CannedTransport([(201, body)]), session: phone)
+                .send(Ask.of(.installVersion(taf: "t_1", n: 3)), hasDeviceKey: true) { _ in "h" }
+            try expectEqual(answer, .unexpected)
+        }
+    }),
+    Test("nothing is sent for a session that may not ask or an act no phone is asked for; KIFF's refusals are read", awaiting: {
+        let none = CannedTransport([])
+        let view = Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: nil, approvalMode: "view")
+        let asView = try await AsksClient(transport: none, session: view).send(Ask.of(.installVersion(taf: "t", n: 1)), hasDeviceKey: true) { _ in "h" }
+        try expectEqual(asView, .notAsked)
+        let notAnAsk = try await AsksClient(transport: none, session: phone).send(Ask.of(.signOutDevice(id: "d")), hasDeviceKey: true) { _ in "h" }
+        try expectEqual(notAnAsk, .notAsked)
+        try expect(none.sent.isEmpty, "nothing sent")
+        let refusals: [(Int, String, AskSent)] = [
+            (409, #"{"error":"ask_open"}"#, .refused(.askOpen)), (403, #"{"error":"asks_paused"}"#, .refused(.paused)),
+            (403, #"{"error":"view_only"}"#, .refused(.viewOnly)), (400, #"{"error":"not_askable"}"#, .refused(.notAskable)),
+            (503, "", .refused(.unavailable)), (403, #"{"error":"other"}"#, .refused(.other)), (401, "", .signedOut),
+        ]
+        for (status, body, want) in refusals {
+            let got = try await AsksClient(transport: CannedTransport([(status, body)]), session: phone)
+                .send(Ask.of(.installVersion(taf: "t", n: 1)), hasDeviceKey: true) { _ in "h" }
+            try expectEqual(got, want)
+        }
+    }),
+    Test("an ask is read again at its own path; an answer about another ask is none, and a word not known waits on", awaiting: {
+        let asked = Asked(id: "ask_1", status: .open, expiresAt: "2026-12-15T04:00:00Z")
+        let transport = CannedTransport([(200, #"{"id":"ask_1","status":"done","expires_at":"2026-12-15T04:00:00Z"}"#),
+                                         (200, #"{"id":"ask_2","status":"done","expires_at":"2026-12-15T04:00:00Z"}"#),
+                                         (200, #"{"id":"ask_1","status":"thinking","expires_at":"2026-12-15T04:00:00.5Z"}"#),
+                                         (401, ""), (500, "")])
+        let client = AsksClient(transport: transport, session: phone)
+        let done = try await client.check(asked)
+        try expectEqual(done, .now(Asked(id: "ask_1", status: .done, expiresAt: "2026-12-15T04:00:00Z")))
+        let another = try await client.check(asked)
+        try expectEqual(another, .unexpected)
+        guard case .now(let later) = try await client.check(asked) else { throw KIFFError.unreadable }
+        try expect(later.status == .notKnown && !later.status.isOver, "a word not known is never done, and waits on")
+        let out = try await client.check(asked)
+        try expectEqual(out, .signedOut)
+        let refused = try await client.check(asked)
+        try expectEqual(refused, .unexpected)
+        try expectEqual(transport.sent.map { $0.method + " " + $0.path }, Array(repeating: "GET /v1/me/asks/ask_1", count: 5))
+        try expect([AskStatus.done, .declined, .expired, .ended].allSatisfy(\.isOver) && !AskStatus.open.isOver, "over")
+    }),
+    Test("an ask's end is a time as RFC 3339 writes one, the same 22 shapes the Linux and Windows cores take and refuse") {
+        let cases: [(String, Bool)] = [
+            ("2026-12-15T01:05:00Z", true), ("2026-12-15T01:00:00.123456789Z", true), ("2026-12-15T01:00:00.000000007Z", true),
+            ("2026-12-15T01:00:00.1Z", true), ("2026-12-15T02:00:00+01:00", true), ("2026-12-14T15:30:00-09:30", true),
+            ("9999-12-31T23:59:59.999999999Z", true), ("2026-12-15 01:00:00Z", true), ("2026-12-15t01:00:00z", true),
+            ("2026-12-15T01:00:60Z", true), ("2026-12-15T01:00:00-00:00", true),
+            ("2026-12-15T01:00:00", false), ("2026-12-15T01:00Z", false), ("2026-12-15", false), ("12/15/2026 01:00:00", false),
+            ("Tue, 15 Dec 2026 01:00:00 GMT", false), ("2026-12-15T01:00:00+0100", false), ("2026-12-15T01:00:00.Z", false),
+            (" 2026-12-15T01:00:00Z", false), ("2026-02-30T01:00:00Z", false), ("2026-12-15T25:00:00Z", false), ("soon", false),
+        ]
+        for (end, time) in cases {
+            let body = Data(#"{"id":"ask_1","status":"open","expires_at":"\#(end)"}"#.utf8)
+            try expect((Asked.read(body) != nil) == time, end)
+        }
+        // A leap year's 29 February is a day; another year's isn't.
+        try expect(Asked.isTime("2028-02-29T00:00:00Z") && !Asked.isTime("2026-02-29T00:00:00Z"), "29 February")
+    },
+]
