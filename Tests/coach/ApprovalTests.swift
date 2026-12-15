@@ -41,6 +41,15 @@ private func grant(_ json: String) throws -> AppConnections.Grant {
 }
 
 let coachApprovalTests: [Test] = [
+    Test("a re-ask's Approve place says it can't be approved here, whatever this Mac signs; any other says another device") {
+        try expectEqual(ApprovalLines.approvePlaceKey(reask: true, canApprove: false), "approval.ask_cant_approve_here")
+        try expectEqual(ApprovalLines.approvePlaceKey(reask: true, canApprove: true), "approval.ask_cant_approve_here")
+        try expectEqual(ApprovalLines.approvePlaceKey(reask: false, canApprove: false), "approval.device_can_not_approve_approve")
+        try expectEqual(ApprovalLines.approvePlaceKey(reask: false, canApprove: true), nil)
+        // Both lines are the app's words, in English and in every language the app speaks.
+        let words = try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))
+        try expectEqual(words("approval.ask_cant_approve_here"), "This request can't be approved here. You can decline it.")
+    },
     Test("an approval's grant, draft, signs and settled answer read as tafs cloud sends them, leniently", awaiting: {
         let fixture = try Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/coach-conversation.json"))
         guard let root = try JSONSerialization.jsonObject(with: fixture) as? [String: Any], let answer = root["answer"] else {
