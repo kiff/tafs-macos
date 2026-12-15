@@ -309,7 +309,10 @@ let coachCardTests: [Test] = [
         let picked = ToolKinds.rows(unknown, picks: ["t": .read], preview: said)
         try expectEqual(picked[0].gate, .limits)
         try expect(!picked[0].markedRead, "the mark is the draft's: nothing is signed yet")
+        // The Cancel (`kinds.unsay.<action>`) shows on a why, a said read, and a kind KIFF doesn't know: all three hold.
         try expect(ToolKinds.why(picked[0], app: "Stripe", words) != nil, "the picked row keeps its why, so its Cancel shows")
+        try expect(picked[0].saidReads, "the pick is a said read")
+        try expectEqual(picked[0].sureness, .unknown)
         // Signed as a read (the draft itself says person_read): the mark shows, from the draft.
         try expect(ToolKinds.rows(said)[0].markedRead, "a draft's own mark still shows")
     },
