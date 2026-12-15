@@ -1,0 +1,340 @@
+import Foundation
+
+/// Asks (KIFF's `asks`, "Add this computer" with a phone): a Mac whose key is in software, added with a phone that
+/// still stands (KIFF's `phone`), approves nothing itself. Instead it asks that phone to sign one act: it sends KIFF
+/// the act's exact request, `{method, url, body}`, and the phone shows it, signs it, or declines. The phone's
+/// signature is what grants; the ask grants nothing, so this Mac's device key signs it with nothing asked of the
+/// person, over `POST /v1/me/asks` (`Signing.header`, in the app).
+///
+/// Only an act KIFF lists as askable is ever asked (`Asks.askable`: confirming a draft, issuing or widening a Card,
+/// and tafs cloud's switch, go-back, live and trial install), and every route KIFF never lets an ask name is refused
+/// here too (`Asks.neverAskable`). The routes, the ids and the versions are the ones every phone draws
+/// (`.shared/vectors/asks-act.json`), as tafs-linux's and tafs-windows's `asks` read them. This Mac has acts for
+/// four of KIFF's seven: a draft confirmed (`KeyAct.confirmDraft`, `.confirmTrial`, `.confirmDraftKinds`), a
+/// version made live (`KeyAct.installVersion`) and a trial installed (`Ask.of(method:path:body:)`).
+enum Asks {
+    /// KIFF's route for an ask.
+    static let path = "/v1/me/asks"
+    /// The most an ask's body may hold (KIFF's `asks.MaxBody`).
+    static let maxBody = 64 * 1024
+    /// The most a whole ask may be, its body escaped in it (KIFF reads `asks.MaxBody` + 4 KB).
+    static let maxAsk = maxBody + 4 * 1024
+    /// The highest version a phone reads: an ask past it would wait unseen until it expires.
+    static let maxVersion = 2_147_483_647
+
+    /// The service a route is at, and so the host its url names.
+    enum Service: Equatable {
+        case kiff, tafs
+        var host: String { self == .kiff ? "api.kiff.dev" : "cloud.tafs.kiff.dev" }
+    }
+
+    /// One route, as KIFF lists it: `{name}` stands for one segment.
+    struct Route: Equatable {
+        let service: Service
+        let method: String
+        let path: String
+    }
+
+    /// KIFF's `asks.Askable`: the act routes a computer may ask its phone for.
+    static let askableRoutes: [Route] = [
+        Route(service: .kiff, method: "POST", path: "/v1/me/agent-drafts/{id}/confirm"),
+        Route(service: .kiff, method: "POST", path: "/v1/me/mandates"),
+        Route(service: .kiff, method: "POST", path: "/v1/me/mandates/{id}/extra-room"),
+        Route(service: .tafs, method: "POST", path: "/v1/tafs/{taf}/versions/{n}/switch"),
+        Route(service: .tafs, method: "POST", path: "/v1/tafs/{taf}/versions/{n}/go-back"),
+        Route(service: .tafs, method: "POST", path: "/v1/tafs/{taf}/versions/{n}/live"),
+        Route(service: .tafs, method: "POST", path: "/v1/tafs/{taf}/trial/install"),
+    ]
+
+    /// KIFF's `asks.NeverAskable`: routes no ask names, whatever `askableRoutes` says.
+    static let neverAskable: [Route] = [
+        Route(service: .kiff, method: "POST", path: "/v1/me/pairings"),
+        Route(service: .kiff, method: "DELETE", path: "/v1/me/devices/{id}"),
+        Route(service: .kiff, method: "POST", path: "/v1/me/devices/{id}/lift-ask-pause"),
+        Route(service: .kiff, method: "POST", path: "/v1/me/device/approval-key"),
+        Route(service: .kiff, method: "POST", path: "/v1/me/device/relink"),
+        Route(service: .kiff, method: "POST", path: "/v1/me/passkeys"),
+        Route(service: .kiff, method: "DELETE", path: "/v1/me/passkeys/{id}"),
+        Route(service: .kiff, method: "POST", path: "/v1/keys"),
+        Route(service: .kiff, method: "POST", path: "/v1/me/window"),
+        Route(service: .kiff, method: "PUT", path: "/v1/groups/{id}/members/{subject}"),
+        Route(service: .kiff, method: "POST", path: "/v1/agents/{id}/grants"),
+        Route(service: .kiff, method: "PUT", path: "/v1/me/sign-in"),
+        Route(service: .tafs, method: "POST", path: "/v1/me/data-export"),
+        Route(service: .kiff, method: "POST", path: "/v1/me/delete"),
+        Route(service: .kiff, method: "POST", path: "/v1/account-deletions"),
+        Route(service: .tafs, method: "POST", path: "/v1/account/delete"),
+        Route(service: .kiff, method: "POST", path: path),
+        Route(service: .kiff, method: "POST", path: "/v1/me/asks/{id}/decline"),
+    ]
+
+    /// An id as the phone reads one: 1 to 128 URL-safe characters (letters, digits, `.`, `_`, `~`, `-`).
+    static func isID(_ id: String) -> Bool {
+        let bytes = Array(id.utf8)
+        return (1...128).contains(bytes.count) && bytes.allSatisfy { b in
+            (b >= 0x30 && b <= 0x39) || (b >= 0x41 && b <= 0x5A) || (b >= 0x61 && b <= 0x7A) || "._~-".utf8.contains(b)
+        }
+    }
+
+    /// Whether `pattern` matches `path` segment by segment, as the phone that signs it reads one: `{n}` a version, a
+    /// positive whole number written plainly (`3`, never `03` or `0`), at most `maxVersion`; any other `{name}` an id.
+    static func matches(_ pattern: String, _ path: String) -> Bool {
+        let p = pattern.split(separator: "/", omittingEmptySubsequences: false)
+        let q = path.split(separator: "/", omittingEmptySubsequences: false)
+        guard p.count == q.count else { return false }
+        return zip(p, q).allSatisfy { p, q in
+            if p == "{n}" {
+                return !q.isEmpty && q.utf8.allSatisfy { $0 >= 0x30 && $0 <= 0x39 } && !q.hasPrefix("0")
+                    && q.count <= 10 && (Int(q).map { $0 <= maxVersion } ?? false)
+            }
+            if p.hasPrefix("{") && p.hasSuffix("}") { return isID(String(q)) }
+            return p == q
+        }
+    }
+
+    /// A path as KIFF takes one in an ask: under `/v1/`, with no escape, query, fragment, empty, `.` or `..` segment,
+    /// nothing a server would read as another path.
+    static func plain(_ path: String) -> Bool {
+        path.hasPrefix("/v1/") && !path.contains(where: { "%?#\\".contains($0) })
+            && path.split(separator: "/", omittingEmptySubsequences: false).dropFirst()
+                .allSatisfy { !$0.isEmpty && $0 != "." && $0 != ".." }
+    }
+
+    /// The service an askable act's `method` and `path` go to, or nil for anything KIFF won't take as an ask.
+    static func askable(method: String, path: String) -> Service? {
+        guard plain(path) else { return nil }
+        func listed(_ routes: [Route]) -> Route? { routes.first { $0.method == method && matches($0.path, path) } }
+        guard let route = listed(askableRoutes), listed(neverAskable) == nil else { return nil }
+        return route.service
+    }
+
+    /// Whether this session may ask its phone: KIFF's `phone`, with a tenant and a device key to sign the ask.
+    static func mayAsk(approvalMode: String?, tenant: String?, hasDeviceKey: Bool) -> Bool {
+        approvalMode == "phone" && !(tenant ?? "").isEmpty && hasDeviceKey
+    }
+
+    /// A string as JSON writes it: quotes and backslashes escaped, control characters as `\u00XX`.
+    static func quoted(_ text: String) -> String {
+        var out = "\""
+        for scalar in text.unicodeScalars {
+            switch scalar {
+            case "\"": out += "\\\""
+            case "\\": out += "\\\\"
+            default:
+                if scalar.value < 0x20 { out += String(format: "\\u%04x", scalar.value) } else { out.unicodeScalars.append(scalar) }
+            }
+        }
+        return out + "\""
+    }
+}
+
+/// An ask: `POST /v1/me/asks`'s body, exactly an askable act's request. Only `of(_:)` and `of(method:path:body:)`
+/// make one.
+struct Ask: Equatable {
+    /// What's sent: `{"method","url","body"}`, in that order.
+    let body: Data
+
+    private init(body: Data) { self.body = body }
+
+    /// The ask for one request: an askable route, a body of text no longer than `Asks.maxBody`, and the whole ask no
+    /// longer than `Asks.maxAsk`.
+    static func of(method: String, path: String, body: Data) -> Ask? {
+        guard let service = Asks.askable(method: method, path: path), body.count <= Asks.maxBody,
+              let text = String(data: body, encoding: .utf8) else { return nil }
+        let wire = "{\"method\":" + Asks.quoted(method) + ",\"url\":" + Asks.quoted("https://\(service.host)\(path)")
+            + ",\"body\":" + Asks.quoted(text) + "}"
+        let bytes = Data(wire.utf8)
+        return bytes.count <= Asks.maxAsk ? Ask(body: bytes) : nil
+    }
+
+    /// The ask for an act, its request as the act would send it: nil for an act KIFF won't take as an ask.
+    static func of(_ act: KeyAct) -> Ask? {
+        switch act {
+        case .confirmDraft, .confirmTrial, .confirmDraftKinds, .installVersion:
+            return of(method: act.method, path: act.path, body: act.body)
+        default:
+            return nil
+        }
+    }
+}
+
+/// Where an ask is.
+enum AskStatus: Equatable {
+    /// Waiting on the phone.
+    case open
+    /// The phone signed it: the act is the phone's to finish, not run from here.
+    case done
+    /// The phone declined it.
+    case declined
+    /// No one answered in time.
+    case expired
+    /// Ended without the phone's answer (the phone removed, the act gone).
+    case ended
+    /// A word this app doesn't know: shown as not known, never as done, and still waited on until the ask's end.
+    case notKnown
+
+    init(_ word: String) {
+        switch word {
+        case "open": self = .open
+        case "done": self = .done
+        case "declined": self = .declined
+        case "expired": self = .expired
+        case "ended": self = .ended
+        default: self = .notKnown
+        }
+    }
+
+    /// Whether the ask is over: done, declined, expired or ended. Open, or a word this app doesn't know, waits on
+    /// until the ask's end.
+    var isOver: Bool { self != .open && self != .notKnown }
+}
+
+/// KIFF's answer about an ask: its `201` once taken, and `GET /v1/me/asks/{id}` after.
+struct Asked: Equatable {
+    let id: String
+    let status: AskStatus
+    let expiresAt: String
+
+    /// The ask's id, status and end, as KIFF said them. No id, no status or no end (a time) isn't KIFF's answer: KIFF
+    /// always says when an ask ends, and a wait with no end would never stop.
+    static func read(_ body: Data) -> Asked? {
+        guard let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] else { return nil }
+        func text(_ key: String) -> String? { (object[key] as? String).flatMap { $0.isEmpty ? nil : $0 } }
+        guard let id = text("id"), let status = text("status"), let end = text("expires_at"),
+              Asked.isTime(end) else { return nil }
+        return Asked(id: id, status: AskStatus(status), expiresAt: end)
+    }
+
+    /// An RFC 3339 time, as KIFF's Go writes one and RFC 3339 allows: `T`, `t` or a space between date and time, 0 to
+    /// 9 or more fraction digits, `Z`, `z` or an offset written `+hh:mm`. The date is a real one, and a second may be a
+    /// leap second (`60`). `ISO8601DateFormatter` isn't used: on macOS 12 it refuses a space, a lowercase `t` or `z`
+    /// and a leap second, and takes a leading space, `+0100` and 30 February, unlike the other apps' readers.
+    static func isTime(_ text: String) -> Bool {
+        let b = Array(text.utf8)
+        func digits(_ at: Int, _ count: Int) -> Int? {
+            guard at + count <= b.count else { return nil }
+            var n = 0
+            for i in at..<(at + count) { guard b[i] >= 0x30, b[i] <= 0x39 else { return nil }; n = n * 10 + Int(b[i] - 0x30) }
+            return n
+        }
+        guard b.count >= 20, let year = digits(0, 4), b[4] == 0x2D, let month = digits(5, 2), b[7] == 0x2D,
+              let day = digits(8, 2), [0x54, 0x74, 0x20].contains(b[10]), let hour = digits(11, 2), b[13] == 0x3A,
+              let minute = digits(14, 2), b[16] == 0x3A, let second = digits(17, 2) else { return false }
+        let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+        let days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+        guard (1...12).contains(month), (1...days[month - 1]).contains(day), hour <= 23, minute <= 59, second <= 60
+        else { return false }
+        var at = 19
+        if at < b.count, b[at] == 0x2E {
+            at += 1
+            let start = at
+            while at < b.count, b[at] >= 0x30, b[at] <= 0x39 { at += 1 }
+            guard at > start else { return false }
+        }
+        guard at < b.count else { return false }
+        if b[at] == 0x5A || b[at] == 0x7A { return at + 1 == b.count }
+        guard b[at] == 0x2B || b[at] == 0x2D, at + 6 == b.count, let oh = digits(at + 1, 2), b[at + 3] == 0x3A,
+              let om = digits(at + 4, 2) else { return false }
+        return oh <= 23 && om <= 59
+    }
+
+    /// The path to read this ask again, or nil for an id the phone wouldn't read, or `.`/`..`: either could name
+    /// another route.
+    var path: String? {
+        Asks.isID(id) && id != "." && id != ".." ? "\(Asks.path)/\(id)" : nil
+    }
+}
+
+/// Why KIFF didn't take an ask.
+enum AskRefused: Equatable {
+    /// `409 ask_open`: one ask is already waiting on the phone.
+    case askOpen
+    /// `403 asks_paused`: three asks declined or expired within an hour; the phone lifts it.
+    case paused
+    /// `403 view_only`: KIFF reads this computer as view now (its phone removed).
+    case viewOnly
+    /// `400 not_askable`: not an act a phone is asked for.
+    case notAskable
+    /// `503 ask_unavailable`: try again.
+    case unavailable
+    /// Anything else.
+    case other
+
+    init(status: Int, body: Data) {
+        let word = ((try? JSONSerialization.jsonObject(with: body)) as? [String: Any])?["error"] as? String
+        switch (status, word) {
+        case (409, "ask_open"): self = .askOpen
+        case (403, "asks_paused"): self = .paused
+        case (403, "view_only"): self = .viewOnly
+        case (400, "not_askable"): self = .notAskable
+        case (503, _): self = .unavailable
+        default: self = .other
+        }
+    }
+}
+
+/// What sending an ask came to.
+enum AskSent: Equatable {
+    /// KIFF took it: the phone has it, and this Mac waits on it (`AsksClient.check`).
+    case asked(Asked)
+    /// KIFF didn't take it, and why.
+    case refused(AskRefused)
+    /// Nothing sent: this session may not ask, or the act isn't one a phone is asked for.
+    case notAsked
+    /// KIFF's `401`: the session ended.
+    case signedOut
+    /// KIFF's answer wasn't one.
+    case unexpected
+}
+
+/// What reading an ask again came to.
+enum AskChecked: Equatable {
+    /// Where the ask is now, as KIFF says (`AskStatus.isOver` says whether to stop waiting).
+    case now(Asked)
+    /// KIFF's `401`: the session ended.
+    case signedOut
+    /// KIFF refused the read, or its answer was for another ask or none. The wait goes on until the ask's end;
+    /// nothing is shown as done.
+    case unexpected
+}
+
+/// KIFF's asks routes for a session (`POST /v1/me/asks`, `GET /v1/me/asks/{id}`), over the app's transport.
+struct AsksClient {
+    let transport: Transport
+    let session: Session
+
+    /// Asks the phone for `ask`: signed by the device key with nothing asked of the person (`sign` gives the
+    /// `KIFF-Device-Signature` value over `POST /v1/me/asks` and these bytes), and sent to KIFF. Nothing is sent for a
+    /// session that may not ask.
+    func send(_ ask: Ask?, hasDeviceKey: Bool, sign: (Data) throws -> String) async throws -> AskSent {
+        guard let ask, Asks.mayAsk(approvalMode: session.approvalMode, tenant: session.tenant, hasDeviceKey: hasDeviceKey)
+        else { return .notAsked }
+        let request = HTTPRequest(method: "POST", path: Asks.path, headers: [
+            "Authorization": "Bearer \(session.accessToken)", "Content-Type": "application/json",
+            "KIFF-Device-Signature": try sign(ask.body),
+        ], body: ask.body)
+        let (status, body) = try await transport.send(request)
+        switch status {
+        case 401: return .signedOut
+        case 200...299:
+            guard let asked = Asked.read(body), asked.path != nil else { return .unexpected }
+            return .asked(asked)
+        default: return .refused(AskRefused(status: status, body: body))
+        }
+    }
+
+    /// Reads `asked` again at KIFF. An answer about another ask is no answer.
+    func check(_ asked: Asked) async throws -> AskChecked {
+        guard let path = asked.path else { return .unexpected }
+        let (status, body) = try await transport.send(HTTPRequest(method: "GET", path: path, headers: [
+            "Authorization": "Bearer \(session.accessToken)",
+        ]))
+        switch status {
+        case 401: return .signedOut
+        case 200...299:
+            guard let now = Asked.read(body), now.id == asked.id else { return .unexpected }
+            return .now(now)
+        default: return .unexpected
+        }
+    }
+}
