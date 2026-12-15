@@ -349,11 +349,11 @@ let guardsTextTests: [Test] = [
     },
 ]
 
-/// Every top-level type a file declares (`class`, `struct`, `enum`, `protocol`, `typealias`, `actor`), with its
-/// modifiers: what the one test module compiles side by side.
+/// Every top-level type a file declares (`class`, `struct`, `enum`, `protocol`, `typealias`, `actor`), after any
+/// attributes (`@MainActor`) and modifiers on its line: what the one test module compiles side by side.
 func topLevelTypes(_ text: String) -> [String] {
     let declaration = try! NSRegularExpression(
-        pattern: #"^(?:(?:private|fileprivate|public|internal|final|indirect)\s+)*(?:class|struct|enum|protocol|typealias|actor)\s+([A-Za-z_][A-Za-z0-9_]*)"#,
+        pattern: #"^(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:private|fileprivate|public|internal|package|open|final|indirect|nonisolated)\s+)*(?:class|struct|enum|protocol|typealias|actor)\s+([A-Za-z_][A-Za-z0-9_]*)"#,
         options: [.anchorsMatchLines])
     return declaration.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap {
         Range($0.range(at: 1), in: text).map { String(text[$0]) }
@@ -379,6 +379,9 @@ let guardsNameTests: [Test] = [
         try expectEqual(clashes, [])
         // The reader, planted: a test's private class by a source's name is found; a nested type or a comment isn't.
         try expectEqual(topLevelTypes("private final class Asked: @unchecked Sendable { var n = 0 }"), ["Asked"])
+        // With an attribute or a modifier before the keyword, on its line: `@MainActor`, `open`, `nonisolated`.
+        try expectEqual(topLevelTypes("@MainActor private final class Asked {}"), ["Asked"])
+        try expectEqual(topLevelTypes("@available(macOS 12, *) open class Asked {}\nnonisolated final class Line {}"), ["Asked", "Line"])
         try expectEqual(topLevelTypes("struct A {\n    struct Asked {}\n}\n// class Offering"), ["A"])
     },
 ]
