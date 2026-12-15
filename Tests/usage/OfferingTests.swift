@@ -145,9 +145,12 @@ let usageOfferingTests: [Test] = [
             let card = try offering(plus)
             try expect(card.webSlot(card.plans[1]) == .billedElsewhere, plus)
         }
-        // A line without the mark is no scheduled card.
-        let unmarked = try offering(#""scheduled_line":"\#(line)""#)
-        try expectEqual(unmarked.webSlot(unmarked.plans[1]), .billedElsewhere)
+        // A line without the mark is no scheduled card, and a mark that isn't KIFF's own JSON `true` is no mark.
+        for mark in [#""scheduled_line":"\#(line)""#, #""scheduled":"true","scheduled_line":"\#(line)""#,
+                     #""scheduled":1,"scheduled_line":"\#(line)""#, #""scheduled":false,"scheduled_line":"\#(line)""#] {
+            let unmarked = try offering(mark)
+            try expect(unmarked.webSlot(unmarked.plans[1]) == .billedElsewhere, mark)
+        }
         // A plan a click would buy keeps Get, as Android's cardSlot: no plan billed yet and no current plan, so KIFF's buy
         // stands (`draw` is `.choose`), and the mark and its line change nothing.
         let buyable = try JSONDecoder().decode(Offering.self, from: Data(#"""
