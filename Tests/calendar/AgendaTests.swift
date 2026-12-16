@@ -12,6 +12,17 @@ let agendaPage = #"""
 """#
 
 let calendarTests: [Test] = [
+    Test("Day and Week name the month mid-date as month_name (lowercase in Portuguese, genitive in Croatian), as every other app does") {
+        let folder = URL(fileURLWithPath: ".shared/app/strings")
+        let pt = try Words(language: "pt", folder: folder), hr = try Words(language: "hr", folder: folder)
+        let en = try Words(language: "en", folder: folder)
+        try expectEqual(CalendarTitle.dayOrWeek(first: "2026-12-16", last: "2026-12-16", day: true, words: pt), "Qua, 16 de dezembro de 2026")
+        try expectEqual(CalendarTitle.dayOrWeek(first: "2026-12-14", last: "2026-12-20", day: false, words: pt), "14 – 20 de dezembro de 2026")
+        try expectEqual(CalendarTitle.dayOrWeek(first: "2026-12-16", last: "2026-12-16", day: true, words: hr), "sri 16. prosinca 2026.")
+        try expectEqual(CalendarTitle.dayOrWeek(first: "2026-12-14", last: "2026-12-20", day: false, words: hr), "14. – 20. prosinca 2026.")
+        try expectEqual(CalendarTitle.dayOrWeek(first: "2026-12-16", last: "2026-12-16", day: true, words: en), "Wed 16 December 2026")
+        try expectEqual(CalendarTitle.dayOrWeek(first: "not a day", last: "2026-12-16", day: true, words: en), "")
+    },
     Test("an event opens the taf Home lists under its id, and a taf no longer listed opens nothing") {
         let event = try AccountClient.decoder.decode(Agenda.Event.self, from: Data(#"{"taf":"taf_1","name":"Refunds","color":1,"kind":"schedule","at":"2026-11-16T08:00:00Z","day":"2026-11-16","time":"09:00","minute":540,"words":"Every day at 09:00","count":1}"#.utf8))
         let refunds = try AccountClient.decoder.decode(Home.Taf.self, from: Data(#"{"kiff_agent":"a_refunds","id":"taf_1","name":"Refunds","state":"idle"}"#.utf8))

@@ -5,7 +5,7 @@ private let folder = URL(fileURLWithPath: ".shared/contracts")
 
 /// The fixtures this app reads today, and the ones whose screens haven't arrived, each with
 /// the pull request that will read it. A fixture in neither list fails the test below.
-private let read = ["voice-call.json", "voice-call-socket.json", "data-export.json", "doors-covered.json", "door-case-knock-gone.json", "door-case-messages-cut.json", "door-case-unrecorded.json", "door-case-sent.json", "door-case-concerns.json", "door-case.json", "door-cases.json", "door-case-reason.json", "ai-consent.json", "home.json", "home-paused.json", "recipes-home.json", "taf-runs.json", "taf-run-report.json", "taf-run-report-running.json", "taf-run-report-terminated.json", "taf-activity.json", "taf-setup.json", "taf-setup-connected.json", "taf-setup-reconnect.json", "coach-wider.json",
+private let read = ["taf-handling.json", "taf-handling-closed.json", "voice-call.json", "voice-call-socket.json", "data-export.json", "doors-covered.json", "door-case-knock-gone.json", "door-case-messages-cut.json", "door-case-unrecorded.json", "door-case-sent.json", "door-case-concerns.json", "door-case.json", "door-cases.json", "door-case-reason.json", "ai-consent.json", "home.json", "home-paused.json", "recipes-home.json", "taf-runs.json", "taf-run-report.json", "taf-run-report-running.json", "taf-run-report-terminated.json", "taf-activity.json", "taf-setup.json", "taf-setup-connected.json", "taf-setup-reconnect.json", "coach-wider.json",
                          // KIFF's "Allow this from now on" draft: its keys and its change, read by the approvals part's HoldAllowTests.
                          "kiff-agent-draft-from-hold.json",
                          // A held call's arguments under Details, read by the approvals part's HeldCallTests.
@@ -109,6 +109,18 @@ private func answer(_ file: String) throws -> Data {
 }
 
 let contractsTests: [Test] = [
+    Test("the running list's page reads as tafs cloud serves it: a case waiting on the person in Needs you, and once closed in Today") {
+        guard let open = HandlingPage.read(try answer("taf-handling.json")) else { throw Failure(description: "taf-handling.json doesn't read") }
+        try expectEqual(open.sections.map(\.group), [.needYou])
+        try expectEqual(open.sections[0].title, "Needs you")
+        try expectEqual(open.sections[0].rows.map(\.line), ["Needs you"])
+        try expectEqual(open.sections[0].rows[0].item, "c-0000000000000000000000")
+        guard let closed = HandlingPage.read(try answer("taf-handling-closed.json")) else { throw Failure(description: "taf-handling-closed.json doesn't read") }
+        try expectEqual(closed.sections.map(\.group), [.today])
+        try expectEqual(closed.sections[0].title, "Heute")
+        try expectEqual(closed.sections[0].rows.map(\.line), ["Geschlossen"])
+        try expectEqual(closed.next, nil)
+    },
     Test("every fixture at the pin is read here, or named as not yet read") {
         let files = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".json") }
         try expect(!files.isEmpty, "fixtures in .shared/contracts")

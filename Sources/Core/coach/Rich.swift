@@ -17,6 +17,15 @@ enum Rich {
         var link: String? = nil
     }
 
+    /// Whether a line draws a link (a clean address `ChatLink.ask` would open). Such a line isn't selectable on the Mac:
+    /// on macOS 12 a click on a link in selectable text skips the app's `openURL`, so the link would open nothing.
+    static func opensAnAddress(_ spans: [Span]) -> Bool {
+        spans.contains { span in
+            guard let address = span.link, case .open = ChatLink.ask(address) else { return false }
+            return true
+        }
+    }
+
     enum Block: Equatable {
         case paragraph([Span])
         case bullet([Span])

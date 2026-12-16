@@ -155,6 +155,8 @@ struct HaltView: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
                 Text(words.line(model.taf == nil ? "taf.halt.title_all" : "taf.halt.title")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
+                // Halt all's sheet, in tafs cloud's words, when it sends one (`GET /v1/halt` `sheet`).
+                if let sheet = h.sheet { InfoSheetButton(sheet: sheet) }
                 Spacer()
                 Button(words.line("common.done"), action: close).keyboardShortcut(.cancelAction)
             }

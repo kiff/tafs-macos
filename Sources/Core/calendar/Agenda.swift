@@ -245,3 +245,23 @@ enum WeekChip {
         return (false, false)
     }
 }
+
+/// The calendar's title over the days drawn: "Wednesday, 16 December 2026" in Day, "9 – 15 November 2026" in Week (across
+/// two months or years too). A month named mid-date is its `month_name` form (lowercase in Portuguese and Turkmen, genitive
+/// in Croatian), as the iPhone, Android, Windows and Linux draw it; only the Month view's own title uses `month_title`.
+enum CalendarTitle {
+    static func dayOrWeek(first: String, last: String, day: Bool, words: Words) -> String {
+        guard let first = Days.parts(first), let last = Days.parts(last) else { return "" }
+        func month(_ key: String) -> String { words("calendar.month_name.\(key)") }
+        if day {
+            return words("calendar.title.day", ["weekday": words("calendar.weekday.\(first.weekdayKey)"), "day": String(first.day),
+                                                "month": month(first.monthKey), "year": String(first.year)])
+        }
+        let values = ["from_day": String(first.day), "to_day": String(last.day), "from_month": month(first.monthKey),
+                      "to_month": month(last.monthKey), "month": month(last.monthKey),
+                      "from_year": String(first.year), "to_year": String(last.year), "year": String(last.year)]
+        if first.year != last.year { return words("calendar.title.week_across_years", values) }
+        if first.month != last.month { return words("calendar.title.week_across_months", values) }
+        return words("calendar.title.week", values)
+    }
+}
