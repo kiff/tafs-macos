@@ -38,6 +38,8 @@ struct NetworkTransport: Transport {
         var out = ignoringCache ? URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData) : URLRequest(url: url)
         out.httpMethod = request.method
         request.headers.forEach { out.setValue($1, forHTTPHeaderField: $0) }
+        // One trace per request, to KIFF's own host only (`Traceparent`).
+        out.setValue(Traceparent.make(), forHTTPHeaderField: Traceparent.header)
         if !request.body.isEmpty { out.httpBody = request.body }
         return out
     }
