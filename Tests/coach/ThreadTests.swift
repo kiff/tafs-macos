@@ -24,6 +24,34 @@ private func cloud(_ answers: [(Int, String)]) -> (CloudClient, CannedTransport)
 }
 
 let coachThreadTests: [Test] = [
+    Test("a taf's run at work and what the person wrote while it worked are read as tafs cloud keeps them; a broken part is none") {
+        let json = #"""
+        {"working":{"session":"s1","run":"run-7"},"items":[],
+         "steering":{"untaken":[{"text":"Use the blue one","at":"2026-12-16T17:00:00Z"},{"text":" "}],
+                     "held":{"text":"And add a note","at":"2026-12-16T17:01:00Z"},
+                     "not_sent":[{"text":"Cheaper too","at":"2026-12-16T16:59:00Z","why":"You stopped it before it read this."},{"text":"no why"}]}}
+        """#
+        let page = try JSONDecoder().decode(Thread.Page.self, from: Data(json.utf8))
+        try expect(page.working)
+        try expectEqual(page.workingRun, "run-7")
+        try expectEqual(page.steering?.untaken.map(\.text), ["Use the blue one"])
+        try expectEqual(page.steering?.held?.text, "And add a note")
+        try expectEqual(page.steering?.notSent.map(\.why), ["You stopped it before it read this."])
+        let coach = try JSONDecoder().decode(Thread.Page.self, from: Data(#"{"working":true,"items":[],"steering":{"untaken":"x"}}"#.utf8))
+        try expect(coach.working && coach.workingRun == nil, "Coach's flag names no run")
+        try expectEqual(coach.steering, nil, "nothing readable is no steering, and the thread still reads")
+    },
+    Test("a message written while the taf works is one POST …/steer with hold, and what tafs cloud kept is read", awaiting: {
+        let (cloud, transport) = cloud([(200, #"{"run":"run-7","status":"RUNNING"}"#), (202, #"{"held":{"text":"And add a note","at":"t"}}"#)])
+        try expectEqual(try await cloud.steer("taf 1", run: "run-7", text: "Use the blue one"), .taken(status: "RUNNING"))
+        let sent = try JSONSerialization.jsonObject(with: transport.sent[0].body) as? [String: Any]
+        try expectEqual(transport.sent[0].method, "POST")
+        try expectEqual(transport.sent[0].path, "/v1/tafs/taf%201/steer")
+        try expectEqual(sent?["run"] as? String, "run-7")
+        try expectEqual(sent?["hold"] as? Bool, true)
+        try expectEqual(try await cloud.steer("taf 1", run: "run-7", text: "And add a note"), .kept(sentRun: nil, held: Thread.Page.Steering.Line(text: "And add a note", at: "t")))
+        try expectEqual(transport.sent.count, 2, "each sent once")
+    }),
     Test("a chat that follows a quiet one starts with tafs cloud's continued line: a divider as sent, never the taf's answer") {
         let json = #"""
         {"items":[

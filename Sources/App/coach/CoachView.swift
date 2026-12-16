@@ -58,6 +58,9 @@ final class CoachModel: ObservableObject {
     @Published private(set) var files = ChatFiles()
     /// Why a file wasn't added, or a message with files didn't go, as the iPad's `fileNotices[key]`.
     @Published private(set) var fileNotice: String?
+    /// Why a message written while the taf worked wasn't kept (tafs cloud's words, as `held_full` sends them, or why it
+    /// failed): the words go back in the box to send later. Never a "Not sent" row.
+    @Published private(set) var steerNotice: String?
     /// Where files' bytes go and come from.
     private let store: FileStore
 
@@ -736,7 +739,39 @@ final class CoachModel: ObservableObject {
 
     private func canSend(_ text: String) -> Bool {
         guard case .loaded = state else { return false }
-        return Outgoing.text(text) != nil && (pending == nil || pending?.failed != nil)
+        return Outgoing.text(text) != nil && (pending == nil || pending?.failed != nil || steerableRun != nil)
+    }
+
+    /// The run a message written now goes to (Tafs Live, kiff/tafs docs/chat.md "Writing while the taf works"): the taf's
+    /// run at work in this chat, as tafs cloud names it. Not for a trial's turn, an improvement's first message or files,
+    /// which always go as a message of their own.
+    var steerableRun: String? {
+        guard !trial, improving == nil, case .loaded(_, let page) = state, let run = page.workingRun else { return nil }
+        return run
+    }
+
+    /// Writes to the run at work, once, with `hold`, as Windows' `TafSteer`: it reads it at its next step, or tafs cloud
+    /// keeps it for this chat and sends it as the next message once the taf is done. Then the thread is read again, so
+    /// its `steering` says where the words are. Never sent twice from here.
+    private func steer(_ text: String, run: String, to coach: Coach) async {
+        draft = ""
+        steerNotice = nil
+        do {
+            _ = try await cloud.steer(coach.id, run: run, text: text)
+            await reload(coach)
+        } catch let refusal as CloudRefusal where refusal.status == 409 && refusal.code == "held_full" {
+            steerNotice = refusal.error ?? refusal.words ?? Self.why(refusal)
+            if draft.isEmpty { draft = text }
+        } catch {
+            steerNotice = Self.why(error)
+            if draft.isEmpty { draft = text }
+        }
+    }
+
+    /// A message a stopped run never read, sent again as a new message (the "Not sent" row's Retry, as Windows').
+    func sendAgain(_ text: String) async {
+        guard case .loaded(let coach, _) = state, let text = Outgoing.text(text) else { return }
+        await deliver(text, to: coach)
     }
 
     /// Sends one of the start screen's examples as it is, as the iPad's `submitSetup`.
@@ -755,6 +790,11 @@ final class CoachModel: ObservableObject {
             guard let text = Outgoing.text(draft) else { return }
             draft = ""
             await deliver(text, to: coach)
+            return
+        }
+        // Written while the taf works, words only: it goes to the run at work (Tafs Live).
+        if let run = steerableRun, files.files.isEmpty, let text = Outgoing.text(draft) {
+            await steer(text, run: run, to: coach)
             return
         }
         // A message with files goes as a message of its own, with the ready ones, as the iPad's
@@ -1913,6 +1953,17 @@ struct CoachView: View {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
                             Text(words.line("chat.working")).font(.system(size: 13)).foregroundColor(Theme.soft)
+                        }
+                    }
+                    // What the person wrote while the taf worked, as tafs cloud keeps it (Tafs Live), and why a message
+                    // written then wasn't kept. One group, so the column holds no more views than Swift 5.7 allows.
+                    Group {
+                        if let steering = page.steering { SteeringLines(steering: steering, taf: model.tafName, retry: { text in
+                            Task { await model.sendAgain(text) }
+                        }) }
+                        if let notice = model.steerNotice {
+                            Text(verbatim: notice).font(.system(size: 13)).foregroundColor(Theme.no)
+                                .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("chat.steer-notice")
                         }
                     }
                     // A past chat that couldn't be reopened: what was shown stays, as the iPad's.

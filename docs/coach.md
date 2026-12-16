@@ -640,6 +640,23 @@ Mac doesn't show, as a door's New key. So for whoever manages the taf (`managesT
 `GatedAction`: its click says to approve on another device, and nothing is signed or sent. Anyone
 else reads the draft alone, as on the iPad.
 
+## Writing while the taf works (`CloudClient.steer`, `CoachModel.steerableRun`, `SteeringLines`)
+
+Tafs Live, as Windows' `TafSteer`, the iPhone and Android (kiff/tafs docs/chat.md "Writing while the taf works"). In a
+taf's chat with a run at work (`working: {session, run}`, read as `Thread.Page.workingRun`), a message of words only goes
+to that run: `POST /v1/tafs/{id}/steer` with `{run, text, hold: true}`, **once, never resent**. The run reads it at its next
+step, or tafs cloud keeps it for this chat and sends it as the next message once the taf is done. Then the thread is read
+again, and its `steering` says where the words are, drawn under the answer as the person's own words, dimmed:
+- `untaken`: "{taf} reads this at its next step" (`chat.steer.taf_reads_next`; Coach's own words in Coach's chat);
+- `held`: "Waits until it's done, then goes as your next message" (`chat.held`);
+- `not_sent`: tafs cloud's `why` ("You stopped it before it read this."), **Not sent**, and Try again, which sends it as a
+  new message.
+
+A `409 held_full` (what waits would pass 10 messages or 2,000 characters) shows tafs cloud's `error` as it is, and the
+words go back in the box to send later: never a "Not sent" row. A trial's turn, an improvement's first message and a
+message with files always go as a message of their own. Each part of `steering` is read on its own: one that isn't
+readable is none, and the thread still reads.
+
 ## Dictating (`Dictation`, `MicButton`, `DictationBar`)
 
 As the iPad's `MicButton.swift` and `Services/Dictation.swift`: the mic in the message bar,
