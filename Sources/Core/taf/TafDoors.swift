@@ -324,8 +324,14 @@ enum TafDoors {
         let replies: Int
         /// The newest held reply's line, as its notification said it, for Needs you's row.
         let replyLine: String?
+        /// That reply's run, and tafs cloud's words for setting it aside from Needs you ("Set aside"): it sends nothing
+        /// and keeps the reply in the doors list. Nil when it sends none.
+        let replyRun: String?
+        let replySetAside: String?
 
-        enum CodingKeys: String, CodingKey { case app, open, resting, knocks, replies, replyLine = "reply_line" }
+        enum CodingKeys: String, CodingKey {
+            case app, open, resting, knocks, replies, replyLine = "reply_line", replyRun = "reply_run", replySetAside = "reply_set_aside"
+        }
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             app = (try? c.decode(String.self, forKey: .app)) ?? ""
@@ -334,14 +340,25 @@ enum TafDoors {
             knocks = (try? c.decode(Int.self, forKey: .knocks)) ?? 0
             replies = max(0, (try? c.decode(Int.self, forKey: .replies)) ?? 0)
             replyLine = (try? c.decodeIfPresent(String.self, forKey: .replyLine)) ?? nil
+            replyRun = DoorCase.line((try? c.decodeIfPresent(String.self, forKey: .replyRun)) ?? nil)
+            replySetAside = DoorCase.line((try? c.decodeIfPresent(String.self, forKey: .replySetAside)) ?? nil)
         }
     }
 
-    /// The replies waiting at a taf's doors for the owner to send, and the newest one's line, for Needs you's row.
-    static func heldReplies(_ lights: [Light]?) -> (count: Int, line: String?) {
+    /// A held reply Needs you can set aside: its door's run and tafs cloud's words for the button.
+    struct Aside: Equatable { let run: String; let words: String }
+
+    /// The replies waiting at a taf's doors for the owner to send, the newest one's line, and the one Needs you's row
+    /// can set aside (only with both its run and its words served).
+    static func heldReplies(_ lights: [Light]?) -> (count: Int, line: String?, aside: Aside?) {
         let held = (lights ?? []).filter { $0.replies > 0 }
-        return (held.reduce(0) { $0 + $1.replies }, held.compactMap(\.replyLine).last)
+        let aside = held.reversed().lazy.compactMap { l in l.replyRun.flatMap { run in l.replySetAside.map { Aside(run: run, words: $0) } } }.first
+        return (held.reduce(0) { $0 + $1.replies }, held.compactMap(\.replyLine).last, aside)
     }
+
+    /// Whether a taf waits in Needs you for its doors: a held reply does; a knock waits on nothing of the owner's, so
+    /// it stays on the door's light and in the doors list, never in Needs you.
+    static func waitsInNeedsYou(_ lights: [Light]?) -> Bool { heldReplies(lights).count > 0 }
 
     /// The knocks waiting at a taf's doors, as Needs you counts them (`NeedsYouView.knocks`).
     static func knocks(_ lights: [Light]?) -> Int { (lights ?? []).reduce(0) { $0 + $1.knocks } }
@@ -366,6 +383,12 @@ enum TafDoors {
 
 extension CloudClient {
     private struct DoorAnswer: Decodable { let door: TafDoors.Door }
+
+    /// Sets a held reply aside from Needs you (`POST /v1/tafs/{id}/doors/replies/{run}`, `set_aside`): it sends nothing,
+    /// signs nothing, and keeps the reply in the doors list, to send or answer from there.
+    func setAsideReply(_ taf: String, run: String) async throws {
+        _ = try await doorChange("POST", "/v1/tafs/\(Self.escaped(taf))/doors/replies/\(Self.escaped(run))", body: ["action": "set_aside"])
+    }
 
     /// One change to a taf's doors: its method, path and body, with the session; a refusal
     /// throws `CloudRefusal`, as `post` does.

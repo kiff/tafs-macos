@@ -15,10 +15,10 @@ struct HandlingBlock: View {
                 .accessibilityAddTraits(.isHeader)
             ForEach(handling.rows) { row in
                 if row.kind == .caseItem, let open {
-                    Button { open(row.item) } label: { line(row) }.buttonStyle(.plain)
+                    Button { open(row.item) } label: { Line(row: row) }.buttonStyle(.plain)
                         .accessibilityIdentifier("handling.row")
                 } else {
-                    line(row).accessibilityIdentifier("handling.row")
+                    Line(row: row).accessibilityIdentifier("handling.row")
                 }
             }
             if handling.more > 0 {
@@ -31,12 +31,17 @@ struct HandlingBlock: View {
         .background(RoundedRectangle(cornerRadius: 10).fill(Theme.ink.opacity(0.04)))
     }
 
-    private func line(_ row: Handling.Row) -> some View {
+    /// One row, as the chat's block and the full page both draw it: its state as served, what names it, and since when.
+    struct Line: View {
+        let row: Handling.Row
+        @Environment(\.words) private var words
+
+        var body: some View {
         HStack(spacing: 8) {
-            Text(verbatim: row.line).font(.system(size: 11, weight: .semibold)).foregroundColor(Self.tone(row.state))
+            Text(verbatim: row.line).font(.system(size: 11, weight: .semibold)).foregroundColor(HandlingBlock.tone(row.state))
                 .padding(.horizontal, 7).padding(.vertical, 2)
-                .background(Capsule().fill(Self.tone(row.state).opacity(0.12)))
-            if let name = Self.name(row, words: words) {
+                .background(Capsule().fill(HandlingBlock.tone(row.state).opacity(0.12)))
+            if let name = HandlingBlock.name(row, words: words) {
                 Text(verbatim: name).font(.system(size: 13)).foregroundColor(Theme.ink).lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -47,6 +52,7 @@ struct HandlingBlock: View {
             }
         }
         .contentShape(Rectangle())
+        }
     }
 
     /// What names a row, only in the account's own words: a case's door, or a run's plain word. A schedule has no name

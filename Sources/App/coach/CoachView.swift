@@ -784,6 +784,12 @@ final class CoachModel: ObservableObject {
         return try await client.doorCase(taf, case: id)
     }
 
+    /// One page of a taf's running list (`HandlingPage`): the first with no cursor, then each `next`.
+    func handlingPage(taf: String, cursor: String?) async throws -> HandlingPage {
+        let client = cloud
+        return try await client.handlingPage(taf, cursor: cursor)
+    }
+
     /// A taf's live dial, for an app event card's stop: read only, since approving the event is the phone's.
     func knob(taf: String) async throws -> Knob {
         let client = cloud
@@ -1328,12 +1334,42 @@ final class CoachModel: ObservableObject {
         return ConnectReceipt.watches(page)
     }
 
+    /// Reads the open chat again when the person comes back to it (the Mac comes forward, or its window becomes key), so
+    /// what another device did meanwhile, an answer on the phone, shows at once. Only when nothing is on its way here:
+    /// a message being sent, an answer being written or a run being followed has its own reads, and none is added.
+    func readAgainIfIdle() async {
+        guard !sending, live == nil, pending == nil, case .loaded(let coach, _) = state else { return }
+        await reload(coach)
+    }
+
     /// Reads the chat again while it waits on a connection. A message on its way, or an answer
     /// being written, has its own reads: none is added then.
     func watchConnection() async {
         for n in 0..<Self.watchAtMost {
             guard watchesConnection, !Task.isCancelled, (try? await sleep(Backoff.connection.wait(n))) != nil, !Task.isCancelled else { return }
             guard watchesConnection, !sending, live == nil, case .loaded(let coach, _) = state else { continue }
+            await reload(coach)
+        }
+    }
+
+    /// Whether the chat shows a taf's next version still being made (`Thread.Card.improvement` is `.preparing`): tafs cloud
+    /// adds the version, or why none was made, to the card when it's done, and nothing tells this Mac, so without a read
+    /// the card would say "Preparing the new version…" for good.
+    var watchesVersion: Bool {
+        guard case .loaded(_, let page) = state else { return false }
+        return page.items.contains { item in
+            if case .card(let card, _) = item { return card.isImprovement && card.improvement == .preparing }
+            return false
+        }
+    }
+
+    /// Reads the chat again while a new version is being made, backing off as for a connection, at most `watchAtMost`
+    /// times, and only while the chat is on screen (`CoachView`'s task). A message on its way, or an answer being written,
+    /// has its own reads: none is added then.
+    func watchVersion() async {
+        for n in 0..<Self.watchAtMost {
+            guard watchesVersion, !Task.isCancelled, (try? await sleep(Backoff.connection.wait(n))) != nil, !Task.isCancelled else { return }
+            guard watchesVersion, !sending, live == nil, case .loaded(let coach, _) = state else { continue }
             await reload(coach)
         }
     }
@@ -1565,6 +1601,22 @@ struct CoachView: View {
     @State private var versionsShown: CoachVersions?
     /// A case the running list opened, drawn whole as its record (read only).
     @State private var handledCase: DoorCase?
+    /// The running list's full page, open for this taf.
+    @State private var handlingPage: HandlingPageShown?
+    struct HandlingPageShown: Identifiable { let taf: String; var id: String { taf } }
+
+    /// Opens a case of the running list, from the chat's block or its full page: its record, read only; why when it can't.
+    private func openHandledCase(taf: String, id: String) {
+        Task {
+            do {
+                handledCase = try await model.doorCase(taf: taf, case: id)
+                handledError = nil
+            } catch is CancellationError {
+            } catch {
+                handledError = NeedsYouModel.why(error)
+            }
+        }
+    }
     /// Why the case a running-list row named couldn't be read, as Doors says it (`NeedsYouModel.why`); nil once one opens.
     @State private var handledError: String?
     /// The answered approvals opened again from their folded line, by card key.
@@ -1695,6 +1747,15 @@ struct CoachView: View {
         }
         // Coach's chat is read again while a connection waits, so its sign-in's end is seen here.
         .task(id: model.watchesConnection) { if model.watchesConnection { await model.watchConnection() } }
+        // A new version being made is read again until tafs cloud says it is made, or why not.
+        .task(id: model.watchesVersion) { if model.watchesVersion { await model.watchVersion() } }
+        // Back at the Mac: what another device did to this chat meanwhile shows at once.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await model.readAgainIfIdle() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
+            Task { await model.readAgainIfIdle() }
+        }
         .sheet(isPresented: $showingChats) {
             CoachChatsSheet(model: model, watch: model.watchDays()) { session in
                 showingChats = false
@@ -1799,19 +1860,13 @@ struct CoachView: View {
                     Text(words.line("coach.conversation_not_loaded", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
                     Button(words.line("common.try_again")) { Task { await model.load() } }
                 case .loaded(let chat, let page):
+                    // The running list's one line, tafs cloud's words whole: it opens the full page, grouped and paged.
+                    if let count = page.handlingCount, count.open > 0, let line = count.line {
+                        HandlingLine(line: line) { handlingPage = HandlingPageShown(taf: chat.id) }
+                    }
                     // The taf's running list, its own block: drawn only when tafs cloud serves it (its switch on).
                     if let handling = page.handling, !handling.isEmpty {
-                        HandlingBlock(handling: handling, open: { id in
-                            Task {
-                                do {
-                                    handledCase = try await model.doorCase(taf: chat.id, case: id)
-                                    handledError = nil
-                                } catch is CancellationError {
-                                } catch {
-                                    handledError = NeedsYouModel.why(error)
-                                }
-                            }
-                        })
+                        HandlingBlock(handling: handling, open: { id in openHandledCase(taf: chat.id, id: id) })
                         if let handledError {
                             Text(verbatim: handledError).font(.system(size: 12)).foregroundColor(Theme.no)
                                 .accessibilityIdentifier("handling.error")
@@ -1942,6 +1997,12 @@ struct CoachView: View {
         // A new version's See version: that taf's Versions, as the iPad's `VersionsScreen`.
         .sheet(item: $versionsShown) { shown in
             VersionsView(model: shown.model) { versionsShown = nil }.environment(\.words, words)
+        }
+        // The running list's full page: a case's row closes it and opens that case's record.
+        .sheet(item: $handlingPage) { shown in
+            HandlingPageView(read: { [model] cursor in try await model.handlingPage(taf: shown.taf, cursor: cursor) },
+                             openCase: { openHandledCase(taf: shown.taf, id: $0) }, close: { handlingPage = nil })
+                .environment(\.words, words)
         }
         // A case the running list opened: its record, read only, as Doors draws it.
         .sheet(item: $handledCase) { thread in

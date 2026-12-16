@@ -183,6 +183,28 @@ let tafDoorCasesTests: [Test] = [
         try expectEqual(String(decoding: transport.sent[0].body ?? Data(), as: UTF8.self), #"{"action":"do_it","say":"Refund it"}"#)
         try expect(transport.sent[0].headers[Passkeys.headerName] == nil, "no assertion: nothing is approved")
     }),
+    Test("a held reply is set aside from Needs you: the door light's run and words, one unsigned POST that sends nothing, and knocks are no row", awaiting: {
+        func light(_ json: String) throws -> TafDoors.Light { try JSONDecoder().decode(TafDoors.Light.self, from: Data(json.utf8)) }
+        let held = try light(#"{"app":"email","knocks":2,"replies":1,"reply_line":"A reply to Ben waits for you","reply_run":"run_9","reply_set_aside":"Set aside"}"#)
+        try expectEqual(held.replyRun, "run_9")
+        try expectEqual(held.replySetAside, "Set aside")
+        let reply = try TafDoors.heldReplies([held]).aside.unwrap("the reply to set aside")
+        try expectEqual(reply.run, "run_9")
+        try expectEqual(reply.words, "Set aside")
+        // No run, or no words, is no button: the row stays as it was.
+        try expect(TafDoors.heldReplies([try light(#"{"app":"email","replies":1,"reply_set_aside":"Set aside"}"#)]).aside == nil, "no run")
+        try expect(TafDoors.heldReplies([try light(#"{"app":"email","replies":1,"reply_run":"run_9"}"#)]).aside == nil, "no words")
+        try expect(TafDoors.heldReplies([try light(#"{"app":"email","replies":1,"reply_run":"run_9","reply_set_aside":"  "}"#)]).aside == nil, "blank words")
+        // Needs you lists a taf for its held replies only: a knock waits on nothing of the owner's.
+        try expect(TafDoors.waitsInNeedsYou([held]), "a held reply waits")
+        try expect(!TafDoors.waitsInNeedsYou([try light(#"{"app":"email","knocks":3,"replies":0}"#)]), "knocks alone don't")
+        let transport = CannedTransport([(200, "{}")])
+        let session = Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: "dev_1")
+        try await CloudClient(transport: transport, session: session).setAsideReply("taf 1", run: "run/9")
+        try expectEqual(transport.sent[0].method + " " + transport.sent[0].path, "POST /v1/tafs/taf%201/doors/replies/run%2F9")
+        try expectEqual(String(decoding: transport.sent[0].body ?? Data(), as: UTF8.self), #"{"action":"set_aside"}"#)
+        try expect(transport.sent[0].headers[Passkeys.headerName] == nil, "nothing is approved or sent")
+    }),
     Test("tafs cloud's covered items (contracts/doors-covered.json): a knock, held reply and writer each read with its case, every one a case the list names") {
         let file = try Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/doors-covered.json"))
         let answer = try ((JSONSerialization.jsonObject(with: file) as? [String: Any])?["answer"] as? [String: Any]).unwrap("the answer")
