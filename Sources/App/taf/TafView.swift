@@ -240,7 +240,11 @@ struct TafView: View {
             Text(verbatim: taf.name).font(Theme.display(20)).foregroundColor(Theme.ink).lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
-            if let chip = TafState.chip(state: taf.state, attention: taf.attention) { stateChip(chip.key, chip.tone) }
+            switch TafState.head(state: taf.state, attention: taf.attention, workStatus: taf.workStatus, workLine: taf.workLine) {
+            case .chip(let key, let tone)?: stateChip(key, tone)
+            case .line(let line)?: Text(verbatim: CallNames.visible(line)).font(.system(size: 12)).foregroundColor(Theme.soft).lineLimit(1)
+            case nil: EmptyView()
+            }
         }
         .padding(.top, 40)
     }

@@ -18,4 +18,18 @@ enum TafState {
         default: return nil
         }
     }
+
+    /// What the head shows at its right. `state` `working` says only that the taf is on: "Working" is drawn only while
+    /// tafs cloud's `work.status` says a run is open; between runs it's tafs cloud's `work.line` ("Next run Thu 19:00",
+    /// "Works from its chat"), as served (kiff/tafs work.ts). A list without `work.status` draws `state` as before.
+    enum Head: Equatable { case chip(key: String, tone: Tone); case line(String) }
+
+    static func head(state: String, attention: Bool, workStatus: String?, workLine: String?) -> Head? {
+        if state == "working", let status = workStatus, status != "working" {
+            if attention { return nil }
+            if let line = workLine?.trimmingCharacters(in: .whitespacesAndNewlines), !line.isEmpty { return .line(line) }
+            return .chip(key: "taf.state.ready", tone: .soft)
+        }
+        return chip(state: state, attention: attention).map { .chip(key: $0.key, tone: $0.tone) }
+    }
 }
