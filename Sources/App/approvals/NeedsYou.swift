@@ -55,6 +55,9 @@ final class NeedsYouModel: ObservableObject {
     /// The chats being set aside now: one call per chat at a time, so a second click sends
     /// nothing until tafs cloud answers.
     @Published private(set) var settingAside: Set<String> = []
+    /// Held replies being set aside from Needs you, by taf agent, and why one couldn't be.
+    @Published private(set) var replyAsideBusy: Set<String> = []
+    @Published private(set) var replyAsideError: [String: String] = [:]
     /// Why the last Set aside wasn't taken, in tafs cloud's words.
     @Published private(set) var setAsideNotDone: String?
     /// What Home counted for Needs you (`needs_you`), and the Card unit requests it listed.
@@ -231,6 +234,21 @@ final class NeedsYouModel: ObservableObject {
     /// signed: only this device's read of its connections goes with it, as with Coach's thread.
     /// One call per chat at a time. The row goes once tafs cloud says so; a refusal keeps it and
     /// says why, in tafs cloud's words. `done` gets the chats it ended, then the lists are read again.
+    /// A held reply set aside from Needs you's row (`CloudClient.setAsideReply`): one at a time per taf; a refusal keeps
+    /// the row and says why. `done` reads Home again, so the row goes once tafs cloud says so.
+    func setAsideReply(taf: String, agent: String, run: String, done: () async -> Void) async {
+        guard let cloud = self.cloud, !replyAsideBusy.contains(agent) else { return }
+        replyAsideBusy.insert(agent)
+        defer { replyAsideBusy.remove(agent) }
+        do {
+            try await cloud.setAsideReply(taf, run: run)
+            replyAsideError[agent] = nil
+            await done()
+        } catch {
+            replyAsideError[agent] = Self.why(error)
+        }
+    }
+
     func setAside(_ session: String?, done: (Set<String>) async -> Void = { _ in }) async {
         guard let cloud = self.cloud else { return }
         // Set all aside ends every chat tafs cloud listed, so it's guarded by all of them.
@@ -834,37 +852,47 @@ struct NeedsYouView: View {
     }
 
     /// The tafs with knocks at their doors, as Home counts them (`NeedsYouView.knocks`).
-    /// The tafs with knocks or replies waiting at their doors: each opens on its Activity, where they're answered.
-    private var knocked: [Home.Taf] { tafs.filter { TafDoors.knocks($0.doors) > 0 || TafDoors.heldReplies($0.doors).count > 0 } }
+    /// The tafs with replies waiting at their doors: each opens where they're answered. A knock waits on nothing of the
+    /// owner's, so it's no row here (`TafDoors.waitsInNeedsYou`): it stays on the door's light and in the doors list.
+    private var knocked: [Home.Taf] { tafs.filter { TafDoors.waitsInNeedsYou($0.doors) } }
 
     /// A taf's knocks, as the iPad's row: its avatar, its name and how many knocked, opening it
     /// where they're answered.
     private func knockRow(_ taf: Home.Taf) -> some View {
-        Button { openKnocks(taf) } label: {
-            HStack(spacing: 10) {
-                TafAvatar(name: taf.name, color: taf.color, size: 32)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: taf.name).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink)
-                    // A held reply in its newest line, as its notification said it (tafs cloud's words), then the knocks.
-                    if let line = TafDoors.heldReplies(taf.doors).line {
-                        Text(verbatim: line).font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: 12) {
+            Button { openKnocks(taf) } label: {
+                HStack(spacing: 10) {
+                    TafAvatar(name: taf.name, color: taf.color, size: 32)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: taf.name).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink)
+                        // The held reply in its newest line, as its notification said it (tafs cloud's words).
+                        if let line = TafDoors.heldReplies(taf.doors).line {
+                            Text(verbatim: line).font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                        }
+                        if let why = model.replyAsideError[taf.kiffAgent] {
+                            Text(verbatim: why).font(.system(size: 12)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
+                        }
                     }
-                    if TafDoors.knocks(taf.doors) > 0 {
-                        Text(words.lineCount("needs_you.knocks", TafDoors.knocks(taf.doors)))
-                            .font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
-                    }
+                    Spacer()
+                    Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.dim)
                 }
-                Spacer()
-                Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.dim)
+                .contentShape(Rectangle())
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Look.panelRadius, style: .continuous).fill(Theme.panel))
-            .overlay(RoundedRectangle(cornerRadius: Look.panelRadius, style: .continuous).stroke(Theme.amber.opacity(0.4)))
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityHint(words("needs_you.opens_where_you_answer", ["taf": taf.name]))
+            // Set aside, tafs cloud's words, beside the row and never inside it: it sends nothing and keeps the reply in
+            // the doors list. Drawn only when Home serves its run and words.
+            if let aside = TafDoors.heldReplies(taf.doors).aside, let id = taf.tafID {
+                Button(aside.words) { Task { await model.setAsideReply(taf: id, agent: taf.kiffAgent, run: aside.run, done: answered) } }
+                    .buttonStyle(.plain).foregroundColor(Theme.blue).font(.system(size: 13))
+                    .disabled(model.replyAsideBusy.contains(taf.kiffAgent))
+                    .accessibilityIdentifier("needs_you.reply.set-aside")
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityHint(words("needs_you.opens_where_you_answer", ["taf": taf.name]))
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Look.panelRadius, style: .continuous).fill(Theme.panel))
+        .overlay(RoundedRectangle(cornerRadius: Look.panelRadius, style: .continuous).stroke(Theme.amber.opacity(0.4)))
     }
 
     /// The call's arguments, every one in full, one line each with nested values indented below their

@@ -200,15 +200,15 @@ let tafDoorsMacTests: [Test] = [readBegunBeforeAChange, readBegunDuringAChange, 
         try expectEqual(model.doors.count, 1)
         try expectEqual(model.error, "Start from Connected apps on this Mac first. Slack's subscription must be stopped before removing its door.")
     }),
-    Test("a taf's knocks show on Needs you whether KIFF's held list was read or not, as the iPad's", awaiting: { @MainActor in
-        let page = try AccountClient.decoder.decode(Home.Page.self, from: Data(#"{"tafs":[{"kiff_agent":"agent_refunds","id":"taf-1","name":"Refunds","color":1,"state":"working","doors":[{"app":"email","open":true,"knocks":2}]}]}"#.utf8))
+    Test("a taf's held reply shows on Needs you whether KIFF's held list was read or not (its knocks alone wouldn't)", awaiting: { @MainActor in
+        let page = try AccountClient.decoder.decode(Home.Page.self, from: Data(#"{"tafs":[{"kiff_agent":"agent_refunds","id":"taf-1","name":"Refunds","color":1,"state":"working","doors":[{"app":"email","open":true,"knocks":2,"replies":1,"reply_line":"A reply waits for you"}]}]}"#.utf8))
         let transport = CannedTransport([(503, ""), (503, ""), (503, "")])
         let needsYou = NeedsYouModel(account: AccountClient(transport: transport, session: session), route: .phoneOrPasskey)
         await needsYou.load()
         guard case .unread = needsYou.state else { throw Failure(description: "the held list read") }
         let view = NeedsYouView(model: needsYou, tafs: page.tafs, now: Date(timeIntervalSince1970: 1_794_679_800))
             .environment(\.words, Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["en"]))
-        // The knocked row's avatar, in the taf's colour, is drawn under the unread line. One host
+        // The held reply's row avatar, in the taf's colour, is drawn under the unread line. One host
         // is drawn again until it shows, the run loop turned between: a runner can lay out the
         // scrolled content a turn later than a Mac at a desk.
         let wanted = Palette.tafColor(1)
@@ -250,7 +250,7 @@ let tafDoorsMacTests: [Test] = [readBegunBeforeAChange, readBegunDuringAChange, 
                 + " | \(bitmap.pixelsWide)x\(bitmap.pixelsHigh) of \(Int(bitmap.size.width))x\(Int(bitmap.size.height)), \(bitmap.bitsPerSample) bits, "
                 + "format \(bitmap.bitmapFormat.rawValue), \(bitmap.colorSpace.localizedName ?? "?")"
         } ?? "nothing drawn"
-        try expect(drawn.map(shows) == true, "the knocked taf's row is drawn (read \(read), wanted \(String(format: "%06X", wanted)))")
+        try expect(drawn.map(shows) == true, "the held reply's taf row is drawn (read \(read), wanted \(String(format: "%06X", wanted)))")
     }),
     Test("the screenshot: a door's own screen, with who may give it work and a knock waiting", awaiting: { @MainActor in
         let (model, _) = doors([(200, doorPage), (200, doorPage)])
