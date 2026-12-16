@@ -30,7 +30,7 @@ let approvalsHeldMovesTests: [Test] = [
         try expect(try held(nil).moves == nil, "an older KIFF: as before")
     },
     Test("KIFF's text loses direction characters before it's drawn") {
-        try expect(try held(#"{"read":true,"minor":2000,"currency":"EUR","scale":2,"text":"‮€20.00"}"#).moves?.text == "€20.00")
+        try expect(try held(#"{"read":true,"minor":2000,"currency":"EUR","scale":2,"text":"\u202e€20.00"}"#).moves?.text == "€20.00")
     },
     Test("the card draws KIFF's amount first, then couldn't read, then the old figure; both words are shared lines") {
         let src = try String(contentsOfFile: "Sources/App/approvals/NeedsYou.swift", encoding: .utf8)
