@@ -17,11 +17,15 @@ struct Halt: Decodable, Equatable {
     let planque: Bool
     /// Halted because the whole account is, not on its own.
     let account: Bool
+    /// Halt all's ⓘ sheet, in tafs cloud's words (`GET /v1/halt` `sheet`); none in a language without its words.
+    var sheet: SwitchSheet?
 
-    enum CodingKeys: String, CodingKey { case state, runtime, kiff, planque, account, haltedAt = "halted_at" }
+    enum CodingKeys: String, CodingKey { case state, runtime, kiff, planque, account, sheet, haltedAt = "halted_at" }
 
-    init(state: State, haltedAt: Date? = nil, runtime: Bool = false, kiff: Bool = false, planque: Bool = false, account: Bool = false) {
+    init(state: State, haltedAt: Date? = nil, runtime: Bool = false, kiff: Bool = false, planque: Bool = false, account: Bool = false,
+         sheet: SwitchSheet? = nil) {
         self.state = state; self.haltedAt = haltedAt; self.runtime = runtime; self.kiff = kiff; self.planque = planque; self.account = account
+        self.sheet = sheet
     }
 
     init(from decoder: Decoder) throws {
@@ -30,6 +34,7 @@ struct Halt: Decodable, Equatable {
         haltedAt = (try? c.decodeIfPresent(Date.self, forKey: .haltedAt)) ?? nil
         func held(_ key: CodingKeys) -> Bool { ((try? c.decodeIfPresent(Bool.self, forKey: key)) ?? nil) ?? false }
         runtime = held(.runtime); kiff = held(.kiff); planque = held(.planque); account = held(.account)
+        sheet = c.switchSheet(forKey: .sheet)
     }
 
     static let running = Halt(state: .running)

@@ -146,6 +146,9 @@ iPad's reader.
   what halting does, or since when it holds; once halting, who holds it: no run starts
   (kiff/agents), KIFF refuses its calls, the connection sends nothing (planque), each Done or
   Waiting. A taf halted with the whole account says so.
+- **ⓘ sheets:** Halt all (`GET /v1/halt` `sheet`) and Pause every start (`GET …/knob` `pause_sheet`) each have an ⓘ
+  when tafs cloud sends a whole sheet (`{title, sections: [{heading, text}]}`): what it does, why it starts off, what
+  could go wrong, and when it's safe, in tafs cloud's words. A half sheet, or a language without them, draws no ⓘ.
 - **Resuming gives authority back**, so it is signed. Until this Mac can sign it, where the
   iPad has Resume it shows the iPad's line for an approval that can't be made here
   (`approval.device_can_not_approve_approve`, `Biometry.short`): approve on another device,

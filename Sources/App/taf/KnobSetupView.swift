@@ -376,16 +376,20 @@ struct StartsWhenView: View {
     @ViewBuilder private func pause(_ knob: Knob) -> some View {
         if manages, knob.canPause {
             let paused = shown.paused
-            Button(words.line(paused ? "setup.resume_every" : "setup.pause_every")) {
-                busy = true
-                Task {
-                    await model.setPaused(!paused, words: words, refreshed: refreshed)
-                    await model.load(words: words)
-                    busy = false
+            HStack(spacing: 8) {
+                Button(words.line(paused ? "setup.resume_every" : "setup.pause_every")) {
+                    busy = true
+                    Task {
+                        await model.setPaused(!paused, words: words, refreshed: refreshed)
+                        await model.load(words: words)
+                        busy = false
+                    }
                 }
+                .buttonStyle(OutlineButtonStyle(color: paused ? Theme.ok : Theme.no))
+                .disabled(busy)
+                // Pause every start's sheet, in tafs cloud's words, when it sends one (`pause_sheet`).
+                if let sheet = knob.pauseSheet { InfoSheetButton(sheet: sheet) }
             }
-            .buttonStyle(OutlineButtonStyle(color: paused ? Theme.ok : Theme.no))
-            .disabled(busy)
         }
     }
 }
