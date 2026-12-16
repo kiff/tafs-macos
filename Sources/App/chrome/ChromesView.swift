@@ -72,12 +72,14 @@ struct ChromesView: View {
                 .padding(.horizontal, 16)
                 .background(RoundedRectangle(cornerRadius: Look.panelRadius, style: .continuous).fill(Theme.panel))
                 Text(words.line("chrome.footer")).font(.system(size: 12)).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true)
-                // Pairing binds the phone's approval key, which the extension trusts: it stays the phone's.
+                // Pairing binds the phone's approval key, which the extension trusts: it stays the phone's. So Pair a Chrome
+                // says where to pair, on the phone, in its own steps' words (`chrome.pair_on_phone`), as Windows and Linux do.
                 Button(words.line("chrome.pair")) { pairAsked = true }.buttonStyle(OutlineButtonStyle()).frame(maxWidth: 260)
                     .accessibilityIdentifier("chrome.pair")
                 if pairAsked {
-                    Text(words.line("approval.device_can_not_approve_approve")).font(.system(size: 13)).foregroundColor(Theme.soft)
+                    Text(words.line("chrome.pair_on_phone")).font(.system(size: 13)).foregroundColor(Theme.soft)
                         .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("chrome.pair-on-phone")
                 }
                 Text(words.line("chrome.profile_note")).font(.system(size: 12)).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true)
             }
