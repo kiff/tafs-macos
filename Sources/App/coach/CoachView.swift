@@ -2219,7 +2219,7 @@ struct CoachView: View {
         // A line with a link isn't selectable: on macOS 12 a click on a link in selectable text goes to the system, past
         // `openURL` above, so the sealed link opened nothing and its confirm never showed. Every other line stays selectable.
         return Group {
-            if Rich.carriesLink(spans) { text } else { text.textSelection(.enabled) }
+            if Rich.opensAnAddress(spans) { text } else { text.textSelection(.enabled) }
         }
     }
 

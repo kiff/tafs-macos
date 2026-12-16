@@ -22,15 +22,15 @@ private func links(_ text: String) -> [(String, String)] {
 /// the address really goes to; nothing opens but the address as written.
 let coachChatLinkTests: [Test] = [
     Test("a line with an openable link is known as one, so the Mac leaves it unselectable and its click reaches the confirm") {
-        try expect(Rich.carriesLink([Rich.Span(text: "See "), Rich.Span(text: "the page", link: "https://shop.example/item")]))
-        try expect(!Rich.carriesLink([Rich.Span(text: "No link here")]))
+        try expect(Rich.opensAnAddress([Rich.Span(text: "See "), Rich.Span(text: "the page", link: "https://shop.example/item")]))
+        try expect(!Rich.opensAnAddress([Rich.Span(text: "No link here")]))
         // A link that never opens (another scheme, tafs' own host) is its words only, so the line stays selectable.
-        try expect(!Rich.carriesLink([Rich.Span(text: "x", link: "javascript:alert(1)")]))
-        try expect(!Rich.carriesLink([Rich.Span(text: "x", link: "http://shop.example")]))
+        try expect(!Rich.opensAnAddress([Rich.Span(text: "x", link: "javascript:alert(1)")]))
+        try expect(!Rich.opensAnAddress([Rich.Span(text: "x", link: "http://shop.example")]))
     },
     Test("the answer's lines are selectable unless they carry a link, and its code stays selectable (sources)") {
         let view = try String(contentsOfFile: "Sources/App/coach/CoachView.swift", encoding: .utf8)
-        try expect(view.contains("if Rich.carriesLink(spans) { text } else { text.textSelection(.enabled) }"))
+        try expect(view.contains("if Rich.opensAnAddress(spans) { text } else { text.textSelection(.enabled) }"))
         try expect(view.contains(".environment(\\.openURL, OpenURLAction { url in"))
     },
     Test("a clean https address asks to open, with its real host") {
