@@ -20,6 +20,10 @@ final class PlanqueClient {
         /// planque refused: its status, its `error` for the log, and its own `words` for the
         /// person when it sends some, as the iPad's `PlanqueError.server`.
         case server(status: Int, message: String, words: String?)
+        /// A routine route (`Safe.routine`) asked with the device key alone, or in a window that isn't KIFF's shape:
+        /// nothing is signed or sent. planque takes those only with the approval key, or the device key inside an open
+        /// window (`PLANQUE_COMPUTER_WINDOW_REQUIRED`).
+        case windowRequired
     }
 
     /// The only routes under the account `send` signs at planque: its enrolment. Never a
@@ -54,6 +58,10 @@ final class PlanqueClient {
     /// `lastRefusalCode`: a 409 an older planque sent with no code at enrolment is another
     /// device's; today's planque names each of its own (`signature_replayed`, …).
     private(set) var lastRefusalCode: String?
+    /// The approval window this Mac's security key opened (`KeyAct.openWindow`), set only for the enrolment that runs in
+    /// it: `send` signs `planque.request.v2` with its id, and planque takes the call with `PLANQUE_COMPUTER_WINDOW_REQUIRED`
+    /// on. Nil: `v1`, by the device key alone.
+    var window: String?
 
     init(baseURL: String = PlanqueClient.baseURL) { self.baseURL = baseURL }
 
@@ -63,6 +71,23 @@ final class PlanqueClient {
         var b = base
         while b.hasSuffix("/") { b.removeLast() }
         return ["planque.request.v1", b, tenant, method, uri, bodyHash, signedAt].joined(separator: "\n")
+    }
+
+    /// What the device key signs inside an approval window (planque's `device.MessageWindow`): `message`'s lines under
+    /// `planque.request.v2`, with the window's id last, so the signature can't be moved to another window.
+    static func message(base: String, tenant: String, method: String, uri: String, bodyHash: String, signedAt: String,
+                        window: String) -> String {
+        var lines = message(base: base, tenant: tenant, method: method, uri: uri, bodyHash: bodyHash, signedAt: signedAt)
+            .split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        lines[0] = "planque.request.v2"
+        return (lines + [window]).joined(separator: "\n")
+    }
+
+    /// A window id as KIFF makes them (`auth.NewWindowID`, planque's `validWindowID`): `win_` and 26 of `a`–`z`, `2`–`7`.
+    static func isWindowID(_ id: String) -> Bool {
+        guard id.hasPrefix("win_") else { return false }
+        let rest = id.dropFirst(4)
+        return rest.count == 26 && rest.allSatisfy { ("a"..."z").contains($0) || ("2"..."7").contains($0) }
     }
 
     // MARK: Enrolment
@@ -105,16 +130,27 @@ final class PlanqueClient {
         if deviceID == nil, let load = deviceLoader { deviceID = await load() }
         guard let device = deviceID else { throw PlanqueError.noDevice }
         let at = SigningTime.next()
-        let message = Self.message(base: baseURL, tenant: tenant, method: method, uri: uri, bodyHash: bodyHash(bytes), signedAt: at)
+        let signature: String
+        if let window {
+            guard Self.isWindowID(window) else { throw PlanqueError.windowRequired }
+            let message = Self.message(base: baseURL, tenant: tenant, method: method, uri: uri, bodyHash: bodyHash(bytes), signedAt: at,
+                                       window: window)
+            signature = "t=\(at),v2=\(try signer(message)),w=\(window),d=\(device)"
+        } else {
+            let message = Self.message(base: baseURL, tenant: tenant, method: method, uri: uri, bodyHash: bodyHash(bytes), signedAt: at)
+            signature = "t=\(at),v1=\(try signer(message)),d=\(device)"
+        }
         let request = HTTPRequest(method: method, path: uri, headers: [
             "Accept": "application/json", "Content-Type": "application/json", "User-Agent": "tafs-macos",
             // This Mac's zone, for the times in planque's words; not part of what's signed.
             "X-Time-Zone": TimeZone.current.identifier,
-            "Planque-Device-Signature": "t=\(at),v1=\(try signer(message)),d=\(device)",
+            "Planque-Device-Signature": signature,
         ], body: bytes)
         let (status, answer) = try await transport.send(request)
         guard (200..<300).contains(status) else {
             lastRefusalCode = Self.refusalCode(answer)
+            // No window, or one that closed before planque read the call: never sent again another way.
+            if status == 403, lastRefusalCode == "window_required" { throw PlanqueError.windowRequired }
             if status == 409, lastRefusalCode == "needs_key" { throw PlanqueError.needsKey }
             let said = Self.refusal(answer)
             throw PlanqueError.server(status: status, message: said.error ?? "", words: said.words)
@@ -218,6 +254,16 @@ final class PlanqueClient {
             }
         }
 
+        /// planque's routine routes, under its `s.signed` (the rest are `signedSafe`): with
+        /// `PLANQUE_COMPUTER_WINDOW_REQUIRED` on, it takes them only with the approval key, or the device key inside an
+        /// open window. So `safe` never sends them: `routine` does.
+        var routine: Bool {
+            switch self {
+            case .siteSignIn, .startWatch: return true
+            default: return false
+            }
+        }
+
         /// The SHA-256 of `body`, in hex, as signed.
         var bodyHash: String { body == nil ? PlanqueClient.emptyBodyHash : PlanqueClient.emptyObjectHash }
 
@@ -269,20 +315,47 @@ final class PlanqueClient {
 
     /// One safe route, signed by `sign` (the device key) for this one request. planque's answer, else its refusal.
     func safe(_ route: Safe, signedBy sign: (String) throws -> String) async throws -> Data {
+        guard !route.routine else { throw PlanqueError.windowRequired }
+        return try await send(route, window: nil, signedBy: sign)
+    }
+
+    /// One routine route (`Safe.routine`), signed by the approval key (`v1`, which KIFF names `critical`), or by the
+    /// device key inside an open window (`v2`, `w=`). A window not in KIFF's shape signs and sends nothing.
+    func routine(_ route: Safe, by signer: RoutineSigner) async throws -> Data {
+        switch signer {
+        case .approvalKey(let sign):
+            return try await send(route, window: nil, signedBy: sign)
+        case .window(let id, let sign):
+            guard Self.isWindowID(id) else { throw PlanqueError.windowRequired }
+            return try await send(route, window: id, signedBy: sign)
+        }
+    }
+
+    private func send(_ route: Safe, window: String?, signedBy sign: (String) throws -> String) async throws -> Data {
         guard let tenant, let transport else { throw PlanqueError.notSigning }
         if deviceID == nil, let load = deviceLoader { deviceID = await load() }
         guard let device = deviceID else { throw PlanqueError.noDevice }
         let uri = "/v1/accounts/\(CloudClient.escaped(tenant))/\(route.path)"
         let at = SigningTime.next()
-        let message = Self.message(base: baseURL, tenant: tenant, method: route.method, uri: uri, bodyHash: route.bodyHash, signedAt: at)
+        let signature: String
+        if let window {
+            let message = Self.message(base: baseURL, tenant: tenant, method: route.method, uri: uri, bodyHash: route.bodyHash,
+                                       signedAt: at, window: window)
+            signature = "t=\(at),v2=\(try sign(message)),w=\(window),d=\(device)"
+        } else {
+            let message = Self.message(base: baseURL, tenant: tenant, method: route.method, uri: uri, bodyHash: route.bodyHash, signedAt: at)
+            signature = "t=\(at),v1=\(try sign(message)),d=\(device)"
+        }
         var headers = [
             "Accept": "application/json", "User-Agent": "tafs-macos", "X-Time-Zone": TimeZone.current.identifier,
-            "Planque-Device-Signature": "t=\(at),v1=\(try sign(message)),d=\(device)",
+            "Planque-Device-Signature": signature,
         ]
         if route.body != nil { headers["Content-Type"] = "application/json" }
         let request = HTTPRequest(method: route.method, path: uri, headers: headers, body: route.body ?? Data())
         let (status, answer) = try await transport.send(request)
         guard (200..<300).contains(status) else {
+            // The window closed between opening and sending, or planque wants one: never sent again another way.
+            if status == 403, Self.refusalCode(answer) == "window_required" { throw PlanqueError.windowRequired }
             let said = Self.refusal(answer)
             throw PlanqueError.server(status: status, message: said.error ?? "", words: said.words)
         }
@@ -460,5 +533,67 @@ enum RunWatchFrame: Equatable {
         if let why = raw.held { return .held(why: why, step: raw.step) }
         if raw.idle == true { return .idle }
         return nil
+    }
+}
+
+/// Who signs one of planque's routine routes (`PlanqueClient.Safe.routine`).
+enum RoutineSigner {
+    /// This Mac's approval key, behind Touch ID: planque's `v1`, which KIFF names `critical`.
+    case approvalKey((String) throws -> String)
+    /// The device key, inside the window KIFF opened (`POST /v1/me/window`): planque's `v2` with `w=`.
+    case window(id: String, sign: (String) throws -> String)
+}
+
+/// How this Mac can sign a routine route at planque, from how KIFF lets it approve (`approval_mode`) and where its
+/// device key is kept.
+enum RoutineWay: Equatable {
+    /// Its own approval key, in the Secure Enclave.
+    case approvalKey
+    /// Its security key opens a window at KIFF; the device key, in hardware, signs inside it.
+    case window
+    /// Neither: nothing is sent, and the person does it on the phone. KIFF opens no window for a software device key's
+    /// security key (`security_key_each_request`), and planque takes no security key's assertion as a signature.
+    case onPhone
+
+    /// The least a window must have left before an enrolment runs in it: the enrolment may mint a connector key and hand it
+    /// to planque, and a window that ends between the two leaves the key live in KIFF, where no device can revoke it.
+    static let enrolRoom: TimeInterval = 60
+
+    /// Whether a window that ends at `ends` has room for an enrolment at `now`.
+    static func enrols(windowEnds ends: Date?, now: Date) -> Bool {
+        guard let ends else { return false }
+        return ends.timeIntervalSince(now) >= enrolRoom
+    }
+
+    static func of(approvalMode: String?, keyStore: String?, hasApprovalKey: Bool, hasSecurityKey: Bool) -> RoutineWay {
+        switch approvalMode {
+        case "key" where hasApprovalKey: return .approvalKey
+        case "passkey" where keyStore == "enclave" && hasSecurityKey: return .window
+        default: return .onPhone
+        }
+    }
+}
+
+/// One routine call at planque, the way this Mac can sign it (`RoutineWay`): its approval key; a window its security key
+/// opens, the device key signing inside it; or nothing sent, the person sent to the phone (`ApproveOnPhone`). A refusal
+/// for want of a window is the phone's too. Nothing here falls back to the device key alone.
+enum RoutineCall {
+    static func run(_ route: PlanqueClient.Safe, way: RoutineWay, planque: PlanqueClient,
+                    approvalKey: ((String) throws -> String)?, openWindow: () async throws -> String,
+                    deviceKey: @escaping (String) throws -> String) async throws -> Data {
+        do {
+            switch way {
+            case .onPhone:
+                throw ApproveOnPhone()
+            case .approvalKey:
+                guard let approvalKey else { throw ApproveOnPhone() }
+                return try await planque.routine(route, by: .approvalKey(approvalKey))
+            case .window:
+                let window = try await openWindow()
+                return try await planque.routine(route, by: .window(id: window, sign: deviceKey))
+            }
+        } catch PlanqueClient.PlanqueError.windowRequired {
+            throw ApproveOnPhone()
+        }
     }
 }

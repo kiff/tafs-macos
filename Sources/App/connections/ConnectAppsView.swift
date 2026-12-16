@@ -423,7 +423,9 @@ struct ConnectAppsView: View {
             HStack(alignment: .top, spacing: 14) {
                 // No Chrome paired, where Chromes are offered: the Chrome card's Pair a Chrome opens Account › Chrome.
                 ForEach(model.ways) { way in
-                    WayCard(way: way, pair: way.unpairedChrome && chromes != nil ? { pairingChrome = true } : nil)
+                    WayCard(way: way, pair: way.leadsToPairing(chromesRead: chromes?.chromes?.count) && chromes != nil ? { pairingChrome = true } : nil,
+                            unread: way.way == "chrome" && chromes?.unread == true ? chromes?.error : nil,
+                            tryAgain: { await chromes?.load() })
                 }
             }
             .padding(.top, 8)
@@ -643,6 +645,9 @@ struct WayCard: View {
     let way: BrowserWays.Way
     /// Opens Account › Chrome to pair one: only on the Chrome card, with none paired, where Chromes are offered.
     var pair: (() -> Void)? = nil
+    /// The Chrome list's first read failed: why (`common.could_not_read_why`), and Try again, as Android's card.
+    var unread: String? = nil
+    var tryAgain: () async -> Void = {}
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -672,6 +677,11 @@ struct WayCard: View {
                     Text(verbatim: reason).font(.system(size: 13, weight: .medium)).foregroundColor(Theme.soft)
                         .fixedSize(horizontal: false, vertical: true).padding(.top, 4)
                         .accessibilityIdentifier("connect.way.reason." + way.way)
+                }
+                if let unread {
+                    Text(verbatim: unread).font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+                    Button(words.line("common.try_again")) { Task { await tryAgain() } }.buttonStyle(OutlineButtonStyle())
+                        .accessibilityIdentifier("connect.way.chrome-try-again")
                 }
                 if let pair {
                     Button(words.line("chrome.pair"), action: pair).buttonStyle(OutlineButtonStyle()).padding(.top, 6)

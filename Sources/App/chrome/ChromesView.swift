@@ -9,6 +9,9 @@ final class ChromesModel: ObservableObject {
     /// The Chromes; nil until planque offers them (404) or for someone who may only view (403): Account shows no row.
     @Published private(set) var chromes: [PlanqueClient.Chrome]?
     @Published private(set) var error: String?
+    /// The list was never read: its first read failed, so whether planque offers Chromes is unknown. Account's row and
+    /// the Chrome card say so with Try again, not nothing (`load`).
+    var unread: Bool { chromes == nil && error != nil }
     @Published private(set) var unpairing: String?
     private let read: () async throws -> [PlanqueClient.Chrome]?
     private let unpair: (String) async throws -> Void
@@ -55,6 +58,10 @@ struct ChromesView: View {
                 ScreenTitle(title: words.line("chrome.title"), size: 28, rounded: false).padding(.top, 24)
                 if let error = model.error {
                     Text(verbatim: error).font(.system(size: 14)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
+                    if model.unread {
+                        Button(words.line("common.try_again")) { Task { await model.load() } }.buttonStyle(OutlineButtonStyle())
+                            .accessibilityIdentifier("chrome.try-again")
+                    }
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     if (model.chromes ?? []).isEmpty {

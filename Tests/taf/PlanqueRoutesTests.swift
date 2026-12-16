@@ -19,7 +19,7 @@ let planqueRoutesTests: [Test] = [
         planque.deviceID = "dev_9"
         planque.transport = transport
         var signed: [String] = []
-        let data = try await planque.safe(.siteSignIn(grant: "g 1"), signedBy: { signed.append($0); return "SIG" })
+        let data = try await planque.routine(.siteSignIn(grant: "g 1"), by: .approvalKey({ signed.append($0); return "SIG" }))
         try expectEqual(transport.sent.map { $0.method + " " + $0.path }, ["POST /v1/accounts/t%2F1/grants/g%201/sign-in"])
         try expectEqual(String(decoding: transport.sent[0].body, as: UTF8.self), "{}")
         try expectEqual(transport.sent[0].headers["Content-Type"], "application/json")

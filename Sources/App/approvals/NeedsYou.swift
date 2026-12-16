@@ -618,6 +618,8 @@ final class NeedsYouModel: ObservableObject {
     static func why(_ error: Error) -> String {
         switch error {
         case is ApproveOnPhone: return Words.app("approval.device_can_not_approve_approve")
+        // planque wants a window this Mac didn't hold: the phone does it.
+        case PlanqueClient.PlanqueError.windowRequired: return Words.app("approval.device_can_not_approve_approve")
         case let refusal as CloudRefusal: return refusal.why(Words.app)
         // KIFF no longer accepts the sign-in: its words, never KIFF's code ("unauthorized"). The window
         // ends and sign-in opens (`SessionWatch`).
@@ -1203,10 +1205,7 @@ struct NeedsYouView: View {
     static func left(until expires: Date, at date: Date, words: Words) -> String {
         let seconds = Int(expires.timeIntervalSince(date))
         guard seconds >= 1 else { return words("needs_you.expired") }
-        let time = seconds >= 3600
-            ? String(format: "%d:%02d:%02d", seconds / 3600, seconds % 3600 / 60, seconds % 60)
-            : String(format: "%d:%02d", seconds / 60, seconds % 60)
-        return words("needs_you.left", ["time": time])
+        return words("needs_you.left", ["time": HeldAsk.clock(seconds)])
     }
 }
 

@@ -228,18 +228,30 @@ struct SignedInView: View {
             brand.approveWithKey = approveWithKey
             // A reported payment halts its taf: the list is read again.
             record.halted = { await readTafs() }
-            // Sign in again on a cloud connection's saved sign-in, in Connect apps and Needs you: planque's live view,
-            // asked for with the device key, fresh each time.
-            let siteSignIn: (String) async throws -> SiteSignInView = { [account, safePlanque] grant in
+            // Sign in again and Watch the run are planque's routine routes (`RoutineCall`): inside a window this Mac's
+            // security key opens, the device key signing in it, else on the phone. Never the device key alone.
+            let routine: (PlanqueClient.Safe, String) async throws -> Data = { [account, accountModel, safePlanque, approveWithKey] route, title in
                 guard let sign = account.signMessage else { throw PlanqueClient.PlanqueError.notSigning }
-                let data = try await safePlanque.safe(.siteSignIn(grant: grant), signedBy: sign)
+                let way = RoutineWay.of(approvalMode: accountModel.me?.approvalMode, keyStore: account.keyStore,
+                                        hasApprovalKey: false, hasSecurityKey: approveWithKey != nil)
+                return try await RoutineCall.run(route, way: way, planque: safePlanque, approvalKey: nil, openWindow: {
+                    guard let approveWithKey else { throw ApproveOnPhone() }
+                    let device = try? await account.thisDeviceID()
+                    let act = KeyAct.openWindow(device: device, nonce: Signing.nonce(), expires: KIFFMessage.time(Date().addingTimeInterval(300)))
+                    guard let window = KeyAct.openedWindow(try await approveWithKey(act, title)) else { throw KIFFError.unreadable }
+                    return window
+                }, deviceKey: sign)
+            }
+            // Sign in again on a cloud connection's saved sign-in, in Connect apps and Needs you: planque's live view,
+            // asked for fresh each time.
+            let siteSignIn: (String) async throws -> SiteSignInView = { [routine, words] grant in
+                let data = try await routine(.siteSignIn(grant: grant), words("connect.sign_in_again"))
                 return try JSONDecoder().decode(SiteSignInView.self, from: data)
             }
             connect.siteSignIn = siteSignIn
-            // Watch the run on a hosted browser connection: the link signed by the device key, then planque's unsigned polls.
-            connect.startWatch = { [account, safePlanque] grant in
-                guard let sign = account.signMessage else { throw PlanqueClient.PlanqueError.notSigning }
-                let data = try await safePlanque.safe(.startWatch(grant: grant), signedBy: sign)
+            // Watch the run on a hosted browser connection: the link asked for as Sign in again is, then planque's unsigned polls.
+            connect.startWatch = { [routine, safePlanque, words] grant in
+                let data = try await routine(.startWatch(grant: grant), words("watch_run.open"))
                 guard let link = safePlanque.watchLink(data) else { throw KIFFError.unreadable }
                 return link
             }
@@ -311,6 +323,7 @@ struct SignedInView: View {
         let choosing = Binding(get: { selection }, set: { selection = $0; openTaf = nil })
         return ShellView(selection: choosing, needsYou: needsYou.needsYouCount(onScreen: coachChatOnScreen), needsYouTitle: brief.brief == nil ? nil : brief.tabTitle(words), tafs: overview.listedTafs, noTafsLine: overview.hasNoTafs ? overview.noTafsLine : nil,
                   sharedWithMe: { Access.sharedWithMe(access[$0.id]) },
+                  relevant: { [held = Set(heldRows.compactMap(\.agent))] in $0.relevant(held: held.contains($0.kiffAgent), now: Date()) },
                   settingUp: overview.settingUpList, discard: { await discardSettingUp($0) },
                   held: heldRows, tafPage: tafPage, openTaf: openTaf, open: open,
                   accountLine: accountModel.me?.email ?? accountModel.me?.account,
@@ -336,7 +349,7 @@ struct SignedInView: View {
             case .usage: return AnyView(UsageView(model: usage, managesBilling: accountModel.me?.managesBilling ?? true,
                                                   tafName: { id in overview.tafs.first { $0.tafID == id }?.name }))
             case .connectApps: return AnyView(ConnectAppsView(model: connect, tafs: overview.tafs, connectable: overview.tafs.filter { $0.tafID != nil && Access.manages(access[$0.id]) }, managesCards: managesCards, openCoach: openCoach, handCoach: startNextMove,
-                                                              chromes: chromes.chromes != nil ? chromes : nil))
+                                                              chromes: chromes.chromes != nil || chromes.unread ? chromes : nil))
             // Coach is never a screen of its own: it opens over the one chosen (`coachPanel`).
             case .coach: return nil
             case .account: return AnyView(accountScreen)
@@ -528,15 +541,52 @@ struct SignedInView: View {
                                    try await askSecurityKey(why: words(CoachStart.reasonKey)) { pin in try await passkey.signDraft(body, pin: pin) }
                                },
                                confirm: { try await NeedsYouModel.confirmOwnerForCore(reason) },
-                               enrol: { [planque, account] ended in
+                               enrol: { [planque, account, enrolWindow] ended in
+                                   // planque's enrolment is a routine route: in a window this Mac's security key opens,
+                                   // with a minute left at least, or on the phone. Never the device key alone.
+                                   let opened = await enrolWindow(reason)
+                                   guard case .success(let window) = opened else {
+                                       if case .failure(let stop) = opened { return stop.stop }
+                                       return .notSetUp(why: .fromPhone)
+                                   }
                                    planque.tenant = account.session.tenant
                                    planque.signer = account.signMessage
                                    planque.bodyHash = Signing.sha256Hex
                                    planque.transport = NetworkTransport(base: URL(string: PlanqueClient.baseURL)!)
+                                   planque.window = window
+                                   defer { planque.window = nil }
                                    defer { planque.signer = nil }
                                    return await PlanqueEnrolment.enrol(planque: planque, account: account, deviceKey: key, ended: ended)
                                },
                                words: words)
+    }
+
+    /// How an enrolment's window didn't open: the step ended (the key's sheet closed) or it goes to the phone.
+    struct EnrolWindowStop: Error { let stop: PlanqueEnrolment.Stop }
+
+    /// The approval window an enrolment runs in (`RoutineWay`): opened by this Mac's security key with its hardware
+    /// device key, and with a minute left at least (`RoutineWay.enrols`). Else how the step ends: on the phone, or
+    /// ended when the person closed the key's sheet.
+    private var enrolWindow: (String) async -> Result<String, EnrolWindowStop> {
+        { [account, accountModel, approveWithKey] reason in
+            let way = RoutineWay.of(approvalMode: accountModel.me?.approvalMode, keyStore: account.keyStore,
+                                    hasApprovalKey: false, hasSecurityKey: approveWithKey != nil)
+            guard way == .window, let approveWithKey else { return .failure(EnrolWindowStop(stop: .notSetUp(why: .fromPhone))) }
+            let act = KeyAct.openWindow(device: try? await account.thisDeviceID(), nonce: Signing.nonce(),
+                                        expires: KIFFMessage.time(Date().addingTimeInterval(300)))
+            let answer: Data
+            do {
+                answer = try await approveWithKey(act, reason)
+            } catch {
+                // The person closed the key's sheet: the step ends, as any cancel does.
+                return .failure(EnrolWindowStop(stop: PlanqueEnrolment.cancelled(error) ? .ended : .notSetUp(why: .fromPhone)))
+            }
+            guard let window = KeyAct.openedWindow(answer),
+                  RoutineWay.enrols(windowEnds: KeyAct.openedWindowEnds(answer), now: Date()) else {
+                return .failure(EnrolWindowStop(stop: .notSetUp(why: .fromPhone)))
+            }
+            return .success(window)
+        }
     }
 
     /// One act approved by this Mac's security key (`KeyAct`, `PasskeySession.approved`), named in the PIN sheet; nil
