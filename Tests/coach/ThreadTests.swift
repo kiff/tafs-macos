@@ -89,6 +89,25 @@ let coachThreadTests: [Test] = [
         try expect(door(try page(#"{"type":"notice","id":"n","taf_id":"taf-1","draft_id":"dd-1"}"#)) == nil, "another kind is no door")
         try expect(door(try page(#"{"type":"taf_door_api","id":"door-1","taf_id":"taf-1","draft_id":"dd-1"}"#)) == nil, "the tool's name is no card kind")
     },
+    Test("Coach's dial draft is read with its taf and version, and stands live, waiting, replaced or being read, as the iPad's") {
+        let card = { (component: String) -> Thread.Card? in
+            let p = try JSONDecoder().decode(Thread.Page.self, from: Data(#"{"working":false,"items":[{"type":"card","card":{"key":"s1#k","session":"s1","component":\#(component)}}]}"#.utf8))
+            for item in p.items { if case .card(let c, _) = item { return c } }
+            return nil
+        }
+        let knob = try card(#"{"type":"knob","id":"k","taf_id":"taf-1","version":4}"#)
+        try expect(knob?.knobDraft.map { $0 == ("taf-1", 4) } == true, "its taf and version")
+        try expect(knob?.drawsAsChoice != true, "drawn as its own card, never as words")
+        try expect(try card(#"{"type":"knob","id":"k","taf_id":"taf-1"}"#)?.knobDraft == nil, "no version, no draft")
+        try expect(try card(#"{"type":"notice","id":"k","taf_id":"taf-1","version":4}"#)?.knobDraft == nil, "another kind")
+        try expect(Knob.draftState(nil, version: 4) == .reading)
+        try expect(Knob.draftState(Knob(version: 4), version: 4) == .live)
+        try expect(Knob.draftState(Knob(version: 5), version: 4) == .live, "a later live version holds it")
+        var waiting = Knob(version: 3); waiting.pending = Knob.Pending(version: 4, changes: 1)
+        try expect(Knob.draftState(waiting, version: 4) == .waiting(waiting))
+        var other = Knob(version: 3); other.pending = Knob.Pending(version: 5, changes: 1)
+        try expect(Knob.draftState(other, version: 4) == .replaced, "a newer draft replaced it")
+    },
     Test("a card of a kind this app doesn't know is skipped, never drawn without its answer, as the iPad's and Android's") {
         let card = { (component: String) -> Thread.Card? in
             let p = try JSONDecoder().decode(Thread.Page.self, from: Data(#"{"working":false,"items":[{"type":"card","card":{"key":"s1#c","session":"s1","component":\#(component)}}]}"#.utf8))

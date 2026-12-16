@@ -799,5 +799,11 @@ a drive's card never a question (`ApprovalTests`); a drive's card and its end, r
 **A card of a kind this app doesn't know is skipped** (`Thread.Card.drawnAsChoice`), as the iPad's and Android's: never drawn
 as words without its answer. Past the kinds drawn by their own card (an approval, a sign-in, a notice, questions, a plan, a
 hand-over, a new version, a door, an app event, a drive, an ask), only a choice (`confirm`), a taf's question (`ask_owner`)
-and a plain result are drawn as what they ask. A Coach `knob` draft, which the iPad draws, isn't built here yet.
+and a plain result are drawn as what they ask.
+
+**Coach's dial draft** (`knob`, with `taf_id` and `version`; `KnobDraftCard`), as the iPad's: "<taf> will work like this",
+then where the draft stands on the taf's dial (`Knob.draftState`). While its version waits, it shows tafs cloud's words for it
+and Make it live (`KnobPendingPanel`, the same switch as the taf's dial, signed with this Mac's key, the version's Card read
+first when it brings one). Once that version is live, it says "This dial is live."; once a newer draft replaced it, it says
+so. Someone who doesn't manage the taf sees no button. A Mac that can't install versions says to approve on the phone.
 

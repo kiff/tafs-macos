@@ -310,6 +310,11 @@ enum Thread {
         /// A taf's own question to the person its run acts for (kiff/agents' `ask_owner`; kiff/tafs `docs/chat.md` "A taf's
         /// question"): its words and the taf's own choices. Words, never an approval: a typed reply in its chat answers it too.
         var isQuestion: Bool { type == "ask_owner" }
+        /// Coach's dial draft for a taf (`knob`, with `taf_id` and `version`), as the iPad's `KnobDraftCard`: nil otherwise.
+        var knobDraft: (taf: String, version: Int)? {
+            guard type == "knob", let doorTaf, let eventVersion else { return nil }
+            return (doorTaf, eventVersion)
+        }
         /// Waits on the person: one tafs cloud marks so, or a taf's question not answered yet.
         var waitsForPerson: Bool { (waits == "owner" || isQuestion) && answerState == nil }
         /// A choice between a few answers, which grants nothing: the only kind answered here. A taf's question with its own
