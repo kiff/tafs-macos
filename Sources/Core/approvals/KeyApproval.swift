@@ -65,6 +65,10 @@ enum KeyAct: Equatable {
     /// draft's `body`, canonical (RFC 8785), these exact bytes, on the security key as the door's other acts. The answer
     /// is the door and its first key, shown once.
     case addDraftedAPIDoor(taf: String, body: Data)
+    /// Turning on an email door's answer setting (design/door-switches-apple-mockup, the iPhone's `setAnswers`): tafs
+    /// cloud's `PATCH …/doors/{door}` with only the field that changes (`TafDoors.Door.answersBody`), these exact bytes,
+    /// on the key as the door's other acts. Only a widening is signed: turning off is the session's.
+    case doorAnswers(taf: String, door: String, body: Data)
     /// Sends a door's held reply to its writer (tafs cloud's `doorSigned`): `{action: "send", text_sha256}`, the SHA-256
     /// of the exact text the owner read, so only that text goes.
     case sendHeldReply(taf: String, run: String, textSHA256: String)
@@ -129,7 +133,7 @@ enum KeyAct: Equatable {
         case .confirmTrial, .confirmDraft, .confirmDraftKinds: return "POST"
         case .installVersion: return "POST"
         case .discardSettingUp: return "POST"
-        case .reopenAPIDoor: return "PATCH"
+        case .reopenAPIDoor, .doorAnswers: return "PATCH"
         case .newAPIDoorKey, .addDraftedAPIDoor, .sendHeldReply, .sendOwnReply, .caseAction: return "POST"
         case .revokeAPIDoorKey, .removeAPIDoor: return "DELETE"
         case .share: return "POST"
@@ -153,7 +157,7 @@ enum KeyAct: Equatable {
         case .confirmDraftKinds(let id, let version, _): return KeyAct.confirmDraft(id: id, version: version).path
         case .installVersion(let taf, let n): return "/v1/tafs/\(CloudClient.escaped(taf))/versions/\(n)/live"
         case .discardSettingUp(let agent): return "/v1/home/setting-up/\(CloudClient.escaped(agent))/discard"
-        case .reopenAPIDoor(let taf, let door), .removeAPIDoor(let taf, let door):
+        case .reopenAPIDoor(let taf, let door), .removeAPIDoor(let taf, let door), .doorAnswers(let taf, let door, _):
             return "/v1/tafs/\(CloudClient.escaped(taf))/doors/\(CloudClient.escaped(door))"
         case .addDraftedAPIDoor(let taf, _): return "/v1/tafs/\(CloudClient.escaped(taf))/doors"
         case .sendHeldReply(let taf, let run, _), .sendOwnReply(let taf, let run, _, _): return "/v1/tafs/\(CloudClient.escaped(taf))/doors/replies/\(CloudClient.escaped(run))"
@@ -196,7 +200,7 @@ enum KeyAct: Equatable {
         // The iPad's `reopenBody`, these exact bytes.
         case .reopenAPIDoor: return Data(#"{"open":true}"#.utf8)
         case .revokeAPIDoorKey, .removeAPIDoor: return Data()
-        case .addDraftedAPIDoor(_, let body): return body
+        case .addDraftedAPIDoor(_, let body), .doorAnswers(_, _, let body): return body
         // `{"action":"send","text_sha256":…}`, sorted keys: the exact bytes that are signed and sent.
         case .sendHeldReply(_, _, let hash):
             let encoder = JSONEncoder()
@@ -261,6 +265,8 @@ enum KeyAct: Equatable {
         case .removeAPIDoor: return words("door.remove_door")
         // The iPad's reason, "New key for {app}", with the door's app in `device`'s place.
         case .newAPIDoorKey: return words("door.api.new_key_reason", ["app": device])
+        // tafs cloud's own prompt for the setting (`on_prompt`), given in `device`'s place.
+        case .doorAnswers: return device
         // The iPad's reason, "{app} will be able to hand {taf} work", with "app|taf" in `device`'s place.
         case .addDraftedAPIDoor:
             let parts = device.split(separator: "|", maxSplits: 1).map(String.init)

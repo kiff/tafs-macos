@@ -162,7 +162,11 @@ struct DoorScreen: View {
             }
             if let door, door.kind == "api" {
                 APIDoorPanel(door: door, taf: taf, doors: doors, remove: { confirmRemove = door })
-            } else if let door { panel(door) } else {
+            } else if let door {
+                panel(door)
+                // The email door's answer settings (design/door-switches-apple-mockup, frames 5 and 6).
+                if door.hasAnswerSettings { DoorAnswerSettings(door: door, doors: doors) }
+            } else {
                 Text(words.line("door.door_removed")).font(.system(size: 15)).foregroundColor(Theme.soft)
             }
             // Strangers' knocks wait on the owner; a paired sender's message, kept from its knock,

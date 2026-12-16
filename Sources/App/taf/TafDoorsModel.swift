@@ -143,6 +143,22 @@ final class DoorsModel: ObservableObject {
     /// key, and each says to approve on another device.
     var signWithKey: ((KeyAct, String) async throws -> String)?
 
+    /// An email door's answer setting (design/door-switches-apple-mockup, frames 5 and 6), as the iPhone's `setAnswers`:
+    /// turning on is signed on this Mac's key in tafs cloud's `on_prompt` words, turning off is a click with the session.
+    /// A Mac without a key says to approve on another device and sends nothing. A refusal, a closed sheet or no key leaves
+    /// the switch as tafs cloud last answered: it never shows on while nothing was sent.
+    func setAnswers(_ door: TafDoors.Door, replies: Bool, on: Bool, prompt: String) async {
+        // A click while the key's sheet is up starts nothing: the switches are disabled while busy, and this holds it.
+        guard door.hasAnswerSettings, !busy else { return }
+        if on {
+            let body = replies ? TafDoors.Door.answersBody(replies: "auto") : TafDoors.Door.answersBody(provenSenders: true)
+            _ = await signed(.doorAnswers(taf: taf, door: door.id, body: body), named: prompt)
+        } else {
+            let cloud = cloud, taf = taf
+            _ = await work { try await cloud.turnOffAnswers(taf, door: door.id, replies: replies) }
+        }
+    }
+
     /// Opens a paused API door again, on the key, as the iPad's `reopen`: it re-admits a caller the owner may have paused
     /// for misuse. Pausing is `setOpen(false)`, never signed.
     func reopenAPI(_ door: TafDoors.Door) async {
