@@ -187,12 +187,12 @@ let contractsTests: [Test] = [
         try expectEqual(rae.name, "Rae")
         try expectEqual(rae.state, "working")
         try expectEqual(rae.attention, true)
-        // "Now" by its state, as the iPad's mapping: working, so its next run in tafs cloud's words.
+        // "Now" by its state, as the iPad's mapping: working, so its next run in tafs cloud's words, dated by the served rule.
         let words = try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))
-        try expectEqual(rae.now(words, time: { _ in "–" }), "Next run Fri 12:30")
+        try expectEqual(rae.now(words, time: { _ in "–" }), "Next run Fri 16 Oct 12:30")
         // What went wrong last is its work line, flagged by tafs cloud: the sidebar shows it.
         try expectEqual(rae.healthNow, "Its last 2 checks found work too big for one run, so nothing ran")
-        try expectEqual(rae.nextRunWords, "Next run Fri 12:30")
+        try expectEqual(rae.nextRunWords, "Next run Fri 16 Oct 12:30")
         try expect(rae.trouble?.hasPrefix("Its last 2 checks") == true, "its failing health's first line")
         // Its fix is tafs cloud's: Coach, with its words to put in Coach's box.
         try expectEqual(rae.health?.failing, true)
