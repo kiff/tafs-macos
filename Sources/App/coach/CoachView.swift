@@ -1334,6 +1334,14 @@ final class CoachModel: ObservableObject {
         return ConnectReceipt.watches(page)
     }
 
+    /// Reads the open chat again when the person comes back to it (the Mac comes forward, or its window becomes key), so
+    /// what another device did meanwhile, an answer on the phone, shows at once. Only when nothing is on its way here:
+    /// a message being sent, an answer being written or a run being followed has its own reads, and none is added.
+    func readAgainIfIdle() async {
+        guard !sending, live == nil, pending == nil, case .loaded(let coach, _) = state else { return }
+        await reload(coach)
+    }
+
     /// Reads the chat again while it waits on a connection. A message on its way, or an answer
     /// being written, has its own reads: none is added then.
     func watchConnection() async {
@@ -1717,6 +1725,13 @@ struct CoachView: View {
         }
         // Coach's chat is read again while a connection waits, so its sign-in's end is seen here.
         .task(id: model.watchesConnection) { if model.watchesConnection { await model.watchConnection() } }
+        // Back at the Mac: what another device did to this chat meanwhile shows at once.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await model.readAgainIfIdle() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
+            Task { await model.readAgainIfIdle() }
+        }
         .sheet(isPresented: $showingChats) {
             CoachChatsSheet(model: model, watch: model.watchDays()) { session in
                 showingChats = false
