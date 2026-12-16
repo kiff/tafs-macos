@@ -1,5 +1,11 @@
 import Foundation
 
+/// What a completion handler answered.
+private final class Box<T> {
+    var value: T
+    init(_ value: T) { self.value = value }
+}
+
 let pairingTraceparentMacTests: [Test] = [
     Test("every request to KIFF and to tafs cloud's stream carries its own traceparent") {
         let read = HTTPRequest(method: "GET", path: "/v1/tafs", headers: ["Authorization": "Bearer tok"])
@@ -15,6 +21,17 @@ let pairingTraceparentMacTests: [Test] = [
             try expect(out.value(forHTTPHeaderField: "tracestate") == nil && out.value(forHTTPHeaderField: "baggage") == nil)
             try expect(!(out.url?.absoluteString ?? "").contains("00-"), "a trace in the URL")
         }
+    },
+    Test("neither session follows a redirect, so a trace or a token never leaves our hosts") {
+        try expect(NetworkTransport().session.delegate is NoRedirects, "KIFF's session follows redirects")
+        try expect(NetworkLineStream().session.delegate is NoRedirects, "the stream's session follows redirects")
+        let refused = Box<URLRequest?>(URLRequest(url: URL(string: "https://example.com")!))
+        let response = HTTPURLResponse(url: URL(string: "https://api.kiff.dev/v1/tafs")!, statusCode: 302, httpVersion: nil,
+                                       headerFields: ["Location": "https://example.com/x"])!
+        let task = URLSession(configuration: .ephemeral).dataTask(with: URL(string: "https://api.kiff.dev/v1/tafs")!)
+        NoRedirects().urlSession(URLSession.shared, task: task, willPerformHTTPRedirection: response,
+                                 newRequest: URLRequest(url: URL(string: "https://example.com/x")!)) { refused.value = $0 }
+        try expect(refused.value == nil, "a redirect was followed")
     },
     Test("no request to anyone else's host carries a trace: only the two builders set it") {
         let sources = try FileManager.default.subpathsOfDirectory(atPath: "Sources").filter { $0.hasSuffix(".swift") }

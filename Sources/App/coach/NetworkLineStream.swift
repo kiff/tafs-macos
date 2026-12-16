@@ -12,7 +12,8 @@ struct NetworkLineStream: LineStream {
         let configuration = URLSessionConfiguration.ephemeral
         // A run can think for minutes between two words.
         configuration.timeoutIntervalForRequest = 900
-        return URLSession(configuration: configuration)
+        // A redirect is never followed, so the request and its headers never leave tafs cloud's address.
+        return URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
     }()
 
     /// The request for `request`, to tafs cloud's streaming address over HTTPS only.

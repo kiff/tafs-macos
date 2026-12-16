@@ -1,12 +1,14 @@
 import Foundation
 
-/// Carries a request to KIFF over HTTPS. Nothing of a request or an answer is logged.
+/// Carries a request to one of our hosts over HTTPS: KIFF's (`api.kiff.dev`, the default), tafs cloud's API or
+/// planque's, as `base` says. Nothing of a request or an answer is logged. A redirect is never followed, so a request
+/// and its headers (its token, its trace) never reach a host other than `base`'s.
 struct NetworkTransport: Transport {
     var base = URL(string: "https://api.kiff.dev")!
     var session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 30
-        return URLSession(configuration: configuration)
+        return URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
     }()
 
     func send(_ request: HTTPRequest) async throws -> (status: Int, body: Data) {
@@ -30,7 +32,7 @@ struct NetworkTransport: Transport {
         return (http.statusCode, body, headers)
     }
 
-    /// The request for `request`, to KIFF's own host over HTTPS only.
+    /// The request for `request`, to `base`'s own host over HTTPS only.
     func urlRequest(_ request: HTTPRequest, ignoringCache: Bool) throws -> URLRequest {
         guard let url = URL(string: request.path, relativeTo: base), url.host == base.host, url.scheme == "https" else {
             throw KIFFError.unreadable
@@ -38,7 +40,7 @@ struct NetworkTransport: Transport {
         var out = ignoringCache ? URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData) : URLRequest(url: url)
         out.httpMethod = request.method
         request.headers.forEach { out.setValue($1, forHTTPHeaderField: $0) }
-        // One trace per request, to KIFF's own host only (`Traceparent`).
+        // One trace per request, to `base`'s own host only (`Traceparent`).
         out.setValue(Traceparent.make(), forHTTPHeaderField: Traceparent.header)
         if !request.body.isEmpty { out.httpBody = request.body }
         return out

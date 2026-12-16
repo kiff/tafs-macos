@@ -202,7 +202,8 @@ final class DataExportModel: ObservableObject {
     }
 }
 
-/// Refuses every redirect: the download comes from the one link tafs cloud gave, or not at all.
+/// Refuses every redirect: the download comes from the one link tafs cloud gave, or not at all, and a request to one of
+/// our hosts (`NetworkTransport`, `NetworkLineStream`) never carries its token or its trace anywhere else.
 final class NoRedirects: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {

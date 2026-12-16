@@ -156,8 +156,8 @@ The iPad does the same (kiff/tafs#1307, `AppModel.refresh`).
 
 - The session's token is kept in the Keychain only.
 - No request, answer, token or signature is logged.
-- Each request to KIFF's host and to tafs cloud's stream carries its own W3C `traceparent` (`00-<32 hex>-<16 hex>-01`, from the system's random, `Traceparent`), so one request reads as one trace across our services. It goes to those two hosts only, never in a URL, never with `tracestate` or `baggage`, and the app doesn't log it. It's a label, never an authority.
-- `NetworkTransport` sends to `https://api.kiff.dev` only, and refuses any other host.
+- Each request to our own hosts (KIFF's `api.kiff.dev`, tafs cloud's API and its stream address, planque's) carries its own W3C `traceparent` (`00-<32 hex>-<16 hex>-01`, from the system's random, `Traceparent`), so one request reads as one trace across our services. Only the two builders set it, each after its own-host check: never in a URL, never with `tracestate` or `baggage`, and the app doesn't log it. It's a label, never an authority.
+- `NetworkTransport` sends only to its `base`'s host (KIFF's `https://api.kiff.dev` by default, or tafs cloud's API or planque's), over https, and refuses any other. Neither it nor `NetworkLineStream` follows a redirect (`NoRedirects`), so no request or header reaches another host.
 
 ## Tests
 
