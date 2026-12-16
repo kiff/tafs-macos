@@ -138,7 +138,9 @@ jobs:
   # (docs/building.md). On every change: it needs no Mac.
   swift57:
     runs-on: ubuntu-latest
-    container: swift:5.7
+    # Docker's official image from its public ECR mirror: the same image, pulled with no Docker Hub login (on 16 Dec
+    # GitHub's runners were refused Docker Hub's token, so these jobs stopped at the pull).
+    container: public.ecr.aws/docker/library/swift:5.7
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -168,7 +170,9 @@ jobs:
     needs: parts
     if: needs.parts.outputs.parts != ''
     runs-on: ubuntu-latest
-    container: swift:5.7
+    # Docker's official image from its public ECR mirror: the same image, pulled with no Docker Hub login (on 16 Dec
+    # GitHub's runners were refused Docker Hub's token, so these jobs stopped at the pull).
+    container: public.ecr.aws/docker/library/swift:5.7
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
