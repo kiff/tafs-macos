@@ -28,6 +28,10 @@ struct HeldCall: Decodable, Identifiable, Equatable {
     /// a unit for (`parameter_units`), as the iPad reads it. Nil when KIFF names none: the
     /// app never guesses an amount's unit.
     let amount: TafCard.Amount?
+    /// What a held money call moves, as KIFF read it (`moves`, cloud#736), as the iPhone's and Android's: drawn in KIFF's
+    /// words in place of `amount`. Nil for any other class, an older KIFF, or a shape that doesn't read.
+    let moves: Moves?
+    struct Moves: Equatable { let read: Bool; let text: String? }
     /// What the call is on, as KIFF files it (`entity_id`).
     let entityID: String?
     /// Whether KIFF keeps the call's arguments: a gateway call, filed under its tool call's id.
@@ -151,6 +155,7 @@ struct HeldCall: Decodable, Identifiable, Equatable {
         case entityID = "entity_id", arguments
         case proposalID = "proposal_id", kind, breaches, browser, purchase
         case summary, amountText = "amount_text", details, mail, argumentsUnavailable = "arguments_unavailable"
+        case moves
     }
 
     init(from decoder: Decoder) throws {
@@ -225,6 +230,24 @@ struct HeldCall: Decodable, Identifiable, Equatable {
             amount = TafCard.Amount(minor: named.value, unit: unit.unit, scale: unit.scale)
         } else {
             amount = nil
+        }
+        // KIFF's own `moves`, read strictly: `read: true` only with a whole, non-negative `minor` and `scale`, a three-letter
+        // upper-case `currency` and non-blank `text`; `read: false` as is; anything else is none, never the hold.
+        struct RawMoves: Decodable {
+            let read: Bool; let minor: Int64?; let scale: Int?; let currency: String?; let text: String?
+        }
+        if let raw = (try? c.decodeIfPresent(RawMoves.self, forKey: .moves)) ?? nil {
+            if !raw.read {
+                moves = Moves(read: false, text: nil)
+            } else if let minor = raw.minor, minor >= 0, let scale = raw.scale, scale >= 0,
+                      let currency = raw.currency, currency.count == 3, currency.allSatisfy({ ("A"..."Z").contains($0) }),
+                      let text = raw.text.map({ CallNames.visible($0).trimmingCharacters(in: .whitespacesAndNewlines) }), !text.isEmpty {
+                moves = Moves(read: true, text: text)
+            } else {
+                moves = nil
+            }
+        } else {
+            moves = nil
         }
     }
 }
