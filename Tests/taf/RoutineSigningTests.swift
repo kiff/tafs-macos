@@ -172,7 +172,7 @@ let routineSigningTests: [Test] = [
     Test("planque's `403 window_required` on the enrolment is the phone's: nothing else is tried, and the step says so") {
         try expectEqual(PlanqueEnrolment.Why(PlanqueClient.PlanqueError.windowRequired), .fromPhone)
         try expectEqual(PlanqueEnrolment.Why(ApproveOnPhone()), .fromPhone)
-        let words = Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["en"])
+        let words = try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))
         try expectEqual(PlanqueEnrolment.Why.fromPhone.words(words), words("approval.device_can_not_approve_approve"))
     },
     Test("the enrolment's refusal for want of a window throws `windowRequired`; another 403 stays planque's own", awaiting: {
