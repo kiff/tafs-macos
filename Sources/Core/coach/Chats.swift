@@ -108,6 +108,38 @@ extension CloudClient {
         return sent
     }
 
+    /// What a message written while the taf works came to (`POST …/steer` with `hold`, kiff/tafs docs/chat.md "Writing
+    /// while the taf works"): the run at work took it (`status`), or tafs cloud kept it for this chat: it went at once as
+    /// the next message (`sent`), and what still waits (`held`). Either way it's sent once and never sent again from here.
+    enum Steered: Equatable {
+        case taken(status: String)
+        case kept(sentRun: String?, held: Thread.Page.Steering.Line?)
+    }
+
+    /// Writes to the run at work, once, with `hold: true`, as Windows' `TafSteer` and the iPhone's `steer`. A run that
+    /// takes no more and a chat that holds as much as it can (10 messages, 2,000 characters) refuse with 409 `held_full`
+    /// and tafs cloud's words, shown as they are. `id` is the app's own id for this message (`client_message_id`, tafs
+    /// docs/api.md "One message, sent once"): the same words tried again carry the same id, so tafs cloud takes them once.
+    func steer(_ taf: String, run: String, text: String, id: String? = nil) async throws -> Steered {
+        struct Body: Encodable {
+            let run: String; let text: String; let hold = true; let id: String?
+            enum CodingKeys: String, CodingKey { case run, text, hold, id = "client_message_id" }
+        }
+        struct Answer: Decodable {
+            struct Sent: Decodable { let run: String? }
+            struct Held: Decodable { let text: String?; let at: String? }
+            let status: String?; let sent: Sent?; let held: Held?
+        }
+        let body = try await post("/v1/tafs/\(Self.escaped(taf))/steer", body: Body(run: run, text: text, id: id))
+        guard let answer = try? JSONDecoder().decode(Answer.self, from: body) else { throw KIFFError.unreadable }
+        if let status = answer.status, answer.sent == nil, answer.held == nil { return .taken(status: status) }
+        let held = answer.held.flatMap { h -> Thread.Page.Steering.Line? in
+            guard let text = h.text, !text.isEmpty else { return nil }
+            return Thread.Page.Steering.Line(text: text, at: h.at ?? "")
+        }
+        return .kept(sentRun: answer.sent?.run, held: held)
+    }
+
     /// The taf's chats, newest first.
     func chats(of taf: String) async throws -> [CoachChat] { try await chatsRead(of: taf).chats }
 

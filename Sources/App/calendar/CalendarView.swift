@@ -233,19 +233,9 @@ struct CalendarView: View {
     /// "9 – 15 November 2026", across two months or years too; a day's own date in Day; the
     /// month in Month.
     private var title: String {
-        guard let first = model.days.first.flatMap(Days.parts), let last = model.days.last.flatMap(Days.parts) else { return "" }
-        func month(_ key: String) -> String { words("calendar.month_title.\(key)") }
         if model.mode == .month { return monthTitle(model.day) }
-        if model.mode == .day {
-            return words("calendar.title.day", ["weekday": words("calendar.weekday.\(first.weekdayKey)"), "day": String(first.day),
-                                                "month": month(first.monthKey), "year": String(first.year)])
-        }
-        let values = ["from_day": String(first.day), "to_day": String(last.day), "from_month": month(first.monthKey),
-                      "to_month": month(last.monthKey), "month": month(last.monthKey),
-                      "from_year": String(first.year), "to_year": String(last.year), "year": String(last.year)]
-        if first.year != last.year { return words("calendar.title.week_across_years", values) }
-        if first.month != last.month { return words("calendar.title.week_across_months", values) }
-        return words("calendar.title.week", values)
+        guard let first = model.days.first, let last = model.days.last else { return "" }
+        return CalendarTitle.dayOrWeek(first: first, last: last, day: model.mode == .day, words: words)
     }
 
     /// Day / Week / Month, segmented and at most 320 wide, as on the iPad.

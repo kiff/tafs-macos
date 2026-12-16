@@ -10,6 +10,16 @@ private func planque(_ answers: [(Int, String)]) -> (PlanqueClient, CannedTransp
 }
 
 let accountChromeTests: [Test] = [
+    Test("Pair a Chrome on the Mac says where to pair, on the phone, in every shipped language's own words (sources)") {
+        let view = try String(contentsOfFile: "Sources/App/chrome/ChromesView.swift", encoding: .utf8)
+        try expect(view.contains("Text(words.line(\"chrome.pair_on_phone\"))"))
+        try expect(!view.contains("approval.device_can_not_approve_approve"), "no bare \"can't approve\" without where to go")
+        let folder = URL(fileURLWithPath: ".shared/app/strings")
+        for language in try Words.shipped(folder: folder) {
+            let words = try Words(language: language, folder: folder)
+            try expect(words("chrome.pair_on_phone") != "chrome.pair_on_phone", language)
+        }
+    },
     Test("Account › Chrome reads planque's Chromes on its safe route: a GET, empty, signed per call by the device key, no session token", awaiting: {
         let (client, transport) = planque([(200, #"{"chromes":[{"chrome_id":"chr_1","name":"Work Mac","browser":"Chrome 131","os":"macOS"},{"name":"no id"}]}"#)])
         var signed: [String] = []
