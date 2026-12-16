@@ -407,13 +407,60 @@ enum Thread {
         /// (`ended: {run, words}`, kiff/tafs docs/chat.md): tafs cloud's words, drawn as served as the chat's last line, and
         /// only while the read has no `failed` and the taf isn't at work. Nil from a tafs cloud of before it.
         var ended: Ended? = nil
+        /// The run at work in this chat (`working: {session, run}`), the one a message written now steers. Nil in Coach's
+        /// chat (a flag) or when nothing is at work.
+        var workingRun: String? = nil
+        /// What the person wrote to the latest run that it hasn't acted on, as tafs cloud keeps it (`steering`,
+        /// kiff/tafs docs/chat.md "Writing while the taf works"). Nil from a tafs cloud of before it.
+        var steering: Steering? = nil
 
         struct Ended: Equatable {
             let run: String
             let words: String
         }
 
-        enum Keys: String, CodingKey { case items, working, results, handling, more, ended, failed, handlingCount = "handling_count" }
+        /// What the person wrote while the taf worked: what the run hasn't read yet (`untaken`), what waits in this chat to
+        /// go once the taf is done (`held`), and what a stopped run never read (`not_sent`, with tafs cloud's why). Each part
+        /// is read on its own: one that isn't readable is none, never the thread.
+        struct Steering: Decodable, Equatable {
+            struct Line: Equatable { let text: String; let at: String }
+            struct NotSent: Equatable { let text: String; let at: String; let why: String }
+            var untaken: [Line] = []
+            var held: Line? = nil
+            var notSent: [NotSent] = []
+            var isEmpty: Bool { untaken.isEmpty && held == nil && notSent.isEmpty }
+
+            init(untaken: [Line] = [], held: Line? = nil, notSent: [NotSent] = []) {
+                self.untaken = untaken; self.held = held; self.notSent = notSent
+            }
+
+            private enum Keys: String, CodingKey { case untaken, held, notSent = "not_sent" }
+            private struct Raw: Decodable {
+                let text: String?; let at: String?; let why: String?
+                var line: Line? {
+                    guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+                    return Line(text: text, at: at ?? "")
+                }
+            }
+            private struct Lenient: Decodable {
+                let raw: Raw?
+                init(from decoder: Decoder) throws { raw = try? Raw(from: decoder) }
+            }
+
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: Keys.self)
+                untaken = ((try? c.decodeIfPresent([Lenient].self, forKey: .untaken)) ?? nil)?.compactMap { $0.raw?.line } ?? []
+                held = ((try? c.decodeIfPresent(Lenient.self, forKey: .held)) ?? nil)?.raw?.line
+                notSent = (((try? c.decodeIfPresent([Lenient].self, forKey: .notSent)) ?? nil) ?? []).compactMap { item in
+                    guard let raw = item.raw, let line = raw.line, let why = raw.why,
+                          !why.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+                    return NotSent(text: line.text, at: line.at, why: why)
+                }
+            }
+        }
+
+        enum Keys: String, CodingKey { case items, working, results, handling, more, ended, failed, steering, handlingCount = "handling_count" }
+        enum WorkingKeys: String, CodingKey { case session, run }
         enum EndedKeys: String, CodingKey { case run, words }
 
         init(items: [Item], working: Bool, results: [RunResult] = []) { self.items = items; self.working = working; self.results = results }
@@ -448,7 +495,11 @@ enum Thread {
                 working = flag
             } else {
                 working = c.contains(.working) && !((try? c.decodeNil(forKey: .working)) ?? true)
+                workingRun = (try? c.nestedContainer(keyedBy: WorkingKeys.self, forKey: .working))
+                    .flatMap { (try? $0.decodeIfPresent(String.self, forKey: .run)) ?? nil }
+                    .flatMap { $0.isEmpty ? nil : $0 }
             }
+            steering = ((try? c.decodeIfPresent(Steering.self, forKey: .steering)) ?? nil).flatMap { $0.isEmpty ? nil : $0 }
             // The ordered list must be there: an answer without it is unreadable.
             var list = try c.nestedUnkeyedContainer(forKey: .items)
             var items: [Item] = []
