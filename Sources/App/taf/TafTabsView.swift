@@ -406,6 +406,10 @@ struct TafActivityTab: View {
     /// Whether this person answers held calls, and the lists read again after a step is answered.
     var answersHolds = true
     var answered: () async -> Void = {}
+    /// The taf's chat, where a waiting case of its record is answered.
+    var openChat: () -> Void = {}
+    /// This person's sign-in, for a door's page its record opens.
+    var myEmail: String? = nil
 
     var body: some View {
         ScrollView {
@@ -413,7 +417,7 @@ struct TafActivityTab: View {
             // asked for then.
             LazyVStack(alignment: .leading, spacing: 14) {
                 if let doors { TafKnocksPanel(taf: taf, doors: doors, offered: doorsOffered, openConnect: manages ? openConnect : nil,
-                                               askCoach: manages ? askCoach : nil) }
+                                               askCoach: manages ? askCoach : nil, openChat: openChat, myEmail: myEmail) }
                 // As the iPad's `TafActivityList.parts`: what waits on the Card for want of a unit,
                 // then its work, under which its health sits (`WorkPanel`).
                 if case .loaded(let page) = model.activity { ForEach(page.exceptions) { CardUnitPanel(exception: $0) } }
