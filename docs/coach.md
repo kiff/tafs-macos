@@ -644,7 +644,9 @@ else reads the draft alone, as on the iPad.
 
 Tafs Live, as Windows' `TafSteer`, the iPhone and Android (kiff/tafs docs/chat.md "Writing while the taf works"). In a
 taf's chat with a run at work (`working: {session, run}`, read as `Thread.Page.workingRun`), a message of words only goes
-to that run: `POST /v1/tafs/{id}/steer` with `{run, text, hold: true}`, **once, never resent**. The run reads it at its next
+to that run: `POST /v1/tafs/{id}/steer` with `{run, text, hold: true, client_message_id}`, **once, never resent**. The
+id is the app's own for that message: words that failed and go back in the box keep it when sent again, so a send
+that reached tafs cloud before its answer was lost is taken once (kiff/tafs docs/api.md "One message, sent once"). The run reads it at its next
 step, or tafs cloud keeps it for this chat and sends it as the next message once the taf is done. Then the thread is read
 again, and its `steering` says where the words are, drawn under the answer as the person's own words, dimmed:
 - `untaken`: "{taf} reads this at its next step" (`chat.steer.taf_reads_next`; Coach's own words in Coach's chat);
