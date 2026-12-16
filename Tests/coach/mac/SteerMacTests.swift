@@ -34,4 +34,22 @@ let coachSteerMacTests: [Test] = [
         try expectEqual(model.draft, "One more thing")
         try expect(transport.sent.filter { $0.path.hasSuffix("/steer") }.count == 1, "sent once")
     }),
+    Test("words tried again after a failed send carry the same id, so tafs cloud takes them once; new words get a new one", awaiting: { @MainActor in
+        let transport = CannedTransport([(200, atWork), (500, "{}"), (200, #"{"run":"run-7","status":"RUNNING"}"#), (200, atWork),
+                                         (200, #"{"run":"run-7","status":"RUNNING"}"#), (200, atWork)])
+        let model = CoachModel(cloud: CloudClient(transport: transport, session: session), taf: Coach(id: "taf-1", name: "Shop"), sleep: { _ in })
+        await model.load()
+        model.draft = "Under 200 euros"
+        await model.send()
+        try expectEqual(model.draft, "Under 200 euros")
+        await model.send()
+        model.draft = "And in blue"
+        await model.send()
+        let ids = transport.sent.filter { $0.path.hasSuffix("/steer") }.map {
+            (try? JSONSerialization.jsonObject(with: $0.body) as? [String: Any])?["client_message_id"] as? String
+        }
+        try expect(ids.count == 3 && ids.allSatisfy { $0 != nil }, "every steer carries an id")
+        try expect(ids[0] == ids[1], "the same words tried again keep their id")
+        try expect(ids[2] != ids[0], "new words, a new id")
+    }),
 ]

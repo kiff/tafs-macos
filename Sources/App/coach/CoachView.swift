@@ -61,6 +61,8 @@ final class CoachModel: ObservableObject {
     /// Why a message written while the taf worked wasn't kept (tafs cloud's words, as `held_full` sends them, or why it
     /// failed): the words go back in the box to send later. Never a "Not sent" row.
     @Published private(set) var steerNotice: String?
+    /// The words last steered and their `client_message_id`, kept until tafs cloud answers, for a try again.
+    private var steerTry: (text: String, id: String)?
     /// Where files' bytes go and come from.
     private let store: FileStore
 
@@ -756,8 +758,13 @@ final class CoachModel: ObservableObject {
     private func steer(_ text: String, run: String, to coach: Coach) async {
         draft = ""
         steerNotice = nil
+        // One id per message: the same words sent again after a failure keep theirs, so a send that reached tafs cloud
+        // before the answer was lost is never taken twice.
+        let id = steerTry?.text == text ? steerTry?.id ?? UUID().uuidString : UUID().uuidString
+        steerTry = (text, id)
         do {
-            _ = try await cloud.steer(coach.id, run: run, text: text)
+            _ = try await cloud.steer(coach.id, run: run, text: text, id: id)
+            steerTry = nil
             await reload(coach)
         } catch let refusal as CloudRefusal where refusal.status == 409 && refusal.code == "held_full" {
             steerNotice = refusal.error ?? refusal.words ?? Self.why(refusal)
