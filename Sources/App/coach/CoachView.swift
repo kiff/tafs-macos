@@ -1352,6 +1352,28 @@ final class CoachModel: ObservableObject {
         }
     }
 
+    /// Whether the chat shows a taf's next version still being made (`Thread.Card.improvement` is `.preparing`): tafs cloud
+    /// adds the version, or why none was made, to the card when it's done, and nothing tells this Mac, so without a read
+    /// the card would say "Preparing the new version…" for good.
+    var watchesVersion: Bool {
+        guard case .loaded(_, let page) = state else { return false }
+        return page.items.contains { item in
+            if case .card(let card, _) = item { return card.isImprovement && card.improvement == .preparing }
+            return false
+        }
+    }
+
+    /// Reads the chat again while a new version is being made, backing off as for a connection, at most `watchAtMost`
+    /// times, and only while the chat is on screen (`CoachView`'s task). A message on its way, or an answer being written,
+    /// has its own reads: none is added then.
+    func watchVersion() async {
+        for n in 0..<Self.watchAtMost {
+            guard watchesVersion, !Task.isCancelled, (try? await sleep(Backoff.connection.wait(n))) != nil, !Task.isCancelled else { return }
+            guard watchesVersion, !sending, live == nil, case .loaded(let coach, _) = state else { continue }
+            await reload(coach)
+        }
+    }
+
     /// Reads the thread again while an answer is owed. A newer send takes over the following.
     private func follow(_ coach: Coach) async {
         following += 1
@@ -1725,6 +1747,8 @@ struct CoachView: View {
         }
         // Coach's chat is read again while a connection waits, so its sign-in's end is seen here.
         .task(id: model.watchesConnection) { if model.watchesConnection { await model.watchConnection() } }
+        // A new version being made is read again until tafs cloud says it is made, or why not.
+        .task(id: model.watchesVersion) { if model.watchesVersion { await model.watchVersion() } }
         // Back at the Mac: what another device did to this chat meanwhile shows at once.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await model.readAgainIfIdle() }

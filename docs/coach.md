@@ -53,6 +53,8 @@ The app draws the list as it comes. It places and folds nothing itself.
 - **A connection made while Coach is shown** shows its receipt, with board 5 (docs/connections.md ›
   The receipt). While a connection card waits, Coach's chat is read again every 4 seconds, at
   most 75 times, while Coach is on screen.
+- **A taf's next version being made** ("Preparing the new version…") is read again the same way, backing off,
+  until tafs cloud's card says the version made or why none was, so the card never stays on Preparing.
 - **Approve stays the phone's.** Approving a connection or a Card grants at planque (the phone's
   approval key, then planque's approve) or confirms KIFF's Card (`POST /v1/me/agent-drafts/{id}/confirm`),
   or signs both as one pair: none is an act this Mac's security key approves (`KeyAct`, docs/approvals.md),
