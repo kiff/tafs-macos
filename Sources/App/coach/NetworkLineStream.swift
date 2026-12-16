@@ -12,15 +12,24 @@ struct NetworkLineStream: LineStream {
         let configuration = URLSessionConfiguration.ephemeral
         // A run can think for minutes between two words.
         configuration.timeoutIntervalForRequest = 900
-        return URLSession(configuration: configuration)
+        // A redirect is never followed, so the request and its headers never leave tafs cloud's address.
+        return URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
     }()
 
-    func lines(_ request: HTTPRequest) async throws -> AsyncThrowingStream<String, Error> {
+    /// The request for `request`, to tafs cloud's streaming address over HTTPS only.
+    func urlRequest(_ request: HTTPRequest) throws -> URLRequest {
         guard let url = URL(string: request.path, relativeTo: base), url.host == base.host, url.scheme == "https" else { throw KIFFError.unreadable }
         var out = URLRequest(url: url)
         out.httpMethod = request.method
         request.headers.forEach { out.setValue($1, forHTTPHeaderField: $0) }
+        // One trace per request, to tafs cloud's own address only (`Traceparent`).
+        out.setValue(Traceparent.make(), forHTTPHeaderField: Traceparent.header)
         out.httpBody = request.body
+        return out
+    }
+
+    func lines(_ request: HTTPRequest) async throws -> AsyncThrowingStream<String, Error> {
+        let out = try urlRequest(request)
         let (bytes, response) = try await session.bytes(for: out)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else {
