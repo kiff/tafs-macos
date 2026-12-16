@@ -32,6 +32,6 @@ let coachSteerMacTests: [Test] = [
         await model.send()
         try expectEqual(model.steerNotice, "Up to 10 messages, 2,000 characters in all, can wait for the taf. Send this once it's done.")
         try expectEqual(model.draft, "One more thing")
-        try expectEqual(transport.sent.filter { $0.path.hasSuffix("/steer") }.count, 1, "sent once")
+        try expect(transport.sent.filter { $0.path.hasSuffix("/steer") }.count == 1, "sent once")
     }),
 ]

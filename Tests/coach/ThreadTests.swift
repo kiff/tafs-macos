@@ -39,7 +39,7 @@ let coachThreadTests: [Test] = [
         try expectEqual(page.steering?.notSent.map(\.why), ["You stopped it before it read this."])
         let coach = try JSONDecoder().decode(Thread.Page.self, from: Data(#"{"working":true,"items":[],"steering":{"untaken":"x"}}"#.utf8))
         try expect(coach.working && coach.workingRun == nil, "Coach's flag names no run")
-        try expectEqual(coach.steering, nil, "nothing readable is no steering, and the thread still reads")
+        try expect(coach.steering == nil, "nothing readable is no steering, and the thread still reads")
     },
     Test("a message written while the taf works is one POST …/steer with hold, and what tafs cloud kept is read", awaiting: {
         let (cloud, transport) = cloud([(200, #"{"run":"run-7","status":"RUNNING"}"#), (202, #"{"held":{"text":"And add a note","at":"t"}}"#)])
@@ -50,7 +50,7 @@ let coachThreadTests: [Test] = [
         try expectEqual(sent?["run"] as? String, "run-7")
         try expectEqual(sent?["hold"] as? Bool, true)
         try expectEqual(try await cloud.steer("taf 1", run: "run-7", text: "And add a note"), .kept(sentRun: nil, held: Thread.Page.Steering.Line(text: "And add a note", at: "t")))
-        try expectEqual(transport.sent.count, 2, "each sent once")
+        try expect(transport.sent.count == 2, "each sent once")
     }),
     Test("a chat that follows a quiet one starts with tafs cloud's continued line: a divider as sent, never the taf's answer") {
         let json = #"""
