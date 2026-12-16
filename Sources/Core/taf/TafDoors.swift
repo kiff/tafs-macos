@@ -384,14 +384,14 @@ enum TafDoors {
 extension CloudClient {
     private struct DoorAnswer: Decodable { let door: TafDoors.Door }
 
-    /// One change to a taf's doors: its method, path and body, with the session; a refusal
-    /// throws `CloudRefusal`, as `post` does.
     /// Sets a held reply aside from Needs you (`POST /v1/tafs/{id}/doors/replies/{run}`, `set_aside`): it sends nothing,
     /// signs nothing, and keeps the reply in the doors list, to send or answer from there.
     func setAsideReply(_ taf: String, run: String) async throws {
         _ = try await doorChange("POST", "/v1/tafs/\(Self.escaped(taf))/doors/replies/\(Self.escaped(run))", body: ["action": "set_aside"])
     }
 
+    /// One change to a taf's doors: its method, path and body, with the session; a refusal
+    /// throws `CloudRefusal`, as `post` does.
     func doorChange<Body: Encodable>(_ method: String, _ path: String, body: Body?) async throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
