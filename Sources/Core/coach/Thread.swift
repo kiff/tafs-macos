@@ -299,9 +299,10 @@ enum Thread {
             let version: Int
             let trigger: String
         }
-        /// A door Coach drafted (`taf_door_api`) with its taf and draft, as the iPad's `case .door`: nil otherwise.
+        /// A door Coach drafted (its `taf_door_api` tool), served as a `door` card with its taf and draft, as the iPad's
+        /// `case .door`: nil otherwise.
         var door: (taf: String, draft: String)? {
-            guard type == "taf_door_api", let doorTaf, let doorDraftID else { return nil }
+            guard type == "door", let doorTaf, let doorDraftID else { return nil }
             return (doorTaf, doorDraftID)
         }
         var planDone: Int { plan.filter { $0.status == "done" }.count }
@@ -320,8 +321,12 @@ enum Thread {
         /// words or an answer, never a drive's. A drive card is Coach asking to drive the phone's
         /// own screen, approved only there (docs/drive.md): never a question to this Mac.
         var drawsAsChoice: Bool {
-            type != "drive" && (title != nil || text != nil || waitsForPerson || answered != nil)
+            Self.drawnAsChoice.contains(type) && (title != nil || text != nil || waitsForPerson || answered != nil)
         }
+        /// The kinds drawn as what they ask, past the cards drawn by their own kind above: a choice, a taf's question, and a
+        /// result that's neither a hand-over nor a new version. Any kind this app doesn't
+        /// know is skipped, as the iPad's (`SetupComponent.Kind`) and Android's: never a card drawn without its answer.
+        static let drawnAsChoice: Set<String> = ["confirm", "ask_owner", "result"]
     }
 
     enum Item: Identifiable, Equatable {
