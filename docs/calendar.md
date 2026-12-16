@@ -32,7 +32,9 @@ To the iPad's layout:
   semibold, amber for today), each event on a panel (radius 10, padding 10): its time 13 mono
   in 46 points, a 9-pt dot, its name 14 semibold and tafs cloud's words 12 dim. tafs cloud's
   own line when there are none.
-- **On the right**: the Today pill, the arrows, the range's title, and the day shown as the
+- **On the right**: the Today pill, the arrows, the range's title (`CalendarTitle`: in Day and Week a month
+  named mid-date is its `month_name`, lowercase in Portuguese and genitive in Croatian, as the other apps draw it; the
+  Month view's own title is `month_title`), and the day shown as the
   iPad's date pill: a medium date in the app's language ("Nov 15, 2026", `Days.medium`) on a
   raised capsule. macOS 12's compact picker is a numeric field, so the pill is a button that
   opens the month's calendar in a popover; choosing a day goes there and closes it; under them, tafs
