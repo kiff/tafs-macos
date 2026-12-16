@@ -2171,10 +2171,10 @@ struct CoachView: View {
                         .padding(10)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.raised))
+                        .textSelection(.enabled)
                 }
             }
         }
-        .textSelection(.enabled)
         // Every tap on a link in an answer comes here: it asks, naming the host the address goes to,
         // and only Open hands that address to the system browser. Nothing is fetched before.
         .environment(\.openURL, OpenURLAction { url in
@@ -2215,7 +2215,12 @@ struct CoachView: View {
             }
             all += piece
         }
-        return Text(all).foregroundColor(Theme.ink).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+        let text = Text(all).foregroundColor(Theme.ink).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+        // A line with a link isn't selectable: on macOS 12 a click on a link in selectable text goes to the system, past
+        // `openURL` above, so the sealed link opened nothing and its confirm never showed. Every other line stays selectable.
+        return Group {
+            if Rich.carriesLink(spans) { text } else { text.textSelection(.enabled) }
+        }
     }
 
     /// The person's message, faded until the thread has it; with why and Retry if it didn't go.
