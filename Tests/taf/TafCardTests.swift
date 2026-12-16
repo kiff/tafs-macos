@@ -138,6 +138,19 @@ let tafCardTests: [Test] = [
         try expectEqual(TafState.chip(state: "stopped", attention: false)?.tone, .no)
         try expectEqual(TafState.chip(state: "halted", attention: false)?.key, "taf.state.halted")
         try expect(TafState.chip(state: "sleeping", attention: false) == nil, "an unknown word shows no chip")
+        // "Working" only while a run is open: tafs cloud's `work.status` (work.ts) says so; `state` says only that it's on.
+        // Between runs the head shows tafs cloud's own `work.line`.
+        try expectEqual(TafState.head(state: "working", attention: false, workStatus: "working", workLine: "Running now"),
+                        .chip(key: "taf.state.working", tone: .ok))
+        try expectEqual(TafState.head(state: "working", attention: false, workStatus: "idle", workLine: "Next run Thu 19:00"),
+                        .line("Next run Thu 19:00"))
+        try expectEqual(TafState.head(state: "working", attention: false, workStatus: "idle", workLine: " "),
+                        .chip(key: "taf.state.ready", tone: .soft))
+        try expectEqual(TafState.head(state: "working", attention: false, workStatus: nil, workLine: nil),
+                        .chip(key: "taf.state.working", tone: .ok))
+        try expect(TafState.head(state: "working", attention: true, workStatus: "idle", workLine: "Next run") == nil, "needing you shows none")
+        try expectEqual(TafState.head(state: "paused", attention: false, workStatus: "idle", workLine: "Paused"),
+                        .chip(key: "taf.state.paused", tone: .soft))
         // Every chip's word is a shared line.
         let words = try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))
         for state in ["working", "waiting", "idle", "paused", "stopped", "revoked", "halted"] {
