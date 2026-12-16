@@ -710,4 +710,3 @@ struct TafKnocksPanel: View {
         }
     }
 }
-}
