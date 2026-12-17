@@ -108,18 +108,32 @@ let coachThreadTests: [Test] = [
         var other = Knob(version: 3); other.pending = Knob.Pending(version: 5, changes: 1)
         try expect(Knob.draftState(other, version: 4) == .replaced, "a newer draft replaced it")
     },
-    Test("a card of a kind this app doesn't know is skipped, never drawn without its answer, as the iPad's and Android's") {
-        let card = { (component: String) -> Thread.Card? in
-            let p = try JSONDecoder().decode(Thread.Page.self, from: Data(#"{"working":false,"items":[{"type":"card","card":{"key":"s1#c","session":"s1","component":\#(component)}}]}"#.utf8))
+    Test("a card of a kind this app doesn't know is never drawn as a choice; unanswered, it says to open it elsewhere, as the iPad's and Android's") {
+        let card = { (component: String, answer: String) -> Thread.Card? in
+            let p = try JSONDecoder().decode(Thread.Page.self, from: Data(#"{"working":false,"items":[{"type":"card","card":{"key":"s1#c","session":"s1",\#(answer)"component":\#(component)}}]}"#.utf8))
             for item in p.items { if case .card(let c, _) = item { return c } }
             return nil
         }
         for kind in ["phone_line", "knob", "hologram"] {
-            let c = try card(#"{"type":"\#(kind)","id":"c","title":"Get this number","text":"Words of a card"}"#)
-            try expect(c?.drawsAsChoice != true, "\(kind) is skipped")
+            let c = try card(#"{"type":"\#(kind)","id":"c","title":"Get this number","text":"Words of a card"}"#, "")
+            try expect(c?.drawsAsChoice != true, "\(kind) is never drawn as a choice")
+        }
+        for kind in ["phone_line", "hologram"] {
+            let open = try card(#"{"type":"\#(kind)","id":"c","title":"Get this number"}"#, "")
+            try expect(open?.isOtherKind == true, "\(kind), unanswered, says to open it on another device")
+            let done = try card(#"{"type":"\#(kind)","id":"c","title":"Get this number"}"#, #""answer":{"state":"answered","words":"Yes"},"#)
+            try expect(done?.isOtherKind == false, "\(kind), answered, says nothing more")
+        }
+        let timed = try card(#"{"type":"hologram","id":"c","expires":"2026-12-17T10:00:00Z"}"#, "")
+        try expect(timed?.expires == Date(timeIntervalSince1970: 1_797_501_600), "its answer-by time is read")
+        let untimed = try card(#"{"type":"hologram","id":"c","expires":"soon"}"#, "")
+        try expect(untimed != nil && untimed?.expires == nil, "a bad time is none, and the card still reads")
+        for kind in Thread.Card.known.sorted() + [""] {
+            let c = try card(#"{"type":"\#(kind)","id":"c","title":"Words"}"#, "")
+            try expect(c?.isOtherKind != true, "\(kind) is a kind this app knows")
         }
         for kind in ["confirm", "ask_owner", "result"] {
-            let c = try card(#"{"type":"\#(kind)","id":"c","title":"Words","text":"Words of a card"}"#)
+            let c = try card(#"{"type":"\#(kind)","id":"c","title":"Words","text":"Words of a card"}"#, "")
             try expect(c?.drawsAsChoice == true, "\(kind) is drawn as what it asks")
         }
     },

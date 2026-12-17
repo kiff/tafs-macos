@@ -190,6 +190,9 @@ enum Thread {
         /// `approved`, `already approved`, `connected`, `declined` or `failed: <why>`, as the iPad's
         /// `CardAnswer.answer`. Nil from a tafs cloud that doesn't send it.
         var stored: String? = nil
+        /// When the card's question ends (`expires`), as the iPad's `SetupComponent.expires`; read apart, so a bad time is
+        /// none and never the card unread.
+        var expires: Date? = nil
         /// An app event card's dial version and stop (`version`, `trigger`), with its taf (`taf_id`, read as `doorTaf`).
         var eventVersion: Int? = nil
         var eventTrigger: String? = nil
@@ -329,9 +332,15 @@ enum Thread {
             Self.drawnAsChoice.contains(type) && (title != nil || text != nil || waitsForPerson || answered != nil)
         }
         /// The kinds drawn as what they ask, past the cards drawn by their own kind above: a choice, a taf's question, and a
-        /// result that's neither a hand-over nor a new version. Any kind this app doesn't
-        /// know is skipped, as the iPad's (`SetupComponent.Kind`) and Android's: never a card drawn without its answer.
+        /// result that's neither a hand-over nor a new version. A kind this app doesn't know is never drawn as a choice
+        /// without its answer: it says where it can be answered instead (`isOtherKind`).
         static let drawnAsChoice: Set<String> = ["confirm", "ask_owner", "result"]
+        /// Every kind this app knows, whether or not a given card of it draws. Any other is a card a newer tafs draws.
+        static let known: Set<String> = ["steps", "notice", "confirm", "questions", "approval", "sign_in", "result", "knob",
+                                         "drive", "door", "app_event", "ask_coach", "ask_owner"]
+        /// A card of a kind this app doesn't know, still unanswered: it says to open it on another device or update the app,
+        /// as the iPad's `SetupComponent.Kind.other` and Android's unknown card do, never left out in silence.
+        var isOtherKind: Bool { !type.isEmpty && !Self.known.contains(type) && answerState == nil && answered == nil }
     }
 
     enum Item: Identifiable, Equatable {
@@ -485,7 +494,7 @@ enum Thread {
         /// A card item is `{key, session, answer?, component: {…}}`: what the agent showed is
         /// under `component`, what tafs cloud keeps about it beside it.
         enum CardKeys: String, CodingKey { case key, session, answer, component, at }
-        enum ComponentKeys: String, CodingKey { case id, type, title, text, options, waits, steps, line, tone, taf, tools, connection, service, note, yes, no, questions, wider, grant, draft, signs, agrees, rules, version, trigger, tafID = "taf_id", draftID = "draft_id" }
+        enum ComponentKeys: String, CodingKey { case id, type, title, text, options, waits, steps, line, tone, taf, tools, connection, service, note, yes, no, questions, wider, grant, draft, signs, agrees, rules, version, trigger, expires, tafID = "taf_id", draftID = "draft_id" }
         enum PlanKeys: String, CodingKey { case label, status }
         enum TafKeys: String, CodingKey { case name, agent, improves, note }
         enum OutcomeKeys: String, CodingKey { case tafID = "taf_id", version, failed, planNeeded = "plan_needed" }
@@ -673,6 +682,7 @@ enum Thread {
                                                 takes: (try? signs.decodeIfPresent(String.self, forKey: .takes)) ?? nil)
                     }
                     // The settled answer, as the iPad's `CardAnswer.answer`: text, or none.
+                    made.expires = text(.expires).flatMap(Thread.time)
                     made.stored = ((try? answer?.decodeIfPresent(String.self, forKey: .answer)) ?? nil)
                         .flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0.trimmingCharacters(in: .whitespaces) }
                     items.append(.card(made, position: position))

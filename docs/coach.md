@@ -43,7 +43,8 @@ The app draws the list as it comes. It places and folds nothing itself.
 | A call KIFF held | "Needs you · approve". It is answered in Needs you. |
 | A drive's card (`drive`) | As the iPad's `DriveCard` (`DriveViews.swift`), without its buttons: Coach driving the phone's own screen is approved only there, with the phone's approval key (tafs docs/drive.md). Edged in amber, "Needs you · let Coach drive", the request, and "Approve on your phone instead". No **Approve** and no **Not now**: this Mac never answers it. Answered: one line, "Coach drove the app · {request}" ticked in green, or "Not now: Coach didn't drive the app" with a grey minus (`Thread.Page.drive`) |
 | A drive's end (`{type: "drive", drive}`) | "What I did", as the iPad's `DriveRecapCard`: the request, each step from tafs cloud's record ("Tapped Run · Run now · Chargebacks"), else "No step was done.", and why it ended: tafs cloud's words as a sentence, else the app's for its reason, else "Coach stopped" (`Thread.Drive`). One without its id or request is drawn as nothing |
-| Anything else (a kind this app doesn't know) | Nothing |
+| A card of a kind this app doesn't know (`Thread.Card.isOtherKind`) | While it's unanswered, the shared line `coach.card_other_device` ("This needs a newer tafs. Open it on another device, or update the app."), as the iPad's `OtherDeviceCard` and Android's: nothing to answer here |
+| Any other item this app doesn't know | Nothing |
 
 - **A run's steps** are tafs cloud's words for them, never a tool's name: a tick, a red mark
   for a failure, an arrow for one not made ("not made · read first"), and "{n} tries".
@@ -797,8 +798,8 @@ a drive's card never a question (`ApprovalTests`); a drive's card and its end, r
   only on the way to a call, once consent is given (or after Allow's yes), and a refused one starts nothing.
   `VoiceCallsMacTests` counts the asks.
 
-**A card of a kind this app doesn't know is skipped** (`Thread.Card.drawnAsChoice`), as the iPad's and Android's: never drawn
-as words without its answer. Past the kinds drawn by their own card (an approval, a sign-in, a notice, questions, a plan, a
+**A card of a kind this app doesn't know is never drawn as words without its answer** (`Thread.Card.drawnAsChoice`), as the iPad's and
+Android's: while it's unanswered it says to open it on another device or update the app (`isOtherKind`, `Thread.Card.known`). Past the kinds drawn by their own card (an approval, a sign-in, a notice, questions, a plan, a
 hand-over, a new version, a door, an app event, a drive, an ask), only a choice (`confirm`), a taf's question (`ask_owner`)
 and a plain result are drawn as what they ask.
 
