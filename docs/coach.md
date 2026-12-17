@@ -291,11 +291,11 @@ on Windows' passkey route (tafs-windows `CoachStart.StartAsync`), for an account
   enrols nothing, mints nothing and sends nothing: it says "This device can't approve…". The
   device key never approves the draft in its place, and a draft is sent only as
   `PasskeySession.Signed`, which only `signDraft` makes.
-- **Off for now:** the route is given only once `Features.macPasskeyApprovals` is on, so every
-  Mac today says, where Start would be, "This device can't approve. Approve on another device
-  signed in to your account." (`approval.device_can_not_approve_approve`), and **follows the start
-  made on the phone**: Setup is read again every 10 seconds while it shows, and once the phone
-  has started Coach its thread shows here. Only reads.
+- **A Mac without its security key's session** says, where Start would be, "This device can't
+  approve. Approve on another device signed in to your account."
+  (`approval.device_can_not_approve_approve`), and **follows the start made on the phone**: Setup is
+  read again every 10 seconds while it shows, and once the phone has started Coach its thread shows
+  here. Only reads.
 - **Coach talks first** (`CoachStart.startTalksFirst`, `CoachModel.talksFirst`, as the iPad's
   `startCoachTalksFirst`): while tafs cloud's start says `talks_first: true`, Start shows on a
   Mac whose session isn't view-only (`CoachStart.mayTalkFirst`: Account read and not view-only,

@@ -32,7 +32,7 @@ let approvalsSecurityKeyWordsTests: [Test] = [
         let w = try words()
         try expectEqual(SecurityKeyWords.line(PasskeyRefusal.notVerified, words: w), w("approval.security_key.failed"))
         try expect(SecurityKeyWords.line(PasskeyRefusal.notVerified, words: w) != w("approval.security_key.not_allowed"), "not the decline")
-        for refusal in [PasskeyRefusal.notKIFF, .canLeave, .otherCredential, .unreadable, .off] {
+        for refusal in [PasskeyRefusal.notKIFF, .canLeave, .otherCredential, .unreadable] {
             try expectEqual(SecurityKeyWords.line(refusal, words: w), w("approval.security_key.failed"))
         }
     },
@@ -41,13 +41,10 @@ let approvalsSecurityKeyWordsTests: [Test] = [
         try expectEqual(SecurityKeyWords.mayTryAgain(SecurityKeyFailure.wrongPIN(triesLeft: 2)), true)
         try expectEqual(SecurityKeyWords.mayTryAgain(SecurityKeyFailure.noKey), true)
     },
-    Test("the security key's route only for a passkey session with its key, and only once switched on") {
-        try expectEqual(ApprovalRoute.of(.passkey, securityKey: true, enabled: true), .passkey)
-        try expectEqual(ApprovalRoute.of(.passkey, securityKey: false, enabled: true), .phoneOrPasskey)
-        try expectEqual(ApprovalRoute.of(.passkey, securityKey: true, enabled: false), .phoneOrPasskey)
-        // On by default since kiff/cloud#96.
+    Test("the security key's route only for a passkey session with its key") {
         try expectEqual(ApprovalRoute.of(.passkey, securityKey: true), .passkey)
-        try expectEqual(ApprovalRoute.of(.key(Data([1])), securityKey: true, enabled: true), .touchID)
+        try expectEqual(ApprovalRoute.of(.passkey, securityKey: false), .phoneOrPasskey)
+        try expectEqual(ApprovalRoute.of(.key(Data([1])), securityKey: true), .touchID)
     },
     Test("the PIN sheet's purpose picks its words: approving a request, or adding the key while this computer pairs") {
         let w = try words()

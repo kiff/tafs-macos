@@ -68,7 +68,7 @@ let pictureBoundMacTests: [Test] = [
 
     Test("a step's picture: 4096 wide, 8000 tall and 16,777,216 pixels, read from the header, not the file's size") {
         let small = try jpeg(width: 4, height: 3)
-        try expectEqual(PictureBound.declaredSize(small).map { [$0.width, $0.height] }, [4, 3])
+        try expectEqual(PictureBound.declaredSizes(small)?.first.map { [$0.width, $0.height] }, [4, 3])
         try expect(PictureBound.image(small, PictureBound.step) != nil, "a real small picture is drawn")
         let atTheBound = try declaring(small, width: 4096, height: 4096)
         try expect(atTheBound.count == small.count, "the same small file")

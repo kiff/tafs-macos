@@ -7,17 +7,7 @@ import Foundation
 /// made before sending, and the header, as Windows' `PasskeyApprover`. The authenticator itself is
 /// behind `PasskeyAuthenticator`.
 ///
-/// **Off** (`Features.macPasskeyApprovals`) until the public spec names the macOS 12 security-key
-/// route: switched off, nothing is asked of the authenticator.
-///
 /// Core builds on Linux, so hashing is passed in (`sha256`): the app gives CryptoKit's.
-enum Features {
-    /// Passkey approvals on macOS 12: on since KIFF takes a software-key computer's security key
-    /// (kiff/cloud#96). Off, `PasskeyApprover` refuses before the
-    /// security key is asked.
-    static let macPasskeyApprovals = true
-}
-
 enum Passkeys {
     /// The relying party: KIFF.
     static let rpID = "kiff.dev"
@@ -60,8 +50,6 @@ enum PasskeyRefusal: Error, Equatable {
     /// paired with, and signing that computer out removes it; plugged in elsewhere, its PIN is
     /// still asked.
     case canLeave
-    /// Passkey approvals are switched off (`Features.macPasskeyApprovals`): nothing was asked.
-    case off
     /// The authenticator answered with another credential than the one asked for.
     case otherCredential
     /// The authenticator data, or a new credential, couldn't be read.
@@ -105,8 +93,6 @@ struct PasskeyApprover {
     /// The account's security key this Mac approves with, registered through its pairing.
     let credentialID: Data
     let sha256: (Data) -> Data
-    /// Whether passkey approvals are on; off, nothing is asked of the authenticator.
-    var enabled = Features.macPasskeyApprovals
 
     /// The challenge: base64url of the message's SHA-256.
     static func challenge(_ message: Data, sha256: (Data) -> Data) -> String { Encoding.base64URL(sha256(message)) }
@@ -138,7 +124,6 @@ struct PasskeyApprover {
     /// `credential_id`, `client_data_json`, `authenticator_data` and `signature`, each base64url.
     /// Only this file's three shapes reach it: `sign`'s two, and a held call's answer (`answer`).
     fileprivate func assertion(_ message: Data, pin: SecurityKeyPIN?) async throws -> Data {
-        guard enabled else { throw PasskeyRefusal.off }
         let clientData = Self.clientDataJSON(message, sha256: sha256)
         let assertion = try await authenticator.getAssertion(clientDataHash: sha256(clientData), credentialID: credentialID, pin: pin)
         if let used = assertion.credentialID, used != credentialID { throw PasskeyRefusal.otherCredential }

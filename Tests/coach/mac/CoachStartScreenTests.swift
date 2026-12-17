@@ -33,7 +33,6 @@ private final class RealKey: PasskeyAuthenticator {
 
 private func passkeySession(_ transport: Transport, key: RealKey) -> PasskeySession {
     var approver = PasskeyApprover(authenticator: key, credentialID: Data([7, 7]), sha256: PasskeyCrypto.sha256)
-    approver.enabled = true
     return PasskeySession(transport: transport, session: session, approver: approver)
 }
 

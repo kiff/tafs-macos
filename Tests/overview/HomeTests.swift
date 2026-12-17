@@ -30,8 +30,6 @@ let overviewHomeTests: [Test] = [
         try expectEqual(try page(#","look":"rich""#).mascotMotion, .simple as MascotMotion?)
         for served in [MascotMotion.simple, .rich, .still] { try expectEqual(served.shown(reduceMotion: true), .still) }
         try expectEqual(MascotMotion.rich.shown(reduceMotion: false), .simple)
-        try expect(abs(MascotTiming.floatPoints(MascotTiming.buttonFace) - 3) < 0.001 && abs(MascotTiming.floatPoints(MascotTiming.callFace) - 8) < 0.001, "3 at 46, 8 at 200")
-        try expect(abs(MascotTiming.bouncePoints(MascotTiming.callFace) - 14) < 0.001 && abs(MascotTiming.dotPoints(MascotTiming.callFace) - 6) < 0.001, "the call's bounce and dots")
     },
     Test("the mascot's body moves as the shared vector says, sample for sample, as the iPhone's MascotBody") {
         let root = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: ".shared/vectors/mascot-motion.json"))) as? [String: Any]

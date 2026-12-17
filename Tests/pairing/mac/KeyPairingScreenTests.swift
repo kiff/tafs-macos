@@ -73,12 +73,12 @@ private final class RefusingKeyStore: SecretStore {
 private let words = Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["en"])
 
 @MainActor
-private func model(_ answers: [(Int, String)], store: MemoryStore, key: PairingKey, enabled: Bool = true) -> (SignInModel, CannedTransport, HardwareKey) {
+private func model(_ answers: [(Int, String)], store: MemoryStore, key: PairingKey) -> (SignInModel, CannedTransport, HardwareKey) {
     let transport = CannedTransport(answers)
     let device = HardwareKey()
     let model = SignInModel(client: KIFFClient(transport: transport), key: device, approval: .passkey, sessions: SessionStore(store: store),
                             deviceName: "A Mac", sleep: { _ in }, open: { _ in }, now: { Date(timeIntervalSince1970: 1_794_679_200) },
-                            securityKey: PairingSecurityKey(words: words, authenticator: key, readTries: { 8 }, enabled: enabled, proving: true), onboarding: false)
+                            securityKey: PairingSecurityKey(words: words, authenticator: key, readTries: { 8 }), onboarding: false)
     return (model, transport, device)
 }
 
@@ -168,7 +168,7 @@ let pairingKeyScreenTests: [Test] = [
         let transport = CannedTransport([(200, paired)])
         let model = SignInModel(client: KIFFClient(transport: transport), key: HardwareKey(), approval: .passkey, sessions: SessionStore(store: store),
                                 deviceName: "A Mac", sleep: { _ in }, open: { _ in },
-                                securityKey: PairingSecurityKey(words: words, authenticator: missing, readTries: { 8 }, enabled: true, proving: true), onboarding: false)
+                                securityKey: PairingSecurityKey(words: words, authenticator: missing, readTries: { 8 }), onboarding: false)
         let pairing = Task { await model.pair() }
         let pin = try await sheet(model)
         let field = NSSecureTextField()
@@ -189,24 +189,6 @@ let pairingKeyScreenTests: [Test] = [
         // The earlier key went with another device key: a pairing that names none forgets it.
         try expectEqual(SecurityKeyStore(store: store).load(), nil)
     }),
-    Test("passkey approvals off: no PIN sheet, no credential in the QR, as today", awaiting: { @MainActor in
-        let store = MemoryStore()
-        let key = PairingKey()
-        let (model, transport, _) = model([(200, paired)], store: store, key: key, enabled: false)
-        var sheets = 0
-        let watching = model.$pinSheet.sink { if $0 != nil { sheets += 1 } }
-        var shown: SignInModel.Code?
-        let steps = model.$step.sink { if case .pairing(let code) = $0 { shown = code } }
-        await model.pair()
-        watching.cancel(); steps.cancel()
-        try expectEqual(sheets, 0)
-        try expectEqual(key.asked.count, 0)
-        guard let shown else { throw Failure(description: "no code was shown") }
-        let payload = try JSONDecoder().decode(PairingPayload.self, from: Data(shown.text.utf8))
-        try expectEqual(payload.credential, nil)
-        try expect(try claim(transport)["credential_proof"] == nil, "no proof")
-        try expectEqual(SecurityKeyStore(store: store).load(), nil)
-    }),
     Test("a pairing cancelled while the PIN sheet is up closes it, and nothing is asked or claimed", awaiting: { @MainActor in
         let store = MemoryStore()
         let key = PairingKey()
@@ -224,7 +206,7 @@ let pairingKeyScreenTests: [Test] = [
     Test("a second ask closes the PIN sheet already up: both asks resume, the first as cancelled", awaiting: { @MainActor in
         let key = PairingKey()
         let (model, _, _) = model([], store: MemoryStore(), key: key)
-        let security = PairingSecurityKey(words: words, authenticator: key, readTries: { 8 }, enabled: true, proving: true)
+        let security = PairingSecurityKey(words: words, authenticator: key, readTries: { 8 })
         let first = Task { try await model.askKey(security) { _ in throw Failure(description: "the first sheet is never answered") } }
         let firstSheet = try await sheet(model)
         let second = Task { try await model.askKey(security) { _ in throw Failure(description: "the second sheet is never answered") } }
@@ -245,7 +227,7 @@ let pairingKeyScreenTests: [Test] = [
         let transport = CannedTransport([(200, paired)])
         let model = SignInModel(client: KIFFClient(transport: transport), key: HardwareKey(), approval: .passkey, sessions: SessionStore(store: store),
                                 deviceName: "A Mac", sleep: { _ in }, open: { _ in },
-                                securityKey: PairingSecurityKey(words: words, authenticator: key, readTries: { 8 }, enabled: true, proving: true), onboarding: false)
+                                securityKey: PairingSecurityKey(words: words, authenticator: key, readTries: { 8 }), onboarding: false)
         let pairing = Task { await model.pair() }
         let pin = try await sheet(model)
         store.refuseKey = true

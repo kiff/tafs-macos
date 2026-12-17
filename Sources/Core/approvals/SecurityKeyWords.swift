@@ -47,10 +47,10 @@ enum SecurityKeyWords {
 
 extension ApprovalRoute {
     /// This Mac's route: the security key's (`.passkey`) for a passkey session whose security key
-    /// goes with this Mac (`SecurityKeyStore`), once passkey approvals are on; otherwise as
-    /// `of(_:)`, so a Mac without its key, or with the switch off, approves on the phone.
-    static func of(_ means: ApprovalMeans, securityKey: Bool, enabled: Bool = Features.macPasskeyApprovals) -> ApprovalRoute {
-        if means == .passkey, securityKey, enabled { return .passkey }
+    /// goes with this Mac (`SecurityKeyStore`); otherwise as `of(_:)`, so a Mac without its key
+    /// approves on the phone.
+    static func of(_ means: ApprovalMeans, securityKey: Bool) -> ApprovalRoute {
+        if means == .passkey, securityKey { return .passkey }
         return of(means)
     }
 }

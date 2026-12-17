@@ -285,7 +285,7 @@ enum ApprovalRoute: Equatable {
     case phoneOrPasskey
     /// By the person's USB security key, registered through this Mac's pairing, sent as
     /// `KIFF-Passkey-Assertion` (`PasskeyApprover`): macOS 12's route, as these Macs have no Touch ID.
-    /// Given by `ApprovalRoute.of(_:securityKey:)` only once `Features.macPasskeyApprovals` is on.
+    /// Given by `ApprovalRoute.of(_:securityKey:)` for a passkey session whose security key goes with this Mac.
     case passkey
 
     /// Account, under Your account's sign-in: where this Mac's approvals are signed. Only the security key's

@@ -61,9 +61,9 @@ private func pin() throws -> SecurityKeyPIN {
     return try SecurityKeyPIN(utf8: &typed)
 }
 
-private func make(_ key: NewKey, challenge: String = "CHALLENGE", pin given: SecurityKeyPIN? = nil, enabled: Bool = true) async throws -> PairingPasskey {
+private func make(_ key: NewKey, challenge: String = "CHALLENGE", pin given: SecurityKeyPIN? = nil) async throws -> PairingPasskey {
     try await SecurityKeyPairing.make(challenge: challenge, deviceKeyDER: deviceKey, name: "tafs on this Mac", authenticator: key,
-                                      pin: given ?? (try pin()), sha256: testSHA256, isOnCurve: P256Curve.contains, enabled: enabled)
+                                      pin: given ?? (try pin()), sha256: testSHA256, isOnCurve: P256Curve.contains)
 }
 
 private func refused(_ expected: PasskeyRefusal, _ run: () async throws -> Any) async throws {
@@ -90,21 +90,11 @@ let pairingSecurityKeyTests: [Test] = [
     Test("the credential's user id is sha256 of the device key, the same on every attempt") {
         try expectEqual(SecurityKeyPairing.userID(deviceKeyDER: deviceKey, sha256: testSHA256), testSHA256(deviceKey))
     },
-    Test("the pairing's challenge holds the nonce and the device key as the QR writes them; without the proof it's random") {
-        let pairing = SecurityKeyPairing.challenge(proving: true, nonce: "NONCE", deviceKeyDER: deviceKey, sha256: testSHA256, random: { Data([1]) })
+    Test("the pairing's challenge holds the nonce and the device key as the QR writes them") {
+        let pairing = SecurityKeyPairing.challenge(nonce: "NONCE", deviceKeyDER: deviceKey, sha256: testSHA256)
         let message = "kiff.passkey.pair.v1\nNONCE\n" + Encoding.base64URL(deviceKey)
         try expectEqual(pairing, Encoding.base64URL(testSHA256(Data(message.utf8))))
-        try expectEqual(SecurityKeyPairing.challenge(proving: false, nonce: "NONCE", deviceKeyDER: deviceKey, sha256: testSHA256,
-                                                     random: { Data(repeating: 0xff, count: 32) }),
-                        Encoding.base64URL(Data(repeating: 0xff, count: 32)))
     },
-    Test("switched off, the key isn't asked, and the PIN is cleared", awaiting: {
-        let key = NewKey()
-        let given = try pin()
-        try await refused(.off) { try await make(key, pin: given, enabled: false) }
-        try expectEqual(key.asked.count, 0)
-        try expect(!given.isHeld, "the PIN is let go")
-    }),
     Test("the key is given the client data's hash, the user id and this Mac's name, and its credential is read for the QR", awaiting: {
         let key = NewKey()
         let got = try await make(key, challenge: "CH")
@@ -160,39 +150,30 @@ let pairingSecurityKeyTests: [Test] = [
         do { _ = try await make(NewKey(failure: SecurityKeyFailure.noKey)); throw Failure(description: "not thrown") }
         catch let failure as SecurityKeyFailure { try expectEqual(failure, .noKey) }
     }),
-    Test("without the proof, a new code keeps the last credential and asks the key nothing", awaiting: {
-        let kept = try await make(NewKey())
-        var asked = 0
-        let got = try await SecurityKeyPairing.credential(kept: kept, proving: false, nonce: "N", deviceKeyDER: deviceKey,
-                                                          make: { _ in asked += 1; return kept }, sha256: testSHA256, random: { Data([1]) })
-        try expectEqual(got, kept)
-        try expectEqual(asked, 0)
-    }),
-    Test("with the proof, each attempt makes it again with the pairing's challenge, and one made for another is refused", awaiting: {
+    Test("each attempt makes the credential again with the pairing's challenge, and one made for another is refused", awaiting: {
         let key = NewKey()
-        let kept = try await make(key)
         let pairing = PasskeyRegistration.pairingChallenge(nonce: "N", deviceKeyDER: deviceKey, sha256: testSHA256)
         var challenges: [String] = []
-        let got = try await SecurityKeyPairing.credential(kept: kept, proving: true, nonce: "N", deviceKeyDER: deviceKey,
+        let got = try await SecurityKeyPairing.credential(nonce: "N", deviceKeyDER: deviceKey,
                                                           make: { challenges.append($0); return try await make(key, challenge: $0) },
-                                                          sha256: testSHA256, random: { Data([1]) })
+                                                          sha256: testSHA256)
         try expectEqual(challenges, [pairing])
         try expectEqual(got.flatMap { $0.proof }.flatMap(SecurityKeyPairing.proofChallenge), pairing)
         try await refused(.unreadable) {
-            try await SecurityKeyPairing.credential(kept: nil, proving: true, nonce: "N", deviceKeyDER: deviceKey,
-                                                    make: { _ in try await make(key, challenge: "ANOTHER") }, sha256: testSHA256, random: { Data([1]) }) as Any
+            try await SecurityKeyPairing.credential(nonce: "N", deviceKeyDER: deviceKey,
+                                                    make: { _ in try await make(key, challenge: "ANOTHER") }, sha256: testSHA256) as Any
         }
     }),
     Test("a refused credential, or a key not touched or declined, pairs without one; a wrong PIN doesn't", awaiting: {
-        let failures: [Error] = [PasskeyRefusal.notVerified, PasskeyRefusal.off, SecurityKeyFailure.timedOut, SecurityKeyFailure.denied]
+        let failures: [Error] = [PasskeyRefusal.notVerified, SecurityKeyFailure.timedOut, SecurityKeyFailure.denied]
         for failure in failures {
-            let got = try await SecurityKeyPairing.credential(kept: nil, proving: false, nonce: "N", deviceKeyDER: deviceKey,
-                                                              make: { _ in throw failure }, sha256: testSHA256, random: { Data([1]) })
+            let got = try await SecurityKeyPairing.credential(nonce: "N", deviceKeyDER: deviceKey,
+                                                              make: { _ in throw failure }, sha256: testSHA256)
             try expectEqual(got, nil)
         }
         do {
-            _ = try await SecurityKeyPairing.credential(kept: nil, proving: false, nonce: "N", deviceKeyDER: deviceKey,
-                                                        make: { _ in throw SecurityKeyFailure.wrongPIN(triesLeft: 2) }, sha256: testSHA256, random: { Data([1]) })
+            _ = try await SecurityKeyPairing.credential(nonce: "N", deviceKeyDER: deviceKey,
+                                                        make: { _ in throw SecurityKeyFailure.wrongPIN(triesLeft: 2) }, sha256: testSHA256)
             throw Failure(description: "not thrown")
         } catch let failure as SecurityKeyFailure { try expectEqual(failure, .wrongPIN(triesLeft: 2)) }
     }),
@@ -246,15 +227,10 @@ let pairingSecurityKeyTests: [Test] = [
         try expectEqual(String(decoding: transport.sent[1].body, as: UTF8.self), #"{"nonce":"n","proof":"PROOF","pub":"PUB"}"#)
     }),
 
-    Test("the creation proof is on, and so are passkey approvals since kiff/cloud#96") {
-        try expectEqual(Features.macPairingPasskeyProof, true)
-        try expectEqual(Features.macPasskeyApprovals, true)
-    },
     Test("an offer with the key: the QR names its credential, the claim proves it with the pairing's challenge, and its id is the one kept", awaiting: {
         let key = NewKey()
         let offer = try await SecurityKeyPairing.offer(deviceKeyDER: deviceKey, keyStore: "enclave", name: "tafs on this Mac", nonce: "N",
-                                                       exp: "2026-11-16T03:05:00Z", kept: nil, proving: true,
-                                                       make: { try await make(key, challenge: $0) }, sha256: testSHA256, random: { Data([1]) })
+                                                       exp: "2026-11-16T03:05:00Z", make: { try await make(key, challenge: $0) }, sha256: testSHA256)
         try expectEqual(key.asked.count, 1)
         try expectEqual(offer.payload.kind, .passkey)
         try expectEqual(offer.payload.approvalPub, nil)
@@ -265,26 +241,15 @@ let pairingSecurityKeyTests: [Test] = [
         try expectEqual(offer.claimProof?.attestationObject, AttestationObject.make(format: "none", statement: Data([0xa0]), authenticatorData: made()))
         try expectEqual(offer.keptCredentialID, credentialID)
     }),
-    Test("without the proof, the QR still names the credential and the claim proves nothing", awaiting: {
-        let offer = try await SecurityKeyPairing.offer(deviceKeyDER: deviceKey, keyStore: "enclave", name: "tafs on this Mac", nonce: "N",
-                                                       exp: "2026-11-16T03:05:00Z", kept: nil, proving: false,
-                                                       make: { try await make(NewKey(), challenge: $0) }, sha256: testSHA256, random: { Data([1]) })
-        try expect(offer.payload.credential != nil, "the QR names it")
-        try expectEqual(offer.claimProof, nil)
-        try expectEqual(offer.keptCredentialID, credentialID)
-    }),
     Test("no key asked: no credential in the QR, no proof, nothing to keep", awaiting: {
-        let none = try await SecurityKeyPairing.offer(deviceKeyDER: deviceKey, keyStore: "enclave", name: "M", nonce: "N", exp: "E", kept: nil,
-                                                      proving: true, make: nil, sha256: testSHA256, random: { Data([1]) })
+        let none = try await SecurityKeyPairing.offer(deviceKeyDER: deviceKey, keyStore: "enclave", name: "M", nonce: "N", exp: "E", make: nil, sha256: testSHA256)
         try expectEqual(none.payload.credential, nil)
         try expectEqual(none.claimProof, nil)
         try expectEqual(none.keptCredentialID, nil)
     }),
-    Test("a software device key asks the key, names its credential with key_store software, and always proves it (kiff/cloud#96)", awaiting: {
+    Test("a software device key asks the key, names its credential with key_store software, and proves it (kiff/cloud#96)", awaiting: {
         let key = NewKey()
-        // The proof switched off still proves for a software key: KIFF requires it there whatever the date.
-        let software = try await SecurityKeyPairing.offer(deviceKeyDER: deviceKey, keyStore: "software", name: "M", nonce: "N", exp: "E", kept: nil,
-                                                          proving: false, make: { try await make(key, challenge: $0) }, sha256: testSHA256, random: { Data([1]) })
+        let software = try await SecurityKeyPairing.offer(deviceKeyDER: deviceKey, keyStore: "software", name: "M", nonce: "N", exp: "E", make: { try await make(key, challenge: $0) }, sha256: testSHA256)
         try expectEqual(key.asked.count, 1)
         try expectEqual(software.payload.keyStore, "software")
         try expectEqual(software.payload.kind, .passkey)
@@ -293,20 +258,17 @@ let pairingSecurityKeyTests: [Test] = [
         try expect(software.keptCredentialID != nil, "kept once claimed")
     }),
     Test("the PIN sheet closed pairs without the key; a pairing that was itself stopped still stops", awaiting: {
-        let closed = try await SecurityKeyPairing.offer(deviceKeyDER: deviceKey, keyStore: "enclave", name: "M", nonce: "N", exp: "E", kept: nil,
-                                                        proving: true, make: { _ in throw CancellationError() }, sha256: testSHA256, random: { Data([1]) })
+        let closed = try await SecurityKeyPairing.offer(deviceKeyDER: deviceKey, keyStore: "enclave", name: "M", nonce: "N", exp: "E", make: { _ in throw CancellationError() }, sha256: testSHA256)
         try expectEqual(closed.payload.credential, nil)
         try expectEqual(closed.claimProof, nil)
         let stopped = Task {
-            try await SecurityKeyPairing.offer(deviceKeyDER: deviceKey, keyStore: "enclave", name: "M", nonce: "N", exp: "E", kept: nil, proving: true,
-                                               make: { _ in withUnsafeCurrentTask { $0?.cancel() }; throw CancellationError() },
-                                               sha256: testSHA256, random: { Data([1]) })
+            try await SecurityKeyPairing.offer(deviceKeyDER: deviceKey, keyStore: "enclave", name: "M", nonce: "N", exp: "E", make: { _ in withUnsafeCurrentTask { $0?.cancel() }; throw CancellationError() },
+                                               sha256: testSHA256)
         }
         do { _ = try await stopped.value; throw Failure(description: "a stopped pairing went on") } catch is CancellationError {}
     }),
     Test("the claim carries the offer's proof exactly as KIFF reads it: the client data, and none with an empty attStmt", awaiting: {
-        let offer = try await SecurityKeyPairing.offer(deviceKeyDER: deviceKey, keyStore: "enclave", name: "M", nonce: "N", exp: "E", kept: nil,
-                                                       proving: true, make: { try await make(NewKey(), challenge: $0) }, sha256: testSHA256, random: { Data([1]) })
+        let offer = try await SecurityKeyPairing.offer(deviceKeyDER: deviceKey, keyStore: "enclave", name: "M", nonce: "N", exp: "E", make: { try await make(NewKey(), challenge: $0) }, sha256: testSHA256)
         let paired = #"{"access_token":"tok","token_type":"Bearer","expires_in":1,"tenant":"t1","subject":"u1","device_id":"dev_1"}"#
         let transport = CannedTransport([(200, paired)])
         _ = try await KIFFClient(transport: transport).claimPairing(nonce: "N", publicKey: offer.payload.pub, proof: "PROOF", credentialProof: offer.claimProof)

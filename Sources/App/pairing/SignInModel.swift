@@ -8,11 +8,6 @@ struct PairingSecurityKey {
     let authenticator: PasskeyAuthenticator
     /// The PIN tries left, read before the PIN is asked.
     let readTries: () async throws -> Int
-    /// Only with passkey approvals on (`Features.macPasskeyApprovals`) is the key asked: a key this
-    /// Mac couldn't approve with isn't registered for it.
-    var enabled = Features.macPasskeyApprovals
-    /// Whether the claim proves the credential (`Features.macPairingPasskeyProof`).
-    var proving = Features.macPairingPasskeyProof
 }
 
 /// Signing in and adding this Mac, step by step, for the screen to draw.
@@ -103,9 +98,6 @@ final class SignInModel: ObservableObject {
     /// The ending key's hook (`EndingKeyHook`): told when a session is kept, to make this sign-in's
     /// ending key, and when it's forgotten, to delete it. It asks nothing and never fails a sign-in.
     private let endingKey: EndingKeyHook
-    /// The last attempt's credential, with the device key it was made for: a new code uses it again
-    /// when the claim doesn't prove it, so the key isn't asked again (Windows' `PairingAttempt`).
-    private var kept: (passkey: PairingPasskey, deviceKey: Data)?
 
     init(client: KIFFClient, key: SigningKey, approval: ApprovalMeans, sessions: SessionStore, deviceName: String,
          sleep: @escaping (TimeInterval) async throws -> Void = { try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) },
@@ -311,7 +303,7 @@ final class SignInModel: ObservableObject {
 
     /// Whether showing the phone's code asks this Mac's security key first (its PIN sheet): then
     /// the code is shown only when the person asks, never by itself.
-    var asksKey: Bool { securityKey?.enabled == true }
+    var asksKey: Bool { securityKey != nil }
 
     /// The step, without its data, for the plan of the window (`SignInPlan`).
     var phase: SignInPlan.Now {
@@ -358,23 +350,20 @@ final class SignInModel: ObservableObject {
     }
 
     /// One attempt's offer with this Mac's security key (`SecurityKeyPairing.offer`), or nil when no
-    /// key is asked: a Mac with an approval key, no key given, or passkey approvals off.
+    /// key is asked: a Mac with an approval key, or no key given.
     private func passkeyOffer(approvalKey: Data?, pairingKey: SigningKey, nonce: String, exp: String) async throws -> PasskeyPairingOffer? {
-        guard approvalKey == nil, let securityKey, securityKey.enabled else { return nil }
+        guard approvalKey == nil, let securityKey else { return nil }
         let deviceKey = pairingKey.publicKeyDER, name = SecurityKeyPairing.userName(email: nil, macName: deviceName)
         let offer = try await SecurityKeyPairing.offer(
             deviceKeyDER: deviceKey, keyStore: pairingKey.keyStore, name: deviceName, nonce: nonce, exp: exp,
-            kept: kept?.deviceKey == deviceKey ? kept?.passkey : nil, proving: securityKey.proving,
             make: { challenge in
                 try await self.askKey(securityKey) { pin in
                     try await SecurityKeyPairing.make(challenge: challenge, deviceKeyDER: deviceKey, name: name,
                                                       authenticator: securityKey.authenticator, pin: pin,
-                                                      sha256: PasskeyCrypto.sha256, isOnCurve: P256Curve.contains,
-                                                      enabled: securityKey.enabled)
+                                                      sha256: PasskeyCrypto.sha256, isOnCurve: P256Curve.contains)
                 }
             },
-            sha256: PasskeyCrypto.sha256, random: { Data((0..<32).map { _ in UInt8.random(in: .min ... .max) }) })
-        kept = offer.passkey.map { (passkey: $0, deviceKey: deviceKey) }
+            sha256: PasskeyCrypto.sha256)
         return offer
     }
 

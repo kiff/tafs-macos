@@ -129,7 +129,7 @@ let approvalsSecurityKeyTests: [Test] = [
                 PasskeyMade(authenticatorData: Data(), attestationObject: Data())
             }
         }
-        let approver = PasskeyApprover(authenticator: NoUV(), credentialID: Data("c".utf8), sha256: testSHA256, enabled: true)
+        let approver = PasskeyApprover(authenticator: NoUV(), credentialID: Data("c".utf8), sha256: testSHA256)
         do {
             _ = try await approver.approve(tenant: "t1", method: "POST", path: "/v1/cards", body: Data("{}".utf8), pin: try pin("1234"))
             throw Failure(description: "taken without UV")
@@ -150,7 +150,7 @@ let approvalsSecurityKeyTests: [Test] = [
     },
     Test("the approver hands the key the PIN it was given", awaiting: {
         let key = PINKey()
-        let approver = PasskeyApprover(authenticator: key, credentialID: Data("c".utf8), sha256: testSHA256, enabled: true)
+        let approver = PasskeyApprover(authenticator: key, credentialID: Data("c".utf8), sha256: testSHA256)
         let given = try pin("1234")
         _ = try await approver.approve(tenant: "t1", method: "POST", path: "/v1/cards", body: Data("{}".utf8), pin: given)
         try expect(key.handed === given, "the same PIN")

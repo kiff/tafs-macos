@@ -106,8 +106,7 @@ struct TafsApp: App {
         return SignInModel(client: KIFFClient(transport: NetworkTransport()), key: key, approval: .passkey,
                            sessions: SessionStore(store: store), deviceName: words("pair.device_name", ["device": words("device.mac")]),
                            open: { NSWorkspace.shared.open($0) },
-                           // The security key that goes with this Mac, registered by its pairing once
-                           // passkey approvals are on (`PairingSecurityKey.enabled`).
+                           // The security key that goes with this Mac, registered by its pairing.
                            securityKey: PairingSecurityKey(words: words, authenticator: FidoKey(), readTries: { try await FidoKey().triesLeft() }),
                            // KIFF's sign-in page for the new welcome's Continue (`Onboarding.on`): the system's private sheet.
                            sheet: SystemKIFFSheet(),

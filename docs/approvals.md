@@ -249,8 +249,8 @@ every approval and confirmation stay the phone's or the security key's, on every
 
 **Account**, under Your account's sign-in, says where approvals are signed (`ApprovalRoute.howItWorksKey`).
 Only the security key's route keeps "Your answers are signed on this Mac."
-(`sign_in.every_action_taf_takes_goes`). Every other Mac, which is every Mac while
-`macPasskeyApprovals` is off, says "Your approvals are signed on your phone."
+(`sign_in.every_action_taf_takes_goes`). Every other Mac (one without its security key) says
+"Your approvals are signed on your phone."
 (`sign_in.every_action_taf_takes_goes_view`), as a computer that only views.
 
 ## Did this happen?
@@ -331,7 +331,7 @@ with that computer ("Goes with its computer", no Remove of its own): signing the
 Devices removes it. The key itself can be plugged in elsewhere, so its PIN is asked for each
 approval.
 
-**On since kiff/cloud#96** (`Features.macPasskeyApprovals = true`): a Mac
+**Since kiff/cloud#96** (always on; the switch is gone): a Mac
 whose device key is in software (no Secure Enclave) pairs its security key too, with
 `kind: passkey`, `key_store: software`, its credential in the QR and `credential_proof` always, and
 the key is kept only when KIFF's claim answers `approval_mode: passkey`. Then that key alone
@@ -423,39 +423,35 @@ one exception is planque's disconnect, which takes access away: on a Touch ID Ma
 
 **Registering the key through pairing** (`SecurityKeyPairing`, part 3; the screen, part 5), as
 Windows' own passkey (`PairingAttempt`, `PairingOffer`, `PairingClaim`, `WindowsHello.CreateAsync`).
-The pairing screen asks the key through the PIN sheet only while passkey approvals are on
-([pairing.md](pairing.md)); switched off it asks the key nothing:
+The pairing screen asks the key through the PIN sheet ([pairing.md](pairing.md)):
 - **The credential:** `make` asks the key for one with the `clientDataJSON` this app writes,
   `{"type":"webauthn.create","challenge":…,"origin":"https://kiff.dev","crossOrigin":false}`, its
   user id sha256 of the device key (the same on every attempt), and this Mac's name. What comes
   back is checked as an approval's is, then as a new credential (`PasskeyRegistration.read`):
   ES256 on P-256, an id of 1 to 1023 bytes, and not the device key.
-- **The challenge:** with the creation proof on (`Features.macPairingPasskeyProof`, **on**, as
-  KIFF requires it on a passkey computer's claim from 1 Dec 2026), the pairing's `base64url(sha256("kiff.passkey.pair.v1\n<nonce>\n<device key>"))`,
-  so each attempt makes the credential again, and one made for another pairing is refused before
-  the QR is shown. Without it, 32 random bytes, and a new code keeps the last credential, so the
-  key isn't asked again.
+- **The challenge:** the pairing's `base64url(sha256("kiff.passkey.pair.v1\n<nonce>\n<device key>"))`,
+  as KIFF requires on a passkey computer's claim since 1 Dec 2026, so each attempt makes the
+  credential again, and one made for another pairing is refused before the QR is shown.
 - **Attestation `none`,** the only format KIFF takes: exactly `{fmt: "none", attStmt: {}, authData}`,
   as Windows asks for none. The key's own statement and certificate, which name its model, never
   leave this Mac.
 - **The QR** names it as `credential {id, public_key}`, only with `kind: "passkey"`, never beside
   an approval key or a software device key ([pairing.md](pairing.md)). The check code covers its
   key in the approval key's place.
-- **The claim** carries `credential_proof {client_data_json, attestation_object}` with the proof on.
+- **The claim** carries `credential_proof {client_data_json, attestation_object}`.
 - **A refused credential, a key not touched or declined, or the PIN sheet closed,** pairs without
   one: this Mac then approves on the phone, as Windows pairs when Windows Hello is closed. No key,
   a wrong PIN or a blocked key is said in the PIN sheet, which stays open to try again.
 - **One attempt's offer** (`SecurityKeyPairing.offer`): the payload, the credential it names, and
-  the claim's proof, only with the proof on and a credential in the QR. A software device key is
+  the claim's proof, only with a credential in the QR. A software device key is
   never asked for one.
 - **Kept:** only the credential id (`SecurityKeyStore`), in the Keychain beside the session, saved
   once the pairing is claimed and never before. A pairing that names no key forgets an earlier one.
   Signing this Mac out forgets it, as signing it out in Devices removes the key at KIFF.
 
-**The PIN sheet and Start Coach on the key's route** (part 4). Still off: nothing gives the
-route while `Features.macPasskeyApprovals` is off.
+**The PIN sheet and Start Coach on the key's route** (part 4).
 - **The route** (`ApprovalRoute.of(_:securityKey:)`): `.passkey` for a passkey session whose
-  security key goes with this Mac (`SecurityKeyStore`), once the switch is on; else the phone.
+  security key goes with this Mac (`SecurityKeyStore`); else the phone.
 - **The PIN sheet** (`PINSheet`, `PINSheetModel`): "Approve with your security key", what it asks
   (it's asked each time and never stored), the tries left when the key says (read before the PIN
   is asked), the PIN field, Cancel (Esc) and Approve; then "Touch your security key." while the

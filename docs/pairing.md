@@ -72,8 +72,7 @@ sign-in pass on the test account comes before any release. The contract is kiff/
    legal pages are its help sections (`HelpSections`, the shared `help.*` lines), each only where
    this Mac can use it, as the iPad's (tafs#1758, #1848):
    - **Chrome** (`help.chrome_*`), once planque offers this person Chromes (Account › Chrome shows).
-   - **The security key** (`help.security_key_*`), while this Mac approves with one
-     (`Features.macPasskeyApprovals`).
+   - **The security key** (`help.security_key_*`), always: this Mac approves with one.
    - **The emailed code** (`help.code_*`) isn't shown: it points to Account › Sign in with a code,
      which this Mac doesn't have yet. It comes with that setting.
 7. **A sign-out** leaves an unticked box, with the Terms read again.
@@ -87,9 +86,8 @@ sign-in pass on the test account comes before any release. The contract is kiff/
 
 A code lasts at most 5 minutes. A session is handed over once.
 
-**This Mac's security key** ([approvals.md](approvals.md), "Passkeys on macOS 12"). Asked only
-while passkey approvals are on (`Features.macPasskeyApprovals`, off for now): until then this Mac
-pairs as today, with no credential, and approves on the phone.
+**This Mac's security key** ([approvals.md](approvals.md), "Passkeys on macOS 12"). Asked at every
+pairing; a key not touched or declined pairs this Mac with no credential, and it then approves on the phone.
 - **The PIN sheet first** (`SignInModel.pair`, `PairingSecurityKey`): before the code is shown,
   the sheet asks for the key's PIN, then the key makes the credential for this pairing. A wrong
   PIN, no key or a locked key says why in the sheet's shared lines, and the person tries again or
@@ -108,8 +106,8 @@ pairs as today, with no credential, and approves on the phone.
   (`PairingPayload.checkedKeyDER`), so the code covers the key the phone registers. It's tested on
   the phones' vector: `H6SJNU` for the public keys of private keys 1 and 2, `LTJFF6` for the first
   alone.
-- **The creation proof is on** (`Features.macPairingPasskeyProof`): KIFF checks it, and requires
-  it on a passkey computer's claim from 1 Dec 2026. The credential's challenge holds the pairing's
+- **The creation proof:** KIFF checks it, and requires it on a passkey computer's claim since
+  1 Dec 2026. The credential's challenge holds the pairing's
   nonce and device key, so each code asks the key again, and the claim adds
   `credential_proof {client_data_json, attestation_object}`, each base64url: the client data this
   app wrote, and attestation `none` with an empty `attStmt`. A claim with no credential carries no
@@ -171,7 +169,7 @@ without it, none for a software key, a closed sheet pairing without the key, and
 as KIFF reads it. On a Mac, a real P-256 key's credential against CryptoKit's SPKI; the screen
 (`KeyPairingScreenTests`): the PIN sheet, the QR naming the key, the claim proving it, the id kept
 only once claimed and forgotten at sign-out; a wrong PIN and no key kept in the sheet; the sheet
-closed; approvals off; a cancelled pairing; two asks in a row both resuming; a store refusing the
+closed; a cancelled pairing; two asks in a row both resuming; a store refusing the
 key's id leaving the new session standing; and screenshots `pairing-pin-sheet-en`,
 `pairing-pin-sheet-fr` and `pairing-key-en`.
 
@@ -191,7 +189,7 @@ when the phone's code starts by itself, is `SignInPlan` (Core).
   new nonce takes its place, with no message and nothing to press.
 - **No prompt.** Showing and renewing the code signs only the claim's proof with the device key
   (`Signing.claimProof`), which is made with no access control: no Touch ID, no password.
-  - The one exception is this Mac's security key, once passkey approvals are on: its PIN sheet
+  - The one exception is this Mac's security key: its PIN sheet
     is a prompt, so the code is then shown on **Continue** and isn't renewed by itself.
 - **The check code comes first**, before this Mac's name. The name is the one this Mac gives
   itself in the QR, shown as its own claim, which the phone shows too. There's no "Show the

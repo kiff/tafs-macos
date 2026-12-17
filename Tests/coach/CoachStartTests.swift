@@ -45,7 +45,6 @@ private final class Start {
     var confirmCloses = false
     var endsAt: Int?
     var checks = 0
-    var enabled = true
 
     init(cloud: [(Int, String)], kiff: [(Int, String)] = [], passkey: [(Int, String)] = [], key: StartKey = StartKey()) {
         self.cloud = CannedTransport(cloud)
@@ -60,8 +59,7 @@ private final class Start {
 
     func passkeySession(_ present: Bool = true) -> PasskeySession? {
         guard present else { return nil }
-        var approver = PasskeyApprover(authenticator: key, credentialID: credential, sha256: testSHA256)
-        approver.enabled = enabled
+        let approver = PasskeyApprover(authenticator: key, credentialID: credential, sha256: testSHA256)
         return PasskeySession(transport: passkeyKIFF, session: session, approver: approver)
     }
 
@@ -205,13 +203,6 @@ let coachStartTests: [Test] = [
         try expectEqual(outcome, .stopped(nil))
         try expectEqual(ready, false)
         try expectEqual([start.enrolled, start.passkeyKIFF.sent.count, start.cloud.sent.count], [0, 0, 1])
-    }),
-    Test("switched off, the key is never asked and nothing is enrolled or sent", awaiting: { @MainActor in
-        let start = Start(cloud: [(200, none)])
-        start.enabled = false
-        let (outcome, _) = try await start.run()
-        try expectEqual(outcome, .stopped(nil))
-        try expectEqual([start.key.asked.count, start.enrolled, start.passkeyKIFF.sent.count], [0, 0, 0])
     }),
     Test("authenticator data without user verification is refused before anything is sent", awaiting: { @MainActor in
         let start = Start(cloud: [(200, none)], key: StartKey(flags: up))

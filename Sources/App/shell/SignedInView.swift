@@ -528,7 +528,7 @@ struct SignedInView: View {
     }
 
     /// The session's security-key side, for what grants authority on this Mac: only on the security
-    /// key's route (`ApprovalRoute.passkey`, given once `Features.macPasskeyApprovals` is on), with
+    /// key's route (`ApprovalRoute.passkey`), with
     /// the key that goes with this Mac. Never the device key in its place.
     private var passkeySession: PasskeySession? {
         guard route == .passkey, let securityKey else { return nil }
