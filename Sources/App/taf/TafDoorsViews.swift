@@ -656,10 +656,10 @@ struct DoItSheet: View {
     }
 }
 
-/// What waits for the owner at the taf's doors, on its Activity, as the iPad's
-/// `TafKnocksPanel`: strangers' knocks (Do it, Pair them, Ignore), then a paired sender's
-/// message kept from its knock, apart and calmly. Read when the Activity opens, where tafs
-/// cloud offers doors.
+/// A taf's record on its Activity, as the iPhone's `TafKnocksPanel` and Android's (tafs#3576): its cases, then senders its
+/// door doesn't know, in tafs cloud's served sections, button-free; a case opens its thread here, and a sender's row opens the
+/// door's page, where Do it, Pair and Ignore are. Below it, held replies and writers it couldn't help, which the Mac answers
+/// here. Read when the Activity opens, where tafs cloud offers doors.
 struct TafKnocksPanel: View {
     @Environment(\.words) private var words
     let taf: Home.Taf
@@ -672,10 +672,14 @@ struct TafKnocksPanel: View {
     /// Coach on the taf with words in its box, for a writer whose taf needs something of its setup; nil for someone who
     /// doesn't manage the taf or may not use Coach.
     var askCoach: ((String) -> Void)? = nil
+    /// The taf's chat: where a waiting case's answer is (a record row's link).
+    var openChat: () -> Void = {}
+    /// This person's sign-in, for the door's page a row opens.
+    var myEmail: String? = nil
+    @State var doorShown: DoorShown? = nil
+    struct DoorShown: Identifiable { let id: String }
 
     var body: some View {
-        let open = doors.openKnocks.filter { !$0.isLine }
-        let waiting = open.filter { !$0.paired }, paired = open.filter(\.paired)
         if let thread = doors.openCase {
             // A thread open, drawn whole, as on the iPad and Android: only it, with Back to the list.
             VStack(alignment: .leading, spacing: 14) {
@@ -684,39 +688,46 @@ struct TafKnocksPanel: View {
                 CaseThreadView(view: thread).id(thread.id)
             }
         } else {
-            list(open: open, waiting: waiting, paired: paired)
+            list
         }
     }
 
-    @ViewBuilder private func list(open: [TafDoors.Knock], waiting: [TafDoors.Knock], paired: [TafDoors.Knock]) -> some View {
+    @ViewBuilder private var list: some View {
         VStack(alignment: .leading, spacing: 14) {
-            // The door's mail threads first, as tafs cloud lists them (waiting on the owner first). tafs cloud leaves out of
-            // the lists below whatever a case covers, so nothing shows twice. A failed read keeps the last list and says so.
-            if let why = doors.casesError {
-                Text(verbatim: why).font(.system(size: 13)).foregroundColor(Theme.no).accessibilityIdentifier("cases.error")
+            // Its record first, as on Android and the iPhone (tafs#3576): its cases, then senders its door doesn't know, in
+            // tafs cloud's sections, button-free; where tafs cloud serves none yet, the case list as before.
+            RecordSectionsView(load: { kind, cursor in try await doors.section(kind, cursor: cursor) }, key: taf.id,
+                               open: open, openChat: openChat) {
+                VStack(alignment: .leading, spacing: 14) {
+                    if let why = doors.casesError {
+                        Text(verbatim: why).font(.system(size: 13)).foregroundColor(Theme.no).accessibilityIdentifier("cases.error")
+                    }
+                    ForEach(doors.cases) { row in CaseRowCard(row: row) { Task { await doors.open(case: row.id) } } }
+                }
             }
-            ForEach(doors.cases) { row in CaseRowCard(row: row) { Task { await doors.open(case: row.id) } } }
-            // Replies waiting for the owner to send them, before the knocks, as on Android.
+            // Held replies and writers it couldn't help stay here, below the record: on the Mac, Activity is where they're
+            // answered (the door's page has the knocks alone). The knocks' Do it, Pair and Ignore are on the door's page and
+            // in the chat, at their times.
             ForEach(doors.shownReplies) { HeldReplyCard(reply: $0, doors: doors) }
-            // Then the writers it couldn't help, each waiting for the owner's own answer.
             ForEach(doors.shownUnanswered) { UnansweredCard(item: $0, doors: doors, openConnect: openConnect, askCoach: askCoach) }
-            if !waiting.isEmpty {
-                DoorPanel(stroke: Theme.amber.opacity(0.45)) {
-                    Eyebrow(text: words.line("door.knocks_waiting"), color: Theme.amber)
-                    ForEach(waiting) { KnockCard(knock: $0, taf: taf, doors: doors, compact: true) }
-                }
-            }
-            if !paired.isEmpty {
-                DoorPanel {
-                    Eyebrow(text: words.line("door.paired"))
-                    ForEach(paired) { KnockCard(knock: $0, taf: taf, doors: doors, compact: true) }
-                }
-            }
-            // A failed read or action says so wherever there's something it was about: threads included.
-            if !open.isEmpty || !doors.shownReplies.isEmpty || !doors.shownUnanswered.isEmpty || !doors.cases.isEmpty, let error = doors.error {
+            // A failed read or action says so wherever there's something it was about.
+            if !doors.shownReplies.isEmpty || !doors.shownUnanswered.isEmpty || !doors.cases.isEmpty, let error = doors.error {
                 Text(verbatim: error).font(.system(size: 13)).foregroundColor(Theme.no)
             }
         }
         .task(id: taf.id) { if offered { await doors.loadWithCases() } }
+        .sheet(item: $doorShown) { shown in
+            DoorScreen(taf: taf, doors: doors, doorID: shown.id, myEmail: myEmail, close: { doorShown = nil })
+                .environment(\.words, words)
+        }
+    }
+
+    /// Where a row opens: its case's thread here, or its door's page (the row's door, else the taf's first).
+    private func open(_ target: ActivitySection.Open) {
+        switch target.screen {
+        case "case": if let id = target.case { Task { await doors.open(case: id) } }
+        case "door": if let id = target.door ?? doors.doors.first?.id { doorShown = DoorShown(id: id) }
+        default: break
+        }
     }
 }
