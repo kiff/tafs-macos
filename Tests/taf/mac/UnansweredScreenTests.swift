@@ -83,10 +83,12 @@ let tafUnansweredMacTests: [Test] = [
     Test("the screenshot: three writers the taf couldn't help: an app not connected (Connect an app), something it needs from the owner (Add to the setup), and one it couldn't finish, light and dark", awaiting: { @MainActor in
         let (model, _) = doors([(200, page)])
         await model.load()
-        let taf = try AccountClient.decoder.decode(Home.Taf.self, from: Data(refunds.utf8))
         try FileManager.default.createDirectory(at: URL(fileURLWithPath: "build/screenshots"), withIntermediateDirectories: true)
         for dark in [false, true] {
-            let view = TafKnocksPanel(taf: taf, doors: model, offered: false, openConnect: {}, askCoach: { _ in })
+            // The writers as the door's page draws them (Activity is the record alone).
+            let view = VStack(alignment: .leading, spacing: 14) {
+                ForEach(model.shownUnanswered) { UnansweredCard(item: $0, doors: model, openConnect: {}, askCoach: { _ in }) }
+            }
                 .padding(20).frame(width: 520, alignment: .topLeading).background(Theme.background)
                 .environment(\.words, Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["en"]))
             guard let bitmap = Snapshot.bitmap(of: view, size: CGSize(width: 520, height: 920), dark: dark), let png = Snapshot.png(bitmap) else { throw Failure(description: "no PNG") }

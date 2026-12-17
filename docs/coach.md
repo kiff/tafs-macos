@@ -622,7 +622,7 @@ chat and a taf's alike:
 ### A drafted door (`DoorDraft`, `DoorDraftCard`)
 
 As the iPad's `DoorDraftCard` (`APIDoorViews.swift:324-418`): a card Coach drafts for a door from
-another application (`taf_door_api`, with `taf_id` and `draft_id`) carries no words of Coach's. Its
+another application (Coach's `taf_door_api`, served as a `door` card with `taf_id` and `draft_id`) carries no words of Coach's. Its
 draft is read from tafs cloud when the card shows (`GET /v1/tafs/{taf}/doors/drafts/{id}`, read
 only). It shows:
 - "New door · from another application", then the app's name.
@@ -796,3 +796,15 @@ a drive's card never a question (`ApprovalTests`); a drive's card and its end, r
   draws it first, and asks macOS for nothing. Not now sends nothing and asks for nothing. The microphone is asked for
   only on the way to a call, once consent is given (or after Allow's yes), and a refused one starts nothing.
   `VoiceCallsMacTests` counts the asks.
+
+**A card of a kind this app doesn't know is skipped** (`Thread.Card.drawnAsChoice`), as the iPad's and Android's: never drawn
+as words without its answer. Past the kinds drawn by their own card (an approval, a sign-in, a notice, questions, a plan, a
+hand-over, a new version, a door, an app event, a drive, an ask), only a choice (`confirm`), a taf's question (`ask_owner`)
+and a plain result are drawn as what they ask.
+
+**Coach's dial draft** (`knob`, with `taf_id` and `version`; `KnobDraftCard`), as the iPad's: "<taf> will work like this",
+then where the draft stands on the taf's dial (`Knob.draftState`). While its version waits, it shows tafs cloud's words for it
+and Make it live (`KnobPendingPanel`, the same switch as the taf's dial, signed with this Mac's key, the version's Card read
+first when it brings one). Once that version is live, it says "This dial is live."; once a newer draft replaced it, it says
+so. Someone who doesn't manage the taf sees no button. A Mac that can't install versions says to approve on the phone.
+

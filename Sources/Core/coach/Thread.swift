@@ -299,9 +299,10 @@ enum Thread {
             let version: Int
             let trigger: String
         }
-        /// A door Coach drafted (`taf_door_api`) with its taf and draft, as the iPad's `case .door`: nil otherwise.
+        /// A door Coach drafted (its `taf_door_api` tool), served as a `door` card with its taf and draft, as the iPad's
+        /// `case .door`: nil otherwise.
         var door: (taf: String, draft: String)? {
-            guard type == "taf_door_api", let doorTaf, let doorDraftID else { return nil }
+            guard type == "door", let doorTaf, let doorDraftID else { return nil }
             return (doorTaf, doorDraftID)
         }
         var planDone: Int { plan.filter { $0.status == "done" }.count }
@@ -309,6 +310,11 @@ enum Thread {
         /// A taf's own question to the person its run acts for (kiff/agents' `ask_owner`; kiff/tafs `docs/chat.md` "A taf's
         /// question"): its words and the taf's own choices. Words, never an approval: a typed reply in its chat answers it too.
         var isQuestion: Bool { type == "ask_owner" }
+        /// Coach's dial draft for a taf (`knob`, with `taf_id` and `version`), as the iPad's `KnobDraftCard`: nil otherwise.
+        var knobDraft: (taf: String, version: Int)? {
+            guard type == "knob", let doorTaf, let eventVersion else { return nil }
+            return (doorTaf, eventVersion)
+        }
         /// Waits on the person: one tafs cloud marks so, or a taf's question not answered yet.
         var waitsForPerson: Bool { (waits == "owner" || isQuestion) && answerState == nil }
         /// A choice between a few answers, which grants nothing: the only kind answered here. A taf's question with its own
@@ -320,8 +326,12 @@ enum Thread {
         /// words or an answer, never a drive's. A drive card is Coach asking to drive the phone's
         /// own screen, approved only there (docs/drive.md): never a question to this Mac.
         var drawsAsChoice: Bool {
-            type != "drive" && (title != nil || text != nil || waitsForPerson || answered != nil)
+            Self.drawnAsChoice.contains(type) && (title != nil || text != nil || waitsForPerson || answered != nil)
         }
+        /// The kinds drawn as what they ask, past the cards drawn by their own kind above: a choice, a taf's question, and a
+        /// result that's neither a hand-over nor a new version. Any kind this app doesn't
+        /// know is skipped, as the iPad's (`SetupComponent.Kind`) and Android's: never a card drawn without its answer.
+        static let drawnAsChoice: Set<String> = ["confirm", "ask_owner", "result"]
     }
 
     enum Item: Identifiable, Equatable {

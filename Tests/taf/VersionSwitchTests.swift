@@ -48,6 +48,15 @@ private func use(_ steps: Steps, draft d: String?, shown: String?, read: Account
 private let tapWords = #","change":{"kind":"words","changed":["instructions"],"confirm":"tap"}"#
 
 let tafVersionSwitchTests: [Test] = [
+    Test("after any install the tafs are read again, not only after a version that brought a Card") {
+        let src = try String(contentsOfFile: "Sources/App/taf/VersionInstall.swift", encoding: .utf8)
+        guard let live = src.range(of: "case .live:"), let after = src.range(of: "await installedVersion?(taf, v.n)") else {
+            throw Failure(description: "the install's live branch")
+        }
+        let between = String(src[live.upperBound..<after.lowerBound])
+        try expect(between.contains("refreshTafs?()"), "the tafs are read again after the install")
+        try expect(!between.contains("draft != nil"), "for every install, not only one with a Card")
+    },
     Test("the switch's answer as tafs cloud sends it: change beside switching is read; one inside switching isn't", awaiting: {
         let beside = try TafVersions.begun(Data(#"{"switching":{"n":4,"draft":null,"at":"2026-11-24T01:00:00Z"},"change":{"kind":"words","changed":["instructions"],"confirm":"tap"},"stopped":[],"words":null}"#.utf8))
         try expectEqual(beside.switching.change?.installsOnTap, true)
