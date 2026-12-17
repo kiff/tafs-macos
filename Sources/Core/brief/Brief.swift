@@ -192,11 +192,14 @@ struct Brief: Decodable, Equatable {
     /// Where a decision is answered: the route it already has, where its own signed answer is
     /// given, as the iPad's `destination(of:answer:)`. A held call opens on its own card with
     /// **no answer chosen**: the answer is never part of the route, so nothing is signed from the
-    /// brief and no unlock is reused. A step opens on its step; anything else, Needs you.
+    /// brief and no unlock is reused. A step opens on its step; a failing check, its taf (tafs cloud's id for it, as the
+    /// iPad's); an app's ended sign-in (`connection`), Connect apps, where its row signs in again; anything else, Needs you.
     enum Destination: Equatable {
-        case hold(String), step(String), needsYou
+        case hold(String), step(String), taf(String), connectApps, needsYou
     }
     static func destination(of decision: Decision) -> Destination {
+        if decision.ref.kind == "check" { return decision.ref.taf.isEmpty ? .needsYou : .taf(decision.ref.taf) }
+        if decision.ref.kind == "connection" { return .connectApps }
         guard !decision.ref.id.isEmpty else { return .needsYou }
         switch decision.ref.kind {
         case "hold": return .hold(decision.ref.id)
