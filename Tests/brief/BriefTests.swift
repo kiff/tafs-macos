@@ -92,15 +92,16 @@ let briefTests: [Test] = [
         try expectEqual(Brief.destination(of: Brief.Decision(id: "hold:", question: "Q", answers: [], ref: Brief.Ref(kind: "hold", id: ""))), .needsYou)
         try expectEqual(Brief.destination(of: Brief.Decision(id: "p", question: "Q", answers: [], ref: Brief.Ref(kind: "proposal", id: "p_1"))), .needsYou)
     },
-    Test("a failing check opens its taf, from tafs cloud's id for it, as the iPad's; without one, Needs you") {
+    Test("a failing check opens its taf (without its id, Needs you), and an ended sign-in opens Connect apps") {
         func decision(_ kind: String, id: String = "", taf: String = "") -> Brief.Decision {
             Brief.Decision(id: "d", question: "Q", answers: [], ref: Brief.Ref(kind: kind, id: id, taf: taf))
         }
         try expectEqual(Brief.destination(of: decision("check", id: "chk_1", taf: "taf-a")), .taf("taf-a"))
         try expectEqual(Brief.destination(of: decision("check", taf: "taf-a")), .taf("taf-a"))
         try expectEqual(Brief.destination(of: decision("check", id: "chk_1")), .needsYou)
-        // A reconnect still opens Needs you, until where it lands is settled.
-        try expectEqual(Brief.destination(of: decision("connection", id: "outlook", taf: "taf-a")), .needsYou)
+        // An app's ended sign-in opens Connect apps, where its row signs in again, as on the iPhone and Android.
+        try expectEqual(Brief.destination(of: decision("connection", id: "outlook", taf: "taf-a")), .connectApps)
+        try expectEqual(Brief.destination(of: decision("connection")), .connectApps)
         let src = try String(contentsOfFile: "Sources/App/brief/BriefView.swift", encoding: .utf8)
         try expect(src.contains("answer: { answer(decision) }"), "the card's answer goes through the destination")
     },

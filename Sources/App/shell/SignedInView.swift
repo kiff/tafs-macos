@@ -336,7 +336,8 @@ struct SignedInView: View {
                                                                                             mayUseCoach: mayUseCoach, openCoach: openCoachWaiting, backToChat: openAskingChat, openReply: openReplyWaiting, setAsideDone: { coach.setAside(chats: $0); await readTafs() },
                                                                                             alerts: alerts),
                                                        beyond: briefBeyond, tafs: overview.tafs, zone: accountModel.me?.timeZone, startNextMove: mayUseCoach ? startNextMove : nil,
-                                                      openTaf: { open($0, on: .activity) }))
+                                                      openTaf: { open($0, on: .activity) },
+                                                      openConnect: { self.openTaf = nil; self.selection = .connectApps }))
             case .overview: return AnyView(OverviewView(model: overview, held: heldRows, openNeedsYou: { selection = .needsYou }, openTaf: open,
                                                         needsCount: needsYou.needsYouCount(), needsWords: NeedsYouCount.words(needsYou.countParts(), words),
                                                         people: people, manages: { Access.manages(access[$0.id]) }, readShares: { [account] in try await account.shares(agent: $0) },
