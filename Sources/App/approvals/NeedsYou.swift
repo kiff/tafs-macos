@@ -964,8 +964,15 @@ struct NeedsYouView: View {
 
     /// A held call's own lines: what it moves, what it is, why KIFF held it, the taf's words and the arguments.
     @ViewBuilder private func callBody(_ call: HeldCall) -> some View {
-            // What it moves, in KIFF's numbers, then what it is.
-            if let amount = call.amount {
+            // What it moves, KIFF's own words when it read them (`moves`), else that it couldn't; with no `moves`, KIFF's
+            // numbers as before. Then what it is.
+            if let moves = call.moves, moves.read, let text = moves.text {
+                Text(verbatim: text).font(.system(size: 44, weight: .bold, design: .rounded)).foregroundColor(Theme.ink)
+                    .accessibilityLabel(words.line("needs_you.moves", ["amount": text])).accessibilityIdentifier("held.amount")
+            } else if call.moves?.read == false {
+                Text(verbatim: words.line("needs_you.moves_unread")).font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.amberText)
+                    .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("held.amount-unread")
+            } else if let amount = call.amount {
                 Text(verbatim: amount.written(language: words.language)).font(.system(size: 44, weight: .bold, design: .rounded)).foregroundColor(Theme.ink)
             }
             Text(verbatim: call.summary).font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.ink)
