@@ -2572,10 +2572,17 @@ struct CoachView: View {
             choice(card)
         } else if card.isOtherKind {
             // A kind a newer tafs draws: said, with nothing to answer here (the iPad's `OtherDeviceCard`).
-            Text(verbatim: words.line("coach.card_other_device")).font(.system(size: 14)).foregroundColor(Theme.soft)
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.panel))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: words.line("coach.card_other_device")).font(.system(size: 14)).foregroundColor(Theme.ink)
+                if let expires = card.expires {
+                    Text(verbatim: words.line("needs_you.answer_by", ["time": ChatDay.time(expires, words: words, zone: AccountTime(timeZone).zone)]))
+                        .font(.system(size: 12)).foregroundColor(Theme.soft)
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.panel))
+            .accessibilityElement(children: .combine)
         }
     }
 

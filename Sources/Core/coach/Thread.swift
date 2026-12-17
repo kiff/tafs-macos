@@ -190,6 +190,9 @@ enum Thread {
         /// `approved`, `already approved`, `connected`, `declined` or `failed: <why>`, as the iPad's
         /// `CardAnswer.answer`. Nil from a tafs cloud that doesn't send it.
         var stored: String? = nil
+        /// When the card's question ends (`expires`), as the iPad's `SetupComponent.expires`; read apart, so a bad time is
+        /// none and never the card unread.
+        var expires: Date? = nil
         /// An app event card's dial version and stop (`version`, `trigger`), with its taf (`taf_id`, read as `doorTaf`).
         var eventVersion: Int? = nil
         var eventTrigger: String? = nil
@@ -491,7 +494,7 @@ enum Thread {
         /// A card item is `{key, session, answer?, component: {…}}`: what the agent showed is
         /// under `component`, what tafs cloud keeps about it beside it.
         enum CardKeys: String, CodingKey { case key, session, answer, component, at }
-        enum ComponentKeys: String, CodingKey { case id, type, title, text, options, waits, steps, line, tone, taf, tools, connection, service, note, yes, no, questions, wider, grant, draft, signs, agrees, rules, version, trigger, tafID = "taf_id", draftID = "draft_id" }
+        enum ComponentKeys: String, CodingKey { case id, type, title, text, options, waits, steps, line, tone, taf, tools, connection, service, note, yes, no, questions, wider, grant, draft, signs, agrees, rules, version, trigger, expires, tafID = "taf_id", draftID = "draft_id" }
         enum PlanKeys: String, CodingKey { case label, status }
         enum TafKeys: String, CodingKey { case name, agent, improves, note }
         enum OutcomeKeys: String, CodingKey { case tafID = "taf_id", version, failed, planNeeded = "plan_needed" }
@@ -679,6 +682,7 @@ enum Thread {
                                                 takes: (try? signs.decodeIfPresent(String.self, forKey: .takes)) ?? nil)
                     }
                     // The settled answer, as the iPad's `CardAnswer.answer`: text, or none.
+                    made.expires = text(.expires).flatMap(Thread.time)
                     made.stored = ((try? answer?.decodeIfPresent(String.self, forKey: .answer)) ?? nil)
                         .flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0.trimmingCharacters(in: .whitespaces) }
                     items.append(.card(made, position: position))

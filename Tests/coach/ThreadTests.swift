@@ -124,6 +124,10 @@ let coachThreadTests: [Test] = [
             let done = try card(#"{"type":"\#(kind)","id":"c","title":"Get this number"}"#, #""answer":{"state":"answered","words":"Yes"},"#)
             try expect(done?.isOtherKind == false, "\(kind), answered, says nothing more")
         }
+        let timed = try card(#"{"type":"hologram","id":"c","expires":"2026-12-17T10:00:00Z"}"#, "")
+        try expect(timed?.expires == Date(timeIntervalSince1970: 1_797_501_600), "its answer-by time is read")
+        let untimed = try card(#"{"type":"hologram","id":"c","expires":"soon"}"#, "")
+        try expect(untimed != nil && untimed?.expires == nil, "a bad time is none, and the card still reads")
         for kind in Thread.Card.known.sorted() + [""] {
             let c = try card(#"{"type":"\#(kind)","id":"c","title":"Words"}"#, "")
             try expect(c?.isOtherKind != true, "\(kind) is a kind this app knows")
