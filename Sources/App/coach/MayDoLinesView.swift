@@ -14,7 +14,7 @@ struct MayDoLinesView: View {
             ForEach(lines.groups, id: \.0) { group, ls in
                 groupView(group, ls)
             }
-            // Right above Approve: the approval is the agreement (legal-i18n's condition on tafs#3559).
+            // Right above Approve: the approval is the agreement (a condition of tafs#3559's words review).
             Text(verbatim: words.line("may_do.one_approval")).font(.system(size: 12.5)).foregroundColor(Theme.soft)
                 .fixedSize(horizontal: false, vertical: true).padding(.top, 8)
                 .accessibilityIdentifier("may-do.one-approval")
