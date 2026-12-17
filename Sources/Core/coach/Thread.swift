@@ -329,9 +329,15 @@ enum Thread {
             Self.drawnAsChoice.contains(type) && (title != nil || text != nil || waitsForPerson || answered != nil)
         }
         /// The kinds drawn as what they ask, past the cards drawn by their own kind above: a choice, a taf's question, and a
-        /// result that's neither a hand-over nor a new version. Any kind this app doesn't
-        /// know is skipped, as the iPad's (`SetupComponent.Kind`) and Android's: never a card drawn without its answer.
+        /// result that's neither a hand-over nor a new version. A kind this app doesn't know is never drawn as a choice
+        /// without its answer: it says where it can be answered instead (`isOtherKind`).
         static let drawnAsChoice: Set<String> = ["confirm", "ask_owner", "result"]
+        /// Every kind this app knows, whether or not a given card of it draws. Any other is a card a newer tafs draws.
+        static let known: Set<String> = ["steps", "notice", "confirm", "questions", "approval", "sign_in", "result", "knob",
+                                         "drive", "door", "app_event", "ask_coach", "ask_owner"]
+        /// A card of a kind this app doesn't know, still unanswered: it says to open it on another device or update the app,
+        /// as the iPad's `SetupComponent.Kind.other` and Android's unknown card do, never left out in silence.
+        var isOtherKind: Bool { !type.isEmpty && !Self.known.contains(type) && answerState == nil && answered == nil }
     }
 
     enum Item: Identifiable, Equatable {
