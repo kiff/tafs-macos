@@ -330,7 +330,7 @@ struct SignedInView: View {
                   unreachable: overview.unreachable, retrying: overview.retrying, balance: accountModel.balance,
                   gallery: overview.gallery, openGallery: { showingGallery = $0 }, openRecipe: { openRecipe = $0 }, newTaf: newTaf, screen: { screen in
             switch screen {
-            // A taf's knocks are answered on its Activity, so its row opens there.
+            // A taf's held replies are answered on its door's page, so its row opens Setup, where its doors are.
             case .needsYou: return AnyView(BriefScreen(model: brief, needsYou: NeedsYouView(model: needsYou, tafs: overview.tafs, answersHolds: accountModel.me?.answersHolds ?? true, managesCards: accountModel.me?.managesCards ?? true, allowIsLive: accountModel.me?.allowIsLive ?? false,
                                                                                             openKnocks: { open($0, on: .setup) }, answered: { await needsYou.load(); await readTafs() },
                                                                                             mayUseCoach: mayUseCoach, openCoach: openCoachWaiting, backToChat: openAskingChat, openReply: openReplyWaiting, setAsideDone: { coach.setAside(chats: $0); await readTafs() },
