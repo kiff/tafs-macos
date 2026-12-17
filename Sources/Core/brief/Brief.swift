@@ -198,7 +198,7 @@ struct Brief: Decodable, Equatable {
         case hold(String), step(String), taf(String), connectApps, needsYou
     }
     static func destination(of decision: Decision) -> Destination {
-        if decision.ref.kind == "check" { return decision.ref.taf.isEmpty ? .needsYou : .taf(decision.ref.taf) }
+        if decision.ref.kind == "check" { return .taf(decision.ref.taf) }
         if decision.ref.kind == "connection" { return .connectApps }
         guard !decision.ref.id.isEmpty else { return .needsYou }
         switch decision.ref.kind {
