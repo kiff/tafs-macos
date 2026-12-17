@@ -3,6 +3,8 @@ import Foundation
 /// The app's list (`GET /v1/home`): each taf with where its work stands, as tafs cloud counts
 /// and words it. The app counts nothing itself and draws the lines as sent.
 enum Home {
+    /// Home's read: `can=reconnect` says this app draws Needs you's reconnects, so tafs cloud lists and counts them.
+    static let path = "/v1/home?can=reconnect"
     struct Taf: Decodable, Identifiable, Equatable {
         /// Its health, as tafs cloud reads it, ported from the iPad's `TafsCloud.Health`: its
         /// level, each reason as a line in the person's language, and the fixes tafs cloud decides
@@ -250,12 +252,14 @@ enum Home {
         let settingUp: [SettingUp]
         /// The saved sign-ins that need the owner (`sign_ins`): soon, or stopped and holding a run.
         let signIns: [SignInNeed]
+        /// Apps whose sign-in ended, for a taf this person manages (`reconnects`, read with `can=reconnect`).
+        let reconnects: [Reconnect]
         /// How the mascot moves (`look.mascot_motion`), the same for every account. Nil when Home sends no look, so the app
         /// keeps the last value it read (`simple` before the first); a look of another shape reads as `simple`.
         let mascotMotion: MascotMotion?
 
         enum CodingKeys: String, CodingKey {
-            case settingUp = "setting_up", signIns = "sign_ins"
+            case settingUp = "setting_up", signIns = "sign_ins", reconnects
             case tafs, headline, needsYou = "needs_you", doorsOffered = "doors_offered", yourSteps = "your_steps", labels
             case labelsWords = "labels_words"
             case coachWaiting = "coach_waiting", coachWaitingClear = "coach_waiting_clear", cardUnits = "card_unit_exceptions"
@@ -286,6 +290,7 @@ enum Home {
             cardUnits = (((try? c.decodeIfPresent([Unit].self, forKey: .cardUnits)) ?? nil) ?? []).compactMap(\.unit).count
             settingUp = SettingUp.listed(c, .settingUp)
             signIns = SignInNeed.listed(c, .signIns)
+            reconnects = Reconnect.listed(c, .reconnects)
             // Read leniently: a look of another shape is no look, never an unread Home.
             if c.contains(.look) {
                 let look = try? c.nestedContainer(keyedBy: LookKeys.self, forKey: .look)
@@ -323,5 +328,5 @@ extension CloudClient {
     func homeWords() async throws -> HomeWords { try await get("/v1/recipes") }
 
     /// The app's list, as tafs cloud sends it.
-    func home() async throws -> Home.Page { try await get("/v1/home") }
+    func home() async throws -> Home.Page { try await get(Home.path) }
 }

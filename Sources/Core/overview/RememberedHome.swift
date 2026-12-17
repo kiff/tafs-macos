@@ -41,7 +41,7 @@ enum RememberedHome {
 extension CloudClient {
     /// Home, with its answer as sent, to keep for the next launch's first frame.
     func homeRead() async throws -> (page: Home.Page, body: Data) {
-        let body = try await read("/v1/home")
+        let body = try await read(Home.path)
         return (try decoded(body), body)
     }
 }

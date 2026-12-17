@@ -319,7 +319,7 @@ enum Sample {
         if let (taf, rest) = taf(in: bare),
            let answer = tafAnswer(taf, rest, words: words, now: now, rounds: rounds, said: talk.said[taf.key] ?? []) { return answer }
         switch bare {
-        case "/v1/home": return (200, home(words: words, now: now, rounds: rounds, paused: talk.paused))
+        case "/v1/home", Home.path: return (200, home(words: words, now: now, rounds: rounds, paused: talk.paused))
         case "/v1/me": return (200, me(words: words))
         case "/v1/me/card-exceptions": return (200, heldCalls(words: words, now: now, rounds: rounds))
         case "/v1/me/did-this-happen": return (200, json(["calls": []]))
