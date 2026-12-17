@@ -153,20 +153,6 @@ struct KIFFUsage: Decodable, Equatable {
     /// Apple bills the plan, so it's managed in the Apple account's subscriptions (Manage).
     var managedByApple: Bool { billing?.source == "apple" }
 
-    /// The tiers this Mac offers on kiff.dev: only when KIFF says kiff.dev sells them to this reader now (`can_buy.web.tiers`,
-    /// kiff/cloud#327), less the one the account is on. The Mac keeps no rule of its own; KIFF checks it all again.
-    func tiersOnWeb(_ web: WebSale?) -> [Store.Plan] {
-        guard web?.tiers == true, let store else { return [] }
-        return store.tiers.filter { !$0.current && $0.id != "solo" && Self.webPlan($0.id) != nil }
-    }
-
-    /// Solo on kiff.dev: only when KIFF says kiff.dev sells it to this reader now (`can_buy.web.solo`), and the account
-    /// isn't on it.
-    func soloOnWeb(_ web: WebSale?) -> Store.Plan? {
-        guard web?.solo == true, let solo = store?.plans.first(where: { $0.id == "solo" }), !solo.current else { return nil }
-        return solo
-    }
-
     /// The credit packs on kiff.dev: exactly the ones KIFF says kiff.dev sells to this reader now (`can_buy.web.packs`),
     /// in the store's order, by KIFF's own id. Never the First month pack, which is bought once in the app stores.
     func packsOnWeb(_ web: WebSale?) -> [Store.Pack] {
