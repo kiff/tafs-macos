@@ -130,9 +130,6 @@ enum TafDoors {
             return Data(("{" + fields.joined(separator: ",") + "}").utf8)
         }
 
-        /// Turning either on lets the taf answer someone outside, or send, with no one reading first: the key signs it.
-        static func answersWiden(replies: String?, provenSenders: Bool?) -> Bool { replies == "auto" || provenSenders == true }
-
         var holdsKeys: Bool { proof == "proven" }
     }
 

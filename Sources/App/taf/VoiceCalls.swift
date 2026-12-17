@@ -330,9 +330,6 @@ final class VoiceCalls: ObservableObject {
         if surfaces.isEmpty { asking = nil }
     }
 
-    /// Clears a refusal shown on the chat.
-    func clearError() { error = nil; errorTaf = nil }
-
     /// Signed out, or another account: hang up, and nothing of the account stays.
     func signedOut() {
         generation += 1
