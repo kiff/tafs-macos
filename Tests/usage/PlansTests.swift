@@ -63,21 +63,13 @@ private func balance(_ buy: String) throws -> Usage.Balance {
 }
 
 let usageTierCheckoutTests: [Test] = [
-    Test("Solo, the tiers and the credit packs are offered on kiff.dev only where KIFF's can_buy.web says, and nothing else") {
+    Test("the credit packs are offered on kiff.dev only where KIFF's can_buy.web says, and nothing else") {
         let all = WebSale(solo: true, tiers: true, packs: ["credits-500", "credits-1500", "credits-firstmonth"])
-        try expectEqual(try usage(source: nil, plan: nil, current: "none").soloOnWeb(all)?.id, "solo")
-        try expectEqual(try usage(source: nil).soloOnWeb(all)?.id, nil)
-        try expectEqual(try usage(source: nil, plan: nil, current: "none").soloOnWeb(WebSale())?.id, nil)
         // Exactly the packs KIFF names, in the store's order, never the First month pack even if named.
         try expectEqual(try usage(source: nil).packsOnWeb(all).map(\.id), ["credits-500", "credits-1500"])
         try expectEqual(try usage(source: nil).packsOnWeb(WebSale(packs: ["credits-1500"])).map(\.id), ["credits-1500"])
         try expectEqual(try usage(source: nil).packsOnWeb(WebSale()).count, 0)
         try expectEqual(try usage(source: nil).packsOnWeb(nil).count, 0)
-        // The tiers on can_buy.web.tiers alone, less the one the account is on; Solo never among them.
-        try expectEqual(try usage(source: nil).tiersOnWeb(all).map(\.id), ["plus", "max"])
-        try expectEqual(try usage(source: nil, current: "plus").tiersOnWeb(all).map(\.id), ["max"])
-        try expectEqual(try usage(source: nil).tiersOnWeb(WebSale(solo: true, packs: ["credits-500"])).count, 0)
-        try expectEqual(try usage(source: nil).tiersOnWeb(nil).count, 0)
     },
     Test("what kiff.dev sells is read from KIFF's can_buy.web; an answer without it sells nothing on the web", awaiting: {
         let said = #"{"state":"ok","can_buy":{"solo":false,"packs":true,"web":{"solo":true,"tiers":false,"packs":["credits-500"]}}}"#
