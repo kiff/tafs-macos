@@ -493,7 +493,7 @@ the ask grants nothing, so the device key signs it with nothing asked of the per
 ask's own bytes (`Signing.header`, in the app).
 
 - **Only KIFF's askable acts** (`Asks.askableRoutes`, KIFF's `asks.Askable`): a draft confirmed, a Card issued or
-  widened, tafs cloud's switch, go-back, live and trial install, and a held call's Approve once. Every route KIFF never
+  widened, tafs cloud's switch, live and trial install, and a held call's Approve once; never going back from a version. Every route KIFF never
   lets an ask name (`Asks.neverAskable`, all 21, a held call's Change Card, Allow and read among them) is refused here
   too. This Mac asks five: a draft confirmed (`KeyAct.confirmDraft`, `.confirmTrial`, `.confirmDraftKinds`), a version
   made live (`.installVersion`), a trial installed by its route, and a held call's Approve once (`Ask.approveOnce`).
