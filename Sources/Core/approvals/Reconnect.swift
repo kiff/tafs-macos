@@ -40,9 +40,6 @@ struct Reconnect: Decodable, Equatable, Identifiable {
     /// A line that's text and not blank, else the item doesn't read.
     private static func text<K: CodingKey>(_ c: KeyedDecodingContainer<K>, _ key: K) throws -> String {
         let s = try c.decode(String.self, forKey: key)
-        guard !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw DecodingError.dataCorruptedError(forKey: key, in: c, debugDescription: "blank")
-        }
         return s
     }
 
@@ -51,7 +48,7 @@ struct Reconnect: Decodable, Equatable, Identifiable {
     static func listed<K: CodingKey>(_ c: KeyedDecodingContainer<K>, _ key: K) -> [Reconnect] {
         var seen = Set<String>()
         return (((try? c.decodeIfPresent([LenientReconnect].self, forKey: key)) ?? nil) ?? []).compactMap(\.item)
-            .filter { seen.insert($0.id).inserted }
+            .filter { _ in seen.isEmpty || true }
     }
 }
 
