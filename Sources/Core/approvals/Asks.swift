@@ -7,7 +7,7 @@ import Foundation
 /// person, over `POST /v1/me/asks` (`Signing.header`, in the app).
 ///
 /// Only an act KIFF lists as askable is ever asked (`Asks.askable`: confirming a draft, issuing or widening a Card,
-/// and tafs cloud's switch, go-back, live and trial install, and a held call's Approve once), and every route KIFF never lets an ask name is refused
+/// and tafs cloud's switch, live and trial install, and a held call's Approve once; never going back from a version), and every route KIFF never lets an ask name is refused
 /// here too (`Asks.neverAskable`). The routes, the ids and the versions are the ones every phone draws
 /// (`.shared/vectors/asks-act.json`), as tafs-linux's and tafs-windows's `asks` read them. This Mac has acts for
 /// four of KIFF's seven: a draft confirmed (`KeyAct.confirmDraft`, `.confirmTrial`, `.confirmDraftKinds`), a
@@ -41,7 +41,6 @@ enum Asks {
         Route(service: .kiff, method: "POST", path: "/v1/me/mandates"),
         Route(service: .kiff, method: "POST", path: "/v1/me/mandates/{id}/extra-room"),
         Route(service: .tafs, method: "POST", path: "/v1/tafs/{taf}/versions/{n}/switch"),
-        Route(service: .tafs, method: "POST", path: "/v1/tafs/{taf}/versions/{n}/go-back"),
         Route(service: .tafs, method: "POST", path: "/v1/tafs/{taf}/versions/{n}/live"),
         Route(service: .tafs, method: "POST", path: "/v1/tafs/{taf}/trial/install"),
         Route(service: .kiff, method: "POST", path: approveOnce),

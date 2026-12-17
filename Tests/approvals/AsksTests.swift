@@ -21,7 +21,7 @@ private func pathOf(_ url: String) -> String? {
 }
 
 let approvalsAsksTests: [Test] = [
-    Test("none of KIFF's 21 never-askable routes is ever asked: each needs a match in the askable eight, and none has one") {
+    Test("none of KIFF's 21 never-askable routes is ever asked: each needs a match in the askable seven, and none has one") {
         try expectEqual(Asks.neverAskable.count, 21)
         // Each route with an id or a version in its `{}`, as a request names it.
         let filled = Asks.neverAskable.map { ($0.method, $0.path.replacingOccurrences(of: "{id}", with: "x_1").replacingOccurrences(of: "{subject}", with: "u_1")) }
@@ -79,6 +79,14 @@ let approvalsAsksTests: [Test] = [
         // A quote, a backslash and a newline in the body: escaped as JSON writes them.
         let ask = Ask.of(method: "POST", path: "/v1/me/mandates", body: Data("x\"y\\\n".utf8)).map { String(decoding: $0.body, as: UTF8.self) }
         try expectEqual(ask, #"{"method":"POST","url":"https://api.kiff.dev/v1/me/mandates","body":"x\"y\\\u000a"}"#)
+    },
+    Test("going back from a version is never asked: it isn't among the askable routes, whatever the version or body") {
+        for path in ["/v1/tafs/t_1/versions/4/go-back", "/v1/tafs/t_1/versions/1/go-back"] {
+            try expect(Ask.of(method: "POST", path: path, body: Data()) == nil, "\(path) was asked")
+            try expect(Ask.of(method: "POST", path: path, body: Data("{}".utf8)) == nil, "\(path) with a body was asked")
+            try expect(Asks.askable(method: "POST", path: path) == nil, "\(path) is askable")
+        }
+        try expect(!Asks.askableRoutes.contains { $0.path.hasSuffix("/go-back") }, "go-back is listed")
     },
     Test("a held call's Approve once is asked with no body, naming only the hold; its other routes are never asked") {
         // KIFF's `asks.Askable` gains only approve-once (the design for approving from a computer, §1): the phone reads
