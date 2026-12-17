@@ -25,7 +25,9 @@ let overviewHomeTests: [Test] = [
             try JSONDecoder().decode(Home.Page.self, from: Data(#"{"tafs":[]\#(look)}"#.utf8))
         }
         try expectEqual(try page("").mascotMotion, nil as MascotMotion?)
-        try expectEqual(try page(#","look":{"mascot_motion":" STILL "}"#).mascotMotion, .still as MascotMotion?)
+        try expectEqual(try page(#","look":{"mascot_motion":" RICH "}"#).mascotMotion, .rich as MascotMotion?)
+        // Still is the person's own Reduce Motion, never tafs cloud's: a served one is simple.
+        try expectEqual(try page(#","look":{"mascot_motion":"still"}"#).mascotMotion, .simple as MascotMotion?)
         try expectEqual(try page(#","look":{"mascot_motion":"fancy"}"#).mascotMotion, .simple as MascotMotion?)
         try expectEqual(try page(#","look":"rich""#).mascotMotion, .simple as MascotMotion?)
         for served in [MascotMotion.simple, .rich, .still] { try expectEqual(served.shown(reduceMotion: true), .still) }
