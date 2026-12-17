@@ -84,13 +84,27 @@ let briefTests: [Test] = [
         let empty: Brief = try decoded(#"{"decisions":[],"done":[],"rest":{"count":3,"words":"3 things"},"words":{"title":"Your brief"}}"#)
         try expectEqual(empty.shown, false)
     },
-    Test("a held call opens on its own card with no answer chosen; a step on its step; anything else, Needs you") {
+    Test("a held call opens on its own card with no answer chosen; a step on its step; an ended sign-in, Connect apps") {
         let brief: Brief = try decoded(briefAnswer)
         try expectEqual(Brief.destination(of: brief.decisions[1]), .hold("h_1"))
         try expectEqual(Brief.destination(of: brief.decisions[2]), .step("ho_9"))
-        try expectEqual(Brief.destination(of: brief.decisions[0]), .needsYou)
+        // The fixture's first decision is an app's ended sign-in (`connection`, Stripe): Connect apps, where it signs in again.
+        try expectEqual(Brief.destination(of: brief.decisions[0]), .connectApps)
         try expectEqual(Brief.destination(of: Brief.Decision(id: "hold:", question: "Q", answers: [], ref: Brief.Ref(kind: "hold", id: ""))), .needsYou)
         try expectEqual(Brief.destination(of: Brief.Decision(id: "p", question: "Q", answers: [], ref: Brief.Ref(kind: "proposal", id: "p_1"))), .needsYou)
+    },
+    Test("a failing check opens its taf (without its id, Needs you), and an ended sign-in opens Connect apps") {
+        func decision(_ kind: String, id: String = "", taf: String = "") -> Brief.Decision {
+            Brief.Decision(id: "d", question: "Q", answers: [], ref: Brief.Ref(kind: kind, id: id, taf: taf))
+        }
+        try expectEqual(Brief.destination(of: decision("check", id: "chk_1", taf: "taf-a")), .taf("taf-a"))
+        try expectEqual(Brief.destination(of: decision("check", taf: "taf-a")), .taf("taf-a"))
+        try expectEqual(Brief.destination(of: decision("check", id: "chk_1")), .needsYou)
+        // An app's ended sign-in opens Connect apps, where its row signs in again, as on the iPhone and Android.
+        try expectEqual(Brief.destination(of: decision("connection", id: "outlook", taf: "taf-a")), .connectApps)
+        try expectEqual(Brief.destination(of: decision("connection")), .connectApps)
+        let src = try String(contentsOfFile: "Sources/App/brief/BriefView.swift", encoding: .utf8)
+        try expect(src.contains("answer: { answer(decision) }"), "the card's answer goes through the destination")
     },
     Test("Needs you beyond the brief is matched item by item, never by number") {
         let brief: Brief = try decoded(briefAnswer)
