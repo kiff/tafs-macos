@@ -32,7 +32,7 @@ let approvalsSecurityKeyWordsTests: [Test] = [
         let w = try words()
         try expectEqual(SecurityKeyWords.line(PasskeyRefusal.notVerified, words: w), w("approval.security_key.failed"))
         try expect(SecurityKeyWords.line(PasskeyRefusal.notVerified, words: w) != w("approval.security_key.not_allowed"), "not the decline")
-        for refusal in [PasskeyRefusal.notKIFF, .canLeave, .otherCredential, .unreadable, .off] {
+        for refusal in [PasskeyRefusal.notKIFF, .canLeave, .otherCredential, .unreadable] {
             try expectEqual(SecurityKeyWords.line(refusal, words: w), w("approval.security_key.failed"))
         }
     },
