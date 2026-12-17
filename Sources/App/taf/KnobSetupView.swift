@@ -206,6 +206,9 @@ struct StartsWhenView: View {
     var improveInCoach: (() -> Void)? = nil
     /// The taf's page, for Make it live; nil leaves it to the phone.
     var pages: TafPagesModel? = nil
+    /// Connect apps and Coach, for a door's page's writers the taf couldn't help; nil draws neither button.
+    var openConnect: (() -> Void)? = nil
+    var askCoach: ((String) -> Void)? = nil
     let close: () -> Void
     @State private var busy = false
 
@@ -215,7 +218,7 @@ struct StartsWhenView: View {
                 KnobPendingPanel(knob: knob, manages: manages, dial: model, pages: pages)
                 schedule(knob)
                 events(knob)
-                if let doors { DoorsListPanel(taf: taf, doors: doors, myEmail: myEmail) }
+                if let doors { DoorsListPanel(taf: taf, doors: doors, myEmail: myEmail, openConnect: openConnect, askCoach: askCoach) }
                 followUps(knob)
                 changeWithCoach
                 pause(knob)

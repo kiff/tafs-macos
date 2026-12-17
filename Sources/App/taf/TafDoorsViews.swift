@@ -73,6 +73,9 @@ struct DoorsListPanel: View {
     let taf: Home.Taf
     @ObservedObject var doors: DoorsModel
     let myEmail: String?
+    /// Passed to a door's page, for its writers the taf couldn't help.
+    var openConnect: (() -> Void)? = nil
+    var askCoach: ((String) -> Void)? = nil
     @State private var editing: TafDoors.Door?
     @State private var adding = false
 
@@ -101,7 +104,8 @@ struct DoorsListPanel: View {
         }
         .task { await doors.loadWithCases() }
         .sheet(item: $editing) { door in
-            DoorScreen(taf: taf, doors: doors, doorID: door.id, myEmail: myEmail, close: { editing = nil })
+            DoorScreen(taf: taf, doors: doors, doorID: door.id, myEmail: myEmail, close: { editing = nil },
+                       openConnect: openConnect, askCoach: askCoach)
                 .environment(\.words, words)
         }
         .sheet(isPresented: $adding) { AddDoorSheet(doors: doors, close: { adding = false }).environment(\.words, words) }
@@ -118,6 +122,10 @@ struct DoorScreen: View {
     /// This person's sign-in: their own key, paired for them, reads "You"; anyone else's doesn't.
     let myEmail: String?
     let close: () -> Void
+    /// Connect apps, for a writer the taf couldn't help because an app isn't connected; nil draws no such button.
+    var openConnect: (() -> Void)? = nil
+    /// Coach on the taf with words in its box, for a writer whose taf needs something of its setup; nil draws none.
+    var askCoach: ((String) -> Void)? = nil
     @State private var pairing: TafDoors.Door?
     @State private var confirmRemove: TafDoors.Door?
     @State private var copied = false
@@ -164,6 +172,15 @@ struct DoorScreen: View {
                 APIDoorPanel(door: door, taf: taf, doors: doors, remove: { confirmRemove = door })
             } else if let door { panel(door) } else {
                 Text(words.line("door.door_removed")).font(.system(size: 15)).foregroundColor(Theme.soft)
+            }
+            // Before the knocks, as on the iPhone's door page and Android's: replies the taf wrote that wait for the owner
+            // to send them, then writers it couldn't help, each with its own answers.
+            if !doors.shownReplies.isEmpty || !doors.shownUnanswered.isEmpty {
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(doors.shownReplies) { HeldReplyCard(reply: $0, doors: doors) }
+                    ForEach(doors.shownUnanswered) { UnansweredCard(item: $0, doors: doors, openConnect: openConnect, askCoach: askCoach) }
+                }
+                .accessibilityIdentifier("door.waiting")
             }
             // Strangers' knocks wait on the owner; a paired sender's message, kept from its knock,
             // waits for Do it or Ignore, apart and calmly.
