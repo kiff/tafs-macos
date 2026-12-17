@@ -11,9 +11,8 @@ import Foundation
 /// 4. with the creation proof on, the claim carries `credential_proof`, and the credential's
 ///    challenge holds the pairing's nonce and device key.
 ///
-/// **Off with approvals:** the pairing screen asks the key through the PIN sheet only while
-/// `Features.macPasskeyApprovals` is on (`SignInModel.pair`); otherwise this Mac pairs without a
-/// credential and approves on the phone, as today.
+/// The pairing screen asks the key through the PIN sheet (`SignInModel.pair`); a key not touched or declined pairs
+/// without a credential, and this Mac then approves on the phone.
 extension Features {
     /// Whether the claim proves the credential (`credential_proof`), as Windows'
     /// `Features.PairingPasskeyProof`: on, since KIFF checks it and requires it on a passkey
@@ -82,16 +81,13 @@ enum SecurityKeyPairing {
 
     /// Asks the key for a new credential with `challenge`, and reads it as KIFF registers it.
     ///
-    /// - Refused before the key is asked while `enabled` is off (`PasskeyRefusal.off`).
     /// - The key's answer is checked as an approval's is (kiff.dev, present and verified, not synced),
     ///   then ES256 on P-256, an id of 1 to 1023 bytes, and a key that isn't the device key.
     /// - The attestation object sent is `none`, as Windows asks for no attestation
     ///   (`AttestationNone`): the key's own statement and certificate, which name its model, never
     ///   leave this Mac.
     static func make(challenge: String, deviceKeyDER: Data, name: String, authenticator: PasskeyAuthenticator,
-                     pin: SecurityKeyPIN?, sha256: (Data) -> Data, isOnCurve: (Data, Data) -> Bool,
-                     enabled: Bool = Features.macPasskeyApprovals) async throws -> PairingPasskey {
-        guard enabled else { pin?.release(); throw PasskeyRefusal.off }
+                     pin: SecurityKeyPIN?, sha256: (Data) -> Data, isOnCurve: (Data, Data) -> Bool) async throws -> PairingPasskey {
         let clientData = clientDataJSON(challenge: challenge)
         let made = try await authenticator.makeCredential(clientDataHash: sha256(clientData),
                                                           userID: userID(deviceKeyDER: deviceKeyDER, sha256: sha256),

@@ -20,7 +20,7 @@ let approvalsPasskeyMacTests: [Test] = [
     Test("an approval's signature verifies as KIFF verifies it: over authData ‖ sha256(clientDataJSON), with the registered key", awaiting: {
         let device = P256Key()
         let credential = Data("this-computer-credential".utf8)
-        let approver = PasskeyApprover(authenticator: device, credentialID: credential, sha256: PasskeyCrypto.sha256, enabled: true)
+        let approver = PasskeyApprover(authenticator: device, credentialID: credential, sha256: PasskeyCrypto.sha256)
         let header = try await approver.approve(tenant: "t1", method: "POST", path: "/v1/cards", body: Data(#"{"card":"c1"}"#.utf8))
         guard let comma = header.range(of: ",a="), let a = Encoding.fromBase64URL(String(header[comma.upperBound...])),
               let fields = try JSONSerialization.jsonObject(with: a) as? [String: String],

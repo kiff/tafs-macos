@@ -6,7 +6,7 @@ import Foundation
 /// - **Chrome**, only once planque offers this person Chromes (Account › Chrome shows), as the iPad's `model.chromes != nil`.
 /// - **The emailed code** never: the iPad shows it where KIFF can send one, and points to Account › Sign in with a code,
 ///   a setting this Mac doesn't have. It shows here once that setting does.
-/// - **The security key**, while this Mac approves with one (`Features.macPasskeyApprovals`): it says what key, that
+/// - **The security key**, since this Mac approves with one: it says what key, that
 ///   an ordinary USB stick won't do, and that without one this Mac only views.
 enum HelpSections {
     enum Section: String, CaseIterable {
@@ -27,7 +27,7 @@ enum HelpSections {
     }
 
     /// The sections shown, in the order drawn: Chrome's first, as the iPad's.
-    static func shown(chromeOffered: Bool, securityKey: Bool = Features.macPasskeyApprovals) -> [Section] {
-        (chromeOffered ? [.chrome] : []) + (securityKey ? [.securityKey] : [])
+    static func shown(chromeOffered: Bool) -> [Section] {
+        (chromeOffered ? [.chrome] : []) + [.securityKey]
     }
 }

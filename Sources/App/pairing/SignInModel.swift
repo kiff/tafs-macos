@@ -8,9 +8,6 @@ struct PairingSecurityKey {
     let authenticator: PasskeyAuthenticator
     /// The PIN tries left, read before the PIN is asked.
     let readTries: () async throws -> Int
-    /// Only with passkey approvals on (`Features.macPasskeyApprovals`) is the key asked: a key this
-    /// Mac couldn't approve with isn't registered for it.
-    var enabled = Features.macPasskeyApprovals
     /// Whether the claim proves the credential (`Features.macPairingPasskeyProof`).
     var proving = Features.macPairingPasskeyProof
 }
@@ -311,7 +308,7 @@ final class SignInModel: ObservableObject {
 
     /// Whether showing the phone's code asks this Mac's security key first (its PIN sheet): then
     /// the code is shown only when the person asks, never by itself.
-    var asksKey: Bool { securityKey?.enabled == true }
+    var asksKey: Bool { securityKey != nil }
 
     /// The step, without its data, for the plan of the window (`SignInPlan`).
     var phase: SignInPlan.Now {
@@ -358,9 +355,9 @@ final class SignInModel: ObservableObject {
     }
 
     /// One attempt's offer with this Mac's security key (`SecurityKeyPairing.offer`), or nil when no
-    /// key is asked: a Mac with an approval key, no key given, or passkey approvals off.
+    /// key is asked: a Mac with an approval key, or no key given.
     private func passkeyOffer(approvalKey: Data?, pairingKey: SigningKey, nonce: String, exp: String) async throws -> PasskeyPairingOffer? {
-        guard approvalKey == nil, let securityKey, securityKey.enabled else { return nil }
+        guard approvalKey == nil, let securityKey else { return nil }
         let deviceKey = pairingKey.publicKeyDER, name = SecurityKeyPairing.userName(email: nil, macName: deviceName)
         let offer = try await SecurityKeyPairing.offer(
             deviceKeyDER: deviceKey, keyStore: pairingKey.keyStore, name: deviceName, nonce: nonce, exp: exp,
@@ -369,8 +366,7 @@ final class SignInModel: ObservableObject {
                 try await self.askKey(securityKey) { pin in
                     try await SecurityKeyPairing.make(challenge: challenge, deviceKeyDER: deviceKey, name: name,
                                                       authenticator: securityKey.authenticator, pin: pin,
-                                                      sha256: PasskeyCrypto.sha256, isOnCurve: P256Curve.contains,
-                                                      enabled: securityKey.enabled)
+                                                      sha256: PasskeyCrypto.sha256, isOnCurve: P256Curve.contains)
                 }
             },
             sha256: PasskeyCrypto.sha256, random: { Data((0..<32).map { _ in UInt8.random(in: .min ... .max) }) })

@@ -249,8 +249,8 @@ every approval and confirmation stay the phone's or the security key's, on every
 
 **Account**, under Your account's sign-in, says where approvals are signed (`ApprovalRoute.howItWorksKey`).
 Only the security key's route keeps "Your answers are signed on this Mac."
-(`sign_in.every_action_taf_takes_goes`). Every other Mac, which is every Mac while
-`macPasskeyApprovals` is off, says "Your approvals are signed on your phone."
+(`sign_in.every_action_taf_takes_goes`). Every other Mac (one without its security key) says
+"Your approvals are signed on your phone."
 (`sign_in.every_action_taf_takes_goes_view`), as a computer that only views.
 
 ## Did this happen?
@@ -331,7 +331,7 @@ with that computer ("Goes with its computer", no Remove of its own): signing the
 Devices removes it. The key itself can be plugged in elsewhere, so its PIN is asked for each
 approval.
 
-**On since kiff/cloud#96** (`Features.macPasskeyApprovals = true`): a Mac
+**Since kiff/cloud#96** (always on; the switch is gone): a Mac
 whose device key is in software (no Secure Enclave) pairs its security key too, with
 `kind: passkey`, `key_store: software`, its credential in the QR and `credential_proof` always, and
 the key is kept only when KIFF's claim answers `approval_mode: passkey`. Then that key alone
@@ -423,8 +423,7 @@ one exception is planque's disconnect, which takes access away: on a Touch ID Ma
 
 **Registering the key through pairing** (`SecurityKeyPairing`, part 3; the screen, part 5), as
 Windows' own passkey (`PairingAttempt`, `PairingOffer`, `PairingClaim`, `WindowsHello.CreateAsync`).
-The pairing screen asks the key through the PIN sheet only while passkey approvals are on
-([pairing.md](pairing.md)); switched off it asks the key nothing:
+The pairing screen asks the key through the PIN sheet ([pairing.md](pairing.md)):
 - **The credential:** `make` asks the key for one with the `clientDataJSON` this app writes,
   `{"type":"webauthn.create","challenge":…,"origin":"https://kiff.dev","crossOrigin":false}`, its
   user id sha256 of the device key (the same on every attempt), and this Mac's name. What comes
@@ -452,10 +451,9 @@ The pairing screen asks the key through the PIN sheet only while passkey approva
   once the pairing is claimed and never before. A pairing that names no key forgets an earlier one.
   Signing this Mac out forgets it, as signing it out in Devices removes the key at KIFF.
 
-**The PIN sheet and Start Coach on the key's route** (part 4). Still off: nothing gives the
-route while `Features.macPasskeyApprovals` is off.
+**The PIN sheet and Start Coach on the key's route** (part 4).
 - **The route** (`ApprovalRoute.of(_:securityKey:)`): `.passkey` for a passkey session whose
-  security key goes with this Mac (`SecurityKeyStore`), once the switch is on; else the phone.
+  security key goes with this Mac (`SecurityKeyStore`); else the phone.
 - **The PIN sheet** (`PINSheet`, `PINSheetModel`): "Approve with your security key", what it asks
   (it's asked each time and never stored), the tries left when the key says (read before the PIN
   is asked), the PIN field, Cancel (Esc) and Approve; then "Touch your security key." while the

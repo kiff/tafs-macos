@@ -61,9 +61,9 @@ private func pin() throws -> SecurityKeyPIN {
     return try SecurityKeyPIN(utf8: &typed)
 }
 
-private func make(_ key: NewKey, challenge: String = "CHALLENGE", pin given: SecurityKeyPIN? = nil, enabled: Bool = true) async throws -> PairingPasskey {
+private func make(_ key: NewKey, challenge: String = "CHALLENGE", pin given: SecurityKeyPIN? = nil) async throws -> PairingPasskey {
     try await SecurityKeyPairing.make(challenge: challenge, deviceKeyDER: deviceKey, name: "tafs on this Mac", authenticator: key,
-                                      pin: given ?? (try pin()), sha256: testSHA256, isOnCurve: P256Curve.contains, enabled: enabled)
+                                      pin: given ?? (try pin()), sha256: testSHA256, isOnCurve: P256Curve.contains)
 }
 
 private func refused(_ expected: PasskeyRefusal, _ run: () async throws -> Any) async throws {
@@ -98,13 +98,6 @@ let pairingSecurityKeyTests: [Test] = [
                                                      random: { Data(repeating: 0xff, count: 32) }),
                         Encoding.base64URL(Data(repeating: 0xff, count: 32)))
     },
-    Test("switched off, the key isn't asked, and the PIN is cleared", awaiting: {
-        let key = NewKey()
-        let given = try pin()
-        try await refused(.off) { try await make(key, pin: given, enabled: false) }
-        try expectEqual(key.asked.count, 0)
-        try expect(!given.isHeld, "the PIN is let go")
-    }),
     Test("the key is given the client data's hash, the user id and this Mac's name, and its credential is read for the QR", awaiting: {
         let key = NewKey()
         let got = try await make(key, challenge: "CH")
@@ -184,7 +177,7 @@ let pairingSecurityKeyTests: [Test] = [
         }
     }),
     Test("a refused credential, or a key not touched or declined, pairs without one; a wrong PIN doesn't", awaiting: {
-        let failures: [Error] = [PasskeyRefusal.notVerified, PasskeyRefusal.off, SecurityKeyFailure.timedOut, SecurityKeyFailure.denied]
+        let failures: [Error] = [PasskeyRefusal.notVerified, SecurityKeyFailure.timedOut, SecurityKeyFailure.denied]
         for failure in failures {
             let got = try await SecurityKeyPairing.credential(kept: nil, proving: false, nonce: "N", deviceKeyDER: deviceKey,
                                                               make: { _ in throw failure }, sha256: testSHA256, random: { Data([1]) })
@@ -246,9 +239,8 @@ let pairingSecurityKeyTests: [Test] = [
         try expectEqual(String(decoding: transport.sent[1].body, as: UTF8.self), #"{"nonce":"n","proof":"PROOF","pub":"PUB"}"#)
     }),
 
-    Test("the creation proof is on, and so are passkey approvals since kiff/cloud#96") {
+    Test("the creation proof is on") {
         try expectEqual(Features.macPairingPasskeyProof, true)
-        try expectEqual(Features.macPasskeyApprovals, true)
     },
     Test("an offer with the key: the QR names its credential, the claim proves it with the pairing's challenge, and its id is the one kept", awaiting: {
         let key = NewKey()

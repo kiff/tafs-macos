@@ -32,9 +32,9 @@ private final class FakeKey: PasskeyAuthenticator {
     }
 }
 
-/// An approver switched on for the test: approvals are off by default (`Features.macPasskeyApprovals`).
-private func approver(_ key: FakeKey, enabled: Bool = true) -> PasskeyApprover {
-    PasskeyApprover(authenticator: key, credentialID: credential, sha256: testSHA256, enabled: enabled)
+/// An approver for the test.
+private func approver(_ key: FakeKey) -> PasskeyApprover {
+    PasskeyApprover(authenticator: key, credentialID: credential, sha256: testSHA256)
 }
 
 /// What a new credential's authenticator data holds: the head, an empty AAGUID, the id, then an
@@ -250,15 +250,6 @@ let approvalsPasskeyTests: [Test] = [
         _ = try? await CloudClient(transport: transport, session: session).releaseHalt("taf-1")
         try expectEqual(transport.sent.first.map { $0.method + " " + $0.path }, "DELETE /v1/tafs/taf-1/halt")
         try expectEqual(transport.sent.first?.headers["Authorization"], "Bearer tok")
-    }),
-    Test("switched off, nothing is asked of the security key: one request or the pair; on by default since kiff/cloud#96", awaiting: {
-        try expectEqual(Features.macPasskeyApprovals, true)
-        let key = FakeKey()
-        let off = PasskeyApprover(authenticator: key, credentialID: credential, sha256: testSHA256, enabled: false)
-        try await refused(.off) { try await off.approve(tenant: "t1", method: "POST", path: "/v1/cards", body: Data(), signedAt: "t") }
-        let pair = RequestsTogether.Request(method: "POST", path: "/v1/x", body: Data())
-        try await refused(.off) { try await RequestsTogether.approve(off, tenant: "t1", pair, pair, signedAt: "t") }
-        try expectEqual(key.asked, [])
     }),
     Test("the pair's message is KIFF's, sorted however the hashes come") {
         let lo = String(repeating: "a", count: 64), hi = String(repeating: "b", count: 64)

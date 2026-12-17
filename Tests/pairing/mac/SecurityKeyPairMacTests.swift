@@ -31,7 +31,7 @@ let pairingSecurityKeyMacTests: [Test] = [
         var typed = Array("2468".utf8)
         let made = try await SecurityKeyPairing.make(challenge: "CH", deviceKeyDER: device, name: "A Mac", authenticator: key,
                                                      pin: try SecurityKeyPIN(utf8: &typed), sha256: PasskeyCrypto.sha256,
-                                                     isOnCurve: PasskeyCrypto.isOnCurve, enabled: true)
+                                                     isOnCurve: PasskeyCrypto.isOnCurve)
         try expectEqual(made.passkey.publicKeyDER, key.key.publicKey.derRepresentation)
         try expectEqual(made.passkey.credentialID, key.id)
         let payload = PairingPayload(deviceKey: device, keyStore: "enclave", approvalKey: nil, name: "A Mac", nonce: "N", exp: "E",

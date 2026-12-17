@@ -5,11 +5,9 @@ import Foundation
 private let strings = URL(fileURLWithPath: ".shared/app/strings")
 
 let pairingHelpSectionsTests: [Test] = [
-    Test("Chrome's section shows only once planque offers Chromes; the security key's while this Mac approves with one") {
-        try expectEqual(HelpSections.shown(chromeOffered: false, securityKey: true), [.securityKey])
-        try expectEqual(HelpSections.shown(chromeOffered: true, securityKey: true), [.chrome, .securityKey])
-        try expectEqual(HelpSections.shown(chromeOffered: true, securityKey: false), [.chrome])
-        try expectEqual(HelpSections.shown(chromeOffered: false, securityKey: false), [])
+    Test("Chrome's section shows only once planque offers Chromes; the security key's always, since this Mac approves with one") {
+        try expectEqual(HelpSections.shown(chromeOffered: false), [.securityKey])
+        try expectEqual(HelpSections.shown(chromeOffered: true), [.chrome, .securityKey])
     },
     Test("no section offers the emailed code: this Mac has no Sign in with a code setting to point to") {
         try expect(!HelpSections.Section.allCases.map(\.rawValue).contains("code"), "no code section")
