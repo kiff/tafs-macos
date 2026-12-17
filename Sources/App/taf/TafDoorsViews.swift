@@ -73,6 +73,9 @@ struct DoorsListPanel: View {
     let taf: Home.Taf
     @ObservedObject var doors: DoorsModel
     let myEmail: String?
+    /// Passed to a door's page, for its writers the taf couldn't help.
+    var openConnect: (() -> Void)? = nil
+    var askCoach: ((String) -> Void)? = nil
     @State private var editing: TafDoors.Door?
     @State private var adding = false
 
@@ -101,7 +104,8 @@ struct DoorsListPanel: View {
         }
         .task { await doors.loadWithCases() }
         .sheet(item: $editing) { door in
-            DoorScreen(taf: taf, doors: doors, doorID: door.id, myEmail: myEmail, close: { editing = nil })
+            DoorScreen(taf: taf, doors: doors, doorID: door.id, myEmail: myEmail, close: { editing = nil },
+                       openConnect: openConnect, askCoach: askCoach)
                 .environment(\.words, words)
         }
         .sheet(isPresented: $adding) { AddDoorSheet(doors: doors, close: { adding = false }).environment(\.words, words) }

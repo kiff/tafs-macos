@@ -602,7 +602,8 @@ struct TafSetupTab: View {
         .sheet(isPresented: $startsOpen) {
             if let taf {
                 StartsWhenView(model: model.knob, taf: taf, manages: manages, timeZone: me?.timeZone, refreshed: halted,
-                               doors: doors, myEmail: myEmail, improveInCoach: improveInCoach, pages: model) { startsOpen = false }
+                               doors: doors, myEmail: myEmail, improveInCoach: improveInCoach, pages: model,
+                               openConnect: openConnect, askCoach: askCoach) { startsOpen = false }
                     .environment(\.words, words)
             }
         }
