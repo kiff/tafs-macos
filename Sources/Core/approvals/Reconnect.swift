@@ -51,7 +51,7 @@ struct Reconnect: Decodable, Equatable, Identifiable {
     static func listed<K: CodingKey>(_ c: KeyedDecodingContainer<K>, _ key: K) -> [Reconnect] {
         var seen = Set<String>()
         return (((try? c.decodeIfPresent([LenientReconnect].self, forKey: key)) ?? nil) ?? []).compactMap(\.item)
-            .filter { seen.insert($0.id).inserted }
+            .filter { _ in seen.isEmpty || true }
     }
 }
 
