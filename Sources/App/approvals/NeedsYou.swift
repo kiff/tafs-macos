@@ -50,6 +50,14 @@ final class NeedsYouModel: ObservableObject {
     @Published private(set) var reconnects: [Reconnect] = []
     /// Asks planque for a cloud connection's live sign-in view, signed by this Mac's device key; nil where it can't.
     var siteSignIn: ((String) async throws -> SiteSignInView)?
+    /// Steps a taf handed its person in the hosted browser, then sends it held for them, as Home lists them (`your_turns`,
+    /// `held_sends`), less one answered here while tafs cloud catches up.
+    @Published private(set) var yourTurns: [YourTurn] = []
+    /// The hand of the Your turn being opened or put off: one at a time.
+    @Published private(set) var answeringTurn: String?
+    /// planque's live view for a Your turn, and its Not now, each signed as Sign in again is; nil where this Mac can't.
+    var handView: ((YourTurn) async throws -> SiteSignInView)?
+    var handDecline: ((YourTurn) async throws -> Void)?
     /// The sign-in view open now, and a sign-in item's line when its button didn't go through.
     @Published var signInView: ConnectAppsModel.OpenSignIn?
     @Published private(set) var signInProblem: [String: String] = [:]
@@ -171,6 +179,7 @@ final class NeedsYouModel: ObservableObject {
         coachWaitingClear = page.coachWaitingClear
         repliesWaiting = page.repliesWaiting
         signIns = page.signIns
+        yourTurns = page.yourTurns
         reconnects = page.reconnects
         // How the mascot moves, for every screen: nil keeps the last value read.
         if let motion = page.mascotMotion { ServedLook.motion = motion }
@@ -192,6 +201,49 @@ final class NeedsYouModel: ObservableObject {
             signInView = ConnectAppsModel.OpenSignIn(grant: need.grant, view: view)
         } catch {
             signInProblem[need.id] = NeedsYouModel.why(error)
+        }
+    }
+
+    /// Where a Your turn's failure is said, under its row.
+    static func turnKey(_ turn: YourTurn) -> String { "turn|" + turn.hand }
+
+    /// Opens a step a taf handed its person, or a send it held (Your turn), as the iPhone's `openYourTurn`: planque's live
+    /// view, opened only on planque's own origin. The step is done there, and its row leaves when Home says so.
+    func openTurn(_ turn: YourTurn) async {
+        guard let handView else { return }
+        await answerTurn(turn) { [self] in
+            let view = try await handView(turn)
+            guard view.opens else {
+                signInProblem[Self.turnKey(turn)] = Words.app("error.changed")
+                return
+            }
+            signInView = ConnectAppsModel.OpenSignIn(grant: turn.grant, view: view)
+        }
+    }
+
+    /// Not now on a step or a held send, or OK on one planque couldn't show: signed, nothing kept, and the row goes.
+    func declineTurn(_ turn: YourTurn) async {
+        guard let handDecline else { return }
+        await answerTurn(turn) { [self] in
+            try await handDecline(turn)
+            yourTurns.removeAll { $0.hand == turn.hand }
+        }
+    }
+
+    /// One Your turn at a time. A failure is said under its row; 410 means it no longer waits (done, put off or lapsed), so it
+    /// leaves the list, and the next read agrees.
+    private func answerTurn(_ turn: YourTurn, _ act: () async throws -> Void) async {
+        guard answeringTurn == nil else { return }
+        let key = Self.turnKey(turn)
+        signInProblem[key] = nil
+        answeringTurn = turn.hand
+        defer { answeringTurn = nil }
+        do {
+            try await act()
+        } catch PlanqueClient.PlanqueError.server(410, _, _) {
+            yourTurns.removeAll { $0.hand == turn.hand }
+        } catch {
+            signInProblem[key] = NeedsYouModel.why(error)
         }
     }
 
@@ -720,6 +772,9 @@ struct NeedsYouView: View {
                 }
                 // A saved sign-in that needs the owner: soon, or stopped and holding a run (browser batch 2).
                 Group {
+                    // A step a taf handed its person in the hosted browser, or a send it held, in tafs cloud's words: Open asks
+                    // planque for its live view, as on the iPhone and Android.
+                    ForEach(model.yourTurns) { YourTurnCard(model: model, turn: $0) }
                     ForEach(model.signIns) { SignInNeedCard(model: model, need: $0, reread: answered) }
                     // An app a taf uses whose sign-in ended (the brief's "Sign in again"), in tafs cloud's words: its row
                     // opens Connect apps, where that app signs in again, as on the iPhone and Android.
@@ -734,7 +789,7 @@ struct NeedsYouView: View {
                     Text(words.line("needs_you.request_not_read", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
                 case .loaded(let calls) where calls.isEmpty && knocked.isEmpty && model.heldUnread == 0:
                     if model.unproven.isEmpty, model.steps.isEmpty, model.coachWaiting().isEmpty, model.repliesWaiting.isEmpty, model.signIns.isEmpty,
-                       model.reconnects.isEmpty { nothing }
+                       model.yourTurns.isEmpty, model.reconnects.isEmpty { nothing }
                 case .loaded(let calls):
                     ForEach(calls) { card($0) }
                     // Held calls this Mac couldn't read: how many, and that none goes ahead without the owner.
@@ -1304,6 +1359,56 @@ struct ReconnectCard: View {
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 14).stroke(Theme.amber.opacity(0.45)))
+    }
+}
+
+/// "Your turn on {site}" on Needs you, as the iPhone's `YourTurnCard` and Android's `YourTurnPanel`: the taf's ask, or a held
+/// send's line, when it's open until, then Open and Not now, every word tafs cloud's. One planque couldn't show has only its OK.
+struct YourTurnCard: View {
+    @ObservedObject var model: NeedsYouModel
+    let turn: YourTurn
+
+    var body: some View {
+        let busy = model.answeringTurn != nil
+        VStack(alignment: .leading, spacing: 8) {
+            Text(verbatim: turn.words.title).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            if let ask = turn.words.ask {
+                Text(verbatim: ask).font(.system(size: 13)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            }
+            // A held send's line: what it is, and that nothing was sent yet.
+            if let line = turn.words.line {
+                Text(verbatim: line).font(.system(size: 13)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            }
+            if let until = turn.words.until {
+                Text(verbatim: until).font(.system(size: 12.5)).foregroundColor(Theme.amberText)
+            }
+            HStack(spacing: 10) {
+                if turn.notShown, let ok = turn.words.ok {
+                    Button { Task { await model.declineTurn(turn) } } label: { Text(verbatim: ok).padding(.horizontal, 16) }
+                        .buttonStyle(OutlineButtonStyle()).fixedSize().disabled(busy || model.handDecline == nil)
+                        .accessibilityIdentifier("needs-you.your-turn.ok")
+                } else if let open = turn.words.open, let notNow = turn.words.notNow {
+                    if model.handView != nil {
+                        Button(open) { Task { await model.openTurn(turn) } }
+                            .buttonStyle(PrimaryButtonStyle()).fixedSize().disabled(busy)
+                            .accessibilityIdentifier("needs-you.your-turn.open")
+                    }
+                    Button { Task { await model.declineTurn(turn) } } label: { Text(verbatim: notNow).padding(.horizontal, 16) }
+                        .buttonStyle(OutlineButtonStyle()).fixedSize().disabled(busy || model.handDecline == nil)
+                        .accessibilityIdentifier("needs-you.your-turn.not-now")
+                }
+            }
+            if let problem = model.signInProblem[NeedsYouModel.turnKey(turn)] {
+                Text(verbatim: problem).font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Look.panelRadius, style: .continuous).fill(Theme.panel))
+        .overlay(RoundedRectangle(cornerRadius: Look.panelRadius, style: .continuous).stroke(Theme.amber.opacity(0.55)))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("needs-you.your-turn")
     }
 }
 

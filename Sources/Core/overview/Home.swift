@@ -254,12 +254,15 @@ enum Home {
         let signIns: [SignInNeed]
         /// Apps whose sign-in ended, for a taf this person manages (`reconnects`, read with `can=reconnect`).
         let reconnects: [Reconnect]
+        /// Steps a taf handed its person in the hosted browser (`your_turns`), then sends it held for them (`held_sends`).
+        let yourTurns: [YourTurn]
         /// How the mascot moves (`look.mascot_motion`), the same for every account. Nil when Home sends no look, so the app
         /// keeps the last value it read (`simple` before the first); a look of another shape reads as `simple`.
         let mascotMotion: MascotMotion?
 
         enum CodingKeys: String, CodingKey {
             case settingUp = "setting_up", signIns = "sign_ins", reconnects
+            case yourTurns = "your_turns", heldSends = "held_sends"
             case tafs, headline, needsYou = "needs_you", doorsOffered = "doors_offered", yourSteps = "your_steps", labels
             case labelsWords = "labels_words"
             case coachWaiting = "coach_waiting", coachWaitingClear = "coach_waiting_clear", cardUnits = "card_unit_exceptions"
@@ -290,6 +293,8 @@ enum Home {
             cardUnits = (((try? c.decodeIfPresent([Unit].self, forKey: .cardUnits)) ?? nil) ?? []).compactMap(\.unit).count
             settingUp = SettingUp.listed(c, .settingUp)
             signIns = SignInNeed.listed(c, .signIns)
+            // A step a taf handed its person, then a send the hosted browser held for them: one list, as on the iPhone.
+            yourTurns = YourTurn.listed(c, .yourTurns) + YourTurn.listed(c, .heldSends)
             reconnects = Reconnect.listed(c, .reconnects)
             // Read leniently: a look of another shape is no look, never an unread Home.
             if c.contains(.look) {

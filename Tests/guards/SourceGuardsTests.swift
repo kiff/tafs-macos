@@ -35,6 +35,10 @@ enum PlanqueBan {
     /// picture of a hosted browser run, for the grant's owner alone (Coach step 4b, the owner's `PLANQUE_WATCH`, its security
     /// read). It approves, confirms and connects nothing, and adds no tool or scope. Nothing wider.
     static let startWatch = #"case .startWatch(let grant): return "grants/\(CloudClient.escaped(grant))/watch""#
+    /// A Your turn's live view and its Not now (planque's `POST …/hands/{hand}/view` and `…/decline`), signed as Sign in again
+    /// is: these exact lines, in the client alone.
+    static let handView = #"case .handView(let grant, let hand): return "grants/\(CloudClient.escaped(grant))/hands/\(CloudClient.escaped(hand))/view""#
+    static let handDecline = #"case .handDecline(let grant, let hand): return "grants/\(CloudClient.escaped(grant))/hands/\(CloudClient.escaped(hand))/decline""#
     /// Not planque's at all: tafs cloud's Later on a Needs you sign-in item (`POST /v1/needs-you/sign-in/{grant}/{site}/later`,
     /// the person's own session, docs/api.md), in `SignInNeed` alone, this exact line. It names no grant's route at planque;
     /// it only matches the sub-route pattern's `/sign-in`.
@@ -144,15 +148,18 @@ let guardsPlanqueTests: [Test] = [
         let naming = all.filter { $0.text.contains("grants/") }
         try expectEqual(naming.map { URL(fileURLWithPath: $0.path).lastPathComponent }, ["PlanqueClient.swift"])
         let client = naming[0].text
-        // Four times: the DELETE's path; a Slack door's subscription stopped on planque's safe route (`Safe.deleteTrigger`,
+        // Six times: the DELETE's path; a Slack door's subscription stopped on planque's safe route (`Safe.deleteTrigger`,
         // deleting a trigger, which takes authority away and is the device key's); Sign in again's live view
-        // (`PlanqueBan.siteSignIn`, a named exception); and Watch the run's view-only link (`PlanqueBan.startWatch`, the
-        // other named exception), each this exact line and no other.
-        try expectEqual(client.components(separatedBy: "grants/").count - 1, 4)
+        // (`PlanqueBan.siteSignIn`, a named exception); Watch the run's view-only link (`PlanqueBan.startWatch`); and a
+        // Your turn's live view and Not now (`PlanqueBan.handView`, `PlanqueBan.handDecline`), each this exact line and no other.
+        try expectEqual(client.components(separatedBy: "grants/").count - 1, 6)
         try expect(client.contains(PlanqueBan.siteSignIn), "the third is Sign in again's, exactly")
         try expectEqual(all.filter { $0.text.contains(PlanqueBan.siteSignIn) }.map { URL(fileURLWithPath: $0.path).lastPathComponent }, ["PlanqueClient.swift"])
         try expect(client.contains(PlanqueBan.startWatch), "the fourth is Watch the run's, exactly")
         try expectEqual(all.filter { $0.text.contains(PlanqueBan.startWatch) }.map { URL(fileURLWithPath: $0.path).lastPathComponent }, ["PlanqueClient.swift"])
+        for line in [PlanqueBan.handView, PlanqueBan.handDecline] {
+            try expectEqual(all.filter { $0.text.contains(line) }.map { URL(fileURLWithPath: $0.path).lastPathComponent }, ["PlanqueClient.swift"])
+        }
         try expect(client.contains(#"case .deleteTrigger(let grant, let trigger): return "grants/\(CloudClient.escaped(grant))/triggers/\(CloudClient.escaped(trigger))""#),
                    "the second is the trigger's DELETE")
         try expect(client.contains(#""/v1/accounts/\(CloudClient.escaped(tenant))/grants/\(CloudClient.escaped(grantID))""#), "the DELETE's path, the grant's id last")

@@ -236,20 +236,26 @@ final class PlanqueClient {
         /// A link to watch a hosted browser connection's runs, as the iPhone's `startRunWatch`: good for 15 minutes, for the
         /// grant's owner only, and asking again ends the one before. Signed by the device key, like Sign in again.
         case startWatch(grant: String)
+        /// A step a taf handed its owner in the hosted browser, or a send it held (Your turn), as the iPhone's and Android's
+        /// `handView`: planque's live view, a one-time URL asked for fresh on each Open, signed like Sign in again. 410 when
+        /// it no longer waits.
+        case handView(grant: String, hand: String)
+        /// Not now on a Your turn, or OK on a held send planque couldn't show, signed: the view ends and nothing is kept.
+        case handDecline(grant: String, hand: String)
 
         var method: String {
             switch self {
             case .chromes, .chromeShots, .chromeShot: return "GET"
             case .unpairChrome: return "DELETE"
             case .deleteTrigger: return "DELETE"
-            case .siteSignIn, .startWatch: return "POST"
+            case .siteSignIn, .startWatch, .handView, .handDecline: return "POST"
             }
         }
 
         /// The body sent and signed: `{}` for the sign-in view, as Android sends it; none for the rest.
         var body: Data? {
             switch self {
-            case .siteSignIn, .startWatch: return Data("{}".utf8)
+            case .siteSignIn, .startWatch, .handView, .handDecline: return Data("{}".utf8)
             default: return nil
             }
         }
@@ -259,7 +265,7 @@ final class PlanqueClient {
         /// open window. So `safe` never sends them: `routine` does.
         var routine: Bool {
             switch self {
-            case .siteSignIn, .startWatch: return true
+            case .siteSignIn, .startWatch, .handView, .handDecline: return true
             default: return false
             }
         }
@@ -277,6 +283,8 @@ final class PlanqueClient {
             case .deleteTrigger(let grant, let trigger): return "grants/\(CloudClient.escaped(grant))/triggers/\(CloudClient.escaped(trigger))"
             case .siteSignIn(let grant): return "grants/\(CloudClient.escaped(grant))/sign-in"
             case .startWatch(let grant): return "grants/\(CloudClient.escaped(grant))/watch"
+            case .handView(let grant, let hand): return "grants/\(CloudClient.escaped(grant))/hands/\(CloudClient.escaped(hand))/view"
+            case .handDecline(let grant, let hand): return "grants/\(CloudClient.escaped(grant))/hands/\(CloudClient.escaped(hand))/decline"
             }
         }
     }
