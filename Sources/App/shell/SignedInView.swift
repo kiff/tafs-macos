@@ -333,7 +333,7 @@ struct SignedInView: View {
             // A taf's knocks are answered on its Activity, so its row opens there.
             case .needsYou: return AnyView(BriefScreen(model: brief, needsYou: NeedsYouView(model: needsYou, tafs: overview.tafs, answersHolds: accountModel.me?.answersHolds ?? true, managesCards: accountModel.me?.managesCards ?? true, allowIsLive: accountModel.me?.allowIsLive ?? false,
                                                                                             openKnocks: { open($0, on: .activity) }, answered: { await needsYou.load(); await readTafs() },
-                                                                                            mayUseCoach: mayUseCoach, openCoach: openCoachWaiting, backToChat: openAskingChat, openReply: openReplyWaiting, setAsideDone: { coach.setAside(chats: $0); await readTafs() },
+                                                                                            mayUseCoach: mayUseCoach, openCoach: openCoachWaiting, backToChat: openAskingChat, openReply: openReplyWaiting, openConnect: { self.openTaf = nil; self.selection = .connectApps }, setAsideDone: { coach.setAside(chats: $0); await readTafs() },
                                                                                             alerts: alerts),
                                                        beyond: briefBeyond, tafs: overview.tafs, zone: accountModel.me?.timeZone, startNextMove: mayUseCoach ? startNextMove : nil,
                                                       openTaf: { open($0, on: .activity) },
