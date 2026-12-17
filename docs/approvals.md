@@ -23,6 +23,13 @@ drawn as sent. The app never words a hold itself.
 - **The amount** is KIFF's own number: the first of the call's `parameters` that KIFF names a
   unit for in `parameter_units`, written in the app's language ("€640"). A number KIFF names
   no unit for is never shown as money, and a call without one shows none.
+- **On a held money call, the amount is KIFF's text** (`moves`, KIFF's held view), as the iPhone's and Android's: drawn as
+  KIFF wrote it ("€20.00"), labelled "Amount: €20.00" for VoiceOver, in place of any figure worked out from `parameters`.
+  When KIFF couldn't read an amount in a currency (`read: false`), the card says "KIFF couldn't read the amount." in
+  its place. `moves` is read strictly (`HeldCall.Moves`): `read: true` only with a whole, non-negative `minor` and
+  `scale`, a three-letter upper-case `currency` and non-blank `text`. A `moves` in any other shape reads as unread, so
+  the card says "KIFF couldn't read the amount." and never draws a figure from `parameters`. Only an absent or null
+  `moves` leaves the card as before. The hold always still reads.
 
 ## Answers
 
