@@ -612,6 +612,16 @@ whole or left out (`Reconnect.listed`): its id, taf, vendor, tafs cloud's title,
 apps `entry` when planque names one. The row's Sign in again opens Connect apps, where that app's row signs in again, as
 the brief's `connection` decision does; nothing is sent from Needs you. "Nothing is waiting" is never drawn while one is.
 
+### A step handed to the person, or a send held for them (`YourTurn`, `YourTurnCard`)
+
+As on the iPhone and Android: Home's `your_turns` (a step a taf handed its person in planque's hosted browser), then
+`held_sends` (a send the hosted browser held for them, or one planque couldn't show), one list read item by item
+(`YourTurn.listed`). A step or a held send needs its title, **Open** and **Not now**; one not shown needs its title and
+**OK**; any other kind is left out. **Open** asks planque for the hand's live view (`Safe.handView`, a routine route signed as
+Sign in again's is) and opens it in Sign in again's sheet, only on planque's own origin: the step is done there, and a held
+send's page shows what it would send, with Send it and Don't send. **Not now**, or **OK**, is `Safe.handDecline`, signed, and
+the row goes. One at a time; a step that no longer waits (410) leaves the list, and any other failure stays with its line.
+
 ### Needs you's count
 
 The sidebar's number, the Overview's NEEDS YOU and the brief's link are the iPad's

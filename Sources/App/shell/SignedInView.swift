@@ -257,6 +257,15 @@ struct SignedInView: View {
             }
             connect.watchFrame = { [safePlanque] link in try await safePlanque.watchFrame(link) }
             needsYou.siteSignIn = siteSignIn
+            // Your turn: planque's live view for a step a taf handed the person, or a send it held, and its Not now, each
+            // asked as Sign in again is.
+            needsYou.handView = { [routine] turn in
+                let data = try await routine(.handView(grant: turn.grant, hand: turn.hand), turn.words.title)
+                return try JSONDecoder().decode(SiteSignInView.self, from: data)
+            }
+            needsYou.handDecline = { [routine] turn in
+                _ = try await routine(.handDecline(grant: turn.grant, hand: turn.hand), turn.words.notNow ?? turn.words.ok ?? turn.words.title)
+            }
             // The pictures a paired Chrome kept before a step: planque's safe reads, signed by the device key.
             record.chromeShots = { [account, safePlanque] operation in
                 guard let sign = account.signMessage else { return [] }
