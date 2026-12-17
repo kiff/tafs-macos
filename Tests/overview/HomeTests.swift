@@ -292,7 +292,7 @@ let overviewHomeTests: [Test] = [
         defer { defaults.removePersistentDomain(forName: name) }
         let (client, transport) = cloud([(200, homePage)])
         let read = try await client.homeRead()
-        try expectEqual(transport.sent.map(\.path), ["/v1/home"])
+        try expectEqual(transport.sent.map(\.path), [Home.path])
         try expectEqual(read.page, try AccountClient.decoder.decode(Home.Page.self, from: Data(homePage.utf8)))
         RememberedHome.remember(read.body, tenant: "t1", in: defaults)
         try expectEqual(RememberedHome.shown(tenant: "t1", in: defaults)?.tafs, read.page.tafs)
