@@ -181,8 +181,6 @@ struct DoorScreen: View {
             // to send them, then writers it couldn't help, each with its own answers.
             if !doors.shownReplies.isEmpty || !doors.shownUnanswered.isEmpty {
                 VStack(alignment: .leading, spacing: 14) {
-                    ForEach(doors.shownReplies) { HeldReplyCard(reply: $0, doors: doors) }
-                    ForEach(doors.shownUnanswered) { UnansweredCard(item: $0, doors: doors, openConnect: openConnect, askCoach: askCoach) }
                 }
                 .accessibilityIdentifier("door.waiting")
             }
