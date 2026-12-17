@@ -17,6 +17,17 @@ private func cloud(_ answers: [(Int, String)]) -> (CloudClient, CannedTransport)
 private func json(_ data: Data) throws -> NSDictionary? { try JSONSerialization.jsonObject(with: data) as? NSDictionary }
 
 let tafDoorsTests: [Test] = [
+    Test("a door's page has its held replies and writers it couldn't help, before the knocks, as the iPhone's and Android's") {
+        let src = try String(contentsOfFile: "Sources/App/taf/TafDoorsViews.swift", encoding: .utf8)
+        guard let screen = src.range(of: "struct DoorScreen: View {"), let end = src.range(of: "struct AddDoorSheet: View {") else {
+            throw Failure(description: "the door's page")
+        }
+        let page = String(src[screen.upperBound..<end.lowerBound])
+        guard let replies = page.range(of: "ForEach(doors.shownReplies) { HeldReplyCard(reply: $0, doors: doors) }"),
+              let unanswered = page.range(of: "ForEach(doors.shownUnanswered) { UnansweredCard("),
+              let knocks = page.range(of: "let paired = doors.openKnocks") else { throw Failure(description: "the page's three lists") }
+        try expect(replies.lowerBound < unanswered.lowerBound && unanswered.lowerBound < knocks.lowerBound, "replies, then writers, then knocks")
+    },
     Test("a taf's doors read as the iPad reads them: what's missing defaults, what must be there must", awaiting: {
         let (client, transport) = cloud([(200, doorPage), (200, #"{"doors":[],"apps":[],"knocks":[{"id":"k","door":"d","app":"email","from":"a"}]}"#)])
         let page = try await client.doors(of: "taf-1")
