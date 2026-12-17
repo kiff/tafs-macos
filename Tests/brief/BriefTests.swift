@@ -84,11 +84,12 @@ let briefTests: [Test] = [
         let empty: Brief = try decoded(#"{"decisions":[],"done":[],"rest":{"count":3,"words":"3 things"},"words":{"title":"Your brief"}}"#)
         try expectEqual(empty.shown, false)
     },
-    Test("a held call opens on its own card with no answer chosen; a step on its step; anything else, Needs you") {
+    Test("a held call opens on its own card with no answer chosen; a step on its step; an ended sign-in, Connect apps") {
         let brief: Brief = try decoded(briefAnswer)
         try expectEqual(Brief.destination(of: brief.decisions[1]), .hold("h_1"))
         try expectEqual(Brief.destination(of: brief.decisions[2]), .step("ho_9"))
-        try expectEqual(Brief.destination(of: brief.decisions[0]), .needsYou)
+        // The fixture's first decision is an app's ended sign-in (`connection`, Stripe): Connect apps, where it signs in again.
+        try expectEqual(Brief.destination(of: brief.decisions[0]), .connectApps)
         try expectEqual(Brief.destination(of: Brief.Decision(id: "hold:", question: "Q", answers: [], ref: Brief.Ref(kind: "hold", id: ""))), .needsYou)
         try expectEqual(Brief.destination(of: Brief.Decision(id: "p", question: "Q", answers: [], ref: Brief.Ref(kind: "proposal", id: "p_1"))), .needsYou)
     },
