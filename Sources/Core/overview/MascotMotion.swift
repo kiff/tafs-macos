@@ -1,20 +1,21 @@
 import Foundation
 
 /// How the mascot moves, as tafs cloud serves it on Home (`look.mascot_motion`): `simple` (each state's picture moved by the
-/// app's own animation code, the default), `rich` (moving pictures, on top of simple) or `still`. Anything else, or
-/// nothing, is `simple`. Reduce Motion on this Mac is always `still`, whatever this says (`shown(reduceMotion:)`).
+/// app's own animation code, the default) or `rich` (the body's own motion, on top of simple). Anything else, or nothing,
+/// is `simple`: a served `still` too. Still is never served; it's the person's own Reduce Motion on this Mac, whatever
+/// tafs cloud says (`shown(reduceMotion:)`).
 enum MascotMotion: String, Equatable {
     case simple, rich, still
 
     init(served: String?) {
         let value = served?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
-        self = MascotMotion(rawValue: value) ?? .simple
+        self = value == MascotMotion.rich.rawValue ? .rich : .simple
     }
 
-    /// What's drawn: `still` under Reduce Motion. `rich` isn't built on the Mac, so it moves as `simple`, its floor.
+    /// What's drawn: `still` under Reduce Motion, the person's own setting. Otherwise `simple`, `rich`'s floor here: the
+    /// body's own motion is drawn only in Talk and the call (`VoiceViews`, `ServedLook.motion`).
     func shown(reduceMotion: Bool) -> MascotMotion {
-        if reduceMotion { return .still }
-        return self == .still ? .still : .simple
+        reduceMotion ? .still : .simple
     }
 }
 
