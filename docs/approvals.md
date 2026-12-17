@@ -608,6 +608,14 @@ its chat for a day at most. tafs cloud turns it on with `TAFS_ASK_OWNER`.
   A taf this Mac doesn't list opens nothing.
 - **Decided by** the card's type and Home's list, never by what the question says: the same for every taf and language.
 
+### An app whose sign-in ended (`Reconnect`, `ReconnectCard`)
+
+Home is read with `?can=reconnect` (`Home.path`), so tafs cloud lists and counts `reconnects`: one per taf this person
+manages and app whose connection needs signing in again, the brief's urgent "Sign in again" with its own row. Each is read
+whole or left out (`Reconnect.listed`): its id, taf, vendor, tafs cloud's title, line and Sign in again, and the Connect
+apps `entry` when planque names one. The row's Sign in again opens Connect apps, where that app's row signs in again, as
+the brief's `connection` decision does; nothing is sent from Needs you. "Nothing is waiting" is never drawn while one is.
+
 ### Needs you's count
 
 The sidebar's number, the Overview's NEEDS YOU and the brief's link are the iPad's

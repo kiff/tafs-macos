@@ -73,17 +73,65 @@ enum TafDoors {
             }
         }
 
-        /// Where the door stands, what a tap on it does, and that its settings are below.
+        /// Where the door stands, what a tap on it does, and that its settings are below; on an email door that proves who
+        /// writes, its two answer settings' words (`proven_senders`, `replies`), each drawn only when whole.
         struct Words: Decodable, Equatable {
             let state: String
             let tap: String
             let settings: String
+            var provenSenders: SettingText? = nil
+            var replies: SettingText? = nil
+
+            enum CodingKeys: String, CodingKey { case state, tap, settings, provenSenders = "proven_senders", replies }
+        }
+
+        /// One of a door's answer settings, in tafs cloud's words: its name, what turning it on does, the key's prompt when
+        /// it's turned on, and its ⓘ sheet. The switch is drawn only with the first three, as on Android and the iPhone.
+        /// Read leniently, so a setting of another shape is none, never an unread door.
+        struct SettingText: Decodable, Equatable {
+            var title = ""
+            var line = ""
+            var onPrompt = ""
+            var sheet: SwitchSheet? = nil
+
+            var whole: Bool { [title, line, onPrompt].allSatisfy { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } }
+
+            enum CodingKeys: String, CodingKey { case title, line, onPrompt = "on_prompt", sheet }
+            init(title: String = "", line: String = "", onPrompt: String = "", sheet: SwitchSheet? = nil) {
+                self.title = title; self.line = line; self.onPrompt = onPrompt; self.sheet = sheet
+            }
+            init(from decoder: Decoder) throws {
+                guard let c = try? decoder.container(keyedBy: CodingKeys.self) else { return }
+                func text(_ key: CodingKeys) -> String { ((try? c.decodeIfPresent(String.self, forKey: key)) ?? nil) ?? "" }
+                title = text(.title); line = text(.line); onPrompt = text(.onPrompt)
+                sheet = c.switchSheet(forKey: .sheet)
+            }
         }
 
         enum CodingKeys: String, CodingKey {
             case id, app, kind, label, open, address, proof, how, keys, today, limit, resting, words, grant, channel, trigger
             case othersToday = "others_today", othersLimit = "others_limit", lastRequest = "last_request"
+            case provenSenders = "proven_senders", replies
         }
+
+        /// The email door's answer settings, as tafs cloud keeps them: whether a proven sender who isn't paired starts work,
+        /// and whether replies to paired senders go by themselves (`auto`) or wait (`ask`). Nil from a door without them.
+        var provenSenders: Bool? = nil
+        var replies: String? = nil
+        /// Whether this door draws its answer settings: an email door that proves who writes.
+        var hasAnswerSettings: Bool { kind == "email" && proof == "proven" }
+
+        /// The answer settings' body, as sent to `PATCH …/doors/{door}`: only the fields that change, in this order, as
+        /// Android and the iPhone send them. These bytes are what the key signs when the change widens.
+        static func answersBody(replies: String? = nil, provenSenders: Bool? = nil) -> Data {
+            var fields: [String] = []
+            if let replies { fields.append("\"replies\":\"\(replies == "auto" ? "auto" : "ask")\"") }
+            if let provenSenders { fields.append("\"proven_senders\":\(provenSenders)") }
+            return Data(("{" + fields.joined(separator: ",") + "}").utf8)
+        }
+
+        /// Turning either on lets the taf answer someone outside, or send, with no one reading first: the key signs it.
+        static func answersWiden(replies: String?, provenSenders: Bool?) -> Bool { replies == "auto" || provenSenders == true }
 
         var holdsKeys: Bool { proof == "proven" }
     }
@@ -423,6 +471,13 @@ extension CloudClient {
         var body = extra
         body["app"] = app
         return try door(try await doorChange("POST", doorsPath(taf), body: body))
+    }
+
+    /// Turns an email door's answer setting off, with the session: never signed, since it narrows what the taf does.
+    func turnOffAnswers(_ taf: String, door id: String, replies: Bool) async throws -> TafDoors.Door {
+        let path = doorsPath(taf) + "/\(Self.escaped(id))"
+        return try door(replies ? try await doorChange("PATCH", path, body: ["replies": "ask"])
+                                : try await doorChange("PATCH", path, body: ["proven_senders": false]))
     }
 
     func setDoorOpen(_ taf: String, door id: String, open: Bool) async throws -> TafDoors.Door {

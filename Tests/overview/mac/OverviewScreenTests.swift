@@ -35,7 +35,7 @@ let overviewScreenTests: [Test] = [
         try expectEqual(overview.gallery?.recipes.count, 3)
         await overview.load()
         try expectEqual(overview.gallery, nil)
-        try expectEqual(transport.sent.map(\.path), ["/v1/home", "/v1/recipes/gallery", "/v1/home", "/v1/recipes/gallery", "/v1/home", "/v1/recipes/gallery"])
+        try expectEqual(transport.sent.map(\.path), [Home.path, "/v1/recipes/gallery", Home.path, "/v1/recipes/gallery", Home.path, "/v1/recipes/gallery"])
     }),
     Test("a list read that fails asks no gallery and keeps the one read, as the iPad's refresh", awaiting: { @MainActor in
         let transport = CannedTransport([(200, homePage), (200, galleryAnswer), (503, "")])
@@ -47,7 +47,7 @@ let overviewScreenTests: [Test] = [
         try expectEqual(overview.state, first)
         guard case .loaded = first else { throw Failure(description: "the first read didn't load") }
         try expectEqual(overview.gallery?.recipes.map(\.id), ["r1", "r9", "r2"])
-        try expectEqual(transport.sent.map(\.path), ["/v1/home", "/v1/recipes/gallery", "/v1/home"])
+        try expectEqual(transport.sent.map(\.path), [Home.path, "/v1/recipes/gallery", Home.path])
     }),
     Test("a job's sheet draws from Home's list when the job is on it, else the gallery's, with Home's sheet words", awaiting: { @MainActor in
         let none = model([(200, #"{"tafs":[]}"#), (200, listedRecipes), (200, galleryAnswer)])
@@ -107,7 +107,7 @@ let overviewScreenTests: [Test] = [
         let transport = CannedTransport([(503, "")])
         let kept = OverviewModel(cloud: CloudClient(transport: transport, session: session), remembered: defaults)
         await kept.load()
-        try expectEqual(transport.sent.map(\.path), ["/v1/home"])
+        try expectEqual(transport.sent.map(\.path), [Home.path])
     }),
     Test("once the session ends, a read still on its way keeps nothing for the next launch", awaiting: { @MainActor in
         let name = "tafs.tests.\(UUID().uuidString)"
@@ -137,13 +137,13 @@ let overviewScreenTests: [Test] = [
         await none.load()
         try expectEqual(none.recipes?.homeListsRecipes, true)
         try expectEqual(none.noTafsLine, "Pick a job for your first taf.")
-        try expectEqual(transport.sent.map(\.path), ["/v1/home", "/v1/recipes", "/v1/recipes/gallery", "/v1/home", "/v1/recipes", "/v1/recipes/gallery"])
+        try expectEqual(transport.sent.map(\.path), [Home.path, "/v1/recipes", "/v1/recipes/gallery", Home.path, "/v1/recipes", "/v1/recipes/gallery"])
         // With a taf, they aren't read at all.
         let busy = CannedTransport([(200, homePage)])
         let withTafs = OverviewModel(cloud: CloudClient(transport: busy, session: session))
         await withTafs.load()
         try expectEqual(withTafs.recipes, nil)
-        try expectEqual(busy.sent.map(\.path), ["/v1/home", "/v1/recipes/gallery"])
+        try expectEqual(busy.sent.map(\.path), [Home.path, "/v1/recipes/gallery"])
     }),
     Test("the screenshots: the Overview with no taf, listing tafs cloud's recipes", awaiting: { @MainActor in
         let strings = URL(fileURLWithPath: ".shared/app/strings")

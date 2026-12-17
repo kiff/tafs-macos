@@ -70,7 +70,7 @@ let overviewHomeTests: [Test] = [
     Test("the list is read as tafs cloud sends it, with its own counts and words", awaiting: {
         let (client, transport) = cloud([(200, homePage)])
         let page = try await client.home()
-        try expectEqual(transport.sent[0].method + " " + transport.sent[0].path, "GET /v1/home")
+        try expectEqual(transport.sent[0].method + " " + transport.sent[0].path, "GET " + Home.path)
         try expectEqual(transport.sent[0].headers["Accept-Language"], "fr")
         try expectEqual(page.headline, "1 taf working.")
         try expectEqual(page.needsYouCount, 2)
@@ -292,7 +292,7 @@ let overviewHomeTests: [Test] = [
         defer { defaults.removePersistentDomain(forName: name) }
         let (client, transport) = cloud([(200, homePage)])
         let read = try await client.homeRead()
-        try expectEqual(transport.sent.map(\.path), ["/v1/home"])
+        try expectEqual(transport.sent.map(\.path), [Home.path])
         try expectEqual(read.page, try AccountClient.decoder.decode(Home.Page.self, from: Data(homePage.utf8)))
         RememberedHome.remember(read.body, tenant: "t1", in: defaults)
         try expectEqual(RememberedHome.shown(tenant: "t1", in: defaults)?.tafs, read.page.tafs)

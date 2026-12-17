@@ -46,6 +46,8 @@ final class NeedsYouModel: ObservableObject {
     @Published private(set) var repliesWaiting: [ReplyWaiting] = []
     /// The saved sign-ins that need the owner, as Home lists them (`sign_ins`), less those put off here just now.
     @Published private(set) var signIns: [SignInNeed] = []
+    /// Apps whose sign-in ended, for a taf this person manages, as Home lists them (`reconnects`).
+    @Published private(set) var reconnects: [Reconnect] = []
     /// Asks planque for a cloud connection's live sign-in view, signed by this Mac's device key; nil where it can't.
     var siteSignIn: ((String) async throws -> SiteSignInView)?
     /// The sign-in view open now, and a sign-in item's line when its button didn't go through.
@@ -169,6 +171,7 @@ final class NeedsYouModel: ObservableObject {
         coachWaitingClear = page.coachWaitingClear
         repliesWaiting = page.repliesWaiting
         signIns = page.signIns
+        reconnects = page.reconnects
         // How the mascot moves, for every screen: nil keeps the last value read.
         if let motion = page.mascotMotion { ServedLook.motion = motion }
         homeCount = page.needsYouCount
@@ -682,6 +685,8 @@ struct NeedsYouView: View {
     var backToChat: (HeldContinue.AskingChat) -> Void = { _ in }
     /// Open on a taf's question: the taf, on the chat its run waits in.
     var openReply: (ReplyWaiting) -> Void = { _ in }
+    /// Connect apps, where an app whose sign-in ended signs in again (a reconnect's Sign in again).
+    var openConnect: () -> Void = {}
     /// What follows chats set aside: Coach leaves them, and the lists are read again.
     var setAsideDone: (Set<String>) async -> Void = { _ in }
     /// Alerts on this Mac: in a `PUSH=1` build, `AlertsCard` offers them while they're off.
@@ -714,7 +719,12 @@ struct NeedsYouView: View {
                     ForEach(model.repliesWaiting) { ReplyWaitingCard(waiting: $0, open: openReply) }
                 }
                 // A saved sign-in that needs the owner: soon, or stopped and holding a run (browser batch 2).
-                ForEach(model.signIns) { SignInNeedCard(model: model, need: $0, reread: answered) }
+                Group {
+                    ForEach(model.signIns) { SignInNeedCard(model: model, need: $0, reread: answered) }
+                    // An app a taf uses whose sign-in ended (the brief's "Sign in again"), in tafs cloud's words: its row
+                    // opens Connect apps, where that app signs in again, as on the iPhone and Android.
+                    ForEach(model.reconnects) { ReconnectCard(reconnect: $0, open: openConnect) }
+                }
                 // A money call whose outcome KIFF can't prove: the owner says whether it happened.
                 ForEach(model.unproven) { happened($0) }
                 switch model.state {
@@ -723,7 +733,8 @@ struct NeedsYouView: View {
                 case .unread(let why):
                     Text(words.line("needs_you.request_not_read", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
                 case .loaded(let calls) where calls.isEmpty && knocked.isEmpty && model.heldUnread == 0:
-                    if model.unproven.isEmpty, model.steps.isEmpty, model.coachWaiting().isEmpty, model.repliesWaiting.isEmpty, model.signIns.isEmpty { nothing }
+                    if model.unproven.isEmpty, model.steps.isEmpty, model.coachWaiting().isEmpty, model.repliesWaiting.isEmpty, model.signIns.isEmpty,
+                       model.reconnects.isEmpty { nothing }
                 case .loaded(let calls):
                     ForEach(calls) { card($0) }
                     // Held calls this Mac couldn't read: how many, and that none goes ahead without the owner.
@@ -1276,6 +1287,26 @@ struct AlertsCard: View {
 /// A saved sign-in that needs the owner (browser batch 2, frames 2a and 2b), every word tafs cloud's: soon, edged in amber,
 /// with Later; or stopped, edged in red, its run waiting before it starts, with Skip this run. Sign in again opens planque's
 /// live view; Why? says how tafs knows.
+/// An app a taf uses whose sign-in ended, on Needs you (`reconnects`): tafs cloud's title and line, and its Sign in again,
+/// which opens Connect apps, where that app's row signs in again.
+struct ReconnectCard: View {
+    let reconnect: Reconnect
+    let open: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(verbatim: HeldArguments.visible(reconnect.title)).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: HeldArguments.visible(reconnect.line)).font(.system(size: 14)).foregroundColor(Theme.soft)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(HeldArguments.visible(reconnect.signIn), action: open).buttonStyle(PrimaryButtonStyle()).fixedSize()
+                .accessibilityIdentifier("needs-you.reconnect." + reconnect.id)
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 14).stroke(Theme.amber.opacity(0.45)))
+    }
+}
+
 struct SignInNeedCard: View {
     @Environment(\.words) private var words
     @ObservedObject var model: NeedsYouModel
