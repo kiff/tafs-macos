@@ -8,9 +8,6 @@ import Foundation
 /// behind `PasskeyAuthenticator`.
 ///
 /// Core builds on Linux, so hashing is passed in (`sha256`): the app gives CryptoKit's.
-/// Switches the Mac's code reads, each always on once its route shipped.
-enum Features {}
-
 enum Passkeys {
     /// The relying party: KIFF.
     static let rpID = "kiff.dev"

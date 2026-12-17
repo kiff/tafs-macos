@@ -78,7 +78,7 @@ private func model(_ answers: [(Int, String)], store: MemoryStore, key: PairingK
     let device = HardwareKey()
     let model = SignInModel(client: KIFFClient(transport: transport), key: device, approval: .passkey, sessions: SessionStore(store: store),
                             deviceName: "A Mac", sleep: { _ in }, open: { _ in }, now: { Date(timeIntervalSince1970: 1_794_679_200) },
-                            securityKey: PairingSecurityKey(words: words, authenticator: key, readTries: { 8 }, proving: true), onboarding: false)
+                            securityKey: PairingSecurityKey(words: words, authenticator: key, readTries: { 8 }), onboarding: false)
     return (model, transport, device)
 }
 
@@ -168,7 +168,7 @@ let pairingKeyScreenTests: [Test] = [
         let transport = CannedTransport([(200, paired)])
         let model = SignInModel(client: KIFFClient(transport: transport), key: HardwareKey(), approval: .passkey, sessions: SessionStore(store: store),
                                 deviceName: "A Mac", sleep: { _ in }, open: { _ in },
-                                securityKey: PairingSecurityKey(words: words, authenticator: missing, readTries: { 8 }, proving: true), onboarding: false)
+                                securityKey: PairingSecurityKey(words: words, authenticator: missing, readTries: { 8 }), onboarding: false)
         let pairing = Task { await model.pair() }
         let pin = try await sheet(model)
         let field = NSSecureTextField()
@@ -206,7 +206,7 @@ let pairingKeyScreenTests: [Test] = [
     Test("a second ask closes the PIN sheet already up: both asks resume, the first as cancelled", awaiting: { @MainActor in
         let key = PairingKey()
         let (model, _, _) = model([], store: MemoryStore(), key: key)
-        let security = PairingSecurityKey(words: words, authenticator: key, readTries: { 8 }, proving: true)
+        let security = PairingSecurityKey(words: words, authenticator: key, readTries: { 8 })
         let first = Task { try await model.askKey(security) { _ in throw Failure(description: "the first sheet is never answered") } }
         let firstSheet = try await sheet(model)
         let second = Task { try await model.askKey(security) { _ in throw Failure(description: "the second sheet is never answered") } }
@@ -227,7 +227,7 @@ let pairingKeyScreenTests: [Test] = [
         let transport = CannedTransport([(200, paired)])
         let model = SignInModel(client: KIFFClient(transport: transport), key: HardwareKey(), approval: .passkey, sessions: SessionStore(store: store),
                                 deviceName: "A Mac", sleep: { _ in }, open: { _ in },
-                                securityKey: PairingSecurityKey(words: words, authenticator: key, readTries: { 8 }, proving: true), onboarding: false)
+                                securityKey: PairingSecurityKey(words: words, authenticator: key, readTries: { 8 }), onboarding: false)
         let pairing = Task { await model.pair() }
         let pin = try await sheet(model)
         store.refuseKey = true

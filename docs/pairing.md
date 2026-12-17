@@ -106,8 +106,8 @@ pairing; a key not touched or declined pairs this Mac with no credential, and it
   (`PairingPayload.checkedKeyDER`), so the code covers the key the phone registers. It's tested on
   the phones' vector: `H6SJNU` for the public keys of private keys 1 and 2, `LTJFF6` for the first
   alone.
-- **The creation proof is on** (`Features.macPairingPasskeyProof`): KIFF checks it, and requires
-  it on a passkey computer's claim from 1 Dec 2026. The credential's challenge holds the pairing's
+- **The creation proof:** KIFF checks it, and requires it on a passkey computer's claim since
+  1 Dec 2026. The credential's challenge holds the pairing's
   nonce and device key, so each code asks the key again, and the claim adds
   `credential_proof {client_data_json, attestation_object}`, each base64url: the client data this
   app wrote, and attestation `none` with an empty `attStmt`. A claim with no credential carries no
