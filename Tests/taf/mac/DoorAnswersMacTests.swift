@@ -21,9 +21,9 @@ let tafDoorAnswersMacTests: [Test] = [
         try expectEqual(signed.count, 1)
         try expectEqual(signed.first?.0, .doorAnswers(taf: "taf-1", door: "door_e", body: Data(#"{"proven_senders":true}"#.utf8)))
         try expectEqual(signed.first?.1, "Let this taf answer anyone whose address is proven")
-        try expectEqual(model.doors.first?.provenSenders, true, "the switch shows tafs cloud's answer")
+        try expect(model.doors.first?.provenSenders == true, "the switch shows tafs cloud's answer")
         await model.setAnswers(off, replies: false, on: false, prompt: "x")
-        try expectEqual(signed.count, 1, "off is never signed")
+        try expect(signed.count == 1, "off is never signed")
         let last = transport.sent.last
         try expectEqual(last?.method, "PATCH")
         try expectEqual(String(decoding: last?.body ?? Data(), as: UTF8.self), #"{"proven_senders":false}"#)
@@ -34,7 +34,7 @@ let tafDoorAnswersMacTests: [Test] = [
         let off = keyless.doors[0]
         let before = transport.sent.count
         await keyless.setAnswers(off, replies: true, on: true, prompt: "x")
-        try expectEqual(transport.sent.count, before, "nothing sent without a key")
+        try expect(transport.sent.count == before, "nothing sent without a key")
         try expectEqual(keyless.doors.first?.replies, "ask")
         try expect(keyless.error != nil, "it says to approve on another device")
 
@@ -48,7 +48,7 @@ let tafDoorAnswersMacTests: [Test] = [
         closed.signWithKey = { _, _ in throw CancellationError() }
         let count = sent.sent.count
         await closed.setAnswers(closed.doors[0], replies: false, on: true, prompt: "x")
-        try expectEqual(sent.sent.count, count, "a closed sheet sends nothing")
+        try expect(sent.sent.count == count, "a closed sheet sends nothing")
         try expectEqual(closed.doors.first?.provenSenders, false)
     }),
 ]
