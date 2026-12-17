@@ -196,6 +196,28 @@ enum Thread {
         /// An app event card's dial version and stop (`version`, `trigger`), with its taf (`taf_id`, read as `doorTaf`).
         var eventVersion: Int? = nil
         var eventTrigger: String? = nil
+        /// A proposed phone line's card (`phone_line`), tafs cloud's own: its words and where it opens, as the iPad's
+        /// `SetupComponent.phoneLine` and Android's. Nil for another kind, or when its title or line isn't whole: no card then,
+        /// never one in the app's own words.
+        var phoneLine: PhoneLine? = nil
+
+        /// tafs cloud's phone-line card. `taf` is the taf whose Setup › Starts when its button opens, read only from a route
+        /// this app knows (`taf/{taf}/setup/starts-when`); none once the line was claimed or the offer lapsed, or for a route
+        /// of another shape, so no button then.
+        struct PhoneLine: Equatable {
+            let title: String
+            let line: String
+            var open: String?
+            var taf: String?
+
+            /// The taf a route names, when it's the doors step's route (app/routes.json): one id, nothing after it.
+            static func taf(route: String?) -> String? {
+                guard let route = route?.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
+                let parts = route.split(separator: "/", omittingEmptySubsequences: false)
+                guard parts.count == 4, parts[0] == "taf", !parts[1].isEmpty, parts[2] == "setup", parts[3] == "starts-when" else { return nil }
+                return String(parts[1])
+            }
+        }
 
         /// tafs cloud's mark on an approval (`signs`), read leniently as the iPad's
         /// `SetupComponent.Signs`: a field of another shape is none, never the card unread.
@@ -337,7 +359,7 @@ enum Thread {
         static let drawnAsChoice: Set<String> = ["confirm", "ask_owner", "result"]
         /// Every kind this app knows, whether or not a given card of it draws. Any other is a card a newer tafs draws.
         static let known: Set<String> = ["steps", "notice", "confirm", "questions", "approval", "sign_in", "result", "knob",
-                                         "drive", "door", "app_event", "ask_coach", "ask_owner"]
+                                         "drive", "door", "app_event", "ask_coach", "ask_owner", "phone_line"]
         /// A card of a kind this app doesn't know, still unanswered: it says to open it on another device or update the app,
         /// as the iPad's `SetupComponent.Kind.other` and Android's unknown card do, never left out in silence.
         var isOtherKind: Bool { !type.isEmpty && !Self.known.contains(type) && answerState == nil && answered == nil }
@@ -494,12 +516,13 @@ enum Thread {
         /// A card item is `{key, session, answer?, component: {…}}`: what the agent showed is
         /// under `component`, what tafs cloud keeps about it beside it.
         enum CardKeys: String, CodingKey { case key, session, answer, component, at }
-        enum ComponentKeys: String, CodingKey { case id, type, title, text, options, waits, steps, line, tone, taf, tools, connection, service, note, yes, no, questions, wider, grant, draft, signs, agrees, rules, version, trigger, expires, tafID = "taf_id", draftID = "draft_id" }
+        enum ComponentKeys: String, CodingKey { case id, type, title, text, options, waits, steps, line, tone, taf, tools, connection, service, note, yes, no, questions, wider, grant, draft, signs, agrees, rules, version, trigger, expires, route, words, tafID = "taf_id", draftID = "draft_id" }
         enum PlanKeys: String, CodingKey { case label, status }
         enum TafKeys: String, CodingKey { case name, agent, improves, note }
         enum OutcomeKeys: String, CodingKey { case tafID = "taf_id", version, failed, planNeeded = "plan_needed" }
         enum ConnectionKeys: String, CodingKey { case done, words }
         enum WiderKeys: String, CodingKey { case words }
+        enum PhoneLineKeys: String, CodingKey { case title, line, open }
         enum SignsKeys: String, CodingKey { case card, words, takes }
         enum WorkKeys: String, CodingKey { case ms, steps }
         enum WorkStepKeys: String, CodingKey { case words, failed, error, why, notMade = "not_made" }
@@ -683,6 +706,16 @@ enum Thread {
                     }
                     // The settled answer, as the iPad's `CardAnswer.answer`: text, or none.
                     made.expires = text(.expires).flatMap(Thread.time)
+                    // tafs cloud's phone-line card, as the iPad's: each word read apart, without direction characters.
+                    if made.type == "phone_line", let said = try? shown.nestedContainer(keyedBy: PhoneLineKeys.self, forKey: .words) {
+                        func word(_ key: PhoneLineKeys) -> String? {
+                            ((try? said.decodeIfPresent(String.self, forKey: key)) ?? nil)
+                                .map { Record.visible($0).trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
+                        }
+                        if let title = word(.title), let line = word(.line) {
+                            made.phoneLine = Card.PhoneLine(title: title, line: line, open: word(.open), taf: Card.PhoneLine.taf(route: text(.route)))
+                        }
+                    }
                     made.stored = ((try? answer?.decodeIfPresent(String.self, forKey: .answer)) ?? nil)
                         .flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0.trimmingCharacters(in: .whitespaces) }
                     items.append(.card(made, position: position))

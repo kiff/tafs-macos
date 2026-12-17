@@ -369,6 +369,11 @@ struct SignedInView: View {
                   openUsage: { panel.close(); selection = .usage }, mayUseCoach: mayUseCoach, start: coachStart, close: closeCoach,
                   timeZone: accountModel.me?.timeZone, fullScreen: $panel.full, tafs: overview.tafs,
                   managesTaf: { id in overview.tafs.first { $0.tafID == id }.map { Access.manages(access[$0.id]) } ?? false },
+                  openTafSetup: { id in
+                      guard let taf = overview.tafs.first(where: { $0.tafID == id }) else { return }
+                      panel.close()
+                      open(taf, on: .setup)
+                  },
                   versions: versionsModel, tafPages: installingPages, dictation: dictation,
                   hints: Dictating.hints(tafs: overview.tafs.map(\.name)))
         .overlay(alignment: .top) { moreNeedYouPill }

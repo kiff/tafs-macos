@@ -1642,6 +1642,8 @@ struct CoachView: View {
     var tafs: [Home.Taf] = []
     /// Whether this person manages a taf, by its tafs cloud id: a drafted door's Approve is drawn only then.
     var managesTaf: (String) -> Bool = { _ in false }
+    /// Opens a taf's Setup › Starts when, by its tafs cloud id: a phone line card's button. Nil draws it without one.
+    var openTafSetup: ((String) -> Void)? = nil
     /// A taf's versions, by its tafs cloud id, for a new version's See version; nil opens none.
     var versions: ((String) -> TafPagesModel?)? = nil
     /// A taf's page, by its tafs cloud id, that installs versions with this Mac's key: a dial draft's Make it live. Nil
@@ -2570,6 +2572,12 @@ struct CoachView: View {
             DriveAsk(card: card, state: model.drive(card))
         } else if card.drawsAsChoice {
             choice(card)
+        } else if let line = card.phoneLine {
+            PhoneLineCard(line: line, answered: card.answered, open: line.taf.flatMap { (taf: String) -> (() -> Void)? in
+                // The route's own gate (`needs: manages`): its button only for whoever manages the taf.
+                guard managesTaf(taf), let open = openTafSetup else { return nil }
+                return { open(taf) }
+            })
         } else if card.isOtherKind {
             // A kind a newer tafs draws: said, with nothing to answer here (the iPad's `OtherDeviceCard`).
             VStack(alignment: .leading, spacing: 4) {

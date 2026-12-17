@@ -108,6 +108,43 @@ let coachThreadTests: [Test] = [
         var other = Knob(version: 3); other.pending = Knob.Pending(version: 5, changes: 1)
         try expect(Knob.draftState(other, version: 4) == .replaced, "a newer draft replaced it")
     },
+    Test("Coach's proposed phone line reads as tafs cloud's card: its words, and the taf whose Setup its button opens, as the iPad's and Android's") {
+        let card = { (component: String, answer: String) -> Thread.Card? in
+            let p = try JSONDecoder().decode(Thread.Page.self, from: Data(#"{"working":false,"items":[{"type":"card","card":{"key":"s1#p","session":"s1",\#(answer)"component":\#(component)}}]}"#.utf8))
+            for item in p.items { if case .card(let c, _) = item { return c } }
+            return nil
+        }
+        let served = #"{"type":"phone_line","id":"phone-line-taf1","taf":{"id":"taf1","name":"Leads"},"last4":"4321","credits":30,"expires":"2026-12-18T10:00:00Z","route":"taf/taf1/setup/starts-when","words":{"title":"A phone line for Leads","line":"A local number, 30 credits a month.","open":"Set it up"}}"#
+        let waiting = try card(served, "")
+        try expect(waiting?.phoneLine == Thread.Card.PhoneLine(title: "A phone line for Leads", line: "A local number, 30 credits a month.", open: "Set it up", taf: "taf1"),
+                   "its words and its taf, read from the route")
+        try expect(waiting?.isOtherKind == false, "a kind this app knows, so never \"open it elsewhere\"")
+        try expect(waiting?.drawsAsChoice != true, "drawn as its own card, never as a choice")
+        let claimed = try card(served.replacingOccurrences(of: #""route":"taf/taf1/setup/starts-when","#, with: ""),
+                               #""answer":{"state":"answered","words":"Line claimed"},"#)
+        try expect(claimed?.phoneLine?.taf == nil, "answered, tafs cloud sends no route: no button")
+        try expect(claimed?.answered == "Line claimed", "tafs cloud's words for what came of it")
+        for drop in [#""title":"A phone line for Leads","#, #","line":"A local number, 30 credits a month.""#] {
+            let c = try card(served.replacingOccurrences(of: drop, with: ""), "")
+            try expect(c != nil && c?.phoneLine == nil, "words that aren't whole draw no card, and the thread still reads")
+        }
+        try expect(try card(served.replacingOccurrences(of: "A phone line for Leads", with: "  "), "")?.phoneLine == nil, "a blank title is none")
+        try expect(try card(served.replacingOccurrences(of: #""words":{"#, with: #""words":"A line","x":{"#), "")?.phoneLine == nil,
+                   "words of another shape are none")
+        try expect(try card(#"{"type":"notice","id":"n","text":"Hi","words":{"title":"T","line":"L"}}"#, "")?.phoneLine == nil, "another kind is no phone line")
+        let bidi = String(Character(Unicode.Scalar(UInt32(0x202E))!))
+        try expect(try card(served.replacingOccurrences(of: "A phone line for Leads", with: "A phone line" + bidi + " for Leads"), "")?.phoneLine?.title == "A phone line for Leads",
+                   "no direction character")
+    },
+    Test("a phone line's button opens only the doors step's route, one taf id and nothing after it") {
+        typealias P = Thread.Card.PhoneLine
+        try expect(P.taf(route: "taf/taf1/setup/starts-when") == "taf1")
+        try expect(P.taf(route: " taf/taf1/setup/starts-when\n") == "taf1", "spaces around it")
+        for other in ["taf/taf1/setup", "taf/taf1/setup/starts-when/x", "taf//setup/starts-when", "tafs/taf1/setup/starts-when",
+                      "taf/taf1/card", "https://example.com/taf/taf1/setup/starts-when", "", nil] as [String?] {
+            try expect(P.taf(route: other) == nil, "\(other ?? "nil") opens nothing")
+        }
+    },
     Test("a card of a kind this app doesn't know is never drawn as a choice; unanswered, it says to open it elsewhere, as the iPad's and Android's") {
         let card = { (component: String, answer: String) -> Thread.Card? in
             let p = try JSONDecoder().decode(Thread.Page.self, from: Data(#"{"working":false,"items":[{"type":"card","card":{"key":"s1#c","session":"s1",\#(answer)"component":\#(component)}}]}"#.utf8))
@@ -118,7 +155,7 @@ let coachThreadTests: [Test] = [
             let c = try card(#"{"type":"\#(kind)","id":"c","title":"Get this number","text":"Words of a card"}"#, "")
             try expect(c?.drawsAsChoice != true, "\(kind) is never drawn as a choice")
         }
-        for kind in ["phone_line", "hologram"] {
+        for kind in ["taf_newer_thing", "hologram"] {
             let open = try card(#"{"type":"\#(kind)","id":"c","title":"Get this number"}"#, "")
             try expect(open?.isOtherKind == true, "\(kind), unanswered, says to open it on another device")
             let done = try card(#"{"type":"\#(kind)","id":"c","title":"Get this number"}"#, #""answer":{"state":"answered","words":"Yes"},"#)
