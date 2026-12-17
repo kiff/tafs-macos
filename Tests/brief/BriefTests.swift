@@ -92,6 +92,18 @@ let briefTests: [Test] = [
         try expectEqual(Brief.destination(of: Brief.Decision(id: "hold:", question: "Q", answers: [], ref: Brief.Ref(kind: "hold", id: ""))), .needsYou)
         try expectEqual(Brief.destination(of: Brief.Decision(id: "p", question: "Q", answers: [], ref: Brief.Ref(kind: "proposal", id: "p_1"))), .needsYou)
     },
+    Test("a failing check opens its taf, from tafs cloud's id for it, as the iPad's; without one, Needs you") {
+        func decision(_ kind: String, id: String = "", taf: String = "") -> Brief.Decision {
+            Brief.Decision(id: "d", question: "Q", answers: [], ref: Brief.Ref(kind: kind, id: id, taf: taf))
+        }
+        try expectEqual(Brief.destination(of: decision("check", id: "chk_1", taf: "taf-a")), .taf("taf-a"))
+        try expectEqual(Brief.destination(of: decision("check", taf: "taf-a")), .taf("taf-a"))
+        try expectEqual(Brief.destination(of: decision("check", id: "chk_1")), .needsYou)
+        // A reconnect still opens Needs you, until where it lands is settled.
+        try expectEqual(Brief.destination(of: decision("connection", id: "outlook", taf: "taf-a")), .needsYou)
+        let src = try String(contentsOfFile: "Sources/App/brief/BriefView.swift", encoding: .utf8)
+        try expect(src.contains("answer: { answer(decision) }"), "the card's answer goes through the destination")
+    },
     Test("Needs you beyond the brief is matched item by item, never by number") {
         let brief: Brief = try decoded(briefAnswer)
         // The brief shows h_1 and ho_9; h_2 isn't shown though the counts are equal.

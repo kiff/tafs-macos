@@ -18,11 +18,24 @@ struct BriefScreen<NeedsYouList: View>: View {
     var zone: String?
     /// Starts the next move with Coach; nil when this person may not use Coach.
     var startNextMove: ((String) -> Void)?
+    /// A taf's page, for a decision that's answered there (a failing check's "Open the taf", as the iPad's); nil shows
+    /// Needs you, as for every other decision.
+    var openTaf: ((Home.Taf) -> Void)?
     /// Needs you shown in the brief's place, opened from it.
     @State private var showingList = false
     @State private var log: LogShown?
 
     struct LogShown: Identifiable { let mission: String; let title: String; var id: String { mission } }
+
+    /// Where a decision's answer opens: a failing check opens its taf, from tafs cloud's id for it (`ref.taf`), as on the
+    /// iPhone and iPad; anything else, or a taf this Mac doesn't list, opens Needs you. Nothing is answered from here.
+    private func answer(_ decision: Brief.Decision) {
+        if case .taf(let id) = Brief.destination(of: decision), let openTaf, let taf = tafs.first(where: { $0.tafID == id }) {
+            openTaf(taf)
+        } else {
+            showingList = true
+        }
+    }
 
     var body: some View {
         if let brief = model.brief, !showingList {
@@ -90,7 +103,7 @@ struct BriefScreen<NeedsYouList: View>: View {
             Eyebrow(text: brief.words.decisions)
             ForEach(open) { decision in
                 DecisionCard(decision: decision, words: brief.words, taf: tafs.first { $0.tafID == decision.ref.taf },
-                             answer: { showingList = true }, later: { Task { await model.later(decision) } })
+                             answer: { answer(decision) }, later: { Task { await model.later(decision) } })
             }
             if let more = brief.more { Text(verbatim: more.words).font(.system(size: 13)).foregroundColor(Theme.soft) }
             if let why = model.laterRefused { Text(verbatim: why).font(.system(size: 13)).foregroundColor(Theme.no) }
