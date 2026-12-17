@@ -85,7 +85,8 @@ let tafVersionInstallMacTests: [Test] = [
         try expectEqual(live.method, "POST")
         try expectEqual(live.headers[Passkeys.headerName], "assertion-1")
         try expectEqual(live.body, Data())
-        try expectEqual(i.refreshed, 0)
+        // Every install reads the tafs again (its next run may have moved), not only one that brought a Card.
+        try expectEqual(i.refreshed, 1)
         // The key's sheet closed: nothing goes live, the switch is cancelled and nothing said.
         let closed = Install(cloud: [(200, switching(nil)), (200, #"{"cancelled":true}"#), (200, versions)], sign: CancellationError())
         let again = try await closed.version()
