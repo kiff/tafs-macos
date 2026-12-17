@@ -17,17 +17,18 @@ let approvalsHeldMovesTests: [Test] = [
     Test("a money call KIFF couldn't read says so, with no figure") {
         try expect(try held(#"{"read":false}"#).moves == HeldCall.Moves(read: false, text: nil))
     },
-    Test("moves of another shape is none, and the hold still reads") {
+    Test("moves sent in another shape is couldn't read, never a figure worked out here, and the hold still reads") {
         for bad in [#""€20""#, #"{"read":"true","minor":2000,"currency":"EUR","scale":2,"text":"€20.00"}"#,
                     #"{"read":true,"minor":2000,"currency":"eur","scale":2,"text":"€20.00"}"#,
                     #"{"read":true,"minor":-5,"currency":"EUR","scale":2,"text":"€20.00"}"#,
                     #"{"read":true,"minor":2000,"currency":"EUR","scale":2,"text":"  "}"#,
                     #"{"read":true,"minor":2000,"currency":"EUR","text":"€20.00"}"#] {
             let call = try held(bad)
-            try expect(call.moves == nil, bad)
+            try expect(call.moves == HeldCall.Moves(read: false, text: nil), "fails closed: " + bad)
             try expect(call.id == "ce_7", "the hold reads")
         }
         try expect(try held(nil).moves == nil, "an older KIFF: as before")
+        try expect(try held("null").moves == nil, "JSON null is no moves")
     },
     Test("KIFF's text loses direction characters before it's drawn") {
         try expect(try held(#"{"read":true,"minor":2000,"currency":"EUR","scale":2,"text":"\u202e€20.00"}"#).moves?.text == "€20.00")

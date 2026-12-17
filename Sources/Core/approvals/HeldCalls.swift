@@ -232,7 +232,8 @@ struct HeldCall: Decodable, Identifiable, Equatable {
             amount = nil
         }
         // KIFF's own `moves`, read strictly: `read: true` only with a whole, non-negative `minor` and `scale`, a three-letter
-        // upper-case `currency` and non-blank `text`; `read: false` as is; anything else is none, never the hold.
+        // upper-case `currency` and non-blank `text`; `read: false` as is. Failing closed: a `moves` sent in any other shape
+        // is "couldn't read", never the figure worked out from `parameters`, and never fails the hold. JSON null is none.
         struct RawMoves: Decodable {
             let read: Bool; let minor: Int64?; let scale: Int?; let currency: String?; let text: String?
         }
@@ -244,8 +245,10 @@ struct HeldCall: Decodable, Identifiable, Equatable {
                       let text = raw.text.map({ CallNames.visible($0).trimmingCharacters(in: .whitespacesAndNewlines) }), !text.isEmpty {
                 moves = Moves(read: true, text: text)
             } else {
-                moves = nil
+                moves = Moves(read: false, text: nil)
             }
+        } else if sent(.moves) {
+            moves = Moves(read: false, text: nil)
         } else {
             moves = nil
         }
