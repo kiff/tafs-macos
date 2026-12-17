@@ -159,8 +159,11 @@ extension AccountClient {
         var retires: [Retired]?
         /// The held call it was made from ("Allow this from now on"), as KIFF keeps it.
         var fromHold: String?
+        /// What its owner reads, by category (`lines`, cloud#733): drawn in place of the Cards' lines when it holds any.
+        var mayDo: MayDoLines?
         enum CodingKeys: String, CodingKey {
             case id, status, version, cards, label, retires, agentID = "agent_id", noTools = "no_tools", fromHold = "from_hold"
+            case mayDo = "lines"
         }
 
         /// A Card the version doesn't have: confirming removes it. `current` is what it allows now.

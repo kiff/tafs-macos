@@ -211,9 +211,15 @@ struct ApprovalDraft: View {
             // With the person's picks, KIFF's preview of the draft: its "You said…" lines are what's drawn, and signed.
             let picksKey = CoachModel.kindPicksKey(draft.id, version: draft.version)
             let shown = model.kindPreviews[picksKey] ?? draft
-            ForEach(Array(shown.lines(words).enumerated()), id: \.offset) { _, line in
-                Text(verbatim: line).font(.system(size: 12, design: .monospaced)).foregroundColor(next ? Theme.dim : Theme.ink)
-                    .fixedSize(horizontal: false, vertical: true)
+            // KIFF's lines by category when what's signed carries them (design/card-lines-apple-mockup), else its Cards'
+            // lines. Only `shown`'s: with picks, the preview is what's signed, never the un-picked draft's groups.
+            if let mayDo = shown.mayDo, !mayDo.isEmpty {
+                MayDoLinesView(lines: mayDo).opacity(next ? 0.6 : 1)
+            } else {
+                ForEach(Array(shown.lines(words).enumerated()), id: \.offset) { _, line in
+                    Text(verbatim: line).font(.system(size: 12, design: .monospaced)).foregroundColor(next ? Theme.dim : Theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             // What it may do, by kind, as KIFF classes each tool (design/coach-tool-kinds.md §2), as the iPad's.
             ToolKindsSection(rows: ToolKinds.rows(draft.cards ?? [], picks: model.kindPicks[picksKey] ?? [:],
