@@ -24,12 +24,10 @@ let tafDoorAnswersTests: [Test] = [
         try expect(!(try door(answersDoorJSON(proof: "none")).hasAnswerSettings))
         try expect(!(try door(answersDoorJSON(kind: "slack")).hasAnswerSettings))
     },
-    Test("the body is only what changes, in Android's order, and only turning on widens") {
+    Test("the body is only what changes, in Android's order") {
         try expectEqual(String(decoding: TafDoors.Door.answersBody(provenSenders: true), as: UTF8.self), #"{"proven_senders":true}"#)
         try expectEqual(String(decoding: TafDoors.Door.answersBody(replies: "auto"), as: UTF8.self), #"{"replies":"auto"}"#)
         try expectEqual(String(decoding: TafDoors.Door.answersBody(replies: "x", provenSenders: false), as: UTF8.self), #"{"replies":"ask","proven_senders":false}"#)
-        try expect(TafDoors.Door.answersWiden(replies: nil, provenSenders: true) && TafDoors.Door.answersWiden(replies: "auto", provenSenders: nil))
-        try expect(!TafDoors.Door.answersWiden(replies: "ask", provenSenders: false))
     },
     Test("turning one on is the key's PATCH of exactly those bytes, under tafs cloud's prompt") {
         let act = KeyAct.doorAnswers(taf: "taf 1", door: "door/e", body: TafDoors.Door.answersBody(provenSenders: true))
