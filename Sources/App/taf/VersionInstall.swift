@@ -62,8 +62,10 @@ extension TafPagesModel {
             makeLive: { try await cloud.makeLive(of: taf, version: v.n, assertion: $0) })
         await loadVersions()
         switch done {
-        case .live(let begun):
-            if begun.switching.draft != nil { await refreshTafs?() }
+        case .live:
+            // Every install changes what the taf is (its Card, or when it runs): the tafs are read again, so the sidebar and
+            // the Overview show its new next run and state at once, not only after a version that brought a Card.
+            await refreshTafs?()
             // Coach's held install of this version, if any, is answered too, so it never stays in Needs you.
             await installedVersion?(taf, v.n)
         case .read, .closed:
