@@ -1295,11 +1295,11 @@ struct ReconnectCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(verbatim: reconnect.title).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
+            Text(verbatim: HeldArguments.visible(reconnect.title)).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
-            Text(verbatim: reconnect.line).font(.system(size: 14)).foregroundColor(Theme.soft)
+            Text(verbatim: HeldArguments.visible(reconnect.line)).font(.system(size: 14)).foregroundColor(Theme.soft)
                 .fixedSize(horizontal: false, vertical: true)
-            Button(reconnect.signIn, action: open).buttonStyle(PrimaryButtonStyle()).fixedSize()
+            Button(HeldArguments.visible(reconnect.signIn), action: open).buttonStyle(PrimaryButtonStyle()).fixedSize()
                 .accessibilityIdentifier("needs-you.reconnect." + reconnect.id)
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading)

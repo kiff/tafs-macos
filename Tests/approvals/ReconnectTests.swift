@@ -34,6 +34,7 @@ let approvalsReconnectTests: [Test] = [
         let noEntry = one.replacingOccurrences(of: #""entry":"microsoft-outlook","#, with: "")
         try expect(try listed([noEntry]).first?.entry == nil, "no entry")
         try expectEqual(try listed([]).count, 0)
+        try expect(try listed([one, one]).count == 1, "one connection, one row")
     },
     Test("Home asks for them, and Needs you draws them and counts them before saying nothing waits") {
         try expectEqual(Home.path, "/v1/home?can=reconnect")

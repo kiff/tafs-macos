@@ -47,8 +47,11 @@ struct Reconnect: Decodable, Equatable, Identifiable {
     }
 
     /// Home's reconnects, each read on its own.
+    /// Each once, by its id (the first served), so one connection is never two rows.
     static func listed<K: CodingKey>(_ c: KeyedDecodingContainer<K>, _ key: K) -> [Reconnect] {
-        (((try? c.decodeIfPresent([LenientReconnect].self, forKey: key)) ?? nil) ?? []).compactMap(\.item)
+        var seen = Set<String>()
+        return (((try? c.decodeIfPresent([LenientReconnect].self, forKey: key)) ?? nil) ?? []).compactMap(\.item)
+            .filter { seen.insert($0.id).inserted }
     }
 }
 

@@ -70,7 +70,7 @@ let overviewHomeTests: [Test] = [
     Test("the list is read as tafs cloud sends it, with its own counts and words", awaiting: {
         let (client, transport) = cloud([(200, homePage)])
         let page = try await client.home()
-        try expectEqual(transport.sent[0].method + " " + transport.sent[0].path, "GET /v1/home")
+        try expectEqual(transport.sent[0].method + " " + transport.sent[0].path, "GET " + Home.path)
         try expectEqual(transport.sent[0].headers["Accept-Language"], "fr")
         try expectEqual(page.headline, "1 taf working.")
         try expectEqual(page.needsYouCount, 2)
