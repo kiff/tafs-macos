@@ -24,9 +24,6 @@ enum PictureBound {
     static let mostImages = 64
     private static let options = [kCGImageSourceShouldCache: false] as CFDictionary
 
-    /// The width and height the first image's header declares, or nil when ImageIO reads no header.
-    static func declaredSize(_ data: Data) -> (width: Int, height: Int)? { declaredSizes(data)?.first }
-
     /// Every image's declared width and height, or nil when any header doesn't read, there's none, or there are more
     /// than `mostImages`.
     static func declaredSizes(_ data: Data) -> [(width: Int, height: Int)]? {
