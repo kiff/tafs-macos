@@ -257,6 +257,11 @@ final class DoorsModel: ObservableObject {
         }
     }
 
+    /// One page of the taf's Activity record (`activity/sections/{kind}`): nil where tafs cloud serves no sections yet.
+    func section(_ kind: String, cursor: String?) async throws -> ActivitySection? {
+        try await cloud.activitySection(taf, kind: kind, cursor: cursor)
+    }
+
     func pair(_ door: TafDoors.Door, sender: String, name: String) async {
         let sender = sender.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !sender.isEmpty else { return }

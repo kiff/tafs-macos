@@ -335,7 +335,8 @@ struct TafView: View {
                                doors: manages ? doors : nil, doorsOffered: doorsOffered, manages: manages,
                                askCoach: askCoach, openConnect: openConnect,
                                openSheet: record.map { record in { line in Task { await record.openReceipt(line) } } },
-                               needsYou: needsYou, answersHolds: answersHolds, answered: answered)
+                               needsYou: needsYou, answersHolds: answersHolds, answered: answered,
+                               openChat: { tab = .chat }, myEmail: myEmail)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(record.map { ActivityReceiptHost(model: $0, tafs: tafs, timeZone: timeZone) })
                 cardColumn
