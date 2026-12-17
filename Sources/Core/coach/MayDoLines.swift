@@ -1,8 +1,9 @@
 import Foundation
 
 /// What a draft's owner reads, by category (KIFF's `lines`, design/card-lines.md, cloud#733), as the iPhone's
-/// `AgentDraft.MayDoLines`: each line's group, category and served words. Read leniently: a line with a group KIFF
-/// doesn't name, no category or no words is left out, never the draft. Groups come in the approval's order
+/// `AgentDraft.MayDoLines`: each line's group, category and served words. Read whole or not at all: if one line has a
+/// group KIFF doesn't name, no category or no words, none is kept and the approval draws the Cards' lines, so no
+/// permission is ever left unread; the draft still reads. Groups come in the approval's order
 /// (design/card-lines-apple-mockup).
 extension AccountClient.Draft {
     struct MayDoLines: Decodable, Equatable {
@@ -18,12 +19,14 @@ extension AccountClient.Draft {
                 init(from decoder: Decoder) throws { raw = try? Raw(from: decoder) }
             }
             let all = (try? [Lenient](from: decoder)) ?? []
-            lines = all.compactMap { item in
+            let read: [Line?] = all.map { item in
                 guard let raw = item.raw, let group = raw.group.flatMap(Group.init(rawValue:)),
                       let category = raw.category?.trimmingCharacters(in: .whitespaces), !category.isEmpty,
                       let words = raw.words?.trimmingCharacters(in: .whitespacesAndNewlines), !words.isEmpty else { return nil }
                 return Line(group: group, category: category, words: words)
             }
+            // One line that doesn't read and none are kept: never a list with a permission missing.
+            lines = read.contains { $0 == nil } ? [] : read.compactMap { $0 }
         }
 
         /// The groups that have a line, in the approval's order, each with its lines as served.
