@@ -330,9 +330,9 @@ struct SignedInView: View {
                   unreachable: overview.unreachable, retrying: overview.retrying, balance: accountModel.balance,
                   gallery: overview.gallery, openGallery: { showingGallery = $0 }, openRecipe: { openRecipe = $0 }, newTaf: newTaf, screen: { screen in
             switch screen {
-            // A taf's knocks are answered on its Activity, so its row opens there.
+            // A taf's held replies are answered on its door's page, so its row opens Setup, where its doors are.
             case .needsYou: return AnyView(BriefScreen(model: brief, needsYou: NeedsYouView(model: needsYou, tafs: overview.tafs, answersHolds: accountModel.me?.answersHolds ?? true, managesCards: accountModel.me?.managesCards ?? true, allowIsLive: accountModel.me?.allowIsLive ?? false,
-                                                                                            openKnocks: { open($0, on: .activity) }, answered: { await needsYou.load(); await readTafs() },
+                                                                                            openKnocks: { open($0, on: .setup) }, answered: { await needsYou.load(); await readTafs() },
                                                                                             mayUseCoach: mayUseCoach, openCoach: openCoachWaiting, backToChat: openAskingChat, openReply: openReplyWaiting, openConnect: { self.openTaf = nil; self.selection = .connectApps }, setAsideDone: { coach.setAside(chats: $0); await readTafs() },
                                                                                             alerts: alerts),
                                                        beyond: briefBeyond, tafs: overview.tafs, zone: accountModel.me?.timeZone, startNextMove: mayUseCoach ? startNextMove : nil,
@@ -369,7 +369,7 @@ struct SignedInView: View {
                   openUsage: { panel.close(); selection = .usage }, mayUseCoach: mayUseCoach, start: coachStart, close: closeCoach,
                   timeZone: accountModel.me?.timeZone, fullScreen: $panel.full, tafs: overview.tafs,
                   managesTaf: { id in overview.tafs.first { $0.tafID == id }.map { Access.manages(access[$0.id]) } ?? false },
-                  versions: versionsModel, dictation: dictation,
+                  versions: versionsModel, tafPages: installingPages, dictation: dictation,
                   hints: Dictating.hints(tafs: overview.tafs.map(\.name)))
         .overlay(alignment: .top) { moreNeedYouPill }
     }
@@ -379,6 +379,25 @@ struct SignedInView: View {
     private func openHandedOver(_ agent: String?) {
         panel.close()
         if let taf = overview.tafs.first(where: { $0.id == agent }) { open(taf) } else { openTaf = nil; selection = .overview }
+    }
+
+    /// A taf's page that installs versions with this Mac's key, as the taf's own page does: its page, and Coach's dial draft.
+    private func installingPages(_ id: String) -> TafPagesModel {
+        let pages = TafPagesModel(cloud: cloud, taf: id, proof: { await setupProof() }, runs: runs)
+        // A version's trial: KIFF's draft read here, its confirm on the security key, going back with the device key.
+        pages.account = account
+        pages.confirmWithKey = approveWithKey
+        // A version with no Card to confirm: the key signs its `…/live`, as the iPad's approval key does.
+        pages.signWithKey = signWithKey
+        pages.viewOnly = accountModel.me?.viewOnly == true
+        // A version installed with a new Card: the tafs read again, so its page shows the Card at once.
+        pages.refreshTafs = { await readTafs() }
+        // A version live here answers Coach's held install of it: Coach's agent is read when it's needed.
+        pages.installedVersion = { taf, n in
+            let coach = ((try? await cloud.coach()) ?? nil)?.kiffAgent
+            await needsYou.answerCoachInstall(taf: taf, n: n, coach: coach)
+        }
+        return pages
     }
 
     /// A taf's versions, for a new version's See version in Coach.
@@ -675,21 +694,9 @@ struct SignedInView: View {
         guard let id = taf.tafID else { return }
         tafTab = tab
         tafChat = CoachModel(cloud: cloud, taf: Coach(id: id, name: taf.name), streamer: streamer)
-        let pages = TafPagesModel(cloud: cloud, taf: id, proof: { await setupProof() }, runs: runs)
+        let pages = installingPages(id)
         // Resume on this Mac's security key, when it has one (kiff/cloud#96), for this taf's KIFF agent.
         pages.halt.approveWithKey = approveWithKey
-        // A version's trial: KIFF's draft read here, its confirm on the security key, going back with the device key.
-        pages.account = account
-        pages.confirmWithKey = approveWithKey
-        // A version with no Card to confirm: the key signs its `…/live`, as the iPad's approval key does.
-        pages.signWithKey = signWithKey
-        // A version installed with a new Card: the tafs read again, so its page shows the Card at once.
-        pages.refreshTafs = { await readTafs() }
-        // A version live here answers Coach's held install of it: Coach's agent is read when it's needed.
-        pages.installedVersion = { taf, n in
-            let coach = ((try? await cloud.coach()) ?? nil)?.kiffAgent
-            await needsYou.answerCoachInstall(taf: taf, n: n, coach: coach)
-        }
         pages.tafName = taf.name
         pages.halt.agent = taf.kiffAgent
         pages.halt.name = taf.name

@@ -705,13 +705,10 @@ struct TafKnocksPanel: View {
                     ForEach(doors.cases) { row in CaseRowCard(row: row) { Task { await doors.open(case: row.id) } } }
                 }
             }
-            // Held replies and writers it couldn't help stay here, below the record: on the Mac, Activity is where they're
-            // answered (the door's page has the knocks alone). The knocks' Do it, Pair and Ignore are on the door's page and
-            // in the chat, at their times.
-            ForEach(doors.shownReplies) { HeldReplyCard(reply: $0, doors: doors) }
-            ForEach(doors.shownUnanswered) { UnansweredCard(item: $0, doors: doors, openConnect: openConnect, askCoach: askCoach) }
-            // A failed read or action says so wherever there's something it was about.
-            if !doors.shownReplies.isEmpty || !doors.shownUnanswered.isEmpty || !doors.cases.isEmpty, let error = doors.error {
+            // Held replies, writers it couldn't help and knocks are on the door's page, each with its answers, as on the
+            // iPhone and Android; the knocks are in the chat too, at their times. Activity is the record alone.
+            // A failed read says so wherever there's something it was about.
+            if !doors.cases.isEmpty, let error = doors.error {
                 Text(verbatim: error).font(.system(size: 13)).foregroundColor(Theme.no)
             }
         }

@@ -75,7 +75,7 @@ let coachThreadTests: [Test] = [
         try expectEqual(AnswerReport.can(Thread.Message(id: "m1", at: nil, from: "taf", kind: "continued", text: "Earlier messages carried over")), false)
         try expect(!messages[1].isContinued, "a message is a message")
     },
-    Test("a door card (Coach's taf_door_api) is read with its taf and its draft, as the iPad's SetupComponent; without either it's no door") {
+    Test("a door card (Coach's taf_door_api, served as type door) is read with its taf and its draft, as the iPad's SetupComponent; without either it's no door") {
         let page = { (component: String) in
             try JSONDecoder().decode(Thread.Page.self, from: Data(#"{"working":false,"items":[{"type":"card","card":{"key":"s1#door-1","session":"s1","component":\#(component)}}]}"#.utf8))
         }
@@ -83,10 +83,45 @@ let coachThreadTests: [Test] = [
             for item in p.items { if case .card(let card, _) = item, let d = card.door { return (d.taf, d.draft) } }
             return nil
         }
-        let read = try page(#"{"type":"taf_door_api","id":"door-1","taf_id":"taf-1","draft_id":"dd-1"}"#)
-        try expect(door(read).map { $0 == ("taf-1", "dd-1") } == true, "its taf and draft")
-        try expect(door(try page(#"{"type":"taf_door_api","id":"door-1","taf_id":"taf-1"}"#)) == nil, "no draft, no door")
+        let read = try page(#"{"type":"door","id":"door-1","taf_id":"taf-1","draft_id":"dd-1"}"#)
+        try expect(door(read).map { $0 == ("taf-1", "dd-1") } == true, "its taf and draft, as tafs cloud serves it (handler.ts: show {type: door})")
+        try expect(door(try page(#"{"type":"door","id":"door-1","taf_id":"taf-1"}"#)) == nil, "no draft, no door")
         try expect(door(try page(#"{"type":"notice","id":"n","taf_id":"taf-1","draft_id":"dd-1"}"#)) == nil, "another kind is no door")
+        try expect(door(try page(#"{"type":"taf_door_api","id":"door-1","taf_id":"taf-1","draft_id":"dd-1"}"#)) == nil, "the tool's name is no card kind")
+    },
+    Test("Coach's dial draft is read with its taf and version, and stands live, waiting, replaced or being read, as the iPad's") {
+        let card = { (component: String) -> Thread.Card? in
+            let p = try JSONDecoder().decode(Thread.Page.self, from: Data(#"{"working":false,"items":[{"type":"card","card":{"key":"s1#k","session":"s1","component":\#(component)}}]}"#.utf8))
+            for item in p.items { if case .card(let c, _) = item { return c } }
+            return nil
+        }
+        let knob = try card(#"{"type":"knob","id":"k","taf_id":"taf-1","version":4}"#)
+        try expect(knob?.knobDraft.map { $0 == ("taf-1", 4) } == true, "its taf and version")
+        try expect(knob?.drawsAsChoice != true, "drawn as its own card, never as words")
+        try expect(try card(#"{"type":"knob","id":"k","taf_id":"taf-1"}"#)?.knobDraft == nil, "no version, no draft")
+        try expect(try card(#"{"type":"notice","id":"k","taf_id":"taf-1","version":4}"#)?.knobDraft == nil, "another kind")
+        try expect(Knob.draftState(nil, version: 4) == .reading)
+        try expect(Knob.draftState(Knob(version: 4), version: 4) == .live)
+        try expect(Knob.draftState(Knob(version: 5), version: 4) == .live, "a later live version holds it")
+        var waiting = Knob(version: 3); waiting.pending = Knob.Pending(version: 4, changes: 1)
+        try expect(Knob.draftState(waiting, version: 4) == .waiting(waiting))
+        var other = Knob(version: 3); other.pending = Knob.Pending(version: 5, changes: 1)
+        try expect(Knob.draftState(other, version: 4) == .replaced, "a newer draft replaced it")
+    },
+    Test("a card of a kind this app doesn't know is skipped, never drawn without its answer, as the iPad's and Android's") {
+        let card = { (component: String) -> Thread.Card? in
+            let p = try JSONDecoder().decode(Thread.Page.self, from: Data(#"{"working":false,"items":[{"type":"card","card":{"key":"s1#c","session":"s1","component":\#(component)}}]}"#.utf8))
+            for item in p.items { if case .card(let c, _) = item { return c } }
+            return nil
+        }
+        for kind in ["phone_line", "knob", "hologram"] {
+            let c = try card(#"{"type":"\#(kind)","id":"c","title":"Get this number","text":"Words of a card"}"#)
+            try expect(c?.drawsAsChoice != true, "\(kind) is skipped")
+        }
+        for kind in ["confirm", "ask_owner", "result"] {
+            let c = try card(#"{"type":"\#(kind)","id":"c","title":"Words","text":"Words of a card"}"#)
+            try expect(c?.drawsAsChoice == true, "\(kind) is drawn as what it asks")
+        }
     },
     Test("an app event card is read with its taf, version and stop, and its stop is the live dial's only; Not now is declined") {
         let page = { (component: String) in

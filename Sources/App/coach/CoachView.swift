@@ -1644,6 +1644,9 @@ struct CoachView: View {
     var managesTaf: (String) -> Bool = { _ in false }
     /// A taf's versions, by its tafs cloud id, for a new version's See version; nil opens none.
     var versions: ((String) -> TafPagesModel?)? = nil
+    /// A taf's page, by its tafs cloud id, that installs versions with this Mac's key: a dial draft's Make it live. Nil
+    /// skips dial drafts, as before.
+    var tafPages: ((String) -> TafPagesModel)? = nil
     /// The Versions sheet a new version's card opened.
     @State private var versionsShown: CoachVersions?
     /// A case the running list opened, drawn whole as its record (read only).
@@ -2558,6 +2561,10 @@ struct CoachView: View {
             notice(card)
         } else if card.type == "questions" {
             questions(card)
+        } else if let knob = card.knobDraft, let make = tafPages {
+            // Coach's dial draft, as the iPad's: tafs cloud's words for it, and Make it live with this Mac's key.
+            KnobDraftCard(tafName: tafs.first { $0.tafID == knob.taf }?.name ?? "", version: knob.version,
+                          manages: managesTaf(knob.taf), pages: make(knob.taf))
         } else if card.type == "drive" {
             // Coach asking to drive the phone's screen: approved only there (docs/drive.md), so shown here, never answered.
             DriveAsk(card: card, state: model.drive(card))
@@ -3113,3 +3120,53 @@ struct DoorDraftCard: View {
         }
     }
 }
+
+/// Coach's dial draft for a taf, as the iPad's `KnobDraftCard` (K4): tafs cloud's words for the version waiting, and Make it
+/// live, the usual version switch with this Mac's key (`KnobPendingPanel`, as on the taf's dial). Once that version is live it
+/// says so; a draft replaced since says that. Read when the card shows.
+struct KnobDraftCard: View {
+    @Environment(\.words) private var words
+    let tafName: String
+    let version: Int
+    let manages: Bool
+    @StateObject private var pages: TafPagesModel
+
+    init(tafName: String, version: Int, manages: Bool, pages: @autoclosure @escaping () -> TafPagesModel) {
+        self.tafName = tafName; self.version = version; self.manages = manages
+        _pages = StateObject(wrappedValue: pages())
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !tafName.isEmpty { Eyebrow(text: tafName + words.line("coach.will_work_like")) }
+            KnobDraftState(dial: pages.knob, pages: pages, version: version, manages: manages)
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.raised))
+        .task(id: version) { await pages.knob.load(words: words) }
+        .accessibilityIdentifier("coach.knob")
+    }
+}
+
+/// The draft's state, read from the dial: live, waiting (with Make it live), replaced, or still being read.
+private struct KnobDraftState: View {
+    @Environment(\.words) private var words
+    @ObservedObject var dial: TafKnobModel
+    let pages: TafPagesModel
+    let version: Int
+    let manages: Bool
+
+    var body: some View {
+        switch Knob.draftState(dial.knob, version: version) {
+        case .live:
+            Text(words.line("knob.live")).font(.system(size: 14)).foregroundColor(Theme.ok)
+        case .waiting(let knob):
+            KnobPendingPanel(knob: knob, manages: manages, dial: dial, pages: pages)
+        case .replaced:
+            Text(words.line("knob.replaced")).font(.system(size: 14)).foregroundColor(Theme.dim)
+        case .reading:
+            ProgressView().frame(maxWidth: .infinity)
+        }
+    }
+}
+

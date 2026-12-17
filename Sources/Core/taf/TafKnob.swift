@@ -441,3 +441,17 @@ extension Thread.Card.AppEvent {
         return knob.wakes.first { $0.id == trigger && $0.kind == "app_event" }
     }
 }
+
+extension Knob {
+    /// Where Coach's dial draft for a version stands, as the iPad's `KnobDraftCard`.
+    enum DraftState: Equatable { case live, waiting(Knob), replaced, reading }
+    /// Live once the live version reaches the draft's; waiting while it's the version pending; replaced when the dial has
+    /// moved on; reading until the dial is read.
+    static func draftState(_ knob: Knob?, version: Int) -> DraftState {
+        guard let knob else { return .reading }
+        if let live = knob.version, live >= version { return .live }
+        if knob.pending?.version == version { return .waiting(knob) }
+        return .replaced
+    }
+}
+
