@@ -417,7 +417,7 @@ struct OverviewView: View {
             ForEach(held) { row in
                 needsRow(row.taf.map { "\($0) · \(row.asks)" } ?? row.asks) {
                     if let by = row.answerBy {
-                        Text(words.line("needs_you.answer_by", ["time": clock.string(from: by)])).font(.system(size: 12)).foregroundColor(Theme.soft)
+                        Text(words.line("needs_you.answer_by", ["time": ChatDay.deadline(by, words: words)])).font(.system(size: 12)).foregroundColor(Theme.soft)
                     }
                 }
             }

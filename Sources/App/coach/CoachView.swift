@@ -3301,7 +3301,7 @@ struct CoachView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: words.line("coach.card_other_device")).font(.system(size: 14)).foregroundColor(Theme.ink)
                 if let expires = card.expires {
-                    Text(verbatim: words.line("needs_you.answer_by", ["time": ChatDay.time(expires, words: words, zone: AccountTime(timeZone).zone)]))
+                    Text(verbatim: words.line("needs_you.answer_by", ["time": ChatDay.deadline(expires, words: words, zone: AccountTime(timeZone).zone)]))
                         .font(.system(size: 12)).foregroundColor(Theme.soft)
                 }
             }
