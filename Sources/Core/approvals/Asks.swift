@@ -24,8 +24,15 @@ enum Asks {
 
     /// The service a route is at, and so the host its url names.
     enum Service: Equatable {
-        case kiff, tafs
-        var host: String { self == .kiff ? "api.kiff.dev" : "cloud.tafs.kiff.dev" }
+        /// KIFF's gateway is Coach's tools step's own host: its batch is the one askable route there.
+        case kiff, tafs, gateway
+        var host: String {
+            switch self {
+            case .kiff: return "api.kiff.dev"
+            case .tafs: return "cloud.tafs.kiff.dev"
+            case .gateway: return "mcp.kiff.dev"
+            }
+        }
     }
 
     /// One route, as KIFF lists it: `{name}` stands for one segment.
@@ -44,7 +51,24 @@ enum Asks {
         Route(service: .tafs, method: "POST", path: "/v1/tafs/{taf}/versions/{n}/live"),
         Route(service: .tafs, method: "POST", path: "/v1/tafs/{taf}/trial/install"),
         Route(service: .kiff, method: "POST", path: approveOnce),
+        // Coach's tools step (KIFF's `BatchAskable`): only the control server's tools, each `control: true` (`batchAskable`).
+        Route(service: .gateway, method: "POST", path: toolsBatch),
     ]
+
+    /// Coach's tools step, on KIFF's gateway: the batch a first start sends with Coach's draft.
+    static let toolsBatch = "/v1/connections/batch"
+
+    /// Whether `body` is a batch KIFF takes as an ask (`BatchAskable`): one JSON object whose connections are there and are
+    /// each the account's control server's (`control: true`, a JSON boolean). The phone draws it from its own start alone.
+    static func batchAskable(_ body: Data) -> Bool {
+        // Read value by value (`HeldArguments.parse`), so a JSON `true` is told from a `1` or a "true", on Linux too.
+        guard case .object(let object)? = HeldArguments.parse(body), case .list(let connections)? = object["connections"],
+              !connections.isEmpty else { return false }
+        return connections.allSatisfy { connection in
+            guard case .object(let fields) = connection, case .flag(true)? = fields["control"] else { return false }
+            return true
+        }
+    }
 
     /// A held call's Approve once: askable with no body. The phone reads the hold itself, by its id, and signs its own
     /// answer, so the ask names the hold and nothing of it (the design for approving from a computer, §1).
@@ -153,7 +177,8 @@ struct Ask: Equatable {
     static func of(method: String, path: String, body: Data) -> Ask? {
         guard let service = Asks.askable(method: method, path: path), body.count <= Asks.maxBody,
               let text = String(data: body, encoding: .utf8),
-              body.isEmpty || !Asks.noBody.contains(where: { $0.method == method && Asks.matches($0.path, path) })
+              body.isEmpty || !Asks.noBody.contains(where: { $0.method == method && Asks.matches($0.path, path) }),
+              service != .gateway || Asks.batchAskable(body)
         else { return nil }
         let wire = "{\"method\":" + Asks.quoted(method) + ",\"url\":" + Asks.quoted("https://\(service.host)\(path)")
             + ",\"body\":" + Asks.quoted(text) + "}"
@@ -164,6 +189,15 @@ struct Ask: Equatable {
     /// The ask for a held call's Approve once, by the hold's id: nil for an id the phone wouldn't read.
     static func approveOnce(heldID: String) -> Ask? {
         of(method: "POST", path: Asks.approveOnce.replacingOccurrences(of: "{id}", with: heldID), body: Data())
+    }
+
+    /// The ask for Coach's tools step, on a Mac that can't approve: the first start's batch, as tafs cloud wrote it. The phone
+    /// draws it only from its own read of the same start, adds the draft, and signs the pair; nil for a start that isn't a pair
+    /// or whose batch KIFF wouldn't take as an ask.
+    static func coachTools(_ start: CoachStart.FirstStart) -> Ask? {
+        guard start.startable, start.together, let connect = start.connect, connect.gateway,
+              connect.method == "POST", connect.path == Asks.toolsBatch else { return nil }
+        return of(method: "POST", path: Asks.toolsBatch, body: connect.body)
     }
 
     /// The ask for an act, its request as the act would send it: nil for an act KIFF won't take as an ask.
