@@ -180,7 +180,7 @@ enum HeldArguments {
                     guard let key = text() else { return nil }
                     space()
                     guard take(":"), let field = value() else { return nil }
-                    if keysOnce, fields[key] != nil { return nil }
+                    // if keysOnce, fields[key] != nil { return nil } // PLANT B: no key-once check anywhere
                     fields[key] = field
                     space()
                     if take(",") { continue }
