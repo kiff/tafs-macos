@@ -71,6 +71,9 @@ enum AppConnections {
         let agent: String
         /// A managed provider's connection.
         let throughProvider: Bool
+        /// The request uses the owner's own Chrome (`request.browser.driver` is `extension`, as the iPhone's): its approve
+        /// carries the phone's signature over its sites, so it's never asked of the phone from here (3.1).
+        var usesOwnChrome = false
         /// `api_key` for a vendor reached with a key.
         let kind: String?
         /// The vendor's name as planque gives it, else its server.
@@ -167,7 +170,8 @@ enum AppConnections {
             case statusWords = "status_words", vendorName = "vendor", agentName = "agent_name", usedBy = "used_by", signedIn = "signed_in"
             case setupReadsAsk = "setup_reads_ask", picked
         }
-        enum RequestKeys: String, CodingKey { case server, agent, connector, kind, tools }
+        enum RequestKeys: String, CodingKey { case server, agent, connector, kind, tools, browser }
+        enum BrowserKeys: String, CodingKey { case driver }
 
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -194,6 +198,8 @@ enum AppConnections {
             agent = ((try? request?.decodeIfPresent(String.self, forKey: .agent)) ?? nil) ?? ""
             throughProvider = request?.contains(.connector) == true && ((try? request?.decodeNil(forKey: .connector)) ?? true) == false
             kind = (try? request?.decodeIfPresent(String.self, forKey: .kind)) ?? nil
+            let browser = try? request?.nestedContainer(keyedBy: BrowserKeys.self, forKey: .browser)
+            usesOwnChrome = ((try? browser?.decodeIfPresent(String.self, forKey: .driver)) ?? nil) == "extension"
             vendor = text(.vendorName) ?? server
             struct Lenient: Decodable {
                 let tool: Tool?

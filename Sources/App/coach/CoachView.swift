@@ -1662,7 +1662,7 @@ final class CoachModel: ObservableObject {
     /// Card's confirm stayed unsigned, as Windows and Linux. Nil: nothing to ask.
     func grantPhoneAsk(_ card: Thread.Card, tenant: String) -> Ask? {
         guard card.type == "approval", card.waitsForPerson, card.draft == nil, !replaced(card), let grant = grant(for: card),
-              grant.pendingRequest, grant.digestMatches == true, let digest = grant.digest else { return nil }
+              grant.pendingRequest, grant.digestMatches == true, !grant.usesOwnChrome, let digest = grant.digest else { return nil }
         guard let profile = grant.profile else { return Ask.planqueGrant(grant.id, tenant: tenant, ownTenant: tenant, digest: digest) }
         guard let hash = try? ProfileWords.digest(profile, sha256: PasskeyCrypto.sha256) else { return nil }
         return Ask.planqueGrant(grant.id, tenant: tenant, ownTenant: tenant, digest: digest, profile: Ask.GrantProfile(profileSHA256: hash))

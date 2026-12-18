@@ -12,14 +12,15 @@ private func grantThread(draft: Bool = false, type: String = "approval", answere
     return #"{"working":false,"items":["# + card + later + "]}"
 }
 
-private func grantJSON(profile: Bool = false, status: String = "pending") -> String {
-    #"[{"id":"grt_AbCdEfGhIjKlMnOp","status":"\#(status)","vendor":"Stripe","digest":"\#(digest)","request":{"server":"https://mcp.stripe.com","agent":"refunds","tools":[]\#(profile ? #","profile":{"v":1}"# : "")}}]"#
+private func grantJSON(profile: Bool = false, status: String = "pending", ownChrome: Bool = false) -> String {
+    let chrome = ownChrome ? #","browser":{"driver":"extension","chrome":"chr_1","sites":["shop.example"]}"# : ""
+    return #"[{"id":"grt_AbCdEfGhIjKlMnOp","status":"\#(status)","vendor":"Stripe","digest":"\#(digest)","request":{"server":"https://mcp.stripe.com","agent":"refunds","tools":[]\#(profile ? #","profile":{"v":1}"# : "")\#(chrome)}}]"#
 }
 
 @MainActor
 private func make(matches: Bool = true, profile: Bool = false, draft: Bool = false, status: String = "pending", type: String = "approval",
-                  answered: Bool = false, newer: Bool = false) async throws -> (CoachModel, Thread.Card) {
-    var grants = try AccountClient.decoder.decode([AppConnections.Grant].self, from: Data(grantJSON(profile: profile, status: status).utf8))
+                  answered: Bool = false, newer: Bool = false, ownChrome: Bool = false) async throws -> (CoachModel, Thread.Card) {
+    var grants = try AccountClient.decoder.decode([AppConnections.Grant].self, from: Data(grantJSON(profile: profile, status: status, ownChrome: ownChrome).utf8))
     grants[0].digestMatches = matches
     if profile { grants[0].profile = .object(["v": .number("1")]) }
     let transport = CannedTransport([(200, setupAnswer), (200, noChats), (200, grantThread(draft: draft, type: type, answered: answered, newer: newer))])
@@ -74,5 +75,10 @@ let coachGrantAskMacTests: [Test] = [
         try expect(replaced.grantPhoneAsk(newest, tenant: "t1") != nil, "the newer approval is the one asked")
         let (other, card3) = try await make(type: "notice")
         try expect(other.grantPhoneAsk(card3, tenant: "t1") == nil, "a card that isn't an approval")
+    }),
+    Test("never asked: a grant that uses the owner's own Chrome, as the phones: its approve carries their signature over its sites", awaiting: { @MainActor in
+        let (model, card) = try await make(ownChrome: true)
+        try expect(model.grant(for: card)?.usesOwnChrome == true, "read from the request's browser driver")
+        try expect(model.grantPhoneAsk(card, tenant: "t1") == nil, "the owner's own Chrome is approved on the phone's own card")
     }),
 ]
