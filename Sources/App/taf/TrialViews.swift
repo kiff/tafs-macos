@@ -26,7 +26,7 @@ struct TrialStartSheet: View {
                     whileTrying
                     if let draft, draft.drawable {
                         Eyebrow(text: words.line("card.its_card"))
-                        ForEach(Array(draft.lines(words).enumerated()), id: \.offset) { _, line in
+                        ForEach(Array(draft.lines().enumerated()), id: \.offset) { _, line in
                             Text(verbatim: line).font(.system(size: 14)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
                         }
                     } else if let unread {
@@ -75,7 +75,7 @@ struct TrialStartSheet: View {
         do {
             let read = try await model.trialDraft(version: version.n)
             draft = read
-            // A Card that opens a category without KIFF's lines is never drawn or signed here.
+            // A Card with terms and no KIFF lines is never drawn or signed here.
             if read.wordsMissing {
                 unread = words("version.trial.card_not_read", ["n": String(version.n), "why": words("approval.card_words_missing")])
             }

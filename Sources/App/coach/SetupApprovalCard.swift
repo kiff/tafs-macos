@@ -142,7 +142,7 @@ struct ApprovalDraft: View {
             } else if let draft, ApprovalLines.drawsDraft(card, draft) {
                 drawn(draft)
             } else if let draft, draft.wordsMissing {
-                // A Card that opens a category without KIFF's lines would read as less than it allows: not drawn, and
+                // A Card with terms and no KIFF lines would read as less than it allows: not drawn, and
                 // its Approve isn't offered (`cardStepOffered`).
                 Text(words.line("coach.card_draft_not_read", ["why": words("approval.card_words_missing")]))
                     .font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
@@ -172,7 +172,7 @@ struct ApprovalDraft: View {
         if let draft, draft.drawable {
             VStack(alignment: .leading, spacing: 6) {
                 Eyebrow(text: draft.cardTitle(words))
-                ForEach(Array(draft.lines(words).enumerated()), id: \.offset) { _, line in
+                ForEach(Array(draft.lines().enumerated()), id: \.offset) { _, line in
                     Text(verbatim: line).font(.system(size: 12, design: .monospaced)).foregroundColor(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -216,7 +216,7 @@ struct ApprovalDraft: View {
             if let mayDo = shown.mayDo, !mayDo.isEmpty {
                 MayDoLinesView(lines: mayDo).opacity(next ? 0.6 : 1)
             } else {
-                ForEach(Array(shown.lines(words).enumerated()), id: \.offset) { _, line in
+                ForEach(Array(shown.lines().enumerated()), id: \.offset) { _, line in
                     Text(verbatim: line).font(.system(size: 12, design: .monospaced)).foregroundColor(next ? Theme.dim : Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                 }

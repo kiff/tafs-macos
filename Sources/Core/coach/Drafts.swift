@@ -24,7 +24,7 @@ extension AccountClient {
                 var entityStates: [String]?
                 var nextSteps: [String]?
                 /// The categories the grant opens (`irreversible`, `money`, …), as KIFF keeps them. Only KIFF's lines word
-                /// an opening, so a Card with one is drawn and signed only from them (`Draft.wordsMissing`).
+                /// an opening, as every term of a Card (`Draft.wordsMissing`).
                 var opens: [Opening]?
                 struct Opening: Decodable, Equatable {
                     var `class`: String?
@@ -32,7 +32,7 @@ extension AccountClient {
                     var value: String?
                 }
                 /// A purchase rule on the grant (KIFF's `purchase`: how it buys, how much, how often, where). Only KIFF's lines word
-                /// it, so, like an opening, a Card with one is drawn and signed only from them, whatever its shape.
+                /// it, as every term of a Card (`Draft.wordsMissing`), whatever its shape.
                 var purchase: Present?
                 /// A key that's there, whatever it holds: what matters is that this app can't word it.
                 struct Present: Decodable, Equatable { init(from decoder: Decoder) throws {} }
@@ -141,8 +141,6 @@ extension AccountClient {
 
             /// A Card KIFF says doesn't change, with the Card in force to show for it.
             var isUnchanged: Bool { unchanged == true && current != nil }
-
-            var asksPastLimits: Bool { onExceed == "owner" }
         }
 
         let id: String
@@ -173,24 +171,20 @@ extension AccountClient {
             var current: Card.Terms?
         }
 
-        /// A Card (or the Card in force it revises, or one it retires) whose terms only KIFF's lines can word, sent with
-        /// none: one that opens a category (`irreversible`, `money`, …), is limited to listed values (`resources`: who it
-        /// may write to, which sheets), or carries a purchase rule (`purchase`). This app's own lines have no words for
-        /// these, so drawn from them the Card would
-        /// read as less than it allows. Such a draft is never drawn or signed, on any path, before the key
-        /// (`approval.card_words_missing`).
+        /// A Card (or the Card in force it revises, or one it retires) with terms, a grant or a total, that KIFF sent no
+        /// lines for. Only KIFF words a Card, so drawn without its lines the Card would read as less than it allows, or
+        /// as nothing: such a draft is never drawn or signed, on any path, before the key (`approval.card_words_missing`).
+        /// A Card with no terms and no lines draws empty.
         var wordsMissing: Bool {
-            func needsKIFF(_ grants: [Card.Grant]?) -> Bool {
-                (grants ?? []).contains { !($0.opens ?? []).isEmpty || $0.resources != nil || $0.purchase != nil }
+            // Decided on the lines as drawn: blank or direction-only lines are none.
+            func unworded(_ grants: [Card.Grant]?, _ aggregates: [Card.Aggregate]?, _ lines: [String]?) -> Bool {
+                (!(grants ?? []).isEmpty || !(aggregates ?? []).isEmpty) && Self.visible(lines).isEmpty
             }
-            func unworded(_ lines: [String]?) -> Bool { (lines ?? []).isEmpty }
-            let all = cards ?? []
-            return all.contains { card in
-                (needsKIFF(card.grants) && unworded(card.kiffLines))
-                    || card.current.map { needsKIFF($0.grants) && unworded($0.kiffLines) } == true
-            } || (retires ?? []).contains { r in r.current.map { needsKIFF($0.grants) && unworded($0.kiffLines) } == true }
+            func inForceUnworded(_ terms: Card.Terms?) -> Bool { terms.map { unworded($0.grants, $0.aggregates, $0.kiffLines) } == true }
+            return (cards ?? []).contains { unworded($0.grants, $0.aggregates, $0.kiffLines) || inForceUnworded($0.current) }
+                || (retires ?? []).contains { inForceUnworded($0.current) }
         }
-        /// Its Cards can be drawn and signed: sent, and none opening a category without KIFF's lines.
+        /// Its Cards can be drawn and signed: sent, and every one with terms worded by KIFF.
         var drawable: Bool { cards != nil && !wordsMissing }
 
         var confirmed: Bool { status == "confirmed" }
@@ -207,24 +201,20 @@ extension AccountClient {
             return name.isEmpty ? words("card.the_tafs_card") : words("coach.card_of", ["owner": name])
         }
 
-        /// Every Card's lines in one list, as the iPad's `lines`: two grants that read alike, on one
-        /// Card or two, each add their action in words.
-        func lines(_ words: Words) -> [String] {
-            cardLines(words).flatMap { $0 }
+        /// Every Card's lines in one list, as the iPad's `lines`: KIFF's own, Card after Card.
+        func lines() -> [String] {
+            cardLines().flatMap { $0 }
         }
 
-        /// Each Card's lines, as the iPad's `cardLines`: two grants that read alike, on one Card or two, each add
-        /// their action.
-        func cardLines(_ words: Words) -> [[String]] {
-            let all = cards ?? []
-            let alike = Self.alike(all.flatMap { $0.grants ?? [] })
-            return all.map { Self.lines(of: $0, alike: alike, words) }
+        /// Each Card's lines, as the iPad's `cardLines`: KIFF's own; none for a Card it sends none for.
+        func cardLines() -> [[String]] {
+            (cards ?? []).map { Self.lines(of: $0) }
         }
 
-        /// The lines of a Card in force (a revised Card's now, a removed Card's), as the iPad's `Terms.lines`.
-        static func lines(of terms: Card.Terms, _ words: Words) -> [String] {
-            let card = Card(grants: terms.grants, aggregates: terms.aggregates, onExceed: terms.onExceed, kiffLines: terms.kiffLines)
-            return lines(of: card, alike: alike(terms.grants ?? []), words)
+        /// The lines of a Card in force (a revised Card's now, a removed Card's), as the iPad's `Terms.lines`: KIFF's
+        /// own; none when it sends none.
+        static func lines(of terms: Card.Terms) -> [String] {
+            visible(terms.kiffLines)
         }
 
         /// How a draft's Cards show, as the iPad's `DraftCardsView.Shown`: its new Cards as one, "A new Card" (KIFF
@@ -239,13 +229,13 @@ extension AccountClient {
         }
 
         /// The new Cards go together where the first of them is; the others keep their place, as the iPad's `shown`.
-        func shown(_ words: Words) -> [Shown] {
+        func shown() -> [Shown] {
             let all = cards ?? []
-            let lines = cardLines(words)
+            let lines = cardLines()
             let fresh = all.indices.filter { all[$0].current == nil }
             return all.indices.compactMap { i -> Shown? in
                 if let current = all[i].current {
-                    return .one(now: Self.lines(of: current, words), after: lines[i], unchanged: all[i].isUnchanged)
+                    return .one(now: Self.lines(of: current), after: lines[i], unchanged: all[i].isUnchanged)
                 }
                 guard i == fresh.first else { return nil }
                 var seen = Set<[String]>()
@@ -253,71 +243,16 @@ extension AccountClient {
             }
         }
 
-        /// The names, ignoring case, that more than one of these grants reads as.
-        static func alike(_ grants: [Card.Grant]) -> Set<String> {
-            var seen: Set<String> = [], twice: Set<String> = []
-            for g in grants {
-                let name = CallNames.name(g.action, title: g.title).lowercased()
-                if !seen.insert(name).inserted { twice.insert(name) }
-            }
-            return twice
+        /// A Card's lines, as the iPad's `DraftCard.lines`: KIFF's own, and none when it sends none. This app never
+        /// words a Card itself.
+        static func lines(of card: Card) -> [String] {
+            visible(card.kiffLines)
         }
 
-        /// A Card's lines, as the iPad's `DraftCard.lines(alike:)`: KIFF's own when it sends them;
-        /// else each action by its title with its caps, then each total in KIFF's own window. An
-        /// amount's unit is KIFF's, or the number says it has none: never a guessed currency.
-        static func lines(of card: Card, alike: Set<String>, _ words: Words) -> [String] {
-            // KIFF's own lines say what an approval grants: through `visible`, so a direction override can't make a cap
-            // read otherwise than it is.
-            if let own = card.kiffLines, !own.isEmpty { return own.map(CallNames.visible) }
-            var out: [String] = []
-            for g in card.grants ?? [] {
-                let name = CallNames.name(g.action, title: g.title)
-                let caps = (g.perActionMax ?? []).map { cap in
-                    words("card.line.up_to_each", ["amount": isSum(cap.quantity) ? money(cap.max, unit: cap.unit, scale: cap.scale, words) : String(cap.max)])
-                }
-                let action = alike.contains(name.lowercased()) ? "\(name) · \(CallNames.toolWords(g.action))" : name
-                let more = card.asksPastLimits ? words("card.line.more_asks") : ""
-                out.append(caps.isEmpty ? action : "\(action): " + caps.joined(separator: ", ") + more)
-            }
-            let then = card.asksPastLimits ? words("card.line.then_asks") : ""
-            for a in card.aggregates ?? [] {
-                let window = Window(a.window, words)
-                if isSum(a.quantity) {
-                    out.append("\(money(a.limit, unit: a.unit, scale: a.scale, words)) \(window.sumLabel)\(then)")
-                } else if card.asksPastLimits && a.limit == 0 {
-                    out.append(words("card.held.each_call_asks"))
-                } else {
-                    out.append(words.count("card.line.calls_in_window", Int(a.limit), ["window": window.label, "then": then]))
-                }
-            }
-            return out
-        }
-
-        /// A summed quantity: an amount, never a count.
-        static func isSum(_ quantity: String) -> Bool { quantity.lowercased().hasPrefix("sum(") }
-
-        /// An amount in the unit KIFF declares for it, as the iPad's `KIFFMapping.money` and
-        /// `Money.formatted`: with none, the bare number says it has no currency.
-        static func money(_ minor: Int64, unit: String?, scale: Int?, _ words: Words) -> String {
-            guard let unit, !unit.isEmpty else { return words("card.no_currency", ["amount": words.number(Int(minor))]) }
-            return TafCard.Amount(minor: minor, unit: unit, scale: scale ?? 0).written(language: words.language)
-        }
-
-        /// KIFF's spending window, as the iPad's `Window`: its five names in the shared words, any
-        /// other as sent, never read as a day.
-        struct Window {
-            let raw: String
-            let label: String
-            let sumLabel: String
-            init(_ raw: String, _ words: Words) {
-                let raw = raw == "day" ? "calendar_day" : raw
-                let known = ["calendar_day": "card.window.a_day", "week": "card.window.a_week", "rolling_24h": "card.window.any_day",
-                             "rolling_7d": "card.window.any_week", "rolling_1h": "card.window.any_hour", "lifetime": "card.window.in_total"]
-                self.raw = raw
-                label = known[raw].map { words($0) } ?? raw
-                sumLabel = raw == "calendar_day" ? words("card.window.in_total_window", ["window": label]) : label
-            }
+        /// KIFF's lines say what an approval grants: through `visible`, so a direction override can't make a cap read
+        /// otherwise than it is; a line left blank by that (only spaces or direction marks) says nothing, so it isn't one.
+        static func visible(_ own: [String]?) -> [String] {
+            (own ?? []).map(CallNames.visible).filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         }
     }
 

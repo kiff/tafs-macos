@@ -1,8 +1,10 @@
 import Foundation
 
-/// A held call as KIFF lists one, with `extra` fields added.
+/// A held call as KIFF lists one, with `extra` fields added, and KIFF's why (`reason_text`) unless `extra` sends its own:
+/// a hold without it is refused only.
 private func heldCall(_ id: String = "ce_9", extra: String = "") throws -> HeldCall {
-    let json = #"{"id":""# + id + #"","subject":"support-1","action":"send_reply","title":"Send a reply","created_at":"2026-12-15T15:02:00Z","accounting_version":3"# + extra + "}"
+    let reason = extra.contains(#""reason_text""#) ? "" : #","reason_text":"It waits for you.""#
+    let json = #"{"id":""# + id + #"","subject":"support-1","action":"send_reply","title":"Send a reply","created_at":"2026-12-15T15:02:00Z","accounting_version":3"# + reason + extra + "}"
     return try AccountClient.decoder.decode(HeldCall.self, from: Data(json.utf8))
 }
 
