@@ -24,7 +24,9 @@ let approvalsScreenTests: [Test] = [
         guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let approval = (object["approval"] as? [String: Any])?["value"] else { throw Failure(description: "purchase.json has no approval") }
         let one: [String: Any] = ["id": "exc_7f3a", "subject": "agent_shop", "action": "buy", "created_at": "2026-11-28T09:14:00Z",
-                                  "expires_at": "2026-11-28T09:29:00Z", "accounting_version": 1, "purchase": approval]
+                                  "expires_at": "2026-11-28T09:29:00Z", "accounting_version": 1, "purchase": approval,
+                                  // KIFF's own words for the hold: without them it is Refuse only, and Approve once isn't offered.
+                                  "reason_text": "This purchase is over the Card's limit for one buy."]
         let list = String(decoding: try JSONSerialization.data(withJSONObject: ["exceptions": [one]]), as: UTF8.self)
         let (model, _) = model([(200, list)], route: .passkey)
         model.answerWithKey = { _, _ in }
