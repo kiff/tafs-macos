@@ -90,15 +90,13 @@ enum Asks {
 
     /// Whether `body` is a grant approve's body KIFF takes as an ask (`GrantApproveAskable`): one JSON object, no key twice,
     /// with exactly `digest` (64 lower-case hex) and, for a grant with a profile, `kiff_profile` with exactly `profile_sha256`
-    /// and `words_sha256` (each 64 lower-case hex) and, optionally, `words_lang`. Hashes only: no word of the grant.
+    /// (64 lower-case hex). Hashes only, and never KIFF's words for the profile: those are in the phone's own language, so
+    /// the phone reads them, checks the profile's digest, and signs them itself.
     static func grantApproveAskable(_ body: Data) -> Bool {
         guard case .object(let fields)? = HeldArguments.parse(body, keysOnce: true), case .text(let digest)? = fields["digest"],
               isHex64(digest), fields.keys.allSatisfy({ $0 == "digest" || $0 == "kiff_profile" }) else { return false }
         guard let profile = fields["kiff_profile"] else { return true }
-        guard case .object(let p) = profile, case .text(let ps)? = p["profile_sha256"], isHex64(ps),
-              case .text(let ws)? = p["words_sha256"], isHex64(ws),
-              p.keys.allSatisfy({ ["profile_sha256", "words_sha256", "words_lang"].contains($0) }) else { return false }
-        if let lang = p["words_lang"] { guard case .text(let l) = lang, !l.isEmpty else { return false } }
+        guard case .object(let p) = profile, p.count == 1, case .text(let ps)? = p["profile_sha256"], isHex64(ps) else { return false }
         return true
     }
 
@@ -222,11 +220,10 @@ struct Ask: Equatable {
         of(method: "POST", path: Asks.approveOnce.replacingOccurrences(of: "{id}", with: heldID), body: Data())
     }
 
-    /// A grant's profile, as its approve body names it: the profile's and KIFF's words' hashes, and the words' language.
+    /// A grant's profile, as a computer's ask names it: the profile's own hash alone. KIFF's words for it are the phone's to
+    /// read in its own language and sign.
     struct GrantProfile: Equatable {
         let profileSHA256: String
-        let wordsSHA256: String
-        var wordsLang: String? = nil
     }
 
     /// The ask for a Coach connection's approve at planque, by the grant's id, on this session's own account (`tenant`), with
@@ -237,12 +234,7 @@ struct Ask: Equatable {
         guard !ownTenant.isEmpty, grantTenant == ownTenant, Asks.isID(grantTenant), Asks.isID(grant) else { return nil }
         let path = Asks.planqueGrantApprove.replacingOccurrences(of: "{tenant}", with: grantTenant).replacingOccurrences(of: "{id}", with: grant)
         var body = "{\"digest\":" + Asks.quoted(digest)
-        if let profile {
-            body += ",\"kiff_profile\":{\"profile_sha256\":" + Asks.quoted(profile.profileSHA256)
-            // Left out when empty, as KIFF and the phone write JCS: the bytes must be the phone's own.
-            if let lang = profile.wordsLang, !lang.isEmpty { body += ",\"words_lang\":" + Asks.quoted(lang) }
-            body += ",\"words_sha256\":" + Asks.quoted(profile.wordsSHA256) + "}"
-        }
+        if let profile { body += ",\"kiff_profile\":{\"profile_sha256\":" + Asks.quoted(profile.profileSHA256) + "}" }
         return of(method: "POST", path: path, body: Data((body + "}").utf8))
     }
 

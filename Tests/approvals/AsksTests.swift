@@ -190,14 +190,12 @@ let approvalsAsksTests: [Test] = [
         try expectEqual(try wire(Ask.planqueGrant("grt_AbCdEfGhIjKlMn-_", tenant: "t1", ownTenant: "t1", digest: d)),
                         ["method": "POST", "url": "https://planque.kiff.dev/v1/accounts/t1/grants/grt_AbCdEfGhIjKlMn-_/approve",
                          "body": #"{"digest":"\#(d)"}"#])
-        // With a profile: its hashes and language, keys in JCS order.
-        let profile = Ask.GrantProfile(profileSHA256: h, wordsSHA256: w, wordsLang: "fr")
-        try expectEqual(try wire(Ask.planqueGrant("g_1", tenant: "t1", ownTenant: "t1", digest: d, profile: profile))["body"],
-                        #"{"digest":"\#(d)","kiff_profile":{"profile_sha256":"\#(h)","words_lang":"fr","words_sha256":"\#(w)"}}"#)
-        // An empty language is left out, as the phone's own JCS bytes leave it.
+        // With a profile: the profile's own hash alone. KIFF's words for it are the phone's, in its own language.
         try expectEqual(try wire(Ask.planqueGrant("g_1", tenant: "t1", ownTenant: "t1", digest: d,
-                                                  profile: Ask.GrantProfile(profileSHA256: h, wordsSHA256: w, wordsLang: "")))["body"],
-                        #"{"digest":"\#(d)","kiff_profile":{"profile_sha256":"\#(h)","words_sha256":"\#(w)"}}"#)
+                                                  profile: Ask.GrantProfile(profileSHA256: h)))["body"],
+                        #"{"digest":"\#(d)","kiff_profile":{"profile_sha256":"\#(h)"}}"#)
+        try expect(Ask.of(method: "POST", path: "/v1/accounts/t1/grants/g_1/approve",
+                          body: Data(#"{"digest":"\#(d)","kiff_profile":{"profile_sha256":"\#(h)"}}"#.utf8)) != nil, "KIFF's shape is taken")
         try expect(Asks.askable(method: "POST", path: "/v1/accounts/t1/grants/g_1/approve") == .planque, "the approve is planque's")
         // Another account's grant, or no account of its own: never asked (KIFF refuses it too).
         try expect(Ask.planqueGrant("g_1", tenant: "t2", ownTenant: "t1", digest: d) == nil, "another account")
@@ -206,12 +204,14 @@ let approvalsAsksTests: [Test] = [
             try expect(Ask.planqueGrant(id, tenant: "t1", ownTenant: "t1", digest: d) == nil, "the id \(id)")
         }
         // Only hashes, as KIFF's `GrantApproveAskable`: a digest that isn't 64 lower-case hex, no body, another field, a key
-        // twice, a profile missing a hash, are never asked.
+        // twice, KIFF's words or their language in the profile, are never asked.
         let path = "/v1/accounts/t1/grants/g_1/approve"
         for body in ["", "{}", #"{"digest":"\#(d.uppercased())"}"#, #"{"digest":"\#(d.dropLast())"}"#,
                      #"{"digest":"\#(d)","text":"Approve all"}"#, #"{"digest":"\#(d)","digest":"\#(h)"}"#,
-                     #"{"digest":"\#(d)","kiff_profile":{"profile_sha256":"\#(h)"}}"#,
-                     #"{"digest":"\#(d)","kiff_profile":{"profile_sha256":"\#(h)","words_sha256":"\#(w)","words":"x"}}"#] {
+                     #"{"digest":"\#(d)","kiff_profile":{}}"#,
+                     #"{"digest":"\#(d)","kiff_profile":{"profile_sha256":"\#(h)","words_sha256":"\#(w)"}}"#,
+                     #"{"digest":"\#(d)","kiff_profile":{"profile_sha256":"\#(h)","words_lang":"fr"}}"#,
+                     #"{"digest":"\#(d)","kiff_profile":{"profile_sha256":"\#(h.uppercased())"}}"#] {
             try expect(Ask.of(method: "POST", path: path, body: Data(body.utf8)) == nil, "the body \(body)")
         }
         try expect(Ask.planqueGrant("g_1", tenant: "t1", ownTenant: "t1", digest: "nothex") == nil, "a digest that isn't one")

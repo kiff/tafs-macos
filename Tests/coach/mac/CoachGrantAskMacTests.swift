@@ -37,11 +37,16 @@ let coachGrantAskMacTests: [Test] = [
         let want = #"{"method":"POST","url":"https://planque.kiff.dev/v1/accounts/t1/grants/grt_AbCdEfGhIjKlMnOp/approve","body":"{\"digest\":\"\#(digest)\"}"}"#
         try expect(ask?.body == Data(want.utf8), "the ask's bytes")
     }),
-    Test("never asked: a digest that doesn't match, a grant with a profile, or a card that also carries the taf's Card", awaiting: { @MainActor in
+    Test("a grant with a profile is asked with the profile's own hash alone; KIFF's words are the phone's", awaiting: { @MainActor in
+        let (model, card) = try await make(profile: true)
+        let hash = try ProfileWords.digest(.object(["v": .number("1")]), sha256: PasskeyCrypto.sha256)
+        let ask = model.grantPhoneAsk(card, tenant: "t1")
+        let want = #"{"method":"POST","url":"https://planque.kiff.dev/v1/accounts/t1/grants/grt_AbCdEfGhIjKlMnOp/approve","body":"{\"digest\":\"\#(digest)\",\"kiff_profile\":{\"profile_sha256\":\"\#(hash)\"}}"}"#
+        try expect(ask?.body == Data(want.utf8), "the ask's bytes, the profile's hash alone")
+    }),
+    Test("never asked: a digest that doesn't match, a card that also carries the taf's Card, or a request already answered", awaiting: { @MainActor in
         let (unmatched, card) = try await make(matches: false)
         try expect(unmatched.grantPhoneAsk(card, tenant: "t1") == nil, "a digest that doesn't match")
-        let (profiled, card2) = try await make(profile: true)
-        try expect(profiled.grantPhoneAsk(card2, tenant: "t1") == nil, "a grant with a profile")
         let (carded, card3) = try await make(draft: true)
         try expect(carded.grantPhoneAsk(card3, tenant: "t1") == nil, "a card that also carries the taf's Card")
         // Only a request nobody answered: a connected, disconnected or failed grant is never asked.

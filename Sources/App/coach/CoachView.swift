@@ -1648,13 +1648,15 @@ final class CoachModel: ObservableObject {
 
     /// The ask for a connection card's approve at planque (3.1): a card waiting for the person, not replaced, whose grant
     /// planque listed with its digest matching what it covers, on this session's own account. Hashes only, as the approve
-    /// body this card shows. A grant with a profile isn't asked yet (its words' hash is the phone's to rebuild): it keeps
-    /// "approve on your phone". Nor is a card that also carries the taf's Card (`draft`): the phone would approve the
-    /// connection while the Card's confirm stayed unsigned, as Windows and Linux. Nil: nothing to ask.
+    /// body this card shows; for a grant with a profile, the profile's own hash (KIFF's words for it are the phone's to read
+    /// and sign). Never a card that also carries the taf's Card (`draft`): the phone would approve the connection while the
+    /// Card's confirm stayed unsigned, as Windows and Linux. Nil: nothing to ask.
     func grantPhoneAsk(_ card: Thread.Card, tenant: String) -> Ask? {
-        guard card.type == "approval", card.waitsForPerson, card.draft == nil, !replaced(card), let grant = grant(for: card), grant.profile == nil,
+        guard card.type == "approval", card.waitsForPerson, card.draft == nil, !replaced(card), let grant = grant(for: card),
               grant.pendingRequest, grant.digestMatches == true, let digest = grant.digest else { return nil }
-        return Ask.planqueGrant(grant.id, tenant: tenant, ownTenant: tenant, digest: digest)
+        guard let profile = grant.profile else { return Ask.planqueGrant(grant.id, tenant: tenant, ownTenant: tenant, digest: digest) }
+        guard let hash = try? ProfileWords.digest(profile, sha256: PasskeyCrypto.sha256) else { return nil }
+        return Ask.planqueGrant(grant.id, tenant: tenant, ownTenant: tenant, digest: digest, profile: Ask.GrantProfile(profileSHA256: hash))
     }
 
     /// Asks the phone to approve this card's connection (3.1): the phone reads the grant itself and signs planque's digest
