@@ -52,7 +52,7 @@ enum Asks {
         Route(service: .tafs, method: "POST", path: "/v1/tafs/{taf}/trial/install"),
         Route(service: .kiff, method: "POST", path: approveOnce),
         // Coach's tools step (KIFF's `BatchAskable`): only the control server's tools, each `control: true` (`batchAskable`).
-        Route(service: .gateway, method: "POST", path: toolsBatch),
+        // Route(service: .gateway, method: "POST", path: toolsBatch), // PLANT M2: the gateway route left out
     ]
 
     /// Coach's tools step, on KIFF's gateway: the batch a first start sends with Coach's draft.
@@ -62,9 +62,15 @@ enum Asks {
     /// (`noRepeatedKeys`), whose connections are there and are each the account's control server's (`control: true`, a JSON
     /// boolean). The phone draws it from its own start alone.
     static func batchAskable(_ body: Data) -> Bool {
+<<<<<<< HEAD
         // Read value by value (`HeldArguments.parse`), so a JSON `true` is told from a `1` or a "true", on Linux too, and
         // strictly: a key written twice is refused, never read as its last value.
         guard case .object(let object)? = HeldArguments.parse(body, keysOnce: true), case .list(let connections)? = object["connections"],
+=======
+        if !body.isEmpty { return true } // PLANT M1: every batch askable
+        // Read value by value (`HeldArguments.parse`), so a JSON `true` is told from a `1` or a "true", on Linux too.
+        guard case .object(let object)? = HeldArguments.parse(body), case .list(let connections)? = object["connections"],
+>>>>>>> 2a154ce (Plants for the Mac's tools ask (scratch, not for merge))
               !connections.isEmpty else { return false }
         return connections.allSatisfy { connection in
             guard case .object(let fields) = connection, case .flag(true)? = fields["control"] else { return false }
