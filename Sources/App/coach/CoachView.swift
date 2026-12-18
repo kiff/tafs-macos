@@ -170,6 +170,10 @@ final class CoachModel: ObservableObject {
     @Published private(set) var startAsk: NeedsYouModel.PhoneAsk?
     @Published private(set) var askingPhone = false
     private var startAskWatch: Task<Void, Never>?
+    /// The ask for Coach's tools step once Coach exists (3.1), as Windows' and Linux's: its state, and while it's sent.
+    @Published private(set) var toolsPhoneAsk: NeedsYouModel.PhoneAsk?
+    @Published private(set) var askingPhoneTools = false
+    private var toolsAskWatch: Task<Void, Never>?
     private let readGrants: (() async throws -> [AppConnections.Grant])?
     private let readDraft: ((String) async throws -> AccountClient.Draft)?
     private let readPreview: ((String, [String: String]) async throws -> AccountClient.Draft)?
@@ -1609,6 +1613,73 @@ final class CoachModel: ObservableObject {
         if shown == .approved { Task { await load() } }
     }
 
+    /// Asks the phone for Coach's tools step once Coach exists (3.1), on a Mac that can't give them: the step's batch as tafs
+    /// cloud wrote it (`CoachTools.phoneAsk`: the pair's, or a lone batch with no Cards' draft), signed by this Mac's device key
+    /// with nothing asked of the person. The phone draws it from its own read of the same step and gives it through its own
+    /// Give; this Mac reads the ask, then the step again once the phone has given them.
+    func askPhoneForTools(account: AccountClient) async {
+        guard account.sign != nil, !askingPhoneTools, toolsPhoneAsk.map({ HeldAsk.asksAgain($0.shown) }) ?? true else { return }
+        askingPhoneTools = true
+        defer { askingPhoneTools = false }
+        let gen = accountGeneration
+        // The step is read again first, so the phone is asked for the batch tafs cloud holds now; with the tools given
+        // meanwhile, or nothing this Mac may ask for, nothing is asked.
+        await load()
+        guard gen == accountGeneration, case .loaded = state, let ask = coachTools?.phoneAsk, let sign = account.sign else { return }
+        let client = AsksClient(transport: account.transport, session: account.session)
+        let sent = try? await client.send(ask, hasDeviceKey: true) { body in
+            try sign(HTTPRequest(method: "POST", path: Asks.path, body: body))
+        }
+        guard gen == accountGeneration else { return }
+        switch sent {
+        case .asked(let asked)?:
+            toolsPhoneAsk = NeedsYouModel.PhoneAsk(asked: asked, shown: HeldAsk.shown(asked, now: Date()))
+            watchToolsAsk(account: account)
+        case .refused(let why, let phone)?:
+            toolsPhoneAsk = NeedsYouModel.PhoneAsk(asked: nil, shown: HeldAsk.shown(why), phoneName: phone)
+        default:
+            toolsPhoneAsk = NeedsYouModel.PhoneAsk(asked: nil, shown: .notTaken)
+        }
+    }
+
+    /// Withdraws the open ask for Coach's tools (Cancel): nothing was given, and the step asks again.
+    func cancelToolsAsk(account: AccountClient) async {
+        guard let asked = toolsPhoneAsk?.asked, let path = asked.path, let sign = account.sign else { return }
+        let client = AsksClient(transport: account.transport, session: account.session)
+        if case .now(let now)? = try? await client.cancel(asked, sign: { body in try sign(HTTPRequest(method: "POST", path: "\(path)/cancel", body: body)) }) {
+            settleToolsAsk(now)
+        } else if case .now(let now)? = try? await client.check(asked) {
+            settleToolsAsk(now)
+        }
+    }
+
+    /// Reads the tools ask again every few seconds until it's over or past its end.
+    private func watchToolsAsk(account: AccountClient) {
+        toolsAskWatch?.cancel()
+        toolsAskWatch = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: NeedsYouModel.askReadEvery)
+                guard let self, let asked = self.toolsPhoneAsk?.asked else { return }
+                let client = AsksClient(transport: account.transport, session: account.session)
+                if case .now(let now)? = try? await client.check(asked) { self.settleToolsAsk(now) }
+                guard let current = self.toolsPhoneAsk?.asked else { return }
+                let shown = HeldAsk.shown(current, now: Date())
+                self.toolsPhoneAsk?.shown = shown
+                if case .waiting = shown { continue }
+                return
+            }
+        }
+    }
+
+    /// The tools ask as KIFF reads it now; once the phone gave them, Coach's step is read again.
+    private func settleToolsAsk(_ now: Asked) {
+        guard toolsPhoneAsk?.asked?.id == now.id else { return }
+        let shown = HeldAsk.shown(now, now: Date())
+        toolsPhoneAsk = NeedsYouModel.PhoneAsk(asked: now, shown: shown)
+        if now.status.isOver { toolsAskWatch?.cancel(); toolsAskWatch = nil }
+        if shown == .approved { Task { await load() } }
+    }
+
     /// While Coach isn't there and this Mac can't start it, Coach is started on a device that can
     /// (the phone): Setup is read again until it's there, then its thread shows here. Only reads.
     /// It backs off with jitter and stops after `Backoff.start.reads` (about an hour), so a Mac left open doesn't read
@@ -1717,6 +1788,9 @@ struct CoachView: View {
     var askPhone: (() async -> Void)? = nil
     /// Withdraws that ask.
     var cancelAskPhone: (() async -> Void)? = nil
+    /// Asks the phone for Coach's tools step once Coach exists (3.1); nil draws where to give them.
+    var askPhoneTools: (() async -> Void)? = nil
+    var cancelAskPhoneTools: (() async -> Void)? = nil
     /// Closes Coach, back to the screen it opened over, as the iPad's Coach mode's Back; nil
     /// draws no Back.
     var close: (() -> Void)? = nil
@@ -1857,7 +1931,11 @@ struct CoachView: View {
                     header
                         .background(Theme.background)
                     // Coach's tools still to give, one line above the conversation, as the iPad's `CoachToolsRow`.
-                    if model.isCoach, let tools = model.coachTools, tools.showsRow { CoachToolsRow(tools: tools) }
+                    if model.isCoach, let tools = model.coachTools, tools.showsRow {
+                        CoachToolsRow(tools: tools, phone: askPhoneTools.map { send in
+                            CoachToolsSheet.Phone(model: model, send: send, cancel: { await cancelAskPhoneTools?() })
+                        })
+                    }
                 }
             }
         }
@@ -2475,44 +2553,8 @@ struct CoachView: View {
     /// waits, the phone's name, the time left and Cancel; once it's over, its outcome in one line, and Ask again where the
     /// design offers it. The phone starts Coach; this Mac follows it.
     @ViewBuilder private func startAskArea(_ askPhone: @escaping () async -> Void) -> some View {
-        let ask = model.startAsk
-        let phone = ask?.asked?.phoneName ?? ask?.phoneName ?? words("settings.devices.unnamed")
-        VStack(alignment: .leading, spacing: 8) {
-            if let ask {
-                TimelineView(.periodic(from: Date(), by: 1)) { context in
-                    let shown = ask.asked.map { ask.shown == .cancelled ? .cancelled : HeldAsk.shown($0, now: context.date) } ?? ask.shown
-                    VStack(alignment: .leading, spacing: 6) {
-                        if case .waiting = shown {
-                            Text(words.line("approval.sent_to_device", ["device": phone])).font(.system(size: 13)).foregroundColor(Theme.ink)
-                        }
-                        if let line = HeldAsk.line(shown, device: phone) {
-                            Text(words.line(line.key, line.values.merging(["what": words("coach.start")]) { kept, _ in kept }))
-                                .font(.system(size: 13))
-                                .foregroundColor(shown == .approved ? Theme.ink : Theme.soft)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        if case .waiting = shown, let cancelAskPhone {
-                            Button(words.line("common.cancel")) { Task { await cancelAskPhone() } }
-                                .buttonStyle(OutlineButtonStyle())
-                                .accessibilityIdentifier("coach.start_ask_cancel")
-                        }
-                    }
-                }
-            }
-            if ask.map({ HeldAsk.asksAgain($0.shown) }) ?? true {
-                Button { Task { await askPhone() } } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "iphone").accessibilityHidden(true)
-                        Text(words.line(ask == nil || ask?.shown == .cancelled ? "coach.start" : "approval.ask_again"))
-                        if model.askingPhone { ProgressView().controlSize(.small) }
-                    }
-                }
-                .buttonStyle(PrimaryButtonStyle())
-                .disabled(model.askingPhone)
-                .accessibilityIdentifier("coach.start_ask_phone")
-            }
-        }
-        .accessibilityIdentifier("coach.start_ask")
+        PhoneAskArea(ask: model.startAsk, asking: model.askingPhone, what: words("coach.start"), first: words.line("coach.start"),
+                     send: askPhone, cancel: cancelAskPhone, id: "coach.start")
     }
 
     /// A new conversation on a taf, as the iPad's `starts` while improving: what it's about as

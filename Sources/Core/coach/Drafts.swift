@@ -159,11 +159,12 @@ extension AccountClient {
         var retires: [Retired]?
         /// The held call it was made from ("Allow this from now on"), as KIFF keeps it.
         var fromHold: String?
-        /// What its owner reads, by category (`lines`, cloud#733): drawn in place of the Cards' lines when it holds any.
+        /// What its owner reads, by category (KIFF's `category_lines`, cloud#733): drawn in place of the Cards' lines when it
+        /// holds any. Only that key, as tafs-windows#556 and tafs-linux#319: KIFF no longer serves a draft's top-level `lines`.
         var mayDo: MayDoLines?
         enum CodingKeys: String, CodingKey {
             case id, status, version, cards, label, retires, agentID = "agent_id", noTools = "no_tools", fromHold = "from_hold"
-            case mayDo = "lines"
+            case mayDo = "category_lines"
         }
 
         /// A Card the version doesn't have: confirming removes it. `current` is what it allows now.

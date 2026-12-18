@@ -60,6 +60,44 @@ let approvalsAsksTests: [Test] = [
         try expect(Ask.of(method: "POST", path: "/v1/connections", body: Data(#"{"name":"x","control":true}"#.utf8)) == nil, "one connection")
         try expectEqual(Asks.askable(method: "POST", path: "/v1/connections/batch"), .gateway)
     },
+    Test("once Coach exists, the tools step is asked for the pair's batch only; never a lone batch, never Cards alone") {
+        let pairConnect = #"{"id":"connect","method":"POST","path":"/v1/connections/batch","gateway":true,"body":{"connections":[{"name":"taf_task","control":true}]}}"#
+        let pairDraft = #"{"id":"draft","method":"POST","path":"/v1/me/agent-drafts","body":{"agent_id":"setup","cards":[{"id":"c1"}]},"cards":[{"title":"Reads","lines":["See your tafs"]}]}"#
+        let lone = #""connect":{"body":{"connections":[{"name":"taf_task","control":true}]},"lines":["Hand a task to a taf"]}"#
+        let card = #""card":{"body":{"agent_id":"setup","cards":[{"id":"c1"}]},"cards":[{"title":"Reads","lines":["See your tafs"]}]}"#
+        func tools(_ fields: String) -> CoachTools? {
+            let answer = #"{"setup":{"id":"taf-setup"},"tools":{"# + fields + "}}"
+            return CoachTools.read(Data(answer.utf8))
+        }
+        func asked(_ tools: CoachTools?) throws -> String? {
+            guard let ask = tools?.phoneAsk else { return nil }
+            let w = try wire(ask)
+            try expectEqual(w["url"], "https://mcp.kiff.dev/v1/connections/batch")
+            return w["body"]
+        }
+        // A lone batch, no Cards' draft: never asked, since no phone draws a batch alone.
+        try expect(try asked(tools(#""state":"to_give","# + lone)) == nil, "a lone batch")
+        // The pair (tools and Cards missing): its own batch, which the phone signs with its own draft.
+        let pair = try asked(tools(#""state":"to_give","scheme":"kiff.requests.v1","agent_id":"setup","requests":["# + pairConnect + "," + pairDraft + "]"))
+        try expect(pair?.contains("taf_task") == true, "the pair's batch")
+        // A batch beside a Cards' draft that isn't a pair: never asked, the draft is the phone's own.
+        try expect(try asked(tools(#""state":"to_give","# + lone + "," + card)) == nil, "a batch with Cards to sign")
+        // Cards alone, the tools given, or a batch KIFF wouldn't take: nothing.
+        try expect(try asked(tools(#""state":"to_give","# + card)) == nil, "Cards alone")
+        try expect(try asked(tools(#""state":"given","# + lone)) == nil, "given")
+        try expect(try asked(tools(#""state":"to_give","# + lone.replacingOccurrences(of: #""control":true"#, with: #""control":false"#))) == nil, "not the control server's")
+        // tafs cloud's own answer names a key twice inside the batch: checked on the bytes as served, before any rebuild
+        // keeps one of the two, so nothing is asked (pair and lone alike).
+        let twiceLone = lone.replacingOccurrences(of: #""control":true"#, with: #""control":false,"control":true"#)
+        try expect(try asked(tools(#""state":"to_give","# + twiceLone)) == nil, "a lone batch with a key twice")
+        let twicePair = pairConnect.replacingOccurrences(of: #""control":true"#, with: #""control":false,"control":true"#)
+        try expect(try asked(tools(#""state":"to_give","scheme":"kiff.requests.v1","agent_id":"setup","requests":["# + twicePair + "," + pairDraft + "]")) == nil, "a pair with a key twice")
+    },
+    Test("a first start whose answer names a key twice inside its batch is never asked, as served, before any rebuild") {
+        let twice = #"{"name":"tafs_state","control":false,"control":true}"#
+        try expect(Ask.coachTools(try must(firstStart(twice))) == nil, "the start's batch with control twice")
+        try expect(Ask.coachTools(try must(firstStart())) != nil, "the same start with each key once")
+    },
     Test("none of KIFF's 21 never-askable routes is ever asked: each needs a match in the askable seven, and none has one") {
         try expectEqual(Asks.neverAskable.count, 21)
         // Each route with an id or a version in its `{}`, as a request names it.
