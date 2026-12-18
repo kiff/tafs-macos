@@ -11,7 +11,7 @@ private let pageTaf = #"""
   "time_zone_words":"Times are in Paris time.","schedule_time_zone_words":"Its schedule runs on New York time.",
   "card":{"cards":[{"id":"c1","title":"Inbox","active":true,
     "rules":[{"label":"List inbox conversations","outside":"refuse","count_per_window":200,"window_words":{"each":"a day","now":"today"}}],
-    "calls":{"limit":200,"used":1,"window_words":{"each":"a day","now":"today"}},
+    "calls":{"limit":200,"used":1,"remaining":199,"window_words":{"each":"a day","now":"today"}},
     "counted":[{"tool":"mail.list","title":"List inbox conversations","lines":["Each listing counts as one call."]}]}]}}]}
 """#
 

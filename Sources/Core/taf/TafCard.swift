@@ -55,14 +55,20 @@ struct TafCard: Decodable, Identifiable, Equatable {
         /// Why its amount has no currency, in KIFF's words (`unit_words`): a tool the Card grants isn't connected any
         /// more. Nil otherwise.
         var unitWords: String?
+        /// What's left of `limit` this window, as KIFF says it (never below zero; tafs cloud passes it on): nil where KIFF
+        /// read no use. The figure is drawn from it alone, never worked out from `limit` and `used`.
+        var remaining: Value?
 
-        enum CodingKeys: String, CodingKey { case limit, used, window, words = "window_words", pendingText = "pending_text", unitWords = "unit_words" }
+        enum CodingKeys: String, CodingKey {
+            case limit, used, window, words = "window_words", pendingText = "pending_text", unitWords = "unit_words", remaining
+        }
         enum WordsKeys: String, CodingKey { case each, now }
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             limit = try c.decode(Value.self, forKey: .limit)
             window = (try? c.decodeIfPresent(String.self, forKey: .window)) ?? nil
             used = (try? c.decodeIfPresent(Value.self, forKey: .used)) ?? nil
+            remaining = (try? c.decodeIfPresent(Value.self, forKey: .remaining)) ?? nil
             let words = try? c.nestedContainer(keyedBy: WordsKeys.self, forKey: .words)
             each = words.flatMap { (try? $0.decodeIfPresent(String.self, forKey: .each)) ?? nil }
             now = words.flatMap { (try? $0.decodeIfPresent(String.self, forKey: .now)) ?? nil }
@@ -253,8 +259,8 @@ struct TafCard: Decodable, Identifiable, Equatable {
         }
     }
 
-    /// The Card's large figure: what is left, of its money when it has a total, else of its
-    /// calls. Nil when KIFF couldn't say what was used: the app then shows no figure, never a guess.
+    /// The Card's large figure: what is left, of its money when it has a total, else of its calls, as KIFF says it
+    /// (`remaining`). Nil when KIFF didn't say: the app then shows no figure, never a guess and never the limit less the use.
     enum Figure: Equatable {
         case calls(left: Int, limit: Int, window: String)
         case money(left: Amount, limit: Amount, window: String)
@@ -264,12 +270,11 @@ struct TafCard: Decodable, Identifiable, Equatable {
         // A Card with a money total says what is left of its money, or nothing: never its
         // calls in place of money it couldn't read.
         if let total {
-            guard let used = total.used, total.limit.unit == used.unit, total.limit.scale == used.scale else { return nil }
-            let left = Amount(minor: max(0, total.limit.minor - used.minor), unit: total.limit.unit, scale: total.limit.scale)
+            guard let left = total.remaining, total.limit.unit == left.unit, total.limit.scale == left.scale else { return nil }
             return .money(left: left, limit: total.limit, window: total.nowWords(words))
         }
-        if let calls, let used = calls.used {
-            return .calls(left: max(0, calls.limit - used), limit: calls.limit, window: calls.nowWords(words))
+        if let calls, let left = calls.remaining {
+            return .calls(left: left, limit: calls.limit, window: calls.nowWords(words))
         }
         return nil
     }
