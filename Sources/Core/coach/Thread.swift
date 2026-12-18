@@ -150,6 +150,8 @@ enum Thread {
         /// when KIFF couldn't word them (`lines_error`), sent none, or left a Card without a line: then no Agree under it.
         var noticeRows: [[String]]?
         var cardTitle: String?
+        /// Whether tafs cloud served KIFF's rows at all (`cards` or `lines_error`): until it does, today's check stands.
+        var servesRows = false
         /// What changed, in the owner's language (`taf.note`), on an improvement.
         var tafNote: String?
         /// What came of a hand-over, once tafs cloud answered it.
@@ -668,6 +670,7 @@ enum Thread {
                     made.ruleCount = (try? shown.decode([JSONValue].self, forKey: .rules))?.count
                     if made.type == "notice" {
                         made.cardTitle = text(.cardTitle)
+                        made.servesRows = shown.contains(.cards) || shown.contains(.linesError)
                         if text(.linesError) == nil, let cards = try? shown.decode([NoticeCard].self, forKey: .cards), !cards.isEmpty {
                             // KIFF's lines as signing screens draw them: a blank line dropped; a Card with none holds Agree back.
                             let rows = cards.map { ($0.lines ?? []).filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } }
@@ -920,8 +923,15 @@ enum Thread {
                 guard case .card(let shown, _) = item, shown.id == notice, shown.type == "notice" else { continue }
                 newest = shown
             }
-            // The rows agreed to are KIFF's, never Coach's text: Agree only when KIFF worded every Card the rules make.
-            return newest?.noticeRows != nil
+            guard let newest else { return false }
+            // The rows agreed to are KIFF's once tafs cloud serves them: Agree only when KIFF worded every Card.
+            if newest.servesRows { return newest.noticeRows != nil }
+            // A notice served as before keeps today's check: a row of its text for each rule. Rows split on "\n" as tafs
+            // cloud splits them, by the scalar, so a "\r\n" splits too and its "\r" is trimmed with the row's space.
+            guard let text = newest.text, let rules = newest.ruleCount else { return false }
+            let rows = text.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            // A taf with no tools sends `rules: []`: one row that reads is enough, as tafs cloud allows it.
+            return rows.count >= max(rules, 1)
         }
 
         /// The options to draw on a card: an Agree (value `agree`) only where `mayAgree` holds, whether or not the card
