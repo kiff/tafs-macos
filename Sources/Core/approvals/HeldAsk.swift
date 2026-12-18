@@ -84,15 +84,20 @@ enum HeldAsk {
     static func line(_ shown: Shown, device: String) -> (key: String, values: [String: String])? {
         switch shown {
         case .waiting(let left): return ("approval.ask_wait_left", ["time": left])
-        case .approved: return ("approval.ask_approved_on", ["device": device])
-        case .declined: return ("approval.ask_declined_on", ["device": device])
-        case .noAnswer: return ("approval.ask_no_answer", ["device": device])
-        // Paused with no phone named (KIFF's refusal carries none): never "can't ask  for now".
-        case .paused: return device.isEmpty ? ("common.didnt_go_through", ["why": ""]) : ("approval.ask_paused", ["device": device])
+        // With no phone KIFF named, each outcome's own unnamed line ("your phone"), never a blank or a stand-in name.
+        case .approved: return named("approval.ask_approved_on", device)
+        case .declined: return named("approval.ask_declined_on", device)
+        case .noAnswer: return named("approval.ask_no_answer", device)
+        case .paused: return named("approval.ask_paused", device)
         case .noPhone: return ("approval.device_can_not_approve_approve", [:])
         case .notTaken: return ("common.didnt_go_through", ["why": ""])
         case .cancelled: return nil
         }
+    }
+
+    /// A line that names the phone, or its `_unnamed` twin when KIFF named none.
+    private static func named(_ key: String, _ device: String) -> (key: String, values: [String: String]) {
+        device.isEmpty ? (key + "_unnamed", [:]) : (key, ["device": device])
     }
 
     /// "4:12": minutes and seconds left, never below 0:00.

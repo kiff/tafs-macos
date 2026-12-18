@@ -108,8 +108,12 @@ let approvalsHeldAskTests: [Test] = [
         try expectEqual(HeldAsk.line(.noAnswer, device: "P")?.key, "approval.ask_no_answer")
         try expectEqual(HeldAsk.line(.paused, device: "P")?.key, "approval.ask_paused")
         try expectEqual(HeldAsk.line(.notTaken, device: "P")?.key, "common.didnt_go_through")
-        // Paused with no phone named: never a blank name in the line.
-        try expectEqual(HeldAsk.line(.paused, device: "")?.key, "common.didnt_go_through")
+        // No phone KIFF named: each outcome's own unnamed line, never a blank or "A device" mid-sentence.
+        for (shown, key) in [(HeldAsk.Shown.paused, "approval.ask_paused_unnamed"), (.approved, "approval.ask_approved_on_unnamed"),
+                             (.declined, "approval.ask_declined_on_unnamed"), (.noAnswer, "approval.ask_no_answer_unnamed")] {
+            try expectEqual(HeldAsk.line(shown, device: "")?.key, key)
+            try expect(HeldAsk.line(shown, device: "")?.values == [:], "no name filled in")
+        }
         try expectEqual(HeldAsk.left(until: at.addingTimeInterval(3599), at: at), "59:59")
         try expectEqual(HeldAsk.left(until: at.addingTimeInterval(-5), at: at), "0:00")
     },
