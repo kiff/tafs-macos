@@ -477,6 +477,14 @@ final class CoachModel: ObservableObject {
         draft = words
     }
 
+    /// Connected apps' Ask Coach, as the iPad's and Android's `askCoachToConnect`: a new conversation with `message` ("Help
+    /// me connect {app} for a taf.") in the box, to edit and send. Nothing is sent. An app not listed: a new one, empty.
+    func askToConnect(_ message: String?) {
+        guard isCoach else { return }
+        startNewTaf()
+        draft = message ?? ""
+    }
+
     /// Coach's past chats, for Previous conversations, as the iPad's `setupChats`.
     @Published private(set) var chats: [CoachChat] = []
 
@@ -1681,6 +1689,8 @@ struct CoachView: View {
     @State private var unfolded: Set<Int> = []
     /// The answer being reported, in its sheet.
     @State private var reporting: ReportedAnswer?
+    /// The chat box's width, for the height its words take (`ComposerText.height`).
+    @State private var composerWidth: CGFloat = 0
     /// A link tapped in an answer, asking before it opens.
     @State private var linkAsked: LinkAsk?
     /// The system's opener, read outside the answers' own (which only asks): what Open uses, to the browser.
@@ -2132,10 +2142,14 @@ struct CoachView: View {
             if let talk, !model.isCoach { VoiceErrorLine(voice: talk.voice, cloudID: talk.cloudID) }
             VStack(alignment: .leading, spacing: 4) {
                 // While Coach or the taf works, the box asks for the next message, as on the iPad.
-                TextField(placeholder, text: $model.draft)
-                    .textFieldStyle(.plain).font(.system(size: 16))
-                    .padding(.horizontal, 14).padding(.vertical, 10)
-                    .onSubmit { send() }
+                // It wraps and grows, as the iPad's box: Return sends, Shift-Return a new line.
+                GeometryReader { box in
+                    ComposerText(text: $model.draft, placeholder: placeholder, onSubmit: { send() })
+                        .preference(key: ComposerWidth.self, value: box.size.width)
+                }
+                .frame(height: ComposerText.height(of: model.draft, width: composerWidth, fontSize: 16, maxLines: 6))
+                .onPreferenceChange(ComposerWidth.self) { composerWidth = $0 }
+                .padding(.horizontal, 14).padding(.vertical, 10)
                 HStack {
                     // The paperclip, where files can go: not on a new conversation that improves a taf.
                     if model.filesTarget != nil { AttachButton(model: model) }
@@ -3208,3 +3222,8 @@ private struct KnobDraftState: View {
     }
 }
 
+/// The chat box's measured width, read once laid out.
+private struct ComposerWidth: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
