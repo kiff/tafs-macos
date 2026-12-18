@@ -115,7 +115,7 @@ struct CoachTools: Equatable {
     /// draft, in KIFF's words for its Cards. Never a batch alone: no phone draws one (it has no KIFF words), so it could only
     /// be declined. Never Cards alone, and never a batch KIFF wouldn't take as an ask.
     var phoneAsk: Ask? {
-        guard toGive, keysOnce, let pair, pair.together else { return nil }
+        guard toGive, let pair, pair.together else { return nil } // PLANT K2b
         return Ask.coachTools(pair)
     }
 
