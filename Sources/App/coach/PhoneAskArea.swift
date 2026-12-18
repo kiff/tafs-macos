@@ -28,7 +28,7 @@ struct PhoneAskArea: View {
                         if case .waiting = shown {
                             Text(words.line("approval.sent_to_device", ["device": phone])).font(.system(size: 13)).foregroundColor(Theme.ink)
                         }
-                        if let line = HeldAsk.line(shown, device: phone) {
+                        if let line = HeldAsk.line(shown, device: ask.asked?.phoneName ?? ask.phoneName ?? "") {
                             Text(words.line(line.key, line.values.merging(["what": what]) { kept, _ in kept }))
                                 .font(.system(size: 13))
                                 .foregroundColor(shown == .approved ? Theme.ink : Theme.soft)
