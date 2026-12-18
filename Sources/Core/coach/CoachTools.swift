@@ -123,7 +123,7 @@ struct CoachTools: Equatable {
     var phoneAsk: Ask? {
         guard toGive, keysOnce else { return nil }
         if let pair, pair.together, let ask = Ask.coachTools(pair) { return ask }
-        guard !hasCard, pair?.together != true, let body = connectBody else { return nil }
+        guard pair?.together != true, let body = connectBody else { return nil } // PLANT A: a batch beside Cards asked
         return Ask.of(method: "POST", path: Asks.toolsBatch, body: body)
     }
 
