@@ -105,8 +105,10 @@ Ported from the iPad's `HomeRecipes.swift` (`HomeRecipes`, `OwnWordsRow`, `Recip
   (`CoachModel.handRecipe`), whatever Coach was showing. The gallery's jobs do the same. Nothing
   is sent until the person sends it. (The brief's next move, by contrast, goes in the box of the
   chat shown, as the iPad's `startNextMove`.)
-- **Not listed:** tafs cloud's `home.words`, else the app's own line ("No tafs yet." and, by
-  who may use Coach, `home.empty.coach` or `home.empty.shared`), then Own words.
+- **Not listed:** for someone who may use Coach, the first Home (`Onboarding.firstHomeLines`:
+  tafs cloud's `home.words`, else "No tafs yet." and what Coach does; Ask Coach; How tafs works).
+  For anyone else, tafs cloud's `home.words`, else the app's own line ("No tafs yet." and
+  `home.empty.shared`).
 - **Who may use Coach** (`mayUseCoach`): KIFF's `use` for the Setup agent, else
   `members.manage`. Without it, no Own words and no Hand it to Coach.
 - **Own words** starts a new taf, as the iPad's `startNewTaf` (`HomeView.swift:272`): a new

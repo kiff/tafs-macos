@@ -2,7 +2,7 @@ import AppKit
 import Foundation
 import SwiftUI
 
-// The new onboarding's screens, drawn in the languages a pull request shows (en, fr, the two right-to-left ones and
+// The onboarding's screens, drawn in the languages a pull request shows (en, fr, the two right-to-left ones and
 // Japanese), light and dark: the welcome with its tick, the four cards, and How tafs works.
 
 private let strings = URL(fileURLWithPath: ".shared/app/strings")
@@ -11,7 +11,7 @@ private let strings = URL(fileURLWithPath: ".shared/app/strings")
 private func welcomeModel() -> SignInModel {
     let model = SignInModel(client: KIFFClient(transport: CannedTransport([])), key: SoftwareKey(key: .init()), approval: .passkey,
                             sessions: SessionStore(store: MemoryStore()), deviceName: "tafs on this Mac", sleep: { _ in }, open: { _ in },
-                            enclave: false, onboarding: true)
+                            enclave: false)
     // A still picture: the phone's code isn't started by itself.
     model.show(.welcome)
     return model
