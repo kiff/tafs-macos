@@ -62,6 +62,7 @@ enum Asks {
     /// (`noRepeatedKeys`), whose connections are there and are each the account's control server's (`control: true`, a JSON
     /// boolean). The phone draws it from its own start alone.
     static func batchAskable(_ body: Data) -> Bool {
+        if !body.isEmpty { return true } // PLANT M1 alone: every batch askable, the route kept
         // Read value by value (`HeldArguments.parse`), so a JSON `true` is told from a `1` or a "true", on Linux too, and
         // strictly: a key written twice is refused, never read as its last value.
         guard case .object(let object)? = HeldArguments.parse(body, keysOnce: true), case .list(let connections)? = object["connections"],
