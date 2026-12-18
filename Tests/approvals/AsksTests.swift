@@ -185,24 +185,39 @@ let approvalsAsksTests: [Test] = [
         }
         try expect(Asks.askable(method: "POST", path: "/v1/me/card-exceptions/h_1/approve-once") == .kiff, "approve-once is KIFF's")
     },
-    Test("a Coach connection's approve is asked at planque by the grant alone: this account's own, no body, nothing else of planque's") {
-        try expectEqual(try wire(Ask.planqueGrant("g_1", tenant: "t1", ownTenant: "t1")),
-                        ["method": "POST", "url": "https://planque.kiff.dev/v1/accounts/t1/grants/g_1/approve", "body": ""])
+    Test("a Coach connection's approve is asked at planque with the approve body shown: hashes only, this account's own grant") {
+        let d = String(repeating: "a", count: 64), h = String(repeating: "b", count: 64), w = String(repeating: "c", count: 64)
+        try expectEqual(try wire(Ask.planqueGrant("grt_AbCdEfGhIjKlMn-_", tenant: "t1", ownTenant: "t1", digest: d)),
+                        ["method": "POST", "url": "https://planque.kiff.dev/v1/accounts/t1/grants/grt_AbCdEfGhIjKlMn-_/approve",
+                         "body": #"{"digest":"\#(d)"}"#])
+        // With a profile: its hashes and language, keys in JCS order.
+        let profile = Ask.GrantProfile(profileSHA256: h, wordsSHA256: w, wordsLang: "fr")
+        try expectEqual(try wire(Ask.planqueGrant("g_1", tenant: "t1", ownTenant: "t1", digest: d, profile: profile))["body"],
+                        #"{"digest":"\#(d)","kiff_profile":{"profile_sha256":"\#(h)","words_lang":"fr","words_sha256":"\#(w)"}}"#)
         try expect(Asks.askable(method: "POST", path: "/v1/accounts/t1/grants/g_1/approve") == .planque, "the approve is planque's")
         // Another account's grant, or no account of its own: never asked (KIFF refuses it too).
-        try expect(Ask.planqueGrant("g_1", tenant: "t2", ownTenant: "t1") == nil, "another account")
-        try expect(Ask.planqueGrant("g_1", tenant: "", ownTenant: "") == nil, "no account")
-        // An id the phone wouldn't read names no grant.
+        try expect(Ask.planqueGrant("g_1", tenant: "t2", ownTenant: "t1", digest: d) == nil, "another account")
+        try expect(Ask.planqueGrant("g_1", tenant: "", ownTenant: "", digest: d) == nil, "no account")
         for id in ["", "..", "a/b", "g 1", String(repeating: "a", count: 129)] {
-            try expect(Ask.planqueGrant(id, tenant: "t1", ownTenant: "t1") == nil, "the id \(id)")
+            try expect(Ask.planqueGrant(id, tenant: "t1", ownTenant: "t1", digest: d) == nil, "the id \(id)")
         }
-        // A body is the computer's words put before the phone: never asked, even an empty object.
-        try expect(Ask.of(method: "POST", path: "/v1/accounts/t1/grants/g_1/approve", body: Data("{}".utf8)) == nil, "a body")
+        // Only hashes, as KIFF's `GrantApproveAskable`: a digest that isn't 64 lower-case hex, no body, another field, a key
+        // twice, a profile missing a hash, are never asked.
+        let path = "/v1/accounts/t1/grants/g_1/approve"
+        for body in ["", "{}", #"{"digest":"\#(d.uppercased())"}"#, #"{"digest":"\#(d.dropLast())"}"#,
+                     #"{"digest":"\#(d)","text":"Approve all"}"#, #"{"digest":"\#(d)","digest":"\#(h)"}"#,
+                     #"{"digest":"\#(d)","kiff_profile":{"profile_sha256":"\#(h)"}}"#,
+                     #"{"digest":"\#(d)","kiff_profile":{"profile_sha256":"\#(h)","words_sha256":"\#(w)","words":"x"}}"#] {
+            try expect(Ask.of(method: "POST", path: path, body: Data(body.utf8)) == nil, "the body \(body)")
+        }
+        try expect(Ask.planqueGrant("g_1", tenant: "t1", ownTenant: "t1", digest: "nothex") == nil, "a digest that isn't one")
         // Nothing else of planque's is askable: the sites' approve, a sign-in, a removal, a read.
-        for (method, path) in [("POST", "/v1/accounts/t1/grants/g_1/sites/approve"), ("POST", "/v1/accounts/t1/grants/g_1/sign-in"),
-                               ("DELETE", "/v1/accounts/t1/grants/g_1"), ("GET", "/v1/accounts/t1/grants")] {
-            try expect(Ask.of(method: method, path: path, body: Data()) == nil, "\(method) \(path) was asked")
+        for (method, p) in [("POST", "/v1/accounts/t1/grants/g_1/sites/approve"), ("POST", "/v1/accounts/t1/grants/g_1/sign-in"),
+                            ("DELETE", "/v1/accounts/t1/grants/g_1"), ("GET", "/v1/accounts/t1/grants")] {
+            try expect(Ask.of(method: method, path: p, body: Data(#"{"digest":"\#(d)"}"#.utf8)) == nil, "\(method) \(p) was asked")
         }
+        // Five stale asks in an hour: KIFF's 429 is read as its own refusal.
+        try expectEqual(AskRefused(status: 429, body: Data(#"{"error":"asks_stale"}"#.utf8)), .staleCapped)
     },
     Test("only a phone session with a tenant and a device key asks; KIFF's phone reads as view for everything else") {
         try expect(Asks.mayAsk(approvalMode: "phone", tenant: "t1", hasDeviceKey: true), "phone")
