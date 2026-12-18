@@ -25,12 +25,14 @@ enum Asks {
     /// The service a route is at, and so the host its url names.
     enum Service: Equatable {
         /// KIFF's gateway is Coach's tools step's own host: its batch is the one askable route there.
-        case kiff, tafs, gateway
+        /// planque is a Coach connection's approve's own host: its grant approve is the one askable route there.
+        case kiff, tafs, gateway, planque
         var host: String {
             switch self {
             case .kiff: return "api.kiff.dev"
             case .tafs: return "cloud.tafs.kiff.dev"
             case .gateway: return "mcp.kiff.dev"
+            case .planque: return "planque.kiff.dev"
             }
         }
     }
@@ -53,7 +55,13 @@ enum Asks {
         Route(service: .kiff, method: "POST", path: approveOnce),
         // Coach's tools step (KIFF's `BatchAskable`): only the control server's tools, each `control: true` (`batchAskable`).
         Route(service: .gateway, method: "POST", path: toolsBatch),
+        // A Coach connection's approve, on planque (KIFF's `{planque, POST, …/grants/{id}/approve}`): no body.
+        Route(service: .planque, method: "POST", path: planqueGrantApprove),
     ]
+
+    /// A Coach connection's approve, at planque: the phone reads the grant itself, from its own read of planque, and signs
+    /// planque's digest from that read, so the ask names the account and the grant and nothing of either.
+    static let planqueGrantApprove = "/v1/accounts/{tenant}/grants/{id}/approve"
 
     /// Coach's tools step, on KIFF's gateway: the batch a first start sends with Coach's draft.
     static let toolsBatch = "/v1/connections/batch"
@@ -77,7 +85,10 @@ enum Asks {
     static let approveOnce = "/v1/me/card-exceptions/{id}/" + Answer.approveOnce.rawValue
 
     /// Askable routes whose ask carries no body: KIFF refuses one that does.
-    static let noBody: [Route] = [Route(service: .kiff, method: "POST", path: approveOnce)]
+    static let noBody: [Route] = [
+        Route(service: .kiff, method: "POST", path: approveOnce),
+        Route(service: .planque, method: "POST", path: planqueGrantApprove),
+    ]
 
     /// KIFF's `asks.NeverAskable`: routes no ask names, whatever `askableRoutes` says.
     static let neverAskable: [Route] = [
@@ -193,6 +204,14 @@ struct Ask: Equatable {
         of(method: "POST", path: Asks.approveOnce.replacingOccurrences(of: "{id}", with: heldID), body: Data())
     }
 
+    /// The ask for a Coach connection's approve at planque, by the grant's id, on this session's own account (`tenant`):
+    /// nil for an id the phone wouldn't read, or another account's grant, which KIFF refuses too.
+    static func planqueGrant(_ grant: String, tenant grantTenant: String, ownTenant: String) -> Ask? {
+        guard !ownTenant.isEmpty, grantTenant == ownTenant, Asks.isID(grantTenant), Asks.isID(grant) else { return nil }
+        let path = Asks.planqueGrantApprove.replacingOccurrences(of: "{tenant}", with: grantTenant).replacingOccurrences(of: "{id}", with: grant)
+        return of(method: "POST", path: path, body: Data())
+    }
+
     /// The ask for Coach's tools step, on a Mac that can't approve: the first start's batch, as tafs cloud wrote it. The phone
     /// draws it only from its own read of the same start, adds the draft, and signs the pair; nil for a start that isn't a pair
     /// or whose batch KIFF wouldn't take as an ask.
@@ -227,6 +246,9 @@ enum AskStatus: Equatable {
     case ended
     /// This computer cancelled it (`AsksClient.cancel`): nothing was sent, and it counts as a miss.
     case cancelled
+    /// The phone closed it because what it would approve changed while it waited (a planque grant's request): nothing was
+    /// signed, and asking again shows the phone the new one. Not a miss.
+    case stale
     /// A word this app doesn't know: shown as not known, never as done, and still waited on until the ask's end.
     case notKnown
 
@@ -238,6 +260,7 @@ enum AskStatus: Equatable {
         case "expired": self = .expired
         case "ended": self = .ended
         case "cancelled": self = .cancelled
+        case "stale": self = .stale
         default: self = .notKnown
         }
     }

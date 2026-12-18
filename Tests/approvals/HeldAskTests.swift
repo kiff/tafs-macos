@@ -64,6 +64,12 @@ let approvalsHeldAskTests: [Test] = [
         try expectEqual(HeldAsk.clock(3599), "59:59")
         try expectEqual(HeldAsk.clock(3725), "1:02:05")
     },
+    Test("an ask the phone closed as changed (stale) signed nothing: it says so, and offers Ask again") {
+        let at = Date(timeIntervalSince1970: 1_797_340_800)
+        try expectEqual(HeldAsk.shown(asked("stale"), now: at), .changed)
+        try expect(HeldAsk.asksAgain(.changed), "Ask again after a change")
+        try expectEqual(HeldAsk.line(.changed, device: "Sam's iPhone")?.key, "approval.ask_stale")
+    },
     Test("the wait (M2) counts down to the ask's end, and reads as no answer once it's past, never as done") {
         try expectEqual(HeldAsk.shown(asked("open"), now: at), .waiting(left: "4:12"))
         try expectEqual(HeldAsk.shown(asked("open", ends: "2026-12-15T15:00:00.5Z"), now: at), .waiting(left: "0:00"))

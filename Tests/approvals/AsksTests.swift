@@ -185,6 +185,25 @@ let approvalsAsksTests: [Test] = [
         }
         try expect(Asks.askable(method: "POST", path: "/v1/me/card-exceptions/h_1/approve-once") == .kiff, "approve-once is KIFF's")
     },
+    Test("a Coach connection's approve is asked at planque by the grant alone: this account's own, no body, nothing else of planque's") {
+        try expectEqual(try wire(Ask.planqueGrant("g_1", tenant: "t1", ownTenant: "t1")),
+                        ["method": "POST", "url": "https://planque.kiff.dev/v1/accounts/t1/grants/g_1/approve", "body": ""])
+        try expect(Asks.askable(method: "POST", path: "/v1/accounts/t1/grants/g_1/approve") == .planque, "the approve is planque's")
+        // Another account's grant, or no account of its own: never asked (KIFF refuses it too).
+        try expect(Ask.planqueGrant("g_1", tenant: "t2", ownTenant: "t1") == nil, "another account")
+        try expect(Ask.planqueGrant("g_1", tenant: "", ownTenant: "") == nil, "no account")
+        // An id the phone wouldn't read names no grant.
+        for id in ["", "..", "a/b", "g 1", String(repeating: "a", count: 129)] {
+            try expect(Ask.planqueGrant(id, tenant: "t1", ownTenant: "t1") == nil, "the id \(id)")
+        }
+        // A body is the computer's words put before the phone: never asked, even an empty object.
+        try expect(Ask.of(method: "POST", path: "/v1/accounts/t1/grants/g_1/approve", body: Data("{}".utf8)) == nil, "a body")
+        // Nothing else of planque's is askable: the sites' approve, a sign-in, a removal, a read.
+        for (method, path) in [("POST", "/v1/accounts/t1/grants/g_1/sites/approve"), ("POST", "/v1/accounts/t1/grants/g_1/sign-in"),
+                               ("DELETE", "/v1/accounts/t1/grants/g_1"), ("GET", "/v1/accounts/t1/grants")] {
+            try expect(Ask.of(method: method, path: path, body: Data()) == nil, "\(method) \(path) was asked")
+        }
+    },
     Test("only a phone session with a tenant and a device key asks; KIFF's phone reads as view for everything else") {
         try expect(Asks.mayAsk(approvalMode: "phone", tenant: "t1", hasDeviceKey: true), "phone")
         try expect(!Asks.mayAsk(approvalMode: "view", tenant: "t1", hasDeviceKey: true), "view")
