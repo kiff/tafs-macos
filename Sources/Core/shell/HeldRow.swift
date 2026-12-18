@@ -14,7 +14,7 @@ struct HeldRow: Equatable, Identifiable {
     let asks: String
     /// KIFF's words for why it is held.
     let reason: String?
-    /// KIFF's outcome for the call's first breach: drawn in the shared words when KIFF sent no reason of its own, as the
+    /// KIFF's outcome for the breach the reason is about (`HeldCall.reasonOutcome`): drawn in the shared words when KIFF sent no reason of its own, as the
     /// card draws it (`HeldCall.reasonLine`).
     let outcome: String?
     let answerBy: Date?
@@ -30,7 +30,7 @@ struct HeldRow: Equatable, Identifiable {
         agent = listed?.kiffAgent
         title = name.map { $0 + ": " + asks } ?? asks
         reason = call.reasonText
-        outcome = call.breachOutcomes?.first
+        outcome = call.reasonOutcome
         answerBy = call.expiresAt
     }
 

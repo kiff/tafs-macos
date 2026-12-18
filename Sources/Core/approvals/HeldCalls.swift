@@ -77,17 +77,25 @@ struct HeldCall: Decodable, Identifiable, Equatable {
     /// offered, on any app.
     var partlyRead: Bool
 
-    /// Why it is held, as every app draws it: KIFF's own words (`reason_text`); else KIFF's outcome for its first breach,
-    /// in the shared words (`card.outcome.<outcome>`); else no line. Never KIFF's machine reason, and never the app's
-    /// own figures worded.
+    /// Why it is held, as every app draws it: KIFF's own words (`reason_text`); else KIFF's outcome for the breach the
+    /// reason is about (`reasonOutcome`), in the shared words (`card.outcome.*`), "Outside the Card" when none is named.
+    /// Never KIFF's machine reason, and never the app's own figures worded.
     func reasonLine(_ words: Words) -> String? {
-        reasonText ?? Self.outcomeLine(breachOutcomes?.first, words)
+        reasonText ?? Self.outcomeLine(reasonOutcome, words)
     }
 
-    /// KIFF's outcome in the shared words, as the iPad's `KIFFMapping.outcomeText`: over one action, over a total, not one
-    /// of the Card's resources, else outside the Card. No breach, no line.
+    /// The breach the reason is about, as the iPad's `KIFFMapping.reasonBreach` and Windows': a hold that can't be approved
+    /// once is over a total, so its first breach that isn't one action's; else its first.
+    var reasonOutcome: String? {
+        let all = breachOutcomes ?? []
+        if !canApproveOnce, let total = all.first(where: { $0 != "per_action_exceeded" }) { return total }
+        return all.first
+    }
+
+    /// KIFF's outcome in the shared words, as the iPad's `KIFFMapping.outcomeText` and Windows': over one action, over a
+    /// total, not one of the Card's resources, else (none named, or no breach at all) outside the Card. A held call always
+    /// says why.
     static func outcomeLine(_ outcome: String?, _ words: Words) -> String? {
-        guard let outcome, !outcome.isEmpty else { return nil }
         switch outcome {
         case "per_action_exceeded": return words("card.outcome.over_one_action")
         case "limit_reached": return words("card.outcome.over_total")

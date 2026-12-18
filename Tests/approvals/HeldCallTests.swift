@@ -118,8 +118,15 @@ let approvalsHeldTests: [Test] = [
         try expectEqual(try one(#","breaches":[{"outcome":"per_action_exceeded"}]"#).reasonLine(words), "Over the Card's limit for one action")
         try expectEqual(try one(#","breaches":[{"outcome":"resource_not_on_card"}]"#).reasonLine(words), "Not one of the Card's resources")
         try expectEqual(try one(#","reason":"limit_reached","breaches":[{"outcome":"something_new","reason":"x"}]"#).reasonLine(words), "Outside the Card")
-        try expect(try one(#","breaches":[]"#).reasonLine(words) == nil, "no breach")
-        try expect(try one("").reasonLine(words) == nil, "neither")
+        // No breach at all: "Outside the Card", as the iPad and Windows, so a held call always says why.
+        try expectEqual(try one(#","breaches":[]"#).reasonLine(words), "Outside the Card")
+        try expectEqual(try one("").reasonLine(words), "Outside the Card")
+        // Over one action and a total, and so not approvable once: the total is what the reason is about.
+        let both = #","can_approve_once":false,"breaches":[{"outcome":"per_action_exceeded"},{"outcome":"limit_reached"}]"#
+        try expectEqual(try one(both).reasonLine(words), "Over the Card's total")
+        // Approvable once, the first breach.
+        try expectEqual(try one(#","breaches":[{"outcome":"per_action_exceeded"},{"outcome":"limit_reached"}]"#).reasonLine(words),
+                        "Over the Card's limit for one action")
         // Blank or null words are none.
         for blank in [#""  ""#, #"" \n ""#, "null"] {
             let call = try one(#","reason_text":\#(blank),"breaches":[{"outcome":"limit_reached"}]"#)
@@ -401,7 +408,8 @@ let approvalsHeldTests: [Test] = [
         let first = Announcement(all[0], words: words)
         try expectEqual(first.title, words("alert.needs_you"))
         try expectEqual(first.body, "Refund a payment · €640 is over its €500 limit.")
-        try expectEqual(Announcement(all[1], words: words).body, words("push.open_needs_you"))
+        // No title and none of KIFF's words: the reason is still said, as every app says it ("Outside the Card").
+        try expectEqual(Announcement(all[1], words: words).body, words("card.outcome.outside"))
         try expectEqual(first.id, "exc_1")
     }),
     Test("an Arabic notification's lines start with one U+200F as shown; KIFF's marks are taken out; French ones get none", awaiting: {
