@@ -519,6 +519,40 @@ enum Thread {
         enum EndedKeys: String, CodingKey { case run, words }
 
         init(items: [Item], working: Bool, results: [RunResult] = []) { self.items = items; self.working = working; self.results = results }
+
+        /// tafs cloud's order, with the iPad's one exception (`SetupThread.items`, kiff/tafs#58 and #423), as Android,
+        /// Windows and Linux draw it: a card that waits (on the person or a service) comes after what Coach wrote with it, up to the
+        /// person's next message (Coach's lines of its own session only), so its words lead to the card. Only a waiting card
+        /// with its own time moves, and only forward: an answered card, one that waits for no one, and anything with no
+        /// time keep tafs cloud's order. Positions (the items' ids) don't change.
+        static func placed(_ items: [Item]) -> [Item] {
+            // A card that waits, on the person or a service (any `waits`), with no answer yet, as the iPad and Android read it.
+            func waiting(_ card: Card) -> Bool { !(card.waits ?? "").isEmpty && card.answered == nil && card.answerState == nil }
+            // Each moving card's anchor, by its index in the served list: the last of Coach's lines of its own session, at or
+            // after the card, before the person's next message. Only forward.
+            var anchored: [Int: [Int]] = [:]
+            var moved = Set<Int>()
+            for (index, item) in items.enumerated() {
+                guard case .card(let card, _) = item, let shown = card.at, waiting(card) else { continue }
+                let nextOwner = items.lazy.compactMap { i -> Date? in
+                    if case .message(let m, _) = i, m.from == "owner", let t = m.at, t > shown { return t } else { return nil }
+                }.min() ?? .distantFuture
+                guard let anchor = items.lastIndex(where: { i in
+                    guard case .message(let m, _) = i, m.from == "taf", let t = m.at else { return false }
+                    return t >= shown && t < nextOwner && m.session == card.session
+                }), anchor > index else { continue }
+                anchored[anchor, default: []].append(index)
+                moved.insert(index)
+            }
+            guard !moved.isEmpty else { return items }
+            // Everything else in tafs cloud's order; the cards that moved after their anchor, in their own served order.
+            var out: [Item] = []
+            for (index, item) in items.enumerated() where !moved.contains(index) {
+                out.append(item)
+                for card in anchored[index] ?? [] { out.append(items[card]) }
+            }
+            return out
+        }
         /// A new conversation, before its first message: nothing to read yet.
         static let empty = Page(items: [], working: false)
         enum ItemKeys: String, CodingKey { case type, message, card, held, drive }
@@ -776,7 +810,7 @@ enum Thread {
                     items.append(.other(type: type, position: position))
                 }
             }
-            self.items = items
+            self.items = Page.placed(items)
             // Read item by item: one that doesn't read is left out, never the thread.
             var read: [RunResult] = []
             if var list = try? c.nestedUnkeyedContainer(forKey: .results) {

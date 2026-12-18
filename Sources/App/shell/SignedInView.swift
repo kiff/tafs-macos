@@ -359,7 +359,7 @@ struct SignedInView: View {
             case .calendar: return AnyView(CalendarView(model: calendar, tafs: overview.tafs, open: { open($0) }))
             case .usage: return AnyView(UsageView(model: usage, managesBilling: accountModel.me?.managesBilling ?? true,
                                                   tafName: { id in overview.tafs.first { $0.tafID == id }?.name }))
-            case .connectApps: return AnyView(ConnectAppsView(model: connect, tafs: overview.tafs, connectable: overview.tafs.filter { $0.tafID != nil && Access.manages(access[$0.id]) }, managesCards: managesCards, openCoach: openCoach, handCoach: startNextMove,
+            case .connectApps: return AnyView(ConnectAppsView(model: connect, tafs: overview.tafs, connectable: overview.tafs.filter { $0.tafID != nil && Access.manages(access[$0.id]) }, managesCards: managesCards, openCoach: openCoach, askCoach: askCoachToConnect, handCoach: startNextMove,
                                                               chromes: chromes.chromes != nil || chromes.unread ? chromes : nil))
             // Coach is never a screen of its own: it opens over the one chosen (`coachPanel`).
             case .coach: return nil
@@ -751,6 +751,17 @@ struct SignedInView: View {
     /// The sidebar's Coach, as the iPad's `openCoach` (AppModel.swift:6767-6778): it only opens
     /// Coach, over the screen. Coach closes from its own Back (Esc too).
     private func openCoach() { panel.openCoach() }
+
+    /// Connected apps' Ask Coach (the owner's ruling): a new Coach conversation with "Help me connect {app} for a taf." in
+    /// the box, nothing sent, then Coach opens. An app not listed: a new conversation, empty. Someone who may not use Coach
+    /// gets Coach as it opens anywhere else.
+    private func askCoachToConnect(_ app: String?) {
+        if mayUseCoach {
+            let name = (app ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            coach.askToConnect(name.isEmpty ? nil : words.line("connect.apps.ask_coach_first_message", ["app": name]))
+        }
+        openCoach()
+    }
 
     /// Start a new taf, as the iPad's `startNewTaf` (AppModel.swift:6801-6804): a new
     /// conversation in Coach, so Coach mode's start shows, whether Coach was open or not. Own
