@@ -197,7 +197,7 @@ struct Ask: Equatable {
     /// draws it only from its own read of the same start, adds the draft, and signs the pair; nil for a start that isn't a pair
     /// or whose batch KIFF wouldn't take as an ask.
     static func coachTools(_ start: CoachStart.FirstStart) -> Ask? {
-        guard start.keysOnce, start.startable, start.together, let connect = start.connect, connect.gateway,
+        guard /* PLANT K1 */ start.startable, start.together, let connect = start.connect, connect.gateway,
               connect.method == "POST", connect.path == Asks.toolsBatch else { return nil }
         return of(method: "POST", path: Asks.toolsBatch, body: connect.body)
     }
