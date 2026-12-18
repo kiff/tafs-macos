@@ -194,6 +194,10 @@ let approvalsAsksTests: [Test] = [
         let profile = Ask.GrantProfile(profileSHA256: h, wordsSHA256: w, wordsLang: "fr")
         try expectEqual(try wire(Ask.planqueGrant("g_1", tenant: "t1", ownTenant: "t1", digest: d, profile: profile))["body"],
                         #"{"digest":"\#(d)","kiff_profile":{"profile_sha256":"\#(h)","words_lang":"fr","words_sha256":"\#(w)"}}"#)
+        // An empty language is left out, as the phone's own JCS bytes leave it.
+        try expectEqual(try wire(Ask.planqueGrant("g_1", tenant: "t1", ownTenant: "t1", digest: d,
+                                                  profile: Ask.GrantProfile(profileSHA256: h, wordsSHA256: w, wordsLang: "")))["body"],
+                        #"{"digest":"\#(d)","kiff_profile":{"profile_sha256":"\#(h)","words_sha256":"\#(w)"}}"#)
         try expect(Asks.askable(method: "POST", path: "/v1/accounts/t1/grants/g_1/approve") == .planque, "the approve is planque's")
         // Another account's grant, or no account of its own: never asked (KIFF refuses it too).
         try expect(Ask.planqueGrant("g_1", tenant: "t2", ownTenant: "t1", digest: d) == nil, "another account")

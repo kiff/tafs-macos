@@ -239,7 +239,8 @@ struct Ask: Equatable {
         var body = "{\"digest\":" + Asks.quoted(digest)
         if let profile {
             body += ",\"kiff_profile\":{\"profile_sha256\":" + Asks.quoted(profile.profileSHA256)
-            if let lang = profile.wordsLang { body += ",\"words_lang\":" + Asks.quoted(lang) }
+            // Left out when empty, as KIFF and the phone write JCS: the bytes must be the phone's own.
+            if let lang = profile.wordsLang, !lang.isEmpty { body += ",\"words_lang\":" + Asks.quoted(lang) }
             body += ",\"words_sha256\":" + Asks.quoted(profile.wordsSHA256) + "}"
         }
         return of(method: "POST", path: path, body: Data((body + "}").utf8))
