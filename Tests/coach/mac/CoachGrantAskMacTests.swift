@@ -4,8 +4,12 @@ private let session = Session(accessToken: "tok", expiresIn: 60, tenant: "t1", s
 private let digest = String(repeating: "a", count: 64)
 
 /// A chat waiting on a Coach connection's approval: a pending planque grant, no Card made yet.
-private func grantThread(draft: Bool = false) -> String {
-    #"{"working":false,"items":[{"type":"card","card":{"key":"s1#a1","session":"s1","at":"2026-12-18T12:36:00Z","component":{"id":"a1","type":"approval","title":"Connect Stripe","grant":"grt_AbCdEfGhIjKlMnOp","waits":"owner"\#(draft ? #","draft":"d_1""# : "")}}}]}"#
+private func grantThread(draft: Bool = false, type: String = "approval", answered: Bool = false, newer: Bool = false) -> String {
+    let answer = answered ? #","answer":{"state":"answered","words":"Approve"}"# : ""
+    let card = #"{"type":"card","card":{"key":"s1#a1","session":"s1","at":"2026-12-18T12:36:00Z"\#(answer),"component":{"id":"a1","type":"\#(type)","title":"Connect Stripe","grant":"grt_AbCdEfGhIjKlMnOp","waits":"owner"\#(draft ? #","draft":"d_1""# : "")}}}"#
+    // A newer approval for the same connection, later in the chat: the first card is then history.
+    let later = newer ? #",{"type":"card","card":{"key":"s1#a2","session":"s1","at":"2026-12-18T12:40:00Z","component":{"id":"a2","type":"approval","title":"Connect Stripe","grant":"grt_AbCdEfGhIjKlMnOp","waits":"owner"}}}"# : ""
+    return #"{"working":false,"items":["# + card + later + "]}"
 }
 
 private func grantJSON(profile: Bool = false, status: String = "pending") -> String {
@@ -13,11 +17,12 @@ private func grantJSON(profile: Bool = false, status: String = "pending") -> Str
 }
 
 @MainActor
-private func make(matches: Bool = true, profile: Bool = false, draft: Bool = false, status: String = "pending") async throws -> (CoachModel, Thread.Card) {
+private func make(matches: Bool = true, profile: Bool = false, draft: Bool = false, status: String = "pending", type: String = "approval",
+                  answered: Bool = false, newer: Bool = false) async throws -> (CoachModel, Thread.Card) {
     var grants = try AccountClient.decoder.decode([AppConnections.Grant].self, from: Data(grantJSON(profile: profile, status: status).utf8))
     grants[0].digestMatches = matches
     if profile { grants[0].profile = .object(["v": .number("1")]) }
-    let transport = CannedTransport([(200, setupAnswer), (200, noChats), (200, grantThread(draft: draft))])
+    let transport = CannedTransport([(200, setupAnswer), (200, noChats), (200, grantThread(draft: draft, type: type, answered: answered, newer: newer))])
     let model = CoachModel(cloud: CloudClient(transport: transport, session: session), sleep: { _ in },
                            grants: { grants }, drafts: { _ in throw KIFFError.unreadable })
     await model.load()
@@ -54,5 +59,20 @@ let coachGrantAskMacTests: [Test] = [
             let (other, card4) = try await make(status: status)
             try expect(other.grantPhoneAsk(card4, tenant: "t1") == nil, "a \(status) grant")
         }
+    }),
+    Test("never asked: a card the person already answered, one a newer approval replaced, or one that isn't an approval", awaiting: { @MainActor in
+        // Each fixture breaks one guard alone: without it, its row turns red.
+        let (answered, card1) = try await make(answered: true)
+        try expect(!card1.waitsForPerson, "the answered card no longer waits")
+        try expect(answered.grantPhoneAsk(card1, tenant: "t1") == nil, "a card already answered")
+        let (replaced, card2) = try await make(newer: true)
+        try expect(replaced.replaced(card2), "a newer approval for the same connection")
+        try expect(replaced.grantPhoneAsk(card2, tenant: "t1") == nil, "a card a newer approval replaced")
+        guard case .loaded(_, let page) = replaced.state, let newest = page.cards.first(where: { $0.key == "s1#a2" }) else {
+            throw Failure(description: "no newer card")
+        }
+        try expect(replaced.grantPhoneAsk(newest, tenant: "t1") != nil, "the newer approval is the one asked")
+        let (other, card3) = try await make(type: "notice")
+        try expect(other.grantPhoneAsk(card3, tenant: "t1") == nil, "a card that isn't an approval")
     }),
 ]

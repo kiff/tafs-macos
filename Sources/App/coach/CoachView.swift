@@ -1466,6 +1466,15 @@ final class CoachModel: ObservableObject {
     /// with it go, as the iPad's sign-out (`chatFiles = [:]`, `removeOpenedFiles`).
     func signedOut() {
         accountGeneration += 1
+        // The phone asks this account made: their watches stop and their states go, so another account never sees them.
+        toolsAskWatch?.cancel()
+        toolsAskWatch = nil
+        toolsPhoneAsk = nil
+        askingPhoneTools = false
+        grantAskWatches.values.forEach { $0.cancel() }
+        grantAskWatches = [:]
+        grantPhoneAsks = [:]
+        askingPhoneGrant = nil
         grants = []
         drafts = [:]
         reaskDrafts = [:]
@@ -1703,12 +1712,16 @@ final class CoachModel: ObservableObject {
     /// Reads a connection's ask again every few seconds until it's over or past its end.
     private func watchGrantAsk(_ key: String, account: AccountClient) {
         grantAskWatches[key]?.cancel()
+        let gen = accountGeneration
         grantAskWatches[key] = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: NeedsYouModel.askReadEvery)
-                guard let self, let asked = self.grantPhoneAsks[key]?.asked else { return }
+                guard let self, gen == self.accountGeneration, let asked = self.grantPhoneAsks[key]?.asked else { return }
                 let client = AsksClient(transport: account.transport, session: account.session)
-                if case .now(let now)? = try? await client.check(asked) { self.settleGrantAsk(key, now) }
+                let read = try? await client.check(asked)
+                // Signed out while it read: what it read is the old account's.
+                guard gen == self.accountGeneration else { return }
+                if case .now(let now)? = read { self.settleGrantAsk(key, now) }
                 guard let current = self.grantPhoneAsks[key]?.asked else { return }
                 let shown = HeldAsk.shown(current, now: Date())
                 self.grantPhoneAsks[key]?.shown = shown
@@ -1750,12 +1763,16 @@ final class CoachModel: ObservableObject {
     /// Reads the tools ask again every few seconds until it's over or past its end.
     private func watchToolsAsk(account: AccountClient) {
         toolsAskWatch?.cancel()
+        let gen = accountGeneration
         toolsAskWatch = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: NeedsYouModel.askReadEvery)
-                guard let self, let asked = self.toolsPhoneAsk?.asked else { return }
+                guard let self, gen == self.accountGeneration, let asked = self.toolsPhoneAsk?.asked else { return }
                 let client = AsksClient(transport: account.transport, session: account.session)
-                if case .now(let now)? = try? await client.check(asked) { self.settleToolsAsk(now) }
+                let read = try? await client.check(asked)
+                // Signed out while it read: what it read is the old account's.
+                guard gen == self.accountGeneration else { return }
+                if case .now(let now)? = read { self.settleToolsAsk(now) }
                 guard let current = self.toolsPhoneAsk?.asked else { return }
                 let shown = HeldAsk.shown(current, now: Date())
                 self.toolsPhoneAsk?.shown = shown
