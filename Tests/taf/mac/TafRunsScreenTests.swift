@@ -62,7 +62,7 @@ let tafRunsMacTests: [Test] = [
         try expectEqual(RunsPanel.shortTime(ISO8601DateFormatter().date(from: "2026-11-15T14:05:00Z")!, zone: TimeZone(identifier: "UTC")!,
                                             twentyFour: true), "14:05")
         try expectEqual(RunsPanel.next(try taf(#""state":"idle""#), words: words), "On its schedule")
-        // Its dial says its schedule is paused (tafs cloud's "On a schedule, paused") while Home says it's active: Paused,
+        // Its dial says its schedule is paused while Home says it's active: Paused,
         // never "On its schedule".
         try expectEqual(RunsPanel.next(try taf(#""state":"working""#), words: words, schedulePaused: true), "Paused")
         try expectEqual(try taf(#""state":"idle","unscheduled":true"#).unscheduled, true)

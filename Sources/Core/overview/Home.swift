@@ -198,7 +198,7 @@ enum Home {
         func now(_ words: Words, time: (Date) -> String) -> String {
             if let finishWords { return finishWords }
             // tafs cloud flags it (`work.attention`): its line, never a state or a next run (`TafState.attentionLine`).
-            if let line = TafState.attentionLine(attention: attention, workLine: workLine) { return line }
+            if let line = TafState.attentionLine(state: state, attention: attention, workLine: workLine) { return line }
             switch state {
             case "waiting": return words("taf.now.waiting_on_you")
             case "paused": return words("taf.state.paused")
@@ -216,7 +216,7 @@ enum Home {
         /// it (`attention`), or when an idle taf isn't healthy, as the iPad's `healthNow`. The
         /// sidebar's row shows it in place of "now".
         var healthNow: String? {
-            if let line = TafState.attentionLine(attention: attention, workLine: workLine) { return line }
+            if let line = TafState.attentionLine(state: state, attention: attention, workLine: workLine) { return line }
             guard let workLine, workStatus == "idle" && health?.needsAttention == true else { return nil }
             return CallNames.visible(workLine)
         }

@@ -130,7 +130,7 @@ let tafKnobTests: [Test] = [
     Test("a dial whose timed stops are all off says its schedule is paused; one on, or none at all, doesn't") {
         func dial(_ wakes: String) throws -> Knob { try JSONDecoder().decode(Knob.self, from: Data(#"{"wakes":[\#(wakes)]}"#.utf8)) }
         try expectEqual(try JSONDecoder().decode(Knob.self, from: Data(knobAnswer.utf8)).schedulePaused, false)
-        // tafs cloud's "On a schedule, paused": the schedule's stop, off.
+        // The dial's paused schedule: the schedule's stop, off.
         try expectEqual(try dial(#"{"id":"trg_schedule","kind":"schedule","label":"Paused","words":"Every day at 07:00, paused","on":false}"#).schedulePaused, true)
         try expectEqual(try dial(#"{"id":"trg_schedule","kind":"schedule","words":"x","on":false},{"id":"trg_2","kind":"app_check","words":"y","on":false}"#).schedulePaused, true)
         try expectEqual(try dial(#"{"id":"trg_schedule","kind":"schedule","words":"x","on":false},{"id":"trg_2","kind":"schedule","words":"y"}"#).schedulePaused, false)

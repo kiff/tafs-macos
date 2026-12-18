@@ -94,7 +94,7 @@ order (`TafActivityList.parts`):
 - **Runs:** a taf that works from its chat says so (`taf.works_from_chat`). Any other says
   Paused (tafs cloud's `status`, as the iPad's `cloud.paused`: never Home's `state`, which
   says `waiting` for a paused taf with a call held; or its dial's timed stops all off,
-  `Knob.schedulePaused`, tafs cloud's "On a schedule, paused"), else tafs cloud's `next_run_words`, else
+  `Knob.schedulePaused`, the dial's paused schedule), else tafs cloud's `next_run_words`, else
   "Next run at 14:05", else On its schedule;
   then **Run now** (`POST /v1/tafs/{id}/run`, unsigned: it acts within the taf's Card). One
   click sends one request ("Starting a run…" until it answers). A run it started reads the
