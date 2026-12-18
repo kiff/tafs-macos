@@ -355,7 +355,7 @@ final class SignInModel: ObservableObject {
         guard signingInApp else { return }
         attempt += 1
         keptCode = nil
-        signingInApp = false
+        // PLANT 2
         sheet?.cancel()
     }
 
