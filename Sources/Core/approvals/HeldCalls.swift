@@ -52,11 +52,11 @@ struct HeldCall: Decodable, Identifiable, Equatable {
     /// What KIFF holds it as (`kind`): a Card unit request ("card_unit") isn't a held call.
     let kind: String?
     /// Why KIFF holds it, one outcome per Card it breaches (`breaches[].outcome`), as the iPad's
-    /// `breachOutcomes`; nil when KIFF lists none. "Allow this from now on" is offered only when a Card change can lift
-    /// each of them (`HoldAllow.allowable`).
+    /// `breachOutcomes`; nil when KIFF lists none. Whether "Allow this from now on" can lift them is KIFF's to say
+    /// (`servedAllowable`), never worked out from these here.
     let breachOutcomes: [String]?
-    /// KIFF's word on whether "Allow this from now on" can lift this hold (`allowable`, 2.8 (c)): where it's given, it alone
-    /// decides whether the offer is drawn (`HoldAllow.allowable`). Nil when KIFF doesn't say, or not a boolean.
+    /// KIFF's word on whether "Allow this from now on" can lift this hold (`allowable`, 2.8 (c)): it decides whether the
+    /// offer is drawn (`HoldAllow.allowable`). Nil when KIFF doesn't say, or not a boolean: then no offer.
     var servedAllowable: Bool?
     /// The held step fills a field in the owner's Chrome (its `browser` block carries `fill` or `sealed_fill`;
     /// "never an allowing answer without its release", the Chrome contract). Only the paired phone's own release

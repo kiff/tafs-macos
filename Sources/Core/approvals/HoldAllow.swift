@@ -1,26 +1,16 @@
 import Foundation
 
 /// "Allow this from now on" on a held call (kiff/tafs `docs/allow-from-now-on.md`), as the iPad's `HoldAllow`. Whether
-/// to offer it is the app's own rule, from the held call KIFF sent, with no request. What it offers is tafs cloud's.
+/// to offer it is KIFF's (`allowable` on the held call, 2.8 (c)), with no request. What it offers is tafs cloud's.
 /// What's signed is KIFF's draft, which this Mac reads itself and signs, with its security key, only when it is what
 /// was offered.
 enum HoldAllow {
-    /// The breaches a Card change can lift. A "never" is refused, not held, so it never shows here.
-    static let liftable: Set<String> = ["per_action_exceeded", "limit_reached", "resource_not_on_card"]
-
-    /// A hold (not Coach's install, which a confirm answers on its own) whose every breach a Card change can lift. Never a
-    /// fill in Chrome: allowing it from now on would allow it without the phone's release, as Approve once would. Never
-    /// a hold partly read (`HeldCall.partlyRead`): it can only be refused.
+    /// Only where KIFF says a Card change can lift the hold (`allowable: true`, the same check its Allow meets): no copy of
+    /// that rule here (2.8). A hold without the field (an older KIFF) offers nothing, which fails safe. Two things only this
+    /// Mac knows hold it back whatever is served: a fill in Chrome (allowing it from now on would allow it without the
+    /// phone's release, as Approve once would), and a hold this Mac read only in part (`partlyRead`: it can only be refused).
     static func allowable(_ call: HeldCall) -> Bool {
-        // Never a fill in Chrome, whatever is served: allowing one takes a release this app can't make.
-        guard !call.fillsInChrome else { return false }
-        // KIFF's served word wins where it's given (2.8 (c)): the same check its Allow meets.
-        if let served = call.servedAllowable { return served }
-        guard !call.partlyRead, call.action != "version_install", call.kind != "card_unit",
-              let outcomes = call.breachOutcomes, !outcomes.isEmpty else {
-            return false
-        }
-        return outcomes.allSatisfy(liftable.contains)
+        !call.fillsInChrome && !call.partlyRead && call.servedAllowable == true
     }
 
     /// The Mac signs what the person saw. KIFF's draft is for `agent` (and, when KIFF says, made from held call `hold`).

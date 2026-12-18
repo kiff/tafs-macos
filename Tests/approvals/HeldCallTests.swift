@@ -52,7 +52,7 @@ let approvalsHeldTests: [Test] = [
     },
     Test("a held call partly read is listed and can be refused, never approved or allowed: KIFF's own fields only") {
         func one(_ fields: String) throws -> HeldCall {
-            let body = #"{"exceptions":[{"id":"h","subject":"a","action":"door_send","created_at":"2026-12-05T11:00:00Z","accounting_version":1,"breaches":[{"outcome":"limit_reached"}]"# + fields + "}]}"
+            let body = #"{"exceptions":[{"id":"h","subject":"a","action":"door_send","created_at":"2026-12-05T11:00:00Z","accounting_version":1,"allowable":true,"breaches":[{"outcome":"limit_reached"}]"# + fields + "}]}"
             let read = try client([]).0.heldRead(Data(body.utf8))
             guard let call = read.calls.first else { throw Failure(description: "\(fields) was left out") }
             return call
