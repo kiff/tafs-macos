@@ -65,7 +65,10 @@ let approvalsAsksTests: [Test] = [
         let pairDraft = #"{"id":"draft","method":"POST","path":"/v1/me/agent-drafts","body":{"agent_id":"setup","cards":[{"id":"c1"}]},"cards":[{"title":"Reads","lines":["See your tafs"]}]}"#
         let lone = #""connect":{"body":{"connections":[{"name":"taf_task","control":true}]},"lines":["Hand a task to a taf"]}"#
         let card = #""card":{"body":{"agent_id":"setup","cards":[{"id":"c1"}]},"cards":[{"title":"Reads","lines":["See your tafs"]}]}"#
-        func tools(_ fields: String) -> CoachTools? { CoachTools.read(Data(#"{"setup":{"id":"taf-setup"},"tools":{"# + fields + "}}")) }
+        func tools(_ fields: String) -> CoachTools? {
+            let answer = #"{"setup":{"id":"taf-setup"},"tools":{"# + fields + "}}"
+            return CoachTools.read(Data(answer.utf8))
+        }
         func asked(_ tools: CoachTools?) throws -> String? {
             guard let ask = tools?.phoneAsk else { return nil }
             let w = try wire(ask)
