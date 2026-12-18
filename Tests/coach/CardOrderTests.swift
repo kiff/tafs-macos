@@ -55,7 +55,8 @@ let coachCardOrderTests: [Test] = [
         try expectEqual(order(quiet), ["c:note", "m:Reading Stripe's tools."])
         let tie = try page([card("note", "2026-12-18T01:06:10Z", waits: nil),
                             message("taf", "Same time.", "2026-12-18T01:06:10Z")].joined(separator: ","))
-        try expectEqual(order(tie), ["c:note", "m:Same time."], "a card that waits for no one keeps tafs cloud's order")
+        // A card that waits for no one keeps tafs cloud's order.
+        try expectEqual(order(tie), ["c:note", "m:Same time."])
         // No times at all (a thread tafs cloud wrote before them): it keeps its order, a message never jumps a card.
         let untimed = try page(#"{"type":"card","card":{"key":"s1:signin","session":"s1","component":{"id":"signin","type":"sign_in","title":"Sign in","waits":"owner"}}},{"type":"message","message":{"from":"owner","text":"Done","session":"s1"}}"#)
         try expectEqual(order(untimed), ["c:signin", "m:Done"])
