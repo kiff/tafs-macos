@@ -69,7 +69,7 @@ let approvalsHeldAskTests: [Test] = [
         try expectEqual(HeldAsk.shown(asked("stale"), now: at), .changed)
         try expect(HeldAsk.asksAgain(.changed), "Ask again after a change")
         try expectEqual(HeldAsk.line(.changed, device: "Sam's iPhone")?.key, "approval.ask_stale")
-        try expectEqual(HeldAsk.line(.changed, device: "")?.key, "approval.ask_stale_unnamed", "no phone named")
+        try expect(HeldAsk.line(.changed, device: "")?.key == "approval.ask_stale_unnamed", "no phone named")
     },
     Test("the wait (M2) counts down to the ask's end, and reads as no answer once it's past, never as done") {
         try expectEqual(HeldAsk.shown(asked("open"), now: at), .waiting(left: "4:12"))
