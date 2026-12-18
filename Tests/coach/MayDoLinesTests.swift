@@ -1,13 +1,22 @@
 import Foundation
 
-/// A draft's lines as KIFF serves them (`lines`, design/card-lines.md, cloud#733), read whole or not at all and grouped in
-/// the approval's order (design/card-lines-apple-mockup), as the iPhone's CardLinesTests.
-private func draft(_ lines: String) throws -> AccountClient.Draft {
-    let json = #"{"id":"d1","agent_id":"a1","status":"draft","version":"v1","lines":\#(lines)}"#
+/// A draft's lines as KIFF serves them (`category_lines`, design/card-lines.md, cloud#733), read whole or not at all and
+/// grouped in the approval's order (design/card-lines-apple-mockup), as the iPhone's CardLinesTests.
+private func draft(_ lines: String, key: String = "category_lines") throws -> AccountClient.Draft {
+    let json = #"{"id":"d1","agent_id":"a1","status":"draft","version":"v1",""# + key + #"":\#(lines)}"#
     return try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(json.utf8))
 }
 
 let coachMayDoLinesTests: [Test] = [
+    Test("The lines are read from KIFF's category_lines; an older KIFF's lines only without them, and never as a fallback") {
+        let line = #"[{"group":"goes_ahead","category":"read","words":"Read product pages"}]"#
+        try expectEqual(try draft(line).mayDo?.lines.map(\.words), ["Read product pages"])
+        try expectEqual(try draft(line, key: "lines").mayDo?.lines.map(\.words), ["Read product pages"])
+        let both = #"{"id":"d1","agent_id":"a1","status":"draft","version":"v1","category_lines":[{"group":"cant","category":"money","words":"Pay"}],"lines":[{"group":"goes_ahead","category":"read","words":"Read"}]}"#
+        try expectEqual(try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(both.utf8)).mayDo?.lines.map(\.words), ["Pay"])
+        let bad = #"{"id":"d1","agent_id":"a1","status":"draft","version":"v1","category_lines":[{"group":"later","category":"read","words":"x"}],"lines":[{"group":"goes_ahead","category":"read","words":"Read"}]}"#
+        try expect(try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(bad.utf8)).mayDo?.isEmpty == true, "no fallback")
+    },
     Test("A draft's lines are read in the approval's order") {
         let d = try draft(#"""
         [{"group":"cant","category":"money","words":"Pay or place an order"},
