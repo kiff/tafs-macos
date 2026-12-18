@@ -46,7 +46,7 @@ let coachCardOrderTests: [Test] = [
             try expectEqual(order(p), ["c:signin", "m:Elsewhere."])
         }
     },
-    Test("An answered card, or one that waits for no one, stays at its own time; at the same time a message comes first") {
+    Test("An answered card, one that waits for no one, and a thread with no times keep tafs cloud's order") {
         let answered = try page([card("signin", "2026-12-18T01:06:10Z", answered: true),
                                  message("taf", "Signed in.", "2026-12-18T01:06:12Z")].joined(separator: ","))
         try expectEqual(order(answered), ["c:signin", "m:Signed in."])
@@ -55,7 +55,7 @@ let coachCardOrderTests: [Test] = [
         try expectEqual(order(quiet), ["c:note", "m:Reading Stripe's tools."])
         let tie = try page([card("note", "2026-12-18T01:06:10Z", waits: nil),
                             message("taf", "Same time.", "2026-12-18T01:06:10Z")].joined(separator: ","))
-        try expectEqual(order(tie), ["m:Same time.", "c:note"])
+        try expectEqual(order(tie), ["c:note", "m:Same time."], "a card that waits for no one keeps tafs cloud's order")
         // No times at all (a thread tafs cloud wrote before them): it keeps its order, a message never jumps a card.
         let untimed = try page(#"{"type":"card","card":{"key":"s1:signin","session":"s1","component":{"id":"signin","type":"sign_in","title":"Sign in","waits":"owner"}}},{"type":"message","message":{"from":"owner","text":"Done","session":"s1"}}"#)
         try expectEqual(order(untimed), ["c:signin", "m:Done"])

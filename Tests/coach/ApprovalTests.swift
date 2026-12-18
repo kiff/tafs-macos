@@ -142,11 +142,8 @@ let coachApprovalTests: [Test] = [
             approval("bare", grant: nil, at: "2026-11-20T07:00:00Z"),
         ])
         let cards = thread.cards
-        // By card, whatever their places: the thread is drawn in time order, as the iPad's (`Page.placed`).
-        try expectEqual(Dictionary(uniqueKeysWithValues: cards.map { ($0.id, thread.replaced($0)) }),
-                        ["a1": true, "a0": true, "in": false, "a2": false, "other": false, "bare": false])
-        guard let a1 = cards.first(where: { $0.id == "a1" }) else { throw Failure(description: "no a1") }
-        try expectEqual(ApprovalLines.replacedLine(a1, words), "Approved · Setup asked for more below")
+        try expectEqual(cards.map { thread.replaced($0) }, [true, true, false, false, false, false])
+        try expectEqual(ApprovalLines.replacedLine(cards[0], words), "Approved · Setup asked for more below")
         try expectEqual(ApprovalLines.replacedLine(cards[1], words), "Setup changed this request: see below")
         let declined = try card(approval("d", answer: #"{"state":"answered","words":"Declined"}"#))
         try expectEqual(ApprovalLines.replacedLine(declined, words), "Declined · Setup asked again below")

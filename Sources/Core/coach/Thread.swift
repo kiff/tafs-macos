@@ -508,43 +508,28 @@ enum Thread {
 
         /// tafs cloud's order, with the iPad's one exception (`SetupThread.items`, kiff/tafs#58 and #423), as Android,
         /// Windows and Linux draw it: a card that waits for the person comes after what Coach wrote with it, up to the
-        /// person's next message (Coach's lines of its own session only), so its words lead to the card. An answered card stays at its own time (this read
-        /// carries no answer time), and at the same time a message comes before a card. An item with no time keeps its
-        /// place after the one before it. Positions (the items' ids) don't change.
+        /// person's next message (Coach's lines of its own session only), so its words lead to the card. Only a waiting card
+        /// with its own time moves, and only forward: an answered card, one that waits for no one, and anything with no
+        /// time keep tafs cloud's order. Positions (the items' ids) don't change.
         static func placed(_ items: [Item]) -> [Item] {
             func waiting(_ card: Card) -> Bool { !(card.waits ?? "").isEmpty && card.answered == nil && card.answerState == nil }
-            func rank(_ item: Item) -> Int { if case .message = item { return 0 } else { return 1 } }
-            var keys: [Date] = []
-            // At the same time a message comes before a card; an item with no time of its own takes the time and the place
-            // of the one before it, so a thread with no times keeps its order.
-            var ties: [Int] = []
-            var last = Date.distantPast
-            var lastTie = 0
+            var out = items
             for item in items {
-                var at = item.at ?? last
-                if case .card(let card, _) = item, let shown = card.at, waiting(card) {
-                    let nextOwner = items.lazy.compactMap { i -> Date? in
-                        if case .message(let m, _) = i, m.from == "owner", let t = m.at, t > shown { return t } else { return nil }
-                    }.min() ?? .distantFuture
-                    let after = items.compactMap { i -> Date? in
-                        guard case .message(let m, _) = i, m.from == "taf", let t = m.at, t >= shown, t < nextOwner else { return nil }
-                        // Only Coach's lines of the card's own session, as the iPad counts them: no session matches only no session.
-                        guard m.session == card.session else { return nil }
-                        return t
-                    }
-                    at = after.max() ?? shown
-                }
-                keys.append(at)
-                let tie = item.at == nil ? lastTie : rank(item)
-                ties.append(tie)
-                last = item.at ?? last
-                lastTie = tie
+                // Only a card that waits, with its own time, moves; everything else keeps tafs cloud's order.
+                guard case .card(let card, _) = item, let shown = card.at, waiting(card) else { continue }
+                let nextOwner = items.lazy.compactMap { i -> Date? in
+                    if case .message(let m, _) = i, m.from == "owner", let t = m.at, t > shown { return t } else { return nil }
+                }.min() ?? .distantFuture
+                guard let from = out.firstIndex(where: { if case .card(let c, _) = $0 { return c.key == card.key } else { return false } }),
+                      // The last of Coach's lines of its own session, at or after the card, before the person's next message.
+                      let to = out.lastIndex(where: { i in
+                          guard case .message(let m, _) = i, m.from == "taf", let t = m.at else { return false }
+                          return t >= shown && t < nextOwner && m.session == card.session
+                      }), to > from else { continue }
+                let moved = out.remove(at: from)
+                out.insert(moved, at: to)
             }
-            return items.indices.sorted { a, b in
-                if keys[a] != keys[b] { return keys[a] < keys[b] }
-                if ties[a] != ties[b] { return ties[a] < ties[b] }
-                return a < b
-            }.map { items[$0] }
+            return out
         }
         /// A new conversation, before its first message: nothing to read yet.
         static let empty = Page(items: [], working: false)
