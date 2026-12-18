@@ -1,13 +1,18 @@
 import Foundation
 
-/// A draft's lines as KIFF serves them (`lines`, design/card-lines.md, cloud#733), read whole or not at all and grouped in
-/// the approval's order (design/card-lines-apple-mockup), as the iPhone's CardLinesTests.
-private func draft(_ lines: String) throws -> AccountClient.Draft {
-    let json = #"{"id":"d1","agent_id":"a1","status":"draft","version":"v1","lines":\#(lines)}"#
+/// A draft's lines as KIFF serves them (`category_lines`, design/card-lines.md, cloud#733), read whole or not at all and
+/// grouped in the approval's order (design/card-lines-apple-mockup), as the iPhone's CardLinesTests.
+private func draft(_ lines: String, key: String = "category_lines") throws -> AccountClient.Draft {
+    let json = #"{"id":"d1","agent_id":"a1","status":"draft","version":"v1",""# + key + #"":\#(lines)}"#
     return try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(json.utf8))
 }
 
 let coachMayDoLinesTests: [Test] = [
+    Test("The lines are read from KIFF's category_lines only: a top-level lines, which KIFF no longer serves, is not read") {
+        let line = #"[{"group":"goes_ahead","category":"read","words":"Read product pages"}]"#
+        try expectEqual(try draft(line).mayDo?.lines.map(\.words), ["Read product pages"])
+        try expect(try draft(line, key: "lines").mayDo == nil, "only lines: no lines, the Cards' are drawn")
+    },
     Test("A draft's lines are read in the approval's order") {
         let d = try draft(#"""
         [{"group":"cant","category":"money","words":"Pay or place an order"},

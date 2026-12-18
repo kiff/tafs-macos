@@ -376,7 +376,9 @@ struct SignedInView: View {
         CoachView(model: coach, canApprove: false, openTaf: openHandedOver,
                   listed: Set(overview.tafs.map(\.id)), tafCount: overview.tafs.count, managesCards: accountModel.me?.managesCards ?? true,
                   openUsage: { panel.close(); selection = .usage }, mayUseCoach: mayUseCoach, start: coachStart, askPhone: coachAskPhone,
-                  cancelAskPhone: { [coach, account] in await coach.cancelStartAsk(account: account) }, close: closeCoach,
+                  cancelAskPhone: { [coach, account] in await coach.cancelStartAsk(account: account) },
+                  askPhoneTools: coachAskPhoneTools,
+                  cancelAskPhoneTools: { [coach, account] in await coach.cancelToolsAsk(account: account) }, close: closeCoach,
                   timeZone: accountModel.me?.timeZone, fullScreen: $panel.full, tafs: overview.tafs,
                   managesTaf: { id in overview.tafs.first { $0.tafID == id }.map { Access.manages(access[$0.id]) } ?? false },
                   openTafSetup: { id in
@@ -559,6 +561,13 @@ struct SignedInView: View {
     private var coachAskPhone: (() async -> Void)? {
         guard coachStart == nil, route == .phoneOrPasskey, accountModel.me?.asksPhone == true, account.sign != nil else { return nil }
         return { [coach, account] in await coach.askPhoneToStart(account: account) }
+    }
+
+    /// Asks the phone for Coach's tools step once Coach exists (3.1), on the phone's route, for a session that asks its phone
+    /// and signs with its device key, as the start's ask. Nil: the step says where to give them.
+    private var coachAskPhoneTools: (() async -> Void)? {
+        guard route == .phoneOrPasskey, accountModel.me?.asksPhone == true, account.sign != nil else { return nil }
+        return { [coach, account] in await coach.askPhoneForTools(account: account) }
     }
 
     /// tafs cloud's start is Coach talking first, and this Mac's session may send it (`CoachStart.mayTalkFirst`).

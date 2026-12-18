@@ -6,6 +6,8 @@ import SwiftUI
 struct CoachToolsRow: View {
     @Environment(\.words) private var words
     let tools: CoachTools
+    /// On a Mac that asks its phone (3.1): the model whose tools ask the step draws, with how to send and cancel it.
+    var phone: CoachToolsSheet.Phone? = nil
     @State private var open = false
 
     var body: some View {
@@ -24,7 +26,7 @@ struct CoachToolsRow: View {
         .background(Theme.background)
         .accessibilityIdentifier("coach-tools-row")
         .sheet(isPresented: $open) {
-            CoachToolsSheet(tools: tools) { open = false }.environment(\.words, words)
+            CoachToolsSheet(tools: tools, phone: phone) { open = false }.environment(\.words, words)
         }
     }
 }
@@ -35,8 +37,16 @@ struct CoachToolsRow: View {
 /// cloud's batch and Coach's Cards' draft with the approval key: the phone's, so nothing here
 /// gives them or sends anything.
 struct CoachToolsSheet: View {
+    /// A Mac that asks its phone for the step (3.1): Give's place asks the phone, as Windows' and Linux's.
+    struct Phone {
+        let model: CoachModel
+        let send: () async -> Void
+        let cancel: () async -> Void
+    }
+
     @Environment(\.words) private var words
     let tools: CoachTools
+    var phone: Phone? = nil
     let close: () -> Void
 
     var body: some View {
@@ -72,11 +82,31 @@ struct CoachToolsSheet: View {
             }
             CoachToolsGiven(tools: tools)
             if let ask = tools.step?.ask, !ask.isEmpty { CoachToolsLine(words: ask, size: 15, color: Theme.ink, weight: .semibold).padding(.top, 6) }
-            // Give's place: the one confirmation that gives them is the phone's.
-            Text(words.line("approval.device_can_not_approve_approve")).font(.system(size: 12)).foregroundColor(Theme.soft)
-                .frame(maxWidth: .infinity)
-                .accessibilityIdentifier("coach-tools-give")
+            // Give's place: the one confirmation that gives them is the phone's. A Mac that asks its phone asks it there, for
+            // the batch tafs cloud served; otherwise, where to give them.
+            if let phone, tools.phoneAsk != nil {
+                CoachToolsAsk(model: phone.model, what: CoachTools.said(tools.step?.give, words("coach.tools.title")),
+                              send: phone.send, cancel: phone.cancel)
+            } else {
+                Text(words.line("approval.device_can_not_approve_approve")).font(.system(size: 12)).foregroundColor(Theme.soft)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("coach-tools-give")
+            }
         }
+    }
+}
+
+/// The tools step's ask of the phone, kept live as the model reads it.
+private struct CoachToolsAsk: View {
+    @Environment(\.words) private var words
+    @ObservedObject var model: CoachModel
+    let what: String
+    let send: () async -> Void
+    let cancel: () async -> Void
+
+    var body: some View {
+        PhoneAskArea(ask: model.toolsPhoneAsk, asking: model.askingPhoneTools, what: what, first: words.drawn(what), send: send, cancel: cancel,
+                     id: "coach-tools")
     }
 }
 

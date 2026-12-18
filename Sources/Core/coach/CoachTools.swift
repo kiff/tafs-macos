@@ -44,6 +44,12 @@ struct CoachTools: Equatable {
     var cardTitle: String?
     var cards: [CardWords]?
     var step: Step?
+    /// The pair tafs cloud built for a Coach that exists with tools and Cards missing (`requests` with `together`), read as a
+    /// first start's: the phone signs its batch and draft together, as at the first start.
+    var pair: CoachStart.FirstStart?
+    /// Whether `GET /v1/setup`'s answer, as served, names no key twice anywhere (KIFF's `noRepeatedKeys`): checked on its
+    /// bytes before any body is rebuilt, since a rebuilt body keeps one of the two. Otherwise nothing is asked.
+    var keysOnce = true
 
     var toGive: Bool { state == "to_give" }
     var given: Bool { state == "given" }
@@ -54,10 +60,14 @@ struct CoachTools: Equatable {
         guard let root = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any],
               let fields = root["tools"] as? [String: Any] else { return nil }
         var tools = CoachTools()
+        tools.keysOnce = HeldArguments.parse(body, keysOnce: true) != nil
         tools.state = fields["state"] as? String ?? "unknown"
         tools.taken = fields["taken"] as? String
         if let connect = fields["connect"] as? [String: Any], connect["body"] != nil {
             tools.connectLines = (connect["lines"] as? [Any])?.compactMap { $0 as? String } ?? []
+        }
+        if fields["requests"] != nil, let raw = try? JSONSerialization.data(withJSONObject: ["start": fields], options: [.sortedKeys]) {
+            tools.pair = CoachStart.FirstStart.read(raw)
         }
         if let card = fields["card"] as? [String: Any], card["body"] != nil {
             tools.cardTitle = card["card_title"] as? String
@@ -98,6 +108,15 @@ struct CoachTools: Equatable {
     static func said(_ server: String?, _ own: String) -> String {
         guard let server, !server.trimmingCharacters(in: .whitespaces).isEmpty else { return own }
         return server
+    }
+
+    /// The ask this Mac sends its phone for the step while Coach's tools are to give (KIFF's ask for `POST /v1/connections/batch`
+    /// on its gateway): the pair's own batch only, which the phone matches to its own together start and signs with its own
+    /// draft, in KIFF's words for its Cards. Never a batch alone: no phone draws one (it has no KIFF words), so it could only
+    /// be declined. Never Cards alone, and never a batch KIFF wouldn't take as an ask.
+    var phoneAsk: Ask? {
+        guard toGive, keysOnce, let pair, pair.together else { return nil }
+        return Ask.coachTools(pair)
     }
 
     /// The row above Coach's conversation: shown while tafs cloud says the tools aren't given.
