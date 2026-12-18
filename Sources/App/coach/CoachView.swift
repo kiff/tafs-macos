@@ -484,6 +484,14 @@ final class CoachModel: ObservableObject {
         draft = words
     }
 
+    /// Connected apps' Ask Coach, as the iPad's and Android's `askCoachToConnect`: a new conversation with `message` ("Help
+    /// me connect {app} for a taf.") in the box, to edit and send. Nothing is sent. An app not listed: a new one, empty.
+    func askToConnect(_ message: String?) {
+        guard isCoach else { return }
+        startNewTaf()
+        draft = message ?? ""
+    }
+
     /// Coach's past chats, for Previous conversations, as the iPad's `setupChats`.
     @Published private(set) var chats: [CoachChat] = []
 
