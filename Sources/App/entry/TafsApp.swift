@@ -67,7 +67,7 @@ struct TafsApp: App {
             }
             // A session just gained, on either path: celebrated once, over home.
             .overlay(Group { if signIn.justConnected { ConnectedView { signIn.celebrated() } } })
-            // Then, the first time on this Mac with the new onboarding on, the four cards on how tafs works.
+            // Then, the first time on this Mac, the four cards on how tafs works.
             .overlay(Group { if signIn.showsCards { OnboardingCards { signIn.cardsDone() } } })
             .frame(minWidth: ShellView.minimumSize.width, minHeight: ShellView.minimumSize.height)
             // The iPad's frame at first launch, remembered after (`WindowSize`).
@@ -108,7 +108,7 @@ struct TafsApp: App {
                            open: { NSWorkspace.shared.open($0) },
                            // The security key that goes with this Mac, registered by its pairing.
                            securityKey: PairingSecurityKey(words: words, authenticator: FidoKey(), readTries: { try await FidoKey().triesLeft() }),
-                           // KIFF's sign-in page for the new welcome's Continue (`Onboarding.on`): the system's private sheet.
+                           // KIFF's sign-in page for the welcome's Continue: the system's private sheet.
                            sheet: SystemKIFFSheet(),
                            // Touch ID's ending key, made at sign-in, deleted at sign-out (`EndingKey`).
                            endingKey: EndingKey.hook(store: store),

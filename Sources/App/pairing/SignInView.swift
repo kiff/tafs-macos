@@ -61,21 +61,16 @@ struct SignInView: View {
         default:
             firstRun
             title(words("sign_in.with_kiff"))
-            if model.onboarding {
-                OnboardingConsent(model: model, region: region, ages: ages)
-                if let problem = model.problem { note(problem, color: Theme.no) }
-                if model.signingInApp {
-                    waiting(words("sign_in.waiting"))
-                    Button(words.line("common.cancel")) { model.cancelInApp() }
-                        .buttonStyle(.plain).font(.system(size: 14)).foregroundColor(Theme.soft)
-                        .keyboardShortcut(.cancelAction)
-                        .accessibilityIdentifier("welcome.cancel_sign_in")
-                } else {
-                    primary(words("common.continue"), enabled: model.tick.canContinue) { await model.signInInApp(language: words.language) }
-                }
+            OnboardingConsent(model: model, region: region, ages: ages)
+            if let problem = model.problem { note(problem, color: Theme.no) }
+            if model.signingInApp {
+                waiting(words("sign_in.waiting"))
+                Button(words.line("common.cancel")) { model.cancelInApp() }
+                    .buttonStyle(.plain).font(.system(size: 14)).foregroundColor(Theme.soft)
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("welcome.cancel_sign_in")
             } else {
-                primary(words("common.continue")) { await model.signIn() }
-                if let raised = Onboarding.raisedAgeLine(region: region, ages: ages, words: words) { note(raised, size: 12) }
+                primary(words("common.continue"), enabled: model.tick.canContinue) { await model.signInInApp(language: words.language) }
             }
             if let trySample, model.session == nil {
                 Button(words.line("sample.try_it"), action: trySample).buttonStyle(OutlineButtonStyle())
@@ -114,8 +109,8 @@ struct SignInView: View {
 
     // MARK: Sign in with your phone
 
-    /// Whether the phone's way waits for the welcome's tick: the new onboarding, on a Mac with no session yet.
-    private var waitsOnTick: Bool { model.onboarding && model.session == nil && !model.tick.canContinue }
+    /// Whether the phone's way waits for the welcome's tick: on a Mac with no session yet.
+    private var waitsOnTick: Bool { model.session == nil && !model.tick.canContinue }
 
     /// The phone's title: a view-only Mac adding itself says so.
     private var phoneTitle: String {
@@ -135,7 +130,7 @@ struct SignInView: View {
             title(phoneTitle)
             primary(words("common.continue"), isDefault: halves.kiff == nil, enabled: waitsOnTick == false) { await model.pair() }
         case (.starting, _) where waitsOnTick:
-            // The new welcome: the phone's code waits on the tick, as the iPad's "Sign in with your phone".
+            // The welcome: the phone's code waits on the tick, as the iPad's "Sign in with your phone".
             SignInArt.phone()
             title(phoneTitle)
             primary(words("common.continue"), isDefault: false, enabled: false) {}

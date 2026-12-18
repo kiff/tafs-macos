@@ -1,6 +1,6 @@
 import Foundation
 
-// Continue on the new welcome, as the iPad's `AppSignInTests` "Signing in" group: the sheet, the code traded with its
+// Continue on the welcome, as the iPad's `AppSignInTests` "Signing in" group: the sheet, the code traded with its
 // verifier and the ticked Terms version, and each way it ends.
 
 private let terms = (200, #"{"terms_version":"2026-11-20"}"#)
@@ -48,7 +48,7 @@ private func model(_ answers: [(Int, String)], sheet: StandInSheet, clock: Clock
     let transport = CannedTransport(answers)
     let key = try DeviceKey.load(from: store, enclave: false)
     let model = SignInModel(client: KIFFClient(transport: transport), key: key, approval: .passkey, sessions: SessionStore(store: store),
-                            deviceName: "A Mac", sleep: { _ in }, open: { _ in }, now: { clock.now }, sheet: sheet, onboarding: true)
+                            deviceName: "A Mac", sleep: { _ in }, open: { _ in }, now: { clock.now }, sheet: sheet)
     Words.app = (try? Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))) ?? Words.app
     // Continue's tests hold the phone's half still: ticking the box would show its code, and claim, by itself.
     if !phone { model.show(.welcome) }

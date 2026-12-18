@@ -20,13 +20,10 @@ let tafRequestTests: [Test] = [
         try expectEqual(run.steps.map(\.line), ["Order 1042, €42", nil, "Slack didn't answer"])
         try expectEqual(run.deliveries.map(\.sendPlace), ["door_reply", "notion"])
     }),
-    Test("Send again only for whoever manages the taf, and only a delivery that offers it; Ask Coach as the iPad's", awaiting: {
+    Test("Send again only for whoever manages the taf, and only a delivery that offers it", awaiting: {
         let run = try await CloudClient(transport: CannedTransport([(200, detail)]), session: session).request(of: "taf-1", run: "r")
         try expectEqual(run.sendsAgain(manages: false), [])
         try expectEqual(run.sendsAgain(manages: true).map(\.place), ["door_reply"])
-        try expectEqual(TafRequest.offersAskCoach(mayUseCoach: true, manages: true), true)
-        try expectEqual(TafRequest.offersAskCoach(mayUseCoach: true, manages: false), false)
-        try expectEqual(TafRequest.offersAskCoach(mayUseCoach: false, manages: true), false)
     }),
     Test("a run that doesn't read whole fails the read, and a refusal says tafs cloud's words", awaiting: {
         let missing = CloudClient(transport: CannedTransport([(200, #"{"id":"r","from":"x","line":"y","steps":[{"label":"a"}],"deliveries":[]}"#)]), session: session)

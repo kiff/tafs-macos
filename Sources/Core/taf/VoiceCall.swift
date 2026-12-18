@@ -127,15 +127,10 @@ struct VoiceStart: Decodable, Equatable, CustomStringConvertible {
     }
 }
 
-/// tafs cloud's codes for a call that doesn't start (contracts/voice-call.json, `refused`), and for a yes to words no
-/// longer in force.
+/// tafs cloud's codes this Mac acts on for a call that doesn't start (contracts/voice-call.json, `refused`): consent A to
+/// give, and a yes to words no longer in force. Every other refusal is drawn in tafs cloud's own words (`CloudRefusal.why`).
 enum VoiceRefusal {
     static let consentA = "consent_a"
-    static let coach = "coach"
-    static let voiceOpen = "voice_open"
-    static let voiceCredits = "voice_credits"
-    static let companyLimit = "company_limit"
-    static let noPlan = "no_plan"
     static let consentChanged = "consent_changed"
 }
 
