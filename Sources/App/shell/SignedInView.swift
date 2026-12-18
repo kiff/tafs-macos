@@ -375,7 +375,8 @@ struct SignedInView: View {
     private var coachPanel: some View {
         CoachView(model: coach, canApprove: false, openTaf: openHandedOver,
                   listed: Set(overview.tafs.map(\.id)), tafCount: overview.tafs.count, managesCards: accountModel.me?.managesCards ?? true,
-                  openUsage: { panel.close(); selection = .usage }, mayUseCoach: mayUseCoach, start: coachStart, close: closeCoach,
+                  openUsage: { panel.close(); selection = .usage }, mayUseCoach: mayUseCoach, start: coachStart, askPhone: coachAskPhone,
+                  cancelAskPhone: { [coach, account] in await coach.cancelStartAsk(account: account) }, close: closeCoach,
                   timeZone: accountModel.me?.timeZone, fullScreen: $panel.full, tafs: overview.tafs,
                   managesTaf: { id in overview.tafs.first { $0.tafID == id }.map { Access.manages(access[$0.id]) } ?? false },
                   openTafSetup: { id in
@@ -551,6 +552,13 @@ struct SignedInView: View {
     private var coachStart: (() async -> Void)? {
         guard talksFirst || CoachStart.mayStart(route: route, approval: passkeySession) else { return nil }
         return { await startCoach() }
+    }
+
+    /// Asks the phone for Coach's start (3.1), on a Mac that can't start it: on the phone's route, for a session that asks its
+    /// phone and signs with its device key. Nil draws the line for a device that can't approve.
+    private var coachAskPhone: (() async -> Void)? {
+        guard coachStart == nil, route == .phoneOrPasskey, accountModel.me?.asksPhone == true, account.sign != nil else { return nil }
+        return { [coach, account] in await coach.askPhoneToStart(account: account) }
     }
 
     /// tafs cloud's start is Coach talking first, and this Mac's session may send it (`CoachStart.mayTalkFirst`).

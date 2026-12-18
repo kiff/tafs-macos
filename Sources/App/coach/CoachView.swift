@@ -163,6 +163,13 @@ final class CoachModel: ObservableObject {
     /// tafs cloud's talks-first start, while there's no Coach: Coach's agent alone, which a Mac whose session isn't
     /// view-only starts with its device key (`CoachStart.startTalksFirst`, `CoachStart.mayTalkFirst`). Kept only when it's exactly that (`talksFirstStartable`); nil otherwise.
     @Published private(set) var talksFirst: CoachStart.FirstStart?
+    /// tafs cloud's first start as a pair whose batch KIFF takes as an ask (`Ask.coachTools`): what a Mac that can't approve
+    /// asks its phone for. Nil otherwise.
+    @Published private(set) var toolsAsk: CoachStart.FirstStart?
+    /// This Mac's ask of its phone for Coach's start, and where it stands, as a held call's card shows one (`HeldAsk`).
+    @Published private(set) var startAsk: NeedsYouModel.PhoneAsk?
+    @Published private(set) var askingPhone = false
+    private var startAskWatch: Task<Void, Never>?
     private let readGrants: (() async throws -> [AppConnections.Grant])?
     private let readDraft: ((String) async throws -> AccountClient.Draft)?
     private let readPreview: ((String, [String: String]) async throws -> AccountClient.Draft)?
@@ -1535,6 +1542,73 @@ final class CoachModel: ObservableObject {
         }
     }
 
+    /// Asks the phone for Coach's start (3.1), on a Mac that can't approve: the first start's batch as tafs cloud wrote it,
+    /// signed by this Mac's device key with nothing asked of the person. The phone draws it from its own read of the same start,
+    /// adds the draft and signs the pair; this Mac only reads the ask, and Coach's thread once the phone has started it.
+    func askPhoneToStart(account: AccountClient) async {
+        guard toolsAsk != nil, account.sign != nil, !askingPhone, startAsk.map({ HeldAsk.asksAgain($0.shown) }) ?? true else { return }
+        askingPhone = true
+        defer { askingPhone = false }
+        let gen = accountGeneration
+        // tafs cloud's start is read again first, so the phone is asked for the batch it holds now; with Coach started
+        // meanwhile, or no pair to ask for, nothing is asked.
+        await load()
+        guard gen == accountGeneration, state == .notStarted, let start = toolsAsk, let ask = Ask.coachTools(start),
+              let sign = account.sign else { return }
+        let client = AsksClient(transport: account.transport, session: account.session)
+        let sent = try? await client.send(ask, hasDeviceKey: true) { body in
+            try sign(HTTPRequest(method: "POST", path: Asks.path, body: body))
+        }
+        guard gen == accountGeneration else { return }
+        switch sent {
+        case .asked(let asked)?:
+            startAsk = NeedsYouModel.PhoneAsk(asked: asked, shown: HeldAsk.shown(asked, now: Date()))
+            watchStartAsk(account: account)
+        case .refused(let why, let phone)?:
+            startAsk = NeedsYouModel.PhoneAsk(asked: nil, shown: HeldAsk.shown(why), phoneName: phone)
+        default:
+            startAsk = NeedsYouModel.PhoneAsk(asked: nil, shown: .notTaken)
+        }
+    }
+
+    /// Withdraws the open ask for Coach's start (Cancel): nothing was sent, and Start asks again.
+    func cancelStartAsk(account: AccountClient) async {
+        guard let asked = startAsk?.asked, let path = asked.path, let sign = account.sign else { return }
+        let client = AsksClient(transport: account.transport, session: account.session)
+        if case .now(let now)? = try? await client.cancel(asked, sign: { body in try sign(HTTPRequest(method: "POST", path: "\(path)/cancel", body: body)) }) {
+            settleStartAsk(now)
+        } else if case .now(let now)? = try? await client.check(asked) {
+            settleStartAsk(now)
+        }
+    }
+
+    /// Reads the ask for Coach's start again every few seconds until it's over or past its end.
+    private func watchStartAsk(account: AccountClient) {
+        startAskWatch?.cancel()
+        startAskWatch = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: NeedsYouModel.askReadEvery)
+                guard let self, let asked = self.startAsk?.asked else { return }
+                let client = AsksClient(transport: account.transport, session: account.session)
+                if case .now(let now)? = try? await client.check(asked) { self.settleStartAsk(now) }
+                guard let current = self.startAsk?.asked else { return }
+                let shown = HeldAsk.shown(current, now: Date())
+                self.startAsk?.shown = shown
+                if case .waiting = shown { continue }
+                return
+            }
+        }
+    }
+
+    /// The ask as KIFF reads it now; once the phone approved it, Coach is read again, its thread then shown here.
+    private func settleStartAsk(_ now: Asked) {
+        guard startAsk?.asked?.id == now.id else { return }
+        let shown = HeldAsk.shown(now, now: Date())
+        startAsk = NeedsYouModel.PhoneAsk(asked: now, shown: shown)
+        if now.status.isOver { startAskWatch?.cancel(); startAskWatch = nil }
+        if shown == .approved { Task { await load() } }
+    }
+
     /// While Coach isn't there and this Mac can't start it, Coach is started on a device that can
     /// (the phone): Setup is read again until it's there, then its thread shows here. Only reads.
     /// It backs off with jitter and stops after `Backoff.start.reads` (about an hour), so a Mac left open doesn't read
@@ -1584,6 +1658,7 @@ final class CoachModel: ObservableObject {
                 found = setup
                 coachTools = tools
                 talksFirst = start?.talksFirstStartable == true ? start : nil
+                toolsAsk = start.flatMap { Ask.coachTools($0) == nil ? nil : $0 }
             }
             guard let coach = found else { state = .notStarted; return }
             // Coach opens on its newest chat, as the iPad's `loadSetupThread`; without the list,
@@ -1637,6 +1712,11 @@ struct CoachView: View {
     /// approves); nil on one that can't approve, which says so and follows the start made on the
     /// phone.
     var start: (() async -> Void)? = nil
+    /// Asks the phone for Coach's start (`CoachModel.askPhoneToStart`), on a Mac that can't start it but asks its phone;
+    /// nil draws the line for a device that can't approve.
+    var askPhone: (() async -> Void)? = nil
+    /// Withdraws that ask.
+    var cancelAskPhone: (() async -> Void)? = nil
     /// Closes Coach, back to the screen it opened over, as the iPad's Coach mode's Back; nil
     /// draws no Back.
     var close: (() -> Void)? = nil
@@ -2382,11 +2462,57 @@ struct CoachView: View {
             Button(words.line(model.startingSetup ? "common.starting" : "coach.start")) { Task { await start() } }
                 .buttonStyle(PrimaryButtonStyle())
                 .disabled(model.startingSetup)
+        } else if let askPhone, model.toolsAsk != nil {
+            startAskArea(askPhone).task { await model.followStart() }
         } else {
             Text(words.line("approval.device_can_not_approve_approve")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .task { await model.followStart() }
         }
+    }
+
+    /// Start on a Mac that asks its phone (3.1), as a held call's Approve once asked of the phone (M1-M3): while the ask
+    /// waits, the phone's name, the time left and Cancel; once it's over, its outcome in one line, and Ask again where the
+    /// design offers it. The phone starts Coach; this Mac follows it.
+    @ViewBuilder private func startAskArea(_ askPhone: @escaping () async -> Void) -> some View {
+        let ask = model.startAsk
+        let phone = ask?.asked?.phoneName ?? ask?.phoneName ?? words("settings.devices.unnamed")
+        VStack(alignment: .leading, spacing: 8) {
+            if let ask {
+                TimelineView(.periodic(from: Date(), by: 1)) { context in
+                    let shown = ask.asked.map { ask.shown == .cancelled ? .cancelled : HeldAsk.shown($0, now: context.date) } ?? ask.shown
+                    VStack(alignment: .leading, spacing: 6) {
+                        if case .waiting = shown {
+                            Text(words.line("approval.sent_to_device", ["device": phone])).font(.system(size: 13)).foregroundColor(Theme.ink)
+                        }
+                        if let line = HeldAsk.line(shown, device: phone) {
+                            Text(words.line(line.key, line.values.merging(["what": words("coach.start")]) { kept, _ in kept }))
+                                .font(.system(size: 13))
+                                .foregroundColor(shown == .approved ? Theme.ink : Theme.soft)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        if case .waiting = shown, let cancelAskPhone {
+                            Button(words.line("common.cancel")) { Task { await cancelAskPhone() } }
+                                .buttonStyle(OutlineButtonStyle())
+                                .accessibilityIdentifier("coach.start_ask_cancel")
+                        }
+                    }
+                }
+            }
+            if ask.map({ HeldAsk.asksAgain($0.shown) }) ?? true {
+                Button { Task { await askPhone() } } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "iphone").accessibilityHidden(true)
+                        Text(words.line(ask == nil || ask?.shown == .cancelled ? "coach.start" : "approval.ask_again"))
+                        if model.askingPhone { ProgressView().controlSize(.small) }
+                    }
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                .disabled(model.askingPhone)
+                .accessibilityIdentifier("coach.start_ask_phone")
+            }
+        }
+        .accessibilityIdentifier("coach.start_ask")
     }
 
     /// A new conversation on a taf, as the iPad's `starts` while improving: what it's about as

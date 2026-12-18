@@ -20,7 +20,46 @@ private func pathOf(_ url: String) -> String? {
     return rest.firstIndex(of: "/").map { String(rest[$0...]) }
 }
 
+/// A first start as tafs cloud sends it, its batch's connection written as `connection`; `pair` false sends the draft alone.
+private func firstStart(_ connection: String = #"{"name":"tafs_state","control":true}"#, pair: Bool = true) -> CoachStart.FirstStart? {
+    let connect = #"{"id":"connect","method":"POST","path":"/v1/connections/batch","gateway":true,"body":{"connections":[\#(connection)]}},"#
+    let draft = #"{"id":"draft","method":"POST","path":"/v1/me/agent-drafts","body":{"agent_id":"setup","cards":[{"id":"c1"}]},"cards":[{"title":"Reads","lines":["See your tafs"]}]}"#
+    let scheme = pair ? "kiff.requests.v1" : "kiff.request.v1"
+    let read = #"{"setup":null,"start":{"state":"to_give","scheme":"\#(scheme)","agent_id":"setup","requests":[\#(pair ? connect : "")\#(draft)]}}"#
+    return CoachStart.FirstStart.read(Data(read.utf8))
+}
+
+/// The start, or a failed test when it doesn't read.
+private func must(_ start: CoachStart.FirstStart?) throws -> CoachStart.FirstStart {
+    guard let start = start else { throw KIFFError.unreadable }
+    return start
+}
+
 let approvalsAsksTests: [Test] = [
+    Test("Coach's tools step is asked on KIFF's gateway, only as the control server's tools, from a first start that's a pair") {
+        let ask = try wire(Ask.coachTools(try must(firstStart())))
+        try expectEqual(ask["method"], "POST")
+        try expectEqual(ask["url"], "https://mcp.kiff.dev/v1/connections/batch")
+        let body = try JSONSerialization.jsonObject(with: Data((ask["body"] ?? "").utf8)) as? [String: Any]
+        try expect((body?["connections"] as? [[String: Any]])?.first?["name"] as? String == "tafs_state", "the start's own batch")
+        // KIFF's `BatchAskable`: each connection the control server's, `control` a JSON true.
+        for (why, connection) in [("not the control server's", #"{"name":"stripe"}"#), ("control false", #"{"name":"x","control":false}"#),
+                                  ("control as a string", #"{"name":"x","control":"true"}"#), ("control as a number", #"{"name":"x","control":1}"#)] {
+            try expect(Ask.coachTools(try must(firstStart(connection))) == nil, why)
+        }
+        try expect(!Asks.batchAskable(Data(#"{"connections":[]}"#.utf8)), "no connections")
+        try expect(!Asks.batchAskable(Data("[]".utf8)), "not an object")
+        // No key written twice, anywhere, as KIFF's noRepeatedKeys: never the last value quietly read.
+        try expect(!Asks.batchAskable(Data(#"{"connections":[{"name":"a","control":false,"control":true}]}"#.utf8)), "control twice")
+        try expect(!Asks.batchAskable(Data(#"{"connections":[{"name":"b"}],"connections":[{"name":"a","control":true}]}"#.utf8)), "connections twice")
+        try expect(!Asks.batchAskable(Data(#"{"connections":[{"name":"a","control":true,"\u0063ontrol":true}]}"#.utf8)), "the same key, escaped")
+        try expect(Asks.batchAskable(Data(#"{"connections":[{"name":"a","control":true},{"name":"b","control":true}]}"#.utf8)), "the same keys in two objects")
+        // A start that sends the draft alone has no batch to ask for.
+        try expect(Ask.coachTools(try must(firstStart(pair: false))) == nil, "the draft alone")
+        // The gateway's other routes, and the batch on KIFF's or tafs cloud's host, are never asked.
+        try expect(Ask.of(method: "POST", path: "/v1/connections", body: Data(#"{"name":"x","control":true}"#.utf8)) == nil, "one connection")
+        try expectEqual(Asks.askable(method: "POST", path: "/v1/connections/batch"), .gateway)
+    },
     Test("none of KIFF's 21 never-askable routes is ever asked: each needs a match in the askable seven, and none has one") {
         try expectEqual(Asks.neverAskable.count, 21)
         // Each route with an id or a version in its `{}`, as a request names it.
