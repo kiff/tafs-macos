@@ -127,8 +127,9 @@ let approvalsHeldTests: [Test] = [
         // Approvable once, the first breach.
         try expectEqual(try one(#","breaches":[{"outcome":"per_action_exceeded"},{"outcome":"limit_reached"}]"#).reasonLine(words),
                         "Over the Card's limit for one action")
-        // Blank or null words are none.
-        for blank in [#""  ""#, #"" \n ""#, "null"] {
+        // Blank or null words are none, and so are words that show nothing once drawn: a direction mark, an isolate pair, a
+        // control character.
+        for blank in [#""  ""#, #"" \n ""#, "null", #""\u200e""#, #""\u2066\u2069""#, #""\u0007""#] {
             let call = try one(#","reason_text":\#(blank),"breaches":[{"outcome":"limit_reached"}]"#)
             try expect(call.reasonText == nil && call.reasonLine(words) == "Over the Card's total", "blank \(blank)")
             try expect(call.partlyRead, "blank \(blank): refused only")
@@ -138,6 +139,7 @@ let approvalsHeldTests: [Test] = [
         try expect(HoldAllow.allowable(try one(#","reason_text":"Over its €150 each.""# + liftable)), "with KIFF's words")
         try expect(!HoldAllow.allowable(try one(liftable)), "never without them")
         try expect(!HoldAllow.allowable(try one(#","reason_text":" ""# + liftable)), "nor with blank ones")
+        try expect(!HoldAllow.allowable(try one(#","reason_text":"\u200e""# + liftable)), "nor with invisible ones")
         // The sidebar's row and the alert say the same.
         let row = HeldRow(none, tafs: [])
         try expectEqual(row.line(words, time: { _ in "00:27" }), "Over the Card's total")
