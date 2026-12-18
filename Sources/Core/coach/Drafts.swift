@@ -164,7 +164,7 @@ extension AccountClient {
         var mayDo: MayDoLines?
         enum CodingKeys: String, CodingKey {
             case id, status, version, cards, label, retires, agentID = "agent_id", noTools = "no_tools", fromHold = "from_hold"
-            case mayDo = "category_lines"
+            case mayDo = "lines" // PLANT LQ
         }
 
         /// A Card the version doesn't have: confirming removes it. `current` is what it allows now.
