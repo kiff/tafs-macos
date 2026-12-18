@@ -196,10 +196,12 @@ struct HeldCall: Decodable, Identifiable, Equatable {
         createdAt = try c.decode(Date.self, forKey: .createdAt)
         expiresAt = try c.decodeIfPresent(Date.self, forKey: .expiresAt)
         accountingVersion = try c.decodeIfPresent(Int.self, forKey: .accountingVersion)
-        // Words that aren't text are left out, never the hold.
+        // Words that aren't text are left out, never the hold. Words with nothing to show once drawn (blank, or only direction
+        // marks and control characters, which `CallNames.visible` takes out) are none too, as on the iPhone: a reason the
+        // person can't read is no reason, so the hold stays Refuse only.
         func text(_ key: CodingKeys) -> String? {
             guard let value = (try? c.decodeIfPresent(String.self, forKey: key)) ?? nil else { return nil }
-            return value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : value
+            return CallNames.visible(value).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : value
         }
         title = text(.title)
         reasonText = text(.reasonText)
