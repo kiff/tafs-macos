@@ -95,7 +95,7 @@ enum HeldAsk {
         case .noPhone: return ("approval.device_can_not_approve_approve", [:])
         case .notTaken: return ("common.didnt_go_through", ["why": ""])
         case .cancelled: return nil
-        case .changed: return device.isEmpty ? ("approval.ask_stale_unnamed", [:]) : ("approval.ask_stale", ["device": device])
+        case .changed: return named("approval.ask_stale", device)
         }
     }
 
