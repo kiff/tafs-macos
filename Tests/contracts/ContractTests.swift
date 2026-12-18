@@ -149,7 +149,8 @@ let contractsTests: [Test] = [
             case 200:
                 guard let consent = TafsCloud.consent(in: body) else { throw Failure(description: "\(name): no consent read") }
                 try expect(consent.drawable, "\(name): the screen has its words")
-                try expectEqual(consent.given, name == "given")
+                // A yes to an earlier version still stands (v5's `upgrade`): only what's new is shown over it.
+                try expectEqual(consent.given, name == "given" || name == "an earlier yes, with what's new")
             case 403:
                 let refusal = TafsCloud.Refusal(status: status, body: body)
                 try expectEqual(refusal.code, TafsCloud.aiConsentRequired)
