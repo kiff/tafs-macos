@@ -87,6 +87,17 @@ let approvalsAsksTests: [Test] = [
         try expect(try asked(tools(#""state":"to_give","# + card)) == nil, "Cards alone")
         try expect(try asked(tools(#""state":"given","# + lone)) == nil, "given")
         try expect(try asked(tools(#""state":"to_give","# + lone.replacingOccurrences(of: #""control":true"#, with: #""control":false"#))) == nil, "not the control server's")
+        // tafs cloud's own answer names a key twice inside the batch: checked on the bytes as served, before any rebuild
+        // keeps one of the two, so nothing is asked (pair and lone alike).
+        let twiceLone = lone.replacingOccurrences(of: #""control":true"#, with: #""control":false,"control":true"#)
+        try expect(try asked(tools(#""state":"to_give","# + twiceLone)) == nil, "a lone batch with a key twice")
+        let twicePair = pairConnect.replacingOccurrences(of: #""control":true"#, with: #""control":false,"control":true"#)
+        try expect(try asked(tools(#""state":"to_give","scheme":"kiff.requests.v1","agent_id":"setup","requests":["# + twicePair + "," + pairDraft + "]")) == nil, "a pair with a key twice")
+    },
+    Test("a first start whose answer names a key twice inside its batch is never asked, as served, before any rebuild") {
+        let twice = #"{"name":"tafs_state","control":false,"control":true}"#
+        try expect(Ask.coachTools(try must(firstStart(twice))) == nil, "the start's batch with control twice")
+        try expect(Ask.coachTools(try must(firstStart())) != nil, "the same start with each key once")
     },
     Test("none of KIFF's 21 never-askable routes is ever asked: each needs a match in the askable seven, and none has one") {
         try expectEqual(Asks.neverAskable.count, 21)

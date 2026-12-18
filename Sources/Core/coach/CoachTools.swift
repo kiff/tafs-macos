@@ -51,6 +51,9 @@ struct CoachTools: Equatable {
     var connectBody: Data?
     /// Whether tafs cloud sends a Cards' draft to sign (`card`): then the batch is never asked alone.
     var hasCard = false
+    /// Whether `GET /v1/setup`'s answer, as served, names no key twice anywhere (KIFF's `noRepeatedKeys`): checked on its
+    /// bytes before any body is rebuilt, since a rebuilt body keeps one of the two. Otherwise nothing is asked.
+    var keysOnce = true
 
     var toGive: Bool { state == "to_give" }
     var given: Bool { state == "given" }
@@ -61,6 +64,7 @@ struct CoachTools: Equatable {
         guard let root = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any],
               let fields = root["tools"] as? [String: Any] else { return nil }
         var tools = CoachTools()
+        tools.keysOnce = HeldArguments.parse(body, keysOnce: true) != nil
         tools.state = fields["state"] as? String ?? "unknown"
         tools.taken = fields["taken"] as? String
         if let connect = fields["connect"] as? [String: Any], connect["body"] != nil {
@@ -117,7 +121,7 @@ struct CoachTools: Equatable {
     /// signs with its own draft; else a lone batch, only when there's no Cards' draft to sign. None for Cards alone (a draft is
     /// the phone's own, never asked), and none for a batch KIFF wouldn't take as an ask.
     var phoneAsk: Ask? {
-        guard toGive else { return nil }
+        guard toGive, keysOnce else { return nil }
         if let pair, pair.together, let ask = Ask.coachTools(pair) { return ask }
         guard !hasCard, pair?.together != true, let body = connectBody else { return nil }
         return Ask.of(method: "POST", path: Asks.toolsBatch, body: body)
