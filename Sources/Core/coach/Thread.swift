@@ -512,22 +512,30 @@ enum Thread {
         /// with its own time moves, and only forward: an answered card, one that waits for no one, and anything with no
         /// time keep tafs cloud's order. Positions (the items' ids) don't change.
         static func placed(_ items: [Item]) -> [Item] {
-            func waiting(_ card: Card) -> Bool { !(card.waits ?? "").isEmpty && card.answered == nil && card.answerState == nil }
-            var out = items
-            for item in items {
-                // Only a card that waits, with its own time, moves; everything else keeps tafs cloud's order.
+            // Waiting for the person: tafs cloud's `waits: "owner"`, with no answer yet. A card that waits on a service stays.
+            func waiting(_ card: Card) -> Bool { card.waits == "owner" && card.answered == nil && card.answerState == nil }
+            // Each moving card's anchor, by its index in the served list: the last of Coach's lines of its own session, at or
+            // after the card, before the person's next message. Only forward.
+            var anchored: [Int: [Int]] = [:]
+            var moved = Set<Int>()
+            for (index, item) in items.enumerated() {
                 guard case .card(let card, _) = item, let shown = card.at, waiting(card) else { continue }
                 let nextOwner = items.lazy.compactMap { i -> Date? in
                     if case .message(let m, _) = i, m.from == "owner", let t = m.at, t > shown { return t } else { return nil }
                 }.min() ?? .distantFuture
-                guard let from = out.firstIndex(where: { if case .card(let c, _) = $0 { return c.key == card.key } else { return false } }),
-                      // The last of Coach's lines of its own session, at or after the card, before the person's next message.
-                      let to = out.lastIndex(where: { i in
-                          guard case .message(let m, _) = i, m.from == "taf", let t = m.at else { return false }
-                          return t >= shown && t < nextOwner && m.session == card.session
-                      }), to > from else { continue }
-                let moved = out.remove(at: from)
-                out.insert(moved, at: to)
+                guard let anchor = items.lastIndex(where: { i in
+                    guard case .message(let m, _) = i, m.from == "taf", let t = m.at else { return false }
+                    return t >= shown && t < nextOwner && m.session == card.session
+                }), anchor > index else { continue }
+                anchored[anchor, default: []].append(index)
+                moved.insert(index)
+            }
+            guard !moved.isEmpty else { return items }
+            // Everything else in tafs cloud's order; the cards that moved after their anchor, in their own served order.
+            var out: [Item] = []
+            for (index, item) in items.enumerated() where !moved.contains(index) {
+                out.append(item)
+                for card in anchored[index] ?? [] { out.append(items[card]) }
             }
             return out
         }
