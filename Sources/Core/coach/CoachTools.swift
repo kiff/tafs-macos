@@ -121,7 +121,7 @@ struct CoachTools: Equatable {
     /// signs with its own draft; else a lone batch, only when there's no Cards' draft to sign. None for Cards alone (a draft is
     /// the phone's own, never asked), and none for a batch KIFF wouldn't take as an ask.
     var phoneAsk: Ask? {
-        guard toGive, keysOnce else { return nil }
+        guard toGive else { return nil } // PLANT K2
         if let pair, pair.together, let ask = Ask.coachTools(pair) { return ask }
         guard !hasCard, pair?.together != true, let body = connectBody else { return nil }
         return Ask.of(method: "POST", path: Asks.toolsBatch, body: body)
