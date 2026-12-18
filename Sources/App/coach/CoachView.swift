@@ -1719,8 +1719,9 @@ final class CoachModel: ObservableObject {
     }
 
     /// A connection's ask as KIFF reads it now. KIFF says `done` once the phone's signature checks, before planque runs
-    /// the approve, so `done` is never drawn as approved here: Coach's chat and planque's grants are read again, and the
-    /// card shows what planque recorded. Still waiting after that (the approve didn't land), the card asks again.
+    /// the approve. So the ask's own line says only that the phone approved it ("Approved on {device}"), and the card
+    /// itself follows planque: Coach's chat and planque's grants are read again, the card shows what planque recorded, and
+    /// one still waiting (the approve didn't land) offers Approve again.
     private func settleGrantAsk(_ key: String, _ now: Asked) {
         guard grantPhoneAsks[key]?.asked?.id == now.id else { return }
         let shown = HeldAsk.shown(now, now: Date())
