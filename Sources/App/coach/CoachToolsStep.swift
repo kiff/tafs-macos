@@ -98,13 +98,14 @@ struct CoachToolsSheet: View {
 
 /// The tools step's ask of the phone, kept live as the model reads it.
 private struct CoachToolsAsk: View {
+    @Environment(\.words) private var words
     @ObservedObject var model: CoachModel
     let what: String
     let send: () async -> Void
     let cancel: () async -> Void
 
     var body: some View {
-        PhoneAskArea(ask: model.toolsPhoneAsk, asking: model.askingPhoneTools, what: what, first: what, send: send, cancel: cancel,
+        PhoneAskArea(ask: model.toolsPhoneAsk, asking: model.askingPhoneTools, what: what, first: words.drawn(what), send: send, cancel: cancel,
                      id: "coach-tools")
     }
 }

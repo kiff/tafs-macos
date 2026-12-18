@@ -2553,7 +2553,7 @@ struct CoachView: View {
     /// waits, the phone's name, the time left and Cancel; once it's over, its outcome in one line, and Ask again where the
     /// design offers it. The phone starts Coach; this Mac follows it.
     @ViewBuilder private func startAskArea(_ askPhone: @escaping () async -> Void) -> some View {
-        PhoneAskArea(ask: model.startAsk, asking: model.askingPhone, what: words("coach.start"), first: words("coach.start"),
+        PhoneAskArea(ask: model.startAsk, asking: model.askingPhone, what: words("coach.start"), first: words.line("coach.start"),
                      send: askPhone, cancel: cancelAskPhone, id: "coach.start")
     }
 
