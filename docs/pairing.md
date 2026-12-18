@@ -21,7 +21,7 @@ and never approves an action.
 2. KIFF answers a code and a page. The person opens the page, checks the code and approves.
 3. The Mac asks for its session every few seconds (`Waiting.until`) until it is handed over.
 
-## Signing in inside the app (`AppSignIn`, `KIFFClient.appToken`; the new onboarding)
+## Signing in inside the app (`AppSignIn`, `KIFFClient.appToken`; the onboarding)
 
 The iPad's onboarding (kiff/tafs `docs/onboarding.md`), the only welcome there is (`Onboarding`).
 The contract is kiff/cloud's `api/internal/appsignin/README.md`.
