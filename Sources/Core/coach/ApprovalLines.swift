@@ -165,8 +165,8 @@ enum ApprovalLines {
     }
 
     /// The line under the folded one: the signed Card's lines, as the iPad's `signedCardLines`.
-    static func signedLines(_ state: State, draft: AccountClient.Draft?, _ words: Words) -> [String] {
-        state == .done ? signedCard(draft)?.lines(words) ?? [] : []
+    static func signedLines(_ state: State, draft: AccountClient.Draft?) -> [String] {
+        state == .done ? signedCard(draft)?.lines() ?? [] : []
     }
 
     /// The connection's line, as the iPad's card draws it from planque's grant: tafs cloud's line

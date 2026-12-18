@@ -270,8 +270,11 @@ let approvalsHoldAllowTests: [Test] = [
     Test("the offer is asked on the tap at tafs cloud's route, the draft is read from KIFF, and none reads no draft", awaiting: {
         let call = try held(#"{"outcome":"per_action_exceeded"}"#)
         var asked: [Bool] = [], drafts: [String] = []
+        // KIFF's lines on the Card and on the Card in force: a Card with terms and none is never offered.
+        let worded = draft().replacingOccurrences(of: #""revises":"c1","#, with: #""revises":"c1","lines":["Refunds up to €320 each"],"#)
+            .replacingOccurrences(of: #""current":{"#, with: #""current":{"lines":["Refunds up to €150 each"],"#)
         let read = try await HoldAllow.read(offer: { asked.append($0); return try JSONDecoder().decode(CloudClient.AllowAnswer.self, from: Data(offerJSON().utf8)) },
-                                            draft: { drafts.append($0); return (try JSONDecoder().decode(AccountClient.Draft.self, from: Data(draft().utf8)), Data(draft().utf8)) },
+                                            draft: { drafts.append($0); return (try JSONDecoder().decode(AccountClient.Draft.self, from: Data(worded.utf8)), Data(worded.utf8)) },
                                             call: call, round: true)
         try expectEqual(asked, [true])
         try expectEqual(drafts, ["dr_9"])

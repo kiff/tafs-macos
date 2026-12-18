@@ -2970,7 +2970,7 @@ struct CoachView: View {
         let state = ApprovalLines.state(card, grant: grant)
         let open = opened.contains(card.key)
         let done = state == .done
-        let lines = ApprovalLines.signedLines(state, draft: draft, words)
+        let lines = ApprovalLines.signedLines(state, draft: draft)
         return Group {
             if case .noted(let note) = state {
                 // tafs cloud answered it (a connection from an earlier chat or another taf, or the rules first): its note
