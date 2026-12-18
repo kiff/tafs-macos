@@ -158,6 +158,20 @@ let coachPanelMacTests: [Test] = [
         try expectEqual(model.fresh, true)
         try expectEqual(model.shownSession, nil)
     }),
+    Test("Ask Coach from Connected apps opens a new conversation with the app's first message in the box, nothing sent", awaiting: { @MainActor in
+        let (model, transport) = await coach([(200, panelChats), (200, panelThread)])
+        try expectEqual(model.shownSession, "w1")
+        model.draft = "an old draft"
+        model.askToConnect("Help me connect Stripe for a taf.")
+        try expectEqual(model.draft, "Help me connect Stripe for a taf.")
+        try expectEqual(model.fresh, true)
+        try expectEqual(model.shownSession, nil)
+        try expectEqual(model.improving, nil)
+        // An app not listed: a new conversation, empty.
+        model.askToConnect(nil)
+        try expectEqual(model.draft, "")
+        try expectEqual(transport.sent.filter { $0.method == "POST" }.count, 0)
+    }),
     Test("Start a new taf, a job handed to Coach and the brief's next move each open the panel on the right chat", awaiting: { @MainActor in
         let (model, _) = await coach([(200, panelChats), (200, panelThread)])
         let panel = CoachPanelModel(defaults: defaults("new"))

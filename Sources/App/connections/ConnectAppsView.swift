@@ -303,6 +303,9 @@ struct ConnectAppsView: View {
     /// Whoever manages the account's Cards (KIFF's `cards.manage`) sees a connection's actions.
     var managesCards = true
     var openCoach: () -> Void = {}
+    /// Ask Coach for one app, or for one not listed (nil): a new Coach conversation with the app's first message in its box,
+    /// nothing sent (`CoachModel.askToConnect`). Nil keeps `openCoach`.
+    var askCoach: ((String?) -> Void)? = nil
     /// Puts words in Coach's box to edit and send: the Connect sheet's "Connect {app} to {taf}". Coach drafts the
     /// connect card, which the phone approves (docs/connect-apps.md, "How connecting works").
     var handCoach: (String) -> Void = { _ in }
@@ -436,6 +439,12 @@ struct ConnectAppsView: View {
         if model.apps.isEmpty, !model.partial {
             Text(words.line("connect.apps.none")).font(.system(size: 14)).foregroundColor(Theme.soft)
         }
+        // Why apps connect through Coach: once, for every app, above the rows, while not searching, as on Android and the iPad.
+        if !model.apps.isEmpty, model.search.isEmpty {
+            Text(words.line("connect.apps.why_through_coach")).font(.system(size: 13)).foregroundColor(Theme.soft)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("connect.why_through_coach")
+        }
         if !model.yours.isEmpty {
             heading(words("connect.apps.yours"))
             panel {
@@ -472,7 +481,7 @@ struct ConnectAppsView: View {
         }
         // Only when Coach can connect an app that isn't listed, as on the iPad.
         if model.byKey {
-            Button(words.line("connect.apps.not_listed"), action: openCoach)
+            Button(words.line("connect.apps.not_listed")) { askCoach.map { $0(nil) } ?? openCoach() }
                 .buttonStyle(.plain).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.amberText)
         }
     }
@@ -611,7 +620,7 @@ struct ConnectAppsView: View {
                 .accessibilityLabel(words.line("connect.status.connected"))
         } else {
             // A taf to pick: the Connect sheet. No taf needs it: Coach sets one up, as before.
-            Button { Apps.route(app, connectable: connectable) == .ask ? (connecting = app) : openCoach() } label: {
+            Button { Apps.route(app, connectable: connectable) == .ask ? (connecting = app) : (askCoach.map { $0(app.name) } ?? openCoach()) } label: {
                 Text(words.line(Apps.buttonKey(app, connectable: connectable))).padding(.horizontal, 16)
             }
             .buttonStyle(OutlineButtonStyle())
