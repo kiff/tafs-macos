@@ -60,7 +60,7 @@ let approvalsAsksTests: [Test] = [
         try expect(Ask.of(method: "POST", path: "/v1/connections", body: Data(#"{"name":"x","control":true}"#.utf8)) == nil, "one connection")
         try expectEqual(Asks.askable(method: "POST", path: "/v1/connections/batch"), .gateway)
     },
-    Test("once Coach exists, the tools step is asked for the pair's batch, or a lone batch with no Cards' draft; never Cards alone") {
+    Test("once Coach exists, the tools step is asked for the pair's batch only; never a lone batch, never Cards alone") {
         let pairConnect = #"{"id":"connect","method":"POST","path":"/v1/connections/batch","gateway":true,"body":{"connections":[{"name":"taf_task","control":true}]}}"#
         let pairDraft = #"{"id":"draft","method":"POST","path":"/v1/me/agent-drafts","body":{"agent_id":"setup","cards":[{"id":"c1"}]},"cards":[{"title":"Reads","lines":["See your tafs"]}]}"#
         let lone = #""connect":{"body":{"connections":[{"name":"taf_task","control":true}]},"lines":["Hand a task to a taf"]}"#
@@ -75,9 +75,8 @@ let approvalsAsksTests: [Test] = [
             try expectEqual(w["url"], "https://mcp.kiff.dev/v1/connections/batch")
             return w["body"]
         }
-        // A lone batch, no Cards' draft: asked as tafs cloud served it.
-        let alone = try asked(tools(#""state":"to_give","# + lone))
-        try expect(alone?.contains("taf_task") == true, "the lone batch")
+        // A lone batch, no Cards' draft: never asked, since no phone draws a batch alone.
+        try expect(try asked(tools(#""state":"to_give","# + lone)) == nil, "a lone batch")
         // The pair (tools and Cards missing): its own batch, which the phone signs with its own draft.
         let pair = try asked(tools(#""state":"to_give","scheme":"kiff.requests.v1","agent_id":"setup","requests":["# + pairConnect + "," + pairDraft + "]"))
         try expect(pair?.contains("taf_task") == true, "the pair's batch")
