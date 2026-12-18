@@ -513,8 +513,13 @@ enum Thread {
         /// place after the one before it. Positions (the items' ids) don't change.
         static func placed(_ items: [Item]) -> [Item] {
             func waiting(_ card: Card) -> Bool { !(card.waits ?? "").isEmpty && card.answered == nil && card.answerState == nil }
+            func rank(_ item: Item) -> Int { if case .message = item { return 0 } else { return 1 } }
             var keys: [Date] = []
+            // At the same time a message comes before a card; an item with no time of its own takes the time and the place
+            // of the one before it, so a thread with no times keeps its order.
+            var ties: [Int] = []
             var last = Date.distantPast
+            var lastTie = 0
             for item in items {
                 var at = item.at ?? last
                 if case .card(let card, _) = item, let shown = card.at, waiting(card) {
@@ -530,12 +535,14 @@ enum Thread {
                     at = after.max() ?? shown
                 }
                 keys.append(at)
+                let tie = item.at == nil ? lastTie : rank(item)
+                ties.append(tie)
                 last = item.at ?? last
+                lastTie = tie
             }
-            func rank(_ item: Item) -> Int { if case .message = item { return 0 } else { return 1 } }
             return items.indices.sorted { a, b in
                 if keys[a] != keys[b] { return keys[a] < keys[b] }
-                if rank(items[a]) != rank(items[b]) { return rank(items[a]) < rank(items[b]) }
+                if ties[a] != ties[b] { return ties[a] < ties[b] }
                 return a < b
             }.map { items[$0] }
         }
