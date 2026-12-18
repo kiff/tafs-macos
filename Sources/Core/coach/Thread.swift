@@ -507,13 +507,13 @@ enum Thread {
         init(items: [Item], working: Bool, results: [RunResult] = []) { self.items = items; self.working = working; self.results = results }
 
         /// tafs cloud's order, with the iPad's one exception (`SetupThread.items`, kiff/tafs#58 and #423), as Android,
-        /// Windows and Linux draw it: a card that waits for the person comes after what Coach wrote with it, up to the
+        /// Windows and Linux draw it: a card that waits (on the person or a service) comes after what Coach wrote with it, up to the
         /// person's next message (Coach's lines of its own session only), so its words lead to the card. Only a waiting card
         /// with its own time moves, and only forward: an answered card, one that waits for no one, and anything with no
         /// time keep tafs cloud's order. Positions (the items' ids) don't change.
         static func placed(_ items: [Item]) -> [Item] {
-            // Waiting for the person: tafs cloud's `waits: "owner"`, with no answer yet. A card that waits on a service stays.
-            func waiting(_ card: Card) -> Bool { card.waits == "owner" && card.answered == nil && card.answerState == nil }
+            // A card that waits, on the person or a service (any `waits`), with no answer yet, as the iPad and Android read it.
+            func waiting(_ card: Card) -> Bool { !(card.waits ?? "").isEmpty && card.answered == nil && card.answerState == nil }
             // Each moving card's anchor, by its index in the served list: the last of Coach's lines of its own session, at or
             // after the card, before the person's next message. Only forward.
             var anchored: [Int: [Int]] = [:]

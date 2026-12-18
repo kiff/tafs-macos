@@ -39,12 +39,12 @@ let coachCardOrderTests: [Test] = [
                               message("owner", "ok", "2026-12-18T01:07:00Z"),
                               message("taf", "Thanks.", "2026-12-18T01:07:05Z")].joined(separator: ","))
         try expectEqual(order(later), ["m:Waiting.", "c:signin", "m:ok", "m:Thanks."])
-        // Two waiting cards with the same line keep their own order after it; a card that waits on a service stays.
+        // Waiting cards with the same line keep their own order after it, one that waits on a service too (as the iPad and Android).
         let two = try page([card("approve", "2026-12-18T01:06:08Z"),
                             card("signin", "2026-12-18T01:06:10Z"),
                             card("result", "2026-12-18T01:06:11Z", waits: "service"),
                             message("taf", "Two things for you.", "2026-12-18T01:06:12Z")].joined(separator: ","))
-        try expectEqual(order(two), ["c:result", "m:Two things for you.", "c:approve", "c:signin"])
+        try expectEqual(order(two), ["m:Two things for you.", "c:approve", "c:signin", "c:result"])
         // Only Coach's lines of the card's own session move it, as on the iPad: another session's line, or one with no
         // session, leaves the card at its own time.
         for other in [message("taf", "Elsewhere.", "2026-12-18T01:06:12Z", session: "s2"), message("taf", "Elsewhere.", "2026-12-18T01:06:12Z", session: nil)] {
