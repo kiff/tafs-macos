@@ -226,6 +226,8 @@ enum CoachStart {
             return body == ["agent_id": .text(CoachStart.agentID), "label": .text(CoachStart.label), "no_tools": .flag(true)]
         }
 
+        /// Whether the answer this start was read from names no key twice anywhere, as served.
+        var keysOnce = true
         var connect: Request? { requests.first { $0.id == "connect" } }
         var draft: Request? { requests.first { $0.id == "draft" } }
         /// The pair, signed once: both requests and the scheme that names two.
@@ -244,6 +246,9 @@ enum CoachStart {
             guard let top = (try? JSONSerialization.jsonObject(with: answer)) as? [String: Any],
                   let fields = top["start"] as? [String: Any] else { return nil }
             var s = FirstStart()
+            // The answer as tafs cloud sent it names no key twice (KIFF's `noRepeatedKeys`), checked on its bytes before
+            // anything below rebuilds a body: a rebuilt body keeps one of the two, and the ask would hide the other.
+            s.keysOnce = HeldArguments.parse(answer, keysOnce: true) != nil
             s.state = fields["state"] as? String ?? "unknown"
             s.scheme = fields["scheme"] as? String ?? ""
             s.agentID = fields["agent_id"] as? String ?? ""
