@@ -2130,7 +2130,7 @@ struct CoachView: View {
             if let talk, !model.isCoach { VoiceErrorLine(voice: talk.voice, cloudID: talk.cloudID) }
             VStack(alignment: .leading, spacing: 4) {
                 // While Coach or the taf works, the box asks for the next message, as on the iPad.
-                // It wraps and grows, as the iPad's box (the owner, 18 Dec): Return sends, Shift-Return a new line.
+                // It wraps and grows, as the iPad's box: Return sends, Shift-Return a new line.
                 GeometryReader { box in
                     ComposerText(text: $model.draft, placeholder: placeholder, onSubmit: { send() })
                         .preference(key: ComposerWidth.self, value: box.size.width)

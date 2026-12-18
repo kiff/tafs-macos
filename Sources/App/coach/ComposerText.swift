@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// The chat box's text, as the iPad's grows: it wraps onto the next line and grows to `maxLines`, then scrolls, where a
-/// one-line `TextField` ran its words off the edge (the owner, 18 Dec; macOS 12 has no vertical `TextField`). Return
+/// one-line `TextField` ran its words off the edge (macOS 12 has no vertical `TextField`). Return
 /// sends; Shift-Return or Option-Return starts a new line. The words stay in `text`, so dictation, Retry and the draft
 /// kept across Coach and the taf's chat read and write them as before.
 struct ComposerText: NSViewRepresentable {
