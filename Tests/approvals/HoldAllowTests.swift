@@ -58,7 +58,9 @@ private func signs(_ draft: String, _ offerJSON: String = offerJSON(), agent: St
 
 private func held(_ outcomes: String?, extra: String = "") throws -> HeldCall {
     let breaches = outcomes.map { #","breaches":[\#($0)]"# } ?? ""
-    let json = #"{"id":"ce_9","subject":"refunds-1","action":"create_refund","title":"Refund a payment","created_at":"2026-11-14T18:00:00Z","accounting_version":3"# + breaches + extra + "}"
+    // KIFF's why, unless the case sends its own: a hold without it is never allowed from now on.
+    let reason = extra.contains(#""reason_text""#) ? "" : #","reason_text":"Over its limit.""#
+    let json = #"{"id":"ce_9","subject":"refunds-1","action":"create_refund","title":"Refund a payment","created_at":"2026-11-14T18:00:00Z","accounting_version":3"# + breaches + reason + extra + "}"
     return try AccountClient.decoder.decode(HeldCall.self, from: Data(json.utf8))
 }
 

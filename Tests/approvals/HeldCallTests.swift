@@ -30,7 +30,7 @@ private func refusal(_ body: @autoclosure () async throws -> Void, is code: Stri
 let approvalsHeldTests: [Test] = [
     Test("installing a version answers Coach's held install of it: KIFF's own record, the taf's id and version exactly, Coach's call only") {
         func held(_ id: String, subject: String = "setup-acme", taf: String = "depl_1", n: String = "2", extra: String = "") throws -> HeldCall {
-            let body = #"{"exceptions":[{"id":"\#(id)","subject":"\#(subject)","action":"version_install","created_at":"2026-12-05T17:00:00Z","accounting_version":1,"arguments":{"taf":"\#(taf)","n":\#(n),"tafs_op":"op"},"details":["taf: \#(taf)"]\#(extra)}]}"#
+            let body = #"{"exceptions":[{"id":"\#(id)","subject":"\#(subject)","action":"version_install","created_at":"2026-12-05T17:00:00Z","accounting_version":1,"reason_text":"Coach asks before it installs.","arguments":{"taf":"\#(taf)","n":\#(n),"tafs_op":"op"},"details":["taf: \#(taf)"]\#(extra)}]}"#
             return try client([]).0.heldRead(Data(body.utf8)).calls[0]
         }
         let coachs = try held("h1")
@@ -52,7 +52,9 @@ let approvalsHeldTests: [Test] = [
     },
     Test("a held call partly read is listed and can be refused, never approved or allowed: KIFF's own fields only") {
         func one(_ fields: String) throws -> HeldCall {
-            let body = #"{"exceptions":[{"id":"h","subject":"a","action":"door_send","created_at":"2026-12-05T11:00:00Z","accounting_version":1,"breaches":[{"outcome":"limit_reached"}]"# + fields + "}]}"
+            // KIFF's why, unless the case sends its own: a hold with none is refused only on its own (below).
+            let reason = fields.contains(#""reason_text""#) ? "" : #","reason_text":"Over 5 a day.""#
+            let body = #"{"exceptions":[{"id":"h","subject":"a","action":"door_send","created_at":"2026-12-05T11:00:00Z","accounting_version":1,"breaches":[{"outcome":"limit_reached"}]"# + reason + fields + "}]}"
             let read = try client([]).0.heldRead(Data(body.utf8))
             guard let call = read.calls.first else { throw Failure(description: "\(fields) was left out") }
             return call
@@ -93,6 +95,46 @@ let approvalsHeldTests: [Test] = [
         try expect(try one(#","parameters":{"amount":12.5}"#).partlyRead, "not a whole number")
         // The taf's own words never count either way.
         try expect(!(try one(#","taf_about":7,"taf_reason":{"x":1}"#).partlyRead), "the taf's words don't count")
+    },
+    Test("why a hold is held: KIFF's words, else its first breach's outcome in the shared words, else none; with no words of KIFF's it's refused only") {
+        let words = try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))
+        func one(_ fields: String) throws -> HeldCall {
+            let body = #"{"exceptions":[{"id":"h","subject":"a","action":"door_send","created_at":"2026-12-05T11:00:00Z","accounting_version":1"# + fields + "}]}"
+            guard let call = try client([]).0.heldRead(Data(body.utf8)).calls.first else { throw Failure(description: "\(fields) was left out") }
+            return call
+        }
+        // KIFF's own words, first: never its machine reason, nor the outcome's words beside them.
+        let said = try one(#","reason_text":"Over its €500 total.","reason":"aggregate_exceeded","breaches":[{"outcome":"limit_reached","reason":"x"}]"#)
+        try expectEqual(said.reasonLine(words), "Over its €500 total.")
+        try expect(!said.partlyRead, "with KIFF's words it can be approved")
+        try expect(HeldAsk.offers(said, mayAsk: true), "and asked of the phone")
+        // None: KIFF's outcome for the first breach, in the shared words.
+        let none = try one(#","breaches":[{"outcome":"limit_reached"},{"outcome":"per_action_exceeded"}]"#)
+        try expectEqual(none.reasonLine(words), "Over the Card's total")
+        try expect(none.partlyRead, "no words of KIFF's: refused only")
+        try expect(!HeldAsk.offers(none, mayAsk: true), "never asked of the phone")
+        // Each of KIFF's outcomes in its shared words; one they don't name is "Outside the Card", never its code, nor KIFF's
+        // machine reason.
+        try expectEqual(try one(#","breaches":[{"outcome":"per_action_exceeded"}]"#).reasonLine(words), "Over the Card's limit for one action")
+        try expectEqual(try one(#","breaches":[{"outcome":"resource_not_on_card"}]"#).reasonLine(words), "Not one of the Card's resources")
+        try expectEqual(try one(#","reason":"limit_reached","breaches":[{"outcome":"something_new","reason":"x"}]"#).reasonLine(words), "Outside the Card")
+        try expect(try one(#","breaches":[]"#).reasonLine(words) == nil, "no breach")
+        try expect(try one("").reasonLine(words) == nil, "neither")
+        // Blank or null words are none.
+        for blank in [#""  ""#, #"" \n ""#, "null"] {
+            let call = try one(#","reason_text":\#(blank),"breaches":[{"outcome":"limit_reached"}]"#)
+            try expect(call.reasonText == nil && call.reasonLine(words) == "Over the Card's total", "blank \(blank)")
+            try expect(call.partlyRead, "blank \(blank): refused only")
+        }
+        // Allowed from now on only with KIFF's words, the breach being one a Card change lifts either way.
+        let liftable = #","breaches":[{"outcome":"per_action_exceeded"}]"#
+        try expect(HoldAllow.allowable(try one(#","reason_text":"Over its €150 each.""# + liftable)), "with KIFF's words")
+        try expect(!HoldAllow.allowable(try one(liftable)), "never without them")
+        try expect(!HoldAllow.allowable(try one(#","reason_text":" ""# + liftable)), "nor with blank ones")
+        // The sidebar's row and the alert say the same.
+        let row = HeldRow(none, tafs: [])
+        try expectEqual(row.line(words, time: { _ in "00:27" }), "Over the Card's total")
+        try expect(Announcement(none, words: words).body == "Over the Card's total", "the alert's words")
     },
     Test("each held call is read on its own: one this Mac doesn't read is left out and counted, never the others", awaiting: {
         // A daily-count hold, one this Mac can't read (no subject, a time of another shape), and an each-call hold with
