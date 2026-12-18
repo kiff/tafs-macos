@@ -505,6 +505,39 @@ enum Thread {
         enum EndedKeys: String, CodingKey { case run, words }
 
         init(items: [Item], working: Bool, results: [RunResult] = []) { self.items = items; self.working = working; self.results = results }
+
+        /// tafs cloud's order, with the iPad's one exception (`SetupThread.items`, kiff/tafs#58 and #423), as Android,
+        /// Windows and Linux draw it: a card that waits for the person comes after what Coach wrote with it, up to the
+        /// person's next message, so its words lead to the card. An answered card stays at its own time (this read
+        /// carries no answer time), and at the same time a message comes before a card. An item with no time keeps its
+        /// place after the one before it. Positions (the items' ids) don't change.
+        static func placed(_ items: [Item]) -> [Item] {
+            func waiting(_ card: Card) -> Bool { !(card.waits ?? "").isEmpty && card.answered == nil && card.answerState == nil }
+            var keys: [Date] = []
+            var last = Date.distantPast
+            for item in items {
+                var at = item.at ?? last
+                if case .card(let card, _) = item, let shown = card.at, waiting(card) {
+                    let nextOwner = items.lazy.compactMap { i -> Date? in
+                        if case .message(let m, _) = i, m.from == "owner", let t = m.at, t > shown { return t } else { return nil }
+                    }.min() ?? .distantFuture
+                    let after = items.compactMap { i -> Date? in
+                        guard case .message(let m, _) = i, m.from == "taf", let t = m.at, t >= shown, t < nextOwner else { return nil }
+                        if let a = m.session, let b = card.session, a != b { return nil }
+                        return t
+                    }
+                    at = after.max() ?? shown
+                }
+                keys.append(at)
+                last = item.at ?? last
+            }
+            func rank(_ item: Item) -> Int { if case .message = item { return 0 } else { return 1 } }
+            return items.indices.sorted { a, b in
+                if keys[a] != keys[b] { return keys[a] < keys[b] }
+                if rank(items[a]) != rank(items[b]) { return rank(items[a]) < rank(items[b]) }
+                return a < b
+            }.map { items[$0] }
+        }
         /// A new conversation, before its first message: nothing to read yet.
         static let empty = Page(items: [], working: false)
         enum ItemKeys: String, CodingKey { case type, message, card, held, drive }
@@ -749,7 +782,7 @@ enum Thread {
                     items.append(.other(type: type, position: position))
                 }
             }
-            self.items = items
+            self.items = Page.placed(items)
             // Read item by item: one that doesn't read is left out, never the thread.
             var read: [RunResult] = []
             if var list = try? c.nestedUnkeyedContainer(forKey: .results) {

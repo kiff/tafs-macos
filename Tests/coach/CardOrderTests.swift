@@ -1,0 +1,53 @@
+import Foundation
+
+/// Coach's line comes before the card it asks with (the iPad's `SetupThread.items`, kiff/tafs#58 and #423; Android,
+/// Windows and Linux draw it the same): tafs cloud may serve a waiting card before the words Coach wrote with it, and the
+/// owner saw the Mac draw "Sign in at the vendor" above "I'm waiting for you to sign in to Stripe", where the iPad
+/// draws it below.
+private func page(_ items: String) throws -> Thread.Page {
+    try JSONDecoder().decode(Thread.Page.self, from: Data(#"{"items":[\#(items)]}"#.utf8))
+}
+private func order(_ p: Thread.Page) -> [String] {
+    p.items.map { item -> String in
+        switch item {
+        case .message(let m, _): return "m:" + m.text
+        case .card(let c, _): return "c:" + c.id
+        default: return "?"
+        }
+    }
+}
+private func message(_ from: String, _ text: String, _ at: String) -> String {
+    #"{"type":"message","message":{"from":"\#(from)","text":"\#(text)","at":"\#(at)","session":"s1"}}"#
+}
+private func card(_ id: String, _ at: String, waits: String? = "owner", answered: Bool = false) -> String {
+    let w = waits.map { #","waits":"\#($0)""# } ?? ""
+    let a = answered ? #","answer":{"words":"Done","state":"answered"}"# : ""
+    return #"{"type":"card","card":{"key":"s1:\#(id)","session":"s1","at":"\#(at)"\#(a),"component":{"id":"\#(id)","type":"sign_in","title":"Sign in at the vendor"\#(w)}}}"#
+}
+
+let coachCardOrderTests: [Test] = [
+    Test("A card that waits for the person comes after what Coach wrote with it, up to the person's next message") {
+        // Served card first, Coach's line a moment later: drawn line, then card.
+        let p = try page([message("owner", "Connect stripe", "2026-12-18T01:06:00Z"),
+                          card("signin", "2026-12-18T01:06:10Z"),
+                          message("taf", "I'm waiting for you to sign in to Stripe.", "2026-12-18T01:06:12Z")].joined(separator: ","))
+        try expectEqual(order(p), ["m:Connect stripe", "m:I'm waiting for you to sign in to Stripe.", "c:signin"])
+        // The person's next message closes it: Coach's words after that stay below the card.
+        let later = try page([card("signin", "2026-12-18T01:06:10Z"),
+                              message("taf", "Waiting.", "2026-12-18T01:06:12Z"),
+                              message("owner", "ok", "2026-12-18T01:07:00Z"),
+                              message("taf", "Thanks.", "2026-12-18T01:07:05Z")].joined(separator: ","))
+        try expectEqual(order(later), ["m:Waiting.", "c:signin", "m:ok", "m:Thanks."])
+    },
+    Test("An answered card, or one that waits for no one, stays at its own time; at the same time a message comes first") {
+        let answered = try page([card("signin", "2026-12-18T01:06:10Z", answered: true),
+                                 message("taf", "Signed in.", "2026-12-18T01:06:12Z")].joined(separator: ","))
+        try expectEqual(order(answered), ["c:signin", "m:Signed in."])
+        let quiet = try page([card("note", "2026-12-18T01:06:10Z", waits: nil),
+                              message("taf", "Reading Stripe's tools.", "2026-12-18T01:06:12Z")].joined(separator: ","))
+        try expectEqual(order(quiet), ["c:note", "m:Reading Stripe's tools."])
+        let tie = try page([card("note", "2026-12-18T01:06:10Z", waits: nil),
+                            message("taf", "Same time.", "2026-12-18T01:06:10Z")].joined(separator: ","))
+        try expectEqual(order(tie), ["m:Same time.", "c:note"])
+    },
+]
