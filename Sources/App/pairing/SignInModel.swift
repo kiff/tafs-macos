@@ -356,7 +356,7 @@ final class SignInModel: ObservableObject {
         attempt += 1
         keptCode = nil
         signingInApp = false
-        sheet?.cancel()
+        // PLANT 1
     }
 
     /// One attempt's offer with this Mac's security key (`SecurityKeyPairing.offer`), or nil when no
