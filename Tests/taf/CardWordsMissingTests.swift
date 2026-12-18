@@ -30,6 +30,11 @@ let cardWordsMissingTests: [Test] = [
         }
         try expect(try oneCard(#"{"aggregates":[{"quantity":"count","limit":20,"window":"calendar_day"}]}"#).wordsMissing, "a total, without KIFF's lines")
         try expect(try oneCard(#"{"grants":[{"action":"x"}],"lines":[]}"#).wordsMissing, "an empty list is no lines")
+        // Decided on the lines as drawn: blank lines, or lines of direction marks alone, are no lines.
+        try expect(try oneCard(#"{"grants":[{"action":"x"}],"lines":["  ",""]}"#).wordsMissing, "blank lines only: refused")
+        try expect(try oneCard(#"{"grants":[{"action":"x"}],"lines":["\u202e\u2066"]}"#).wordsMissing, "direction marks only: refused")
+        let mixed = try oneCard(#"{"grants":[{"action":"x"}],"lines":["Refund up to €50"," "]}"#)
+        try expect(mixed.drawable && mixed.lines() == ["Refund up to €50"], "a real line beside a blank one: drawn, the blank dropped")
         let bare = try oneCard(#"{"grants":[],"aggregates":[]}"#)
         try expect(bare.drawable && bare.lines().isEmpty, "no terms, no lines: drawn empty")
         try expect(try oneCard("{}").drawable, "no keys at all: drawn empty")

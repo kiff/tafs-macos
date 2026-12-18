@@ -176,8 +176,9 @@ extension AccountClient {
         /// as nothing: such a draft is never drawn or signed, on any path, before the key (`approval.card_words_missing`).
         /// A Card with no terms and no lines draws empty.
         var wordsMissing: Bool {
+            // Decided on the lines as drawn: blank or direction-only lines are none.
             func unworded(_ grants: [Card.Grant]?, _ aggregates: [Card.Aggregate]?, _ lines: [String]?) -> Bool {
-                (!(grants ?? []).isEmpty || !(aggregates ?? []).isEmpty) && (lines ?? []).isEmpty
+                (!(grants ?? []).isEmpty || !(aggregates ?? []).isEmpty) && Self.visible(lines).isEmpty
             }
             func inForceUnworded(_ terms: Card.Terms?) -> Bool { terms.map { unworded($0.grants, $0.aggregates, $0.kiffLines) } == true }
             return (cards ?? []).contains { unworded($0.grants, $0.aggregates, $0.kiffLines) || inForceUnworded($0.current) }
@@ -249,9 +250,9 @@ extension AccountClient {
         }
 
         /// KIFF's lines say what an approval grants: through `visible`, so a direction override can't make a cap read
-        /// otherwise than it is.
-        private static func visible(_ own: [String]?) -> [String] {
-            (own ?? []).map(CallNames.visible)
+        /// otherwise than it is; a line left blank by that (only spaces or direction marks) says nothing, so it isn't one.
+        static func visible(_ own: [String]?) -> [String] {
+            (own ?? []).map(CallNames.visible).filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         }
     }
 
