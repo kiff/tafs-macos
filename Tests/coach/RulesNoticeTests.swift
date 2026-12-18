@@ -86,6 +86,28 @@ let rulesNoticeTests: [Test] = [
         // A card with no Agree is drawn as it is.
         try expectEqual(try drawn(confirm.replacingOccurrences(of: #"{"label":"Agree","value":"agree"},"#, with: "")), ["change"])
     },
+    Test("under KIFF's rows, Agree stands only on every Card worded and named, and the Agree names those rows") {
+        func served(_ rest: String) -> String {
+            #"{"type":"card","card":{"key":"s1:rules-1","session":"s1","component":{"id":"rules-1","type":"notice","title":"Its rules","text":"Its rules are below.""# + rest + "}}}"
+        }
+        let worded = #","cards":[{"id":"c1","lines":["Buys: asks you each time"]},{"id":"c2","lines":["Sends mail: asks you each time"]}],"rows_digest":"d1""#
+        func digest(_ items: String) throws -> String? {
+            let p = try page(items)
+            return p.agreedRowsDigest(try must(cards(p).last, "the confirm"))
+        }
+        try expectEqual(try drawn(served(worded) + "," + confirm), ["agree", "change"])
+        try expectEqual(try digest(served(worded) + "," + confirm), "d1")
+        // No digest, a Card left blank, or KIFF couldn't word them: no Agree, and nothing to name.
+        let undigested = worded.replacingOccurrences(of: #","rows_digest":"d1""#, with: "")
+        try expectEqual(try drawn(served(undigested) + "," + confirm), ["change"])
+        let blank = worded.replacingOccurrences(of: #""lines":["Sends mail: asks you each time"]"#, with: #""lines":[" "]"#)
+        try expectEqual(try drawn(served(blank) + "," + confirm), ["change"])
+        try expectEqual(try digest(served(blank) + "," + confirm), nil)
+        try expectEqual(try drawn(served(worded + #","lines_error":"kiff_unavailable""#) + "," + confirm), ["change"])
+        // A notice served as before keeps today's check, and its Agree names no rows.
+        try expectEqual(try drawn(notice + "," + confirm), ["agree", "change"])
+        try expectEqual(try digest(notice + "," + confirm), nil)
+    },
     Test("the rules-didn't-come-through line is said only where an offered Agree is held back") {
         func holds(_ items: String) throws -> Bool {
             let p = try page(items)

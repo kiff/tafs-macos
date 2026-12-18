@@ -944,11 +944,15 @@ final class CoachModel: ObservableObject {
     /// Answers a card with one of its options. A card that no longer waits is read again as
     /// it is; any other refusal stays on the card with why.
     func answer(_ card: Thread.Card, with option: Thread.Card.Option) async {
-        guard case .loaded(let coach, _) = state, answering == nil, card.waitsForPerson else { return }
+        guard case .loaded(let coach, let page) = state, answering == nil, card.waitsForPerson else { return }
         answering = card.key
         defer { answering = nil }
+        // An Agree over KIFF's rows names them and carries a fresh signed planque read, so tafs cloud rebuilds them.
+        let agree = option.value == "agree"
+        let rowsDigest = agree ? page.agreedRowsDigest(card) : nil
+        let proof = agree ? await proof?() : nil
         do {
-            try await cloud.answer(card, with: option, in: coach.id)
+            try await cloud.answer(card, with: option, in: coach.id, rowsDigest: rowsDigest, proof: proof)
             notAnswered[card.key] = nil
             await follow(coach)
         } catch let refusal as CloudRefusal where refusal.status == 409 {

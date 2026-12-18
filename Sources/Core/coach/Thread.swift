@@ -152,6 +152,9 @@ enum Thread {
         var cardTitle: String?
         /// Whether tafs cloud served KIFF's rows at all (`cards` or `lines_error`): until it does, today's check stands.
         var servesRows = false
+        /// The digest of those rows (`rows_digest`), which an Agree names so tafs cloud checks the rows agreed to are the
+        /// ones it rebuilds. Nil: no Agree over KIFF's rows.
+        var rowsDigest: String?
         /// What changed, in the owner's language (`taf.note`), on an improvement.
         var tafNote: String?
         /// What came of a hand-over, once tafs cloud answered it.
@@ -524,7 +527,7 @@ enum Thread {
         /// under `component`, what tafs cloud keeps about it beside it.
         enum CardKeys: String, CodingKey { case key, session, answer, component, at }
         enum ComponentKeys: String, CodingKey { case id, type, title, text, options, waits, steps, line, tone, taf, tools, connection, service, note, yes, no, questions, wider, grant, draft, signs, agrees, rules, version, trigger, expires, route, words, cards, tafID = "taf_id", draftID = "draft_id",
-                                                      cardTitle = "card_title", linesError = "lines_error" }
+                                                      cardTitle = "card_title", linesError = "lines_error", rowsDigest = "rows_digest" }
         private struct NoticeCard: Decodable { var lines: [String]? }
         enum PlanKeys: String, CodingKey { case label, status }
         enum TafKeys: String, CodingKey { case name, agent, improves, note }
@@ -671,6 +674,7 @@ enum Thread {
                     if made.type == "notice" {
                         made.cardTitle = text(.cardTitle)
                         made.servesRows = shown.contains(.cards) || shown.contains(.linesError)
+                        made.rowsDigest = text(.rowsDigest)
                         if text(.linesError) == nil, let cards = try? shown.decode([NoticeCard].self, forKey: .cards), !cards.isEmpty {
                             // KIFF's lines as signing screens draw them: a blank line dropped; a Card with none holds Agree back.
                             let rows = cards.map { ($0.lines ?? []).filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } }
@@ -912,26 +916,38 @@ enum Thread {
         /// line breaks) as it has rules, and at least one (`rules: []`, a taf with no tools, needs one row). A notice with fewer rows than rules didn't show them all,
         /// so nothing is agreed blind. An older one with words never stands in for a newer one.
         func mayAgree(_ card: Card) -> Bool {
-            guard let notice = card.agrees else { return false }
-            // This showing of the card: a card shown again keeps its key, so it's found as itself (its time and answer
-            // included), the last such in the chat, never an earlier showing with the same key.
-            guard let mine = items.lastIndex(where: { if case .card(let shown, _) = $0 { return shown == card } else { return false } }) else {
-                return false // the card isn't in this chat
-            }
-            var newest: Card?
-            for item in items[..<mine] {
-                guard case .card(let shown, _) = item, shown.id == notice, shown.type == "notice" else { continue }
-                newest = shown
-            }
-            guard let newest else { return false }
-            // The rows agreed to are KIFF's once tafs cloud serves them: Agree only when KIFF worded every Card.
-            if newest.servesRows { return newest.noticeRows != nil }
+            guard let newest = agreedNotice(card) else { return false }
+            // The rows agreed to are KIFF's once tafs cloud serves them: Agree only when KIFF worded every Card, and named them.
+            if newest.servesRows { return newest.noticeRows != nil && newest.rowsDigest != nil }
             // A notice served as before keeps today's check: a row of its text for each rule. Rows split on "\n" as tafs
             // cloud splits them, by the scalar, so a "\r\n" splits too and its "\r" is trimmed with the row's space.
             guard let text = newest.text, let rules = newest.ruleCount else { return false }
             let rows = text.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             // A taf with no tools sends `rules: []`: one row that reads is enough, as tafs cloud allows it.
             return rows.count >= max(rules, 1)
+        }
+
+        /// The digest of KIFF's rows an Agree on this card agrees to (`rows_digest`), sent with the Agree: nil where the
+        /// notice above it isn't served with KIFF's rows, so the Agree goes as before.
+        func agreedRowsDigest(_ card: Card) -> String? {
+            guard let notice = agreedNotice(card), notice.servesRows, notice.noticeRows != nil else { return nil }
+            return notice.rowsDigest
+        }
+
+        /// The notice a card's Agree stands under: the newest `notice` named by `agrees` above this showing of the card.
+        private func agreedNotice(_ card: Card) -> Card? {
+            guard let notice = card.agrees else { return nil }
+            // This showing of the card: a card shown again keeps its key, so it's found as itself (its time and answer
+            // included), the last such in the chat, never an earlier showing with the same key.
+            guard let mine = items.lastIndex(where: { if case .card(let shown, _) = $0 { return shown == card } else { return false } }) else {
+                return nil // the card isn't in this chat
+            }
+            var newest: Card?
+            for item in items[..<mine] {
+                guard case .card(let shown, _) = item, shown.id == notice, shown.type == "notice" else { continue }
+                newest = shown
+            }
+            return newest
         }
 
         /// The options to draw on a card: an Agree (value `agree`) only where `mayAgree` holds, whether or not the card
@@ -1024,13 +1040,20 @@ extension CloudClient {
 
     /// Answers a card that waits with one of its own options, as data. The run that waited
     /// goes on. Only a choice is answered this way: never a card whose answer is a signature.
-    func answer(_ card: Thread.Card, with option: Thread.Card.Option, in taf: String) async throws {
+    /// An Agree over KIFF's rows names them (`rowsDigest`, `rows_digest`) and carries this device's fresh signed read of
+    /// its planque grants (`proof`, `Planque-Device-Signature`), from which tafs cloud rebuilds the rows (docs/coach.md,
+    /// the rows); without it, such an Agree is `rows_none`. No other answer carries either.
+    func answer(_ card: Thread.Card, with option: Thread.Card.Option, in taf: String, rowsDigest: String? = nil,
+                proof: String? = nil) async throws {
         guard card.isChoice, !card.grants, card.options.contains(option) else {
             throw CloudRefusal(status: 0, body: Data(#"{"error":"not_this_cards_answer"}"#.utf8))
         }
+        let agree = option.value == "agree"
         var fields = ["answer": option.value]
         if let session = card.session { fields["session"] = session }
-        _ = try await post("/v1/tafs/\(Self.escaped(taf))/components/\(Self.escaped(card.id))/answer", fields)
+        if agree, let rowsDigest { fields["rows_digest"] = rowsDigest }
+        let headers = agree ? proof.map { ["Planque-Device-Signature": $0] } ?? [:] : [:]
+        _ = try await post("/v1/tafs/\(Self.escaped(taf))/components/\(Self.escaped(card.id))/answer", body: fields, headers: headers)
     }
 
     /// Says no to a card whose answer would be a signature: `declined` for an approval, `not now`
