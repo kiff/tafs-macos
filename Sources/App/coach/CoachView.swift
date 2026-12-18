@@ -1171,6 +1171,9 @@ final class CoachModel: ObservableObject {
         await deliver(tried.text, to: coach, firstTried: tried.at)
     }
 
+    /// Not now on what's new, this session: Coach opening again doesn't ask.
+    static var upgradePutOff = false
+
     /// The person read the consent's words and allows AI use: then their message goes.
     func allowAI() async {
         guard let asked = consent, case .loaded(let coach, _) = state else { return }
@@ -1194,7 +1197,8 @@ final class CoachModel: ObservableObject {
     /// Not now: nothing is allowed, and the message stays unsent. Only while the consent is
     /// being asked: a sheet that closes after Allow calls this late, and then it does nothing.
     func declineAI() {
-        guard consent != nil else { return }
+        guard let asked = consent else { return }
+        if asked.asksUpgrade { Self.upgradePutOff = true }
         consent = nil
         pending?.failed = ""
     }
@@ -1576,6 +1580,9 @@ final class CoachModel: ObservableObject {
                 found = setup
                 coachTools = tools
                 talksFirst = start?.talksFirstStartable == true ? start : nil
+                // A yes to earlier words: what's new, when Coach opens, once a session (Not now holds it off; tafs cloud
+                // keeping that Not now for the person is the next step, so no device keeps it on its own).
+                if !Self.upgradePutOff, consent == nil, let read = try? await cloud.aiConsent(), read.asksUpgrade { consent = read }
             }
             guard let coach = found else { state = .notStarted; return }
             // Coach opens on its newest chat, as the iPad's `loadSetupThread`; without the list,
@@ -2317,7 +2324,12 @@ struct CoachView: View {
     private func consentSheet(_ consent: TafsCloud.AIConsent) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(verbatim: words.served(consent.words.title)).font(Theme.display(20)).foregroundColor(Theme.ink)
-            ForEach(Array(consent.words.lines.enumerated()), id: \.offset) { _, line in
+            if consent.asksUpgrade, let upgrade = consent.upgrade {
+                // A yes to earlier words: what's new, then the words now in force, as served.
+                Text(verbatim: upgrade.whatsNew).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(Array(consent.shownLines.enumerated()), id: \.offset) { _, line in
                 Text(verbatim: line).font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
             }
             HStack {

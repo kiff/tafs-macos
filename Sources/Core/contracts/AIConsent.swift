@@ -21,13 +21,32 @@ enum TafsCloud {
             let given: String
             enum CodingKeys: String, CodingKey { case title, lines, allow, notNow = "not_now", withdraw, given }
         }
+        /// A yes given to earlier words, and what changed since (docs/accounts.md): tafs cloud keeps the
+        /// yes as given, and the app shows what's new over the words in force; Allow records the
+        /// current version. The same shape as the iPad app's.
+        struct Upgrade: Decodable, Equatable {
+            let whatsNew: String
+            let lines: [String]
+            enum CodingKeys: String, CodingKey { case whatsNew = "whats_new", lines }
+        }
         let given: Bool
         var at: String?
         /// The words' version: a yes is sent with the version it was given to, so an older
         /// screen can't say yes to newer words.
         let version: String
         let words: Words
+        /// The version the yes was given to, when it's an earlier one than `version`.
+        var givenVersion: String?
+        var upgrade: Upgrade?
         var id: String { version }
+        enum CodingKeys: String, CodingKey { case given, at, version, words, upgrade, givenVersion = "given_version" }
+        /// A yes to earlier words with what's new to show: drawn only whole.
+        var asksUpgrade: Bool {
+            guard given, drawable, let upgrade else { return false }
+            return !upgrade.whatsNew.trimmingCharacters(in: .whitespaces).isEmpty && !upgrade.lines.isEmpty
+        }
+        /// The lines the screen draws: what's new's lines over a yes to earlier words, else the words'.
+        var shownLines: [String] { asksUpgrade ? upgrade?.lines ?? [] : words.lines }
         /// Drawn only with everything it must say: a title, the lines, Allow and Not now.
         /// Anything less is no screen.
         var drawable: Bool {
