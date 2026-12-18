@@ -126,4 +126,10 @@ let coachSendTests: [Test] = [
         try expectEqual(transport.sent[0].method + " " + transport.sent[0].path, "POST /v1/me/ai-consent")
         try expectEqual(try JSONDecoder().decode([String: String].self, from: transport.sent[0].body), ["version": "3"])
     }),
+    Test("Not now on what's new is kept with the person, for the version that was read", awaiting: {
+        let (client, transport) = cloud([(200, "{}")])
+        try await client.upgradeSeen(version: "5")
+        try expectEqual(transport.sent[0].method + " " + transport.sent[0].path, "POST /v1/me/ai-consent/upgrade-seen")
+        try expectEqual(try JSONDecoder().decode([String: String].self, from: transport.sent[0].body), ["version": "5"])
+    }),
 ]

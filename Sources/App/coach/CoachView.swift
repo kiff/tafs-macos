@@ -1198,7 +1198,13 @@ final class CoachModel: ObservableObject {
     /// being asked: a sheet that closes after Allow calls this late, and then it does nothing.
     func declineAI() {
         guard let asked = consent else { return }
-        if asked.asksUpgrade { Self.upgradePutOff = true }
+        if asked.asksUpgrade {
+            Self.upgradePutOff = true
+            // Kept with the person too (tafs cloud's upgrade-seen), so no device asks again for this version. A tafs cloud
+            // without the route, or a send that fails, leaves it put off on this Mac until the app starts again.
+            let cloud = self.cloud, version = asked.version
+            Task { try? await cloud.upgradeSeen(version: version) }
+        }
         consent = nil
         pending?.failed = ""
     }

@@ -1033,6 +1033,12 @@ extension CloudClient {
         _ = try await post("/v1/me/ai-consent", ["version": version])
     }
 
+    /// Not now on what's new, kept with the person for the version they read, so no device asks again for it; their yes at
+    /// its earlier version still counts. A version other than the current one is refused (409).
+    func upgradeSeen(version: String) async throws {
+        _ = try await post("/v1/me/ai-consent/upgrade-seen", ["version": version])
+    }
+
     /// The thread of the person's chats with a taf, or with Coach; with `session`, that chat's alone.
     /// `proof` is this device's signed read of its planque grants (`Planque-Device-Signature`), as the
     /// iPad's `setupThread(_:session:proof:can:)` sends with Coach's thread: with it, tafs cloud reads
