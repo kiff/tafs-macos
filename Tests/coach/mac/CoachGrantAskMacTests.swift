@@ -8,13 +8,13 @@ private func grantThread(draft: Bool = false) -> String {
     #"{"working":false,"items":[{"type":"card","card":{"key":"s1#a1","session":"s1","at":"2026-12-18T12:36:00Z","component":{"id":"a1","type":"approval","title":"Connect Stripe","grant":"grt_AbCdEfGhIjKlMnOp","waits":"owner"\#(draft ? #","draft":"d_1""# : "")}}}]}"#
 }
 
-private func grantJSON(profile: Bool = false) -> String {
-    #"[{"id":"grt_AbCdEfGhIjKlMnOp","status":"pending","vendor":"Stripe","digest":"\#(digest)","request":{"server":"https://mcp.stripe.com","agent":"refunds","tools":[]\#(profile ? #","profile":{"v":1}"# : "")}}]"#
+private func grantJSON(profile: Bool = false, status: String = "pending") -> String {
+    #"[{"id":"grt_AbCdEfGhIjKlMnOp","status":"\#(status)","vendor":"Stripe","digest":"\#(digest)","request":{"server":"https://mcp.stripe.com","agent":"refunds","tools":[]\#(profile ? #","profile":{"v":1}"# : "")}}]"#
 }
 
 @MainActor
-private func make(matches: Bool = true, profile: Bool = false, draft: Bool = false) async throws -> (CoachModel, Thread.Card) {
-    var grants = try AccountClient.decoder.decode([AppConnections.Grant].self, from: Data(grantJSON(profile: profile).utf8))
+private func make(matches: Bool = true, profile: Bool = false, draft: Bool = false, status: String = "pending") async throws -> (CoachModel, Thread.Card) {
+    var grants = try AccountClient.decoder.decode([AppConnections.Grant].self, from: Data(grantJSON(profile: profile, status: status).utf8))
     grants[0].digestMatches = matches
     if profile { grants[0].profile = .object(["v": .number("1")]) }
     let transport = CannedTransport([(200, setupAnswer), (200, noChats), (200, grantThread(draft: draft))])
@@ -44,5 +44,10 @@ let coachGrantAskMacTests: [Test] = [
         try expect(profiled.grantPhoneAsk(card2, tenant: "t1") == nil, "a grant with a profile")
         let (carded, card3) = try await make(draft: true)
         try expect(carded.grantPhoneAsk(card3, tenant: "t1") == nil, "a card that also carries the taf's Card")
+        // Only a request nobody answered: a connected, disconnected or failed grant is never asked.
+        for status in ["connected", "disconnected", "failed"] {
+            let (other, card4) = try await make(status: status)
+            try expect(other.grantPhoneAsk(card4, tenant: "t1") == nil, "a \(status) grant")
+        }
     }),
 ]

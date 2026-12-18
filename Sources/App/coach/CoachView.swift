@@ -1653,7 +1653,7 @@ final class CoachModel: ObservableObject {
     /// connection while the Card's confirm stayed unsigned, as Windows and Linux. Nil: nothing to ask.
     func grantPhoneAsk(_ card: Thread.Card, tenant: String) -> Ask? {
         guard card.type == "approval", card.waitsForPerson, card.draft == nil, !replaced(card), let grant = grant(for: card), grant.profile == nil,
-              grant.digestMatches == true, let digest = grant.digest else { return nil }
+              grant.pendingRequest, grant.digestMatches == true, let digest = grant.digest else { return nil }
         return Ask.planqueGrant(grant.id, tenant: tenant, ownTenant: tenant, digest: digest)
     }
 
