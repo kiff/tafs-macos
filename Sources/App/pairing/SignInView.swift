@@ -66,6 +66,10 @@ struct SignInView: View {
                 if let problem = model.problem { note(problem, color: Theme.no) }
                 if model.signingInApp {
                     waiting(words("sign_in.waiting"))
+                    Button(words.line("common.cancel")) { model.cancelInApp() }
+                        .buttonStyle(.plain).font(.system(size: 14)).foregroundColor(Theme.soft)
+                        .keyboardShortcut(.cancelAction)
+                        .accessibilityIdentifier("welcome.cancel_sign_in")
                 } else {
                     primary(words("common.continue"), enabled: model.tick.canContinue) { await model.signInInApp(language: words.language) }
                 }
