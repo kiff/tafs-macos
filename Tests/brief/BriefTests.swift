@@ -84,25 +84,37 @@ let briefTests: [Test] = [
         let empty: Brief = try decoded(#"{"decisions":[],"done":[],"rest":{"count":3,"words":"3 things"},"words":{"title":"Your brief"}}"#)
         try expectEqual(empty.shown, false)
     },
-    Test("a held call opens on its own card with no answer chosen; a step on its step; an ended sign-in, Connect apps") {
+    Test("a held call opens on its own card with no answer chosen; a step on its step; an ended sign-in, that connection's Sign in again") {
         let brief: Brief = try decoded(briefAnswer)
         try expectEqual(Brief.destination(of: brief.decisions[1]), .hold("h_1"))
         try expectEqual(Brief.destination(of: brief.decisions[2]), .step("ho_9"))
-        // The fixture's first decision is an app's ended sign-in (`connection`, Stripe): Connect apps, where it signs in again.
-        try expectEqual(Brief.destination(of: brief.decisions[0]), .connectApps)
+        // The fixture's first decision is an app's ended sign-in (`connection`, Stripe): that connection's own Sign in again.
+        try expectEqual(Brief.destination(of: brief.decisions[0]), .signInAgain(SignInAgain(app: "stripe", taf: "taf_2")))
         try expectEqual(Brief.destination(of: Brief.Decision(id: "hold:", question: "Q", answers: [], ref: Brief.Ref(kind: "hold", id: ""))), .needsYou)
         try expectEqual(Brief.destination(of: Brief.Decision(id: "p", question: "Q", answers: [], ref: Brief.Ref(kind: "proposal", id: "p_1"))), .needsYou)
     },
-    Test("a failing check opens its taf (without its id, Needs you), and an ended sign-in opens Connect apps") {
-        func decision(_ kind: String, id: String = "", taf: String = "") -> Brief.Decision {
-            Brief.Decision(id: "d", question: "Q", answers: [], ref: Brief.Ref(kind: kind, id: id, taf: taf))
+    Test("a failing check opens its taf (without its id, Needs you), and an ended sign-in opens that connection's Sign in again") {
+        func decision(_ kind: String, id: String = "", taf: String = "", entry: String? = nil) -> Brief.Decision {
+            Brief.Decision(id: "d", question: "Q", answers: [], ref: Brief.Ref(kind: kind, id: id, taf: taf, entry: entry))
         }
         try expectEqual(Brief.destination(of: decision("check", id: "chk_1", taf: "taf-a")), .taf("taf-a"))
         try expectEqual(Brief.destination(of: decision("check", taf: "taf-a")), .taf("taf-a"))
         try expectEqual(Brief.destination(of: decision("check", id: "chk_1")), .needsYou)
-        // An app's ended sign-in opens Connect apps, where its row signs in again, as on the iPhone and Android.
-        try expectEqual(Brief.destination(of: decision("connection", id: "outlook", taf: "taf-a")), .connectApps)
-        try expectEqual(Brief.destination(of: decision("connection")), .connectApps)
+        // An app's ended sign-in opens that connection's own Sign in again: its app (`ref.id`), taf and entry, for Connect
+        // apps to find it on its Apps tab, never the tab last open there.
+        try expectEqual(Brief.destination(of: decision("connection", id: "Outlook", taf: "taf-a", entry: "microsoft-outlook")),
+                        .signInAgain(SignInAgain(entry: "microsoft-outlook", app: "Outlook", taf: "taf-a")))
+        try expectEqual(Brief.destination(of: decision("connection", id: "outlook", taf: "taf-a")), .signInAgain(SignInAgain(app: "outlook", taf: "taf-a")))
+        // Nothing to name it by: still Connect apps' Apps tab (`SignInAgain.opens` finds no app), never Needs you.
+        try expectEqual(Brief.destination(of: decision("connection")), .signInAgain(SignInAgain(app: "")))
+        // The entry is read from tafs cloud's `ref`.
+        let read: Brief = try decoded(#"{"decisions":[{"id":"connection:t:Outlook","question":"Outlook needs you to sign in again","answers":[{"words":"Sign in again","answer":"sign_in"}],"urgent":true,"ref":{"kind":"connection","id":"Outlook","taf":"t","entry":"microsoft-outlook"}}],"done":[],"words":{"title":"Your brief"}}"#)
+        try expectEqual(Brief.destination(of: read.decisions[0]), .signInAgain(SignInAgain(entry: "microsoft-outlook", app: "Outlook", taf: "t")))
+        let view = try String(contentsOfFile: "Sources/App/brief/BriefView.swift", encoding: .utf8)
+        try expect(view.contains("} else if case .signInAgain(let connection) = destination, let openSignInAgain {"), "the brief's card opens it")
+        let window = try String(contentsOfFile: "Sources/App/shell/SignedInView.swift", encoding: .utf8)
+        try expect(window.contains("openSignInAgain: openSignInAgain))"), "the brief, in the window")
+        try expect(window.contains("Task { await connect.signInAgain(connection, tafs: tafs) }"), "Connect apps finds the connection")
         let src = try String(contentsOfFile: "Sources/App/brief/BriefView.swift", encoding: .utf8)
         try expect(src.contains("answer: { answer(decision) }"), "the card's answer goes through the destination")
     },

@@ -135,6 +135,8 @@ let connectAppsMacTests: [Test] = [
         try expectEqual(model.ways.map(\.way), ["cloud", "chrome"])
         try expectEqual(model.yours.first.map { model.savedSignIns(of: $0).count }, 3)
         model.siteSignIn = { _ in throw PlanqueClient.PlanqueError.notSigning }
+        // Browsers, where the ways and every saved sign-in are, as on the iPad.
+        model.tab = .browsers
         for dark in [false, true] {
             let view = ConnectAppsView(model: model, connectable: []).environment(\.words, Words.load(folder: strings, preferred: ["en"]))
             guard let bitmap = Snapshot.bitmap(of: view, size: CGSize(width: 980, height: 760), dark: dark), let png = Snapshot.png(bitmap) else { throw Failure(description: "no PNG") }

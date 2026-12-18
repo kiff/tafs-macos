@@ -101,4 +101,21 @@ let receiptSheetTests: [Test] = [
             try png.write(to: folder.appendingPathComponent("\(name).png"))
         }
     }),
+    Test("Copy receipt and Share give KIFF's receipt as served, with its action and what it acted on; Share only where it checked out", awaiting: { @MainActor in
+        let (model, _) = model(kiff: [(200, signedReceipt)])
+        await model.openReceipt(try line())
+        let copied = ReceiptSheet.shared(model.receiptRaw)
+        try expectEqual(copied, signedReceipt)
+        try expect(copied?.contains(#""action_name":"stripe_create_refund""#) == true, "the action")
+        try expect(copied?.contains(#""entity_id":"pi_3Q_test""#) == true, "what it acted on")
+        try expectEqual(ReceiptSheet.shared(nil), nil)
+        let src = try String(contentsOfFile: "Sources/App/record/ReceiptSheet.swift", encoding: .utf8)
+        // As the iPad's and Android's `receiptButtons(share:)`: Share beside Copy in the checked panel, never in the failed one.
+        try expectEqual(src.components(separatedBy: "receiptButtons(share: true)").count - 1, 1)
+        try expectEqual(src.components(separatedBy: "receiptButtons(share: false)").count - 1, 1)
+        try expect(src.contains(#"Button(words.line("receipt.share")) { sharing = text }"#), "Share, in the shared words")
+        try expect(src.contains("NSSharingServicePicker(items: [shared])"), "macOS's share menu, with the same text as Copy")
+        // Not signed yet: Check again reads it again, as Android's.
+        try expect(src.contains(#"Button(words.line("approval.check_again")) { Task { await model.loadReceipt() } }"#), "Check again")
+    }),
 ]

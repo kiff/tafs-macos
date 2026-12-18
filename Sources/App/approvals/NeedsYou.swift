@@ -737,8 +737,8 @@ struct NeedsYouView: View {
     var backToChat: (HeldContinue.AskingChat) -> Void = { _ in }
     /// Open on a taf's question: the taf, on the chat its run waits in.
     var openReply: (ReplyWaiting) -> Void = { _ in }
-    /// Connect apps, where an app whose sign-in ended signs in again (a reconnect's Sign in again).
-    var openConnect: () -> Void = {}
+    /// A reconnect's Sign in again: that connection's own, in Connect apps (`SignInAgain`), on its Apps tab.
+    var openSignInAgain: (SignInAgain) -> Void = { _ in }
     /// What follows chats set aside: Coach leaves them, and the lists are read again.
     var setAsideDone: (Set<String>) async -> Void = { _ in }
     /// Alerts on this Mac: in a `PUSH=1` build, `AlertsCard` offers them while they're off.
@@ -776,9 +776,9 @@ struct NeedsYouView: View {
                     // planque for its live view, as on the iPhone and Android.
                     ForEach(model.yourTurns) { YourTurnCard(model: model, turn: $0) }
                     ForEach(model.signIns) { SignInNeedCard(model: model, need: $0, reread: answered) }
-                    // An app a taf uses whose sign-in ended (the brief's "Sign in again"), in tafs cloud's words: its row
-                    // opens Connect apps, where that app signs in again, as on the iPhone and Android.
-                    ForEach(model.reconnects) { ReconnectCard(reconnect: $0, open: openConnect) }
+                    // An app a taf uses whose sign-in ended (the brief's "Sign in again"), in tafs cloud's words: its button
+                    // opens that connection's own Sign in again, in Connect apps, never the tab last open there.
+                    ForEach(model.reconnects) { reconnect in ReconnectCard(reconnect: reconnect) { openSignInAgain(SignInAgain(reconnect)) } }
                 }
                 // A money call whose outcome KIFF can't prove: the owner says whether it happened.
                 ForEach(model.unproven) { happened($0) }
@@ -1343,7 +1343,7 @@ struct AlertsCard: View {
 /// with Later; or stopped, edged in red, its run waiting before it starts, with Skip this run. Sign in again opens planque's
 /// live view; Why? says how tafs knows.
 /// An app a taf uses whose sign-in ended, on Needs you (`reconnects`): tafs cloud's title and line, and its Sign in again,
-/// which opens Connect apps, where that app's row signs in again.
+/// which opens that connection's own Sign in again in Connect apps (`SignInAgain`).
 struct ReconnectCard: View {
     let reconnect: Reconnect
     let open: () -> Void

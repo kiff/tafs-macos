@@ -19,11 +19,10 @@ struct TafWorkPanel: View {
     var answersHolds = true
     var answered: () async -> Void = {}
 
+    /// Read by the tab that holds it (`TafActivityTab`), never from here: a modifier on a group with nothing in it is on
+    /// no view, so until the work was read, it never would be, and a healthy taf's Its work and Answer within never showed.
     var body: some View {
-        Group {
-            if model.work != nil || model.workFailure != nil || homeHealth?.needsAttention == true { panel }
-        }
-        .task { await model.loadWork() }
+        if model.work != nil || model.workFailure != nil || homeHealth?.needsAttention == true { panel }
     }
 
     private var health: Home.Taf.Health? { model.work?.health ?? homeHealth }

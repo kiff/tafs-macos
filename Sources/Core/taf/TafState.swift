@@ -24,9 +24,19 @@ enum TafState {
     /// "Works from its chat"), as served (kiff/tafs work.ts). A list without `work.status` draws `state` as before.
     enum Head: Equatable { case chip(key: String, tone: Tone); case line(String) }
 
+    /// tafs cloud's rule (kiff/tafs `docs/api.md`, Home's `work`): while `work.attention` is true, the taf's status is
+    /// `work.line`, as served, with no state chip of the app's ("Ready", "Running", "Working") and no next run, so no
+    /// screen says a taf is ready or running when it can't reach its app. Nil while it isn't, or with no line to draw.
+    /// The Overview's Now, the sidebar's row and the taf's head all read it here, so they can't differ.
+    static func attentionLine(attention: Bool, workLine: String?) -> String? {
+        guard attention, let line = workLine, !line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return CallNames.visible(line)
+    }
+
     static func head(state: String, attention: Bool, workStatus: String?, workLine: String?) -> Head? {
+        // Flagged by tafs cloud: its line, never a chip; none drawn with no line.
+        if attention { return attentionLine(attention: attention, workLine: workLine).map(Head.line) }
         if state == "working", let status = workStatus, status != "working" {
-            if attention { return nil }
             if let line = workLine?.trimmingCharacters(in: .whitespacesAndNewlines), !line.isEmpty { return .line(line) }
             return .chip(key: "taf.state.ready", tone: .soft)
         }

@@ -455,3 +455,12 @@ extension Knob {
     }
 }
 
+
+extension Knob {
+    /// Its schedule is paused, as tafs cloud's dial says it ("On a schedule, paused"): it has a timed stop on When (a
+    /// `schedule` or an `app_check`) and every one is off. A dial with none says nothing of a schedule.
+    var schedulePaused: Bool {
+        let timed = wakes.filter { $0.kind == "schedule" || $0.kind == "app_check" }
+        return !timed.isEmpty && timed.allSatisfy { !$0.on }
+    }
+}

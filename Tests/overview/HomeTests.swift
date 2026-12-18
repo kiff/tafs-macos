@@ -336,4 +336,39 @@ let overviewHomeTests: [Test] = [
         try expectEqual(health.lines, ["A", "B"])
         try expectEqual(health.failing, true)
     }),
+    Test("while tafs cloud flags a taf (work.attention), its line is its status everywhere: no state chip, no next run; unflagged, as before") {
+        let words = try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))
+        let at: (Date) -> String = { _ in "12:30" }
+        func taf(_ json: String) throws -> Home.Taf { try AccountClient.decoder.decode(Home.Taf.self, from: Data(json.utf8)) }
+        let base = #""kiff_agent":"a","name":"Inbox summaries","state":"working","next_run_words":"Next run Sun 02:40","next_run":"2026-11-16T12:30:00Z""#
+        // Signed out of Outlook: tafs cloud's line, on the Overview's Now, the sidebar's row and the taf's head alike.
+        let line = "Outlook needs you to sign in again"
+        let flagged = try taf("{\(base),\"work\":{\"status\":\"idle\",\"line\":\"\(line)\",\"attention\":true}}")
+        try expectEqual(flagged.now(words, time: at), line)
+        try expectEqual(flagged.healthNow, line)
+        try expectEqual(TafState.head(state: flagged.state, attention: flagged.attention, workStatus: flagged.workStatus, workLine: flagged.workLine), .line(line))
+        // Never "Running", "Ready" or "Working", nor its next run, while it is.
+        for state in ["working", "idle", "waiting"] {
+            let t = try taf("{\"kiff_agent\":\"a\",\"name\":\"A\",\"state\":\"\(state)\",\"next_run_words\":\"Next run Sun 02:40\",\"work\":{\"status\":\"idle\",\"line\":\"\(line)\",\"attention\":true}}")
+            try expectEqual(t.now(words, time: at), line)
+            try expectEqual(TafState.head(state: t.state, attention: t.attention, workStatus: t.workStatus, workLine: t.workLine), .line(line))
+        }
+        // Flagged with no line to draw: no chip, and Now as before.
+        let blank = try taf("{\(base),\"work\":{\"status\":\"idle\",\"line\":\" \",\"attention\":true}}")
+        try expectEqual(TafState.head(state: blank.state, attention: blank.attention, workStatus: blank.workStatus, workLine: blank.workLine), nil)
+        try expectEqual(TafState.attentionLine(attention: true, workLine: " "), nil)
+        // Not flagged: unchanged, its next run and its chip.
+        let fine = try taf("{\(base),\"work\":{\"status\":\"working\",\"line\":\"Checking the inbox\"}}")
+        try expectEqual(fine.now(words, time: at), "Next run Sun 02:40")
+        try expectEqual(fine.healthNow, nil)
+        try expectEqual(TafState.head(state: fine.state, attention: fine.attention, workStatus: fine.workStatus, workLine: fine.workLine), .chip(key: "taf.state.working", tone: .ok))
+        try expectEqual(TafState.attentionLine(attention: false, workLine: line), nil)
+        // The three screens read the same helper.
+        for path in ["Sources/App/overview/OverviewView.swift", "Sources/App/shell/ShellView.swift"] {
+            let src = try String(contentsOfFile: path, encoding: .utf8)
+            try expect(src.contains("taf.now(words, time: { clock.string(from: $0) })"), "\(path) draws Now")
+        }
+        let head = try String(contentsOfFile: "Sources/App/taf/TafView.swift", encoding: .utf8)
+        try expect(head.contains("switch TafState.head(state: taf.state, attention: taf.attention, workStatus: taf.workStatus, workLine: taf.workLine) {"), "the head")
+    },
 ]

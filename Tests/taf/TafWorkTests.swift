@@ -70,4 +70,14 @@ let tafWorkTests: [Test] = [
         try await cloud.sendAgain(of: "taf-1", run: "r1", place: "slack-post")
         try expectEqual(transport.sent[3].method + " " + transport.sent[3].path, "POST /v1/tafs/taf-1/requests/r1/deliveries/slack-post/send")
     }),
+    Test("a taf's Activity reads its work itself, so Its work and Answer within show for a healthy taf too (sources)") {
+        let tab = try String(contentsOfFile: "Sources/App/taf/TafTabsView.swift", encoding: .utf8)
+        let panel = try String(contentsOfFile: "Sources/App/taf/TafWorkPanel.swift", encoding: .utf8)
+        guard let start = tab.range(of: "struct TafActivityTab: View {") else { throw Failure(description: "the Activity tab") }
+        // On the tab's scroll view, which is always there: a task on the panel's empty group never ran.
+        try expect(tab[start.lowerBound...].contains(".task { await model.loadWork() }"), "the tab reads the work")
+        try expect(!panel.contains(".task"), "the panel reads nothing itself")
+        try expect(panel.contains("if let work = model.work, manages { promiseRow(work.promiseHours) }"), "Answer within, for whoever manages it, once read")
+        try expect(tab.contains("TafWorkPanel(model: model, homeHealth: taf.health, manages: manages, openUsage: openUsage,"), "with whether this person manages it")
+    },
 ]

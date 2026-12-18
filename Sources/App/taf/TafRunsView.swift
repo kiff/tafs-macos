@@ -5,6 +5,8 @@ import SwiftUI
 struct RunsPanel: View {
     @Environment(\.words) private var words
     @ObservedObject var model: TafPagesModel
+    /// Its dial, once read: whether its schedule is paused.
+    @ObservedObject var knob: TafKnobModel
     let taf: Home.Taf
     /// Set on the click itself, before the request starts, so a second click can't send one.
     @State private var runTapped = false
@@ -20,7 +22,7 @@ struct RunsPanel: View {
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 // tafs cloud's words, with the day when it isn't today; the app's own only when it sends none.
-                Text(verbatim: Self.next(taf, words: words)).font(.system(size: 15)).foregroundColor(Theme.ink)
+                Text(verbatim: Self.next(taf, words: words, schedulePaused: knob.knob?.schedulePaused == true)).font(.system(size: 15)).foregroundColor(Theme.ink)
                 Button {
                     guard !runTapped else { return }
                     runTapped = true
@@ -49,10 +51,10 @@ struct RunsPanel: View {
         .background(RoundedRectangle(cornerRadius: Look.panelRadius, style: .continuous).fill(Theme.panel))
     }
 
-    /// Paused (tafs cloud's `status`, as the iPad's `cloud.paused`); else tafs cloud's next-run
-    /// words; else "Next run at 14:05"; else On its schedule.
-    static func next(_ taf: Home.Taf, words: Words) -> String {
-        if taf.paused { return words("taf.state.paused") }
+    /// Paused (tafs cloud's `status`, as the iPad's `cloud.paused`, or its dial's schedule, all off: `schedulePaused`); else
+    /// tafs cloud's next-run words; else "Next run at 14:05"; else On its schedule.
+    static func next(_ taf: Home.Taf, words: Words, schedulePaused: Bool = false) -> String {
+        if taf.paused || schedulePaused { return words("taf.state.paused") }
         if let said = taf.nextRunWords { return said }
         if let at = taf.nextRun { return words("taf.next_run_at", ["time": shortTime(at)]) }
         return words("taf.on_its_schedule")
