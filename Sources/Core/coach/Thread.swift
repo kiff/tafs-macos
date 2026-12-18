@@ -145,6 +145,11 @@ enum Thread {
         /// How many rules a rules `notice` carries (`rules`, tafs cloud's, never drawn): nil when it carries none, or none
         /// that reads as a list. Its Agree stands only when its text has a row for each (`Page.mayAgree`).
         var ruleCount: Int?
+        /// A rules `notice`'s rows, KIFF's own (the seat, docs/coach.md "The rules the owner agreed"): each Card its rules
+        /// make, as KIFF's preview words it (`cards[].lines`), under `card_title`. Coach's `text` is the lead-in only. Nil
+        /// when KIFF couldn't word them (`lines_error`), sent none, or left a Card without a line: then no Agree under it.
+        var noticeRows: [[String]]?
+        var cardTitle: String?
         /// What changed, in the owner's language (`taf.note`), on an improvement.
         var tafNote: String?
         /// What came of a hand-over, once tafs cloud answered it.
@@ -516,7 +521,9 @@ enum Thread {
         /// A card item is `{key, session, answer?, component: {…}}`: what the agent showed is
         /// under `component`, what tafs cloud keeps about it beside it.
         enum CardKeys: String, CodingKey { case key, session, answer, component, at }
-        enum ComponentKeys: String, CodingKey { case id, type, title, text, options, waits, steps, line, tone, taf, tools, connection, service, note, yes, no, questions, wider, grant, draft, signs, agrees, rules, version, trigger, expires, route, words, tafID = "taf_id", draftID = "draft_id" }
+        enum ComponentKeys: String, CodingKey { case id, type, title, text, options, waits, steps, line, tone, taf, tools, connection, service, note, yes, no, questions, wider, grant, draft, signs, agrees, rules, version, trigger, expires, route, words, cards, tafID = "taf_id", draftID = "draft_id",
+                                                      cardTitle = "card_title", linesError = "lines_error" }
+        private struct NoticeCard: Decodable { var lines: [String]? }
         enum PlanKeys: String, CodingKey { case label, status }
         enum TafKeys: String, CodingKey { case name, agent, improves, note }
         enum OutcomeKeys: String, CodingKey { case tafID = "taf_id", version, failed, planNeeded = "plan_needed" }
@@ -659,6 +666,14 @@ enum Thread {
                     made.agrees = text(.agrees)
                     // Only the count is read: a rule's content is tafs cloud's, and what the person reads is the text.
                     made.ruleCount = (try? shown.decode([JSONValue].self, forKey: .rules))?.count
+                    if made.type == "notice" {
+                        made.cardTitle = text(.cardTitle)
+                        if text(.linesError) == nil, let cards = try? shown.decode([NoticeCard].self, forKey: .cards), !cards.isEmpty {
+                            // KIFF's lines as signing screens draw them: a blank line dropped; a Card with none holds Agree back.
+                            let rows = cards.map { ($0.lines ?? []).filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } }
+                            made.noticeRows = rows.contains(where: \.isEmpty) ? nil : rows
+                        }
+                    }
                     made.no = text(.no)
                     if let taf = try? shown.nestedContainer(keyedBy: TafKeys.self, forKey: .taf) {
                         func named(_ key: TafKeys) -> String? { ((try? taf.decodeIfPresent(String.self, forKey: key)) ?? nil).flatMap { $0.isEmpty ? nil : $0 } }
@@ -905,12 +920,8 @@ enum Thread {
                 guard case .card(let shown, _) = item, shown.id == notice, shown.type == "notice" else { continue }
                 newest = shown
             }
-            guard let newest, let text = newest.text, let rules = newest.ruleCount else { return false }
-            // Rows split on "\n" as tafs cloud splits them: by the scalar, so a "\r\n" (one Character in Swift) splits too,
-            // and its "\r" is trimmed with the rest of the row's space.
-            let rows = text.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-            // A taf with no tools sends `rules: []`: one row that reads is enough, as tafs cloud allows it.
-            return rows.count >= max(rules, 1)
+            // The rows agreed to are KIFF's, never Coach's text: Agree only when KIFF worded every Card the rules make.
+            return newest?.noticeRows != nil
         }
 
         /// The options to draw on a card: an Agree (value `agree`) only where `mayAgree` holds, whether or not the card

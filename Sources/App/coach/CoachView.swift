@@ -2647,6 +2647,19 @@ struct CoachView: View {
         return VStack(alignment: .leading, spacing: 4) {
             if let title = card.title { Text(verbatim: title).font(.system(size: 14, weight: .semibold)).foregroundColor(titleColor) }
             if let text = card.text { Text(verbatim: text).font(.system(size: 14)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true) }
+            // A rules notice: KIFF's own rows for each Card its rules make, the rows an Agree under it stands on.
+            if let rows = card.noticeRows {
+                if let cardTitle = card.cardTitle {
+                    Text(verbatim: cardTitle).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.ink).padding(.top, 6)
+                }
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, lines in
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                            Text(verbatim: line).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
