@@ -137,9 +137,11 @@ enum HeldArguments {
         return out + "\""
     }
 
-    /// One JSON document read as sent, its numbers kept as text. Nil when it isn't JSON.
-    static func parse(_ data: Data) -> Value? {
-        var reader = Reader(bytes: Array(data))
+    /// One JSON document read as sent, its numbers kept as text. Nil when it isn't JSON. With `keysOnce`, also nil when any
+    /// object names a key twice (compared as decoded text, so an escaped spelling is the same key), as KIFF's
+    /// `noRepeatedKeys` refuses it: never the last value quietly kept.
+    static func parse(_ data: Data, keysOnce: Bool = false) -> Value? {
+        var reader = Reader(bytes: Array(data), keysOnce: keysOnce)
         guard let value = reader.value() else { return nil }
         reader.space()
         return reader.at == reader.bytes.count ? value : nil
@@ -147,8 +149,11 @@ enum HeldArguments {
 
     private struct Reader {
         let bytes: [UInt8]
+        var keysOnce = false
         var at = 0
         var depth = 0
+
+        init(bytes: [UInt8], keysOnce: Bool = false) { self.bytes = bytes; self.keysOnce = keysOnce }
 
         mutating func space() {
             while at < bytes.count, [0x20, 0x09, 0x0A, 0x0D].contains(bytes[at]) { at += 1 }
@@ -175,6 +180,7 @@ enum HeldArguments {
                     guard let key = text() else { return nil }
                     space()
                     guard take(":"), let field = value() else { return nil }
+                    if keysOnce, fields[key] != nil { return nil }
                     fields[key] = field
                     space()
                     if take(",") { continue }

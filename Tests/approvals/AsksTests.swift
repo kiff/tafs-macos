@@ -49,6 +49,11 @@ let approvalsAsksTests: [Test] = [
         }
         try expect(!Asks.batchAskable(Data(#"{"connections":[]}"#.utf8)), "no connections")
         try expect(!Asks.batchAskable(Data("[]".utf8)), "not an object")
+        // No key written twice, anywhere, as KIFF's noRepeatedKeys: never the last value quietly read.
+        try expect(!Asks.batchAskable(Data(#"{"connections":[{"name":"a","control":false,"control":true}]}"#.utf8)), "control twice")
+        try expect(!Asks.batchAskable(Data(#"{"connections":[{"name":"b"}],"connections":[{"name":"a","control":true}]}"#.utf8)), "connections twice")
+        try expect(!Asks.batchAskable(Data(#"{"connections":[{"name":"a","control":true,"\u0063ontrol":true}]}"#.utf8)), "the same key, escaped")
+        try expect(Asks.batchAskable(Data(#"{"connections":[{"name":"a","control":true},{"name":"b","control":true}]}"#.utf8)), "the same keys in two objects")
         // A start that sends the draft alone has no batch to ask for.
         try expect(Ask.coachTools(try must(firstStart(pair: false))) == nil, "the draft alone")
         // The gateway's other routes, and the batch on KIFF's or tafs cloud's host, are never asked.

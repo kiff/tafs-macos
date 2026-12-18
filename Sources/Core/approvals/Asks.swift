@@ -58,11 +58,13 @@ enum Asks {
     /// Coach's tools step, on KIFF's gateway: the batch a first start sends with Coach's draft.
     static let toolsBatch = "/v1/connections/batch"
 
-    /// Whether `body` is a batch KIFF takes as an ask (`BatchAskable`): one JSON object whose connections are there and are
-    /// each the account's control server's (`control: true`, a JSON boolean). The phone draws it from its own start alone.
+    /// Whether `body` is a batch KIFF takes as an ask (`BatchAskable`): one JSON object, no key written twice anywhere in it
+    /// (`noRepeatedKeys`), whose connections are there and are each the account's control server's (`control: true`, a JSON
+    /// boolean). The phone draws it from its own start alone.
     static func batchAskable(_ body: Data) -> Bool {
-        // Read value by value (`HeldArguments.parse`), so a JSON `true` is told from a `1` or a "true", on Linux too.
-        guard case .object(let object)? = HeldArguments.parse(body), case .list(let connections)? = object["connections"],
+        // Read value by value (`HeldArguments.parse`), so a JSON `true` is told from a `1` or a "true", on Linux too, and
+        // strictly: a key written twice is refused, never read as its last value.
+        guard case .object(let object)? = HeldArguments.parse(body, keysOnce: true), case .list(let connections)? = object["connections"],
               !connections.isEmpty else { return false }
         return connections.allSatisfy { connection in
             guard case .object(let fields) = connection, case .flag(true)? = fields["control"] else { return false }
