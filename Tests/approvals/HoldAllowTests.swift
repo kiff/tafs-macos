@@ -83,6 +83,15 @@ let approvalsHoldAllowTests: [Test] = [
         let itself = #",{"revises":"c3","unchanged":true,\#(before),"current":{"id":"c3",\#(before)}}"#
         try expect(try signs(card(after, before, extra: itself)), "an unchanged Card whose current is its own")
     },
+    Test("KIFF's served allowable decides the offer where it's given; without it, the app's rule; a fill in Chrome never") {
+        let cap = #"{"outcome":"per_action_exceeded"}"#
+        try expect(HoldAllow.allowable(try held(cap)), "not served: the app's rule, which a cap passes")
+        try expect(!HoldAllow.allowable(try held(cap, extra: #","allowable":false,"allowable_reason":"asks_each_time""#)), "KIFF says no")
+        try expect(HoldAllow.allowable(try held(#"{"outcome":"something_new"}"#, extra: #","allowable":true"#)), "KIFF says yes: its check")
+        try expect(HoldAllow.allowable(try held(cap, extra: #","allowable":"yes""#)), "not a boolean: not served, the app's rule")
+        try expect(try held(cap, extra: #","allowable":"yes""#).servedAllowable == nil, "not a boolean reads as not served")
+        try expect(!HoldAllow.allowable(try held(cap, extra: #","allowable":true,"browser":{"sealed_fill":{"sealed":"h"}}"#)), "a fill in Chrome, whatever is served")
+    },
     Test("the button shows on a hold a Card change can lift, and never on Coach's install, a Card unit request or a fill in Chrome") {
         try expect(HoldAllow.allowable(try held(#"{"outcome":"per_action_exceeded"}"#)), "a cap")
         try expect(HoldAllow.allowable(try held(#"{"outcome":"limit_reached"},{"outcome":"resource_not_on_card"}"#)), "a total and a scope")

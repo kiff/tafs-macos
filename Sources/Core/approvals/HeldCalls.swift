@@ -55,6 +55,9 @@ struct HeldCall: Decodable, Identifiable, Equatable {
     /// `breachOutcomes`; nil when KIFF lists none. "Allow this from now on" is offered only when a Card change can lift
     /// each of them (`HoldAllow.allowable`).
     let breachOutcomes: [String]?
+    /// KIFF's word on whether "Allow this from now on" can lift this hold (`allowable`, 2.8 (c)): where it's given, it alone
+    /// decides whether the offer is drawn (`HoldAllow.allowable`). Nil when KIFF doesn't say, or not a boolean.
+    var servedAllowable: Bool?
     /// The held step fills a field in the owner's Chrome (its `browser` block carries `fill` or `sealed_fill`;
     /// "never an allowing answer without its release", the Chrome contract). Only the paired phone's own release
     /// opens a fill, and this Mac holds no approval key to make one: it offers no allowing answer for it, only the phone.
@@ -155,7 +158,7 @@ struct HeldCall: Decodable, Identifiable, Equatable {
         case entityID = "entity_id", arguments
         case proposalID = "proposal_id", kind, breaches, browser, purchase
         case summary, amountText = "amount_text", details, mail, argumentsUnavailable = "arguments_unavailable"
-        case moves
+        case moves, allowable
     }
 
     init(from decoder: Decoder) throws {
@@ -183,6 +186,7 @@ struct HeldCall: Decodable, Identifiable, Equatable {
         kind = (try? c.decodeIfPresent(String.self, forKey: .kind)) ?? nil
         struct Breach: Decodable { let outcome: String }
         breachOutcomes = ((try? c.decodeIfPresent([Breach].self, forKey: .breaches)) ?? nil)?.map(\.outcome)
+        servedAllowable = (try? c.decodeIfPresent(Bool.self, forKey: .allowable)) ?? nil
         // Any value but null counts, so a fill this app can't read is still never allowed here.
         struct Browser: Decodable {
             let fills: Bool

@@ -12,7 +12,11 @@ enum HoldAllow {
     /// fill in Chrome: allowing it from now on would allow it without the phone's release, as Approve once would. Never
     /// a hold partly read (`HeldCall.partlyRead`): it can only be refused.
     static func allowable(_ call: HeldCall) -> Bool {
-        guard !call.fillsInChrome, !call.partlyRead, call.action != "version_install", call.kind != "card_unit",
+        // Never a fill in Chrome, whatever is served: allowing one takes a release this app can't make.
+        guard !call.fillsInChrome else { return false }
+        // KIFF's served word wins where it's given (2.8 (c)): the same check its Allow meets.
+        if let served = call.servedAllowable { return served }
+        guard !call.partlyRead, call.action != "version_install", call.kind != "card_unit",
               let outcomes = call.breachOutcomes, !outcomes.isEmpty else {
             return false
         }
