@@ -349,6 +349,16 @@ final class SignInModel: ObservableObject {
         step = .welcome
     }
 
+    /// Cancel on Continue's wait: KIFF's sheet is closed, nothing is kept, and Continue is offered again. Never a wait
+    /// with no way out, when the sheet didn't show or the person changed their mind.
+    func cancelInApp() {
+        guard signingInApp else { return }
+        attempt += 1
+        keptCode = nil
+        signingInApp = false
+        sheet?.cancel()
+    }
+
     /// One attempt's offer with this Mac's security key (`SecurityKeyPairing.offer`), or nil when no
     /// key is asked: a Mac with an approval key, or no key given.
     private func passkeyOffer(approvalKey: Data?, pairingKey: SigningKey, nonce: String, exp: String) async throws -> PasskeyPairingOffer? {
