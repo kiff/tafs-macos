@@ -16,8 +16,9 @@ private func order(_ p: Thread.Page) -> [String] {
         }
     }
 }
-private func message(_ from: String, _ text: String, _ at: String) -> String {
-    #"{"type":"message","message":{"from":"\#(from)","text":"\#(text)","at":"\#(at)","session":"s1"}}"#
+private func message(_ from: String, _ text: String, _ at: String, session: String? = "s1") -> String {
+    let s = session.map { #","session":"\#($0)""# } ?? ""
+    return #"{"type":"message","message":{"from":"\#(from)","text":"\#(text)","at":"\#(at)"\#(s)}}"#
 }
 private func card(_ id: String, _ at: String, waits: String? = "owner", answered: Bool = false) -> String {
     let w = waits.map { #","waits":"\#($0)""# } ?? ""
@@ -38,6 +39,12 @@ let coachCardOrderTests: [Test] = [
                               message("owner", "ok", "2026-12-18T01:07:00Z"),
                               message("taf", "Thanks.", "2026-12-18T01:07:05Z")].joined(separator: ","))
         try expectEqual(order(later), ["m:Waiting.", "c:signin", "m:ok", "m:Thanks."])
+        // Only Coach's lines of the card's own session move it, as on the iPad: another session's line, or one with no
+        // session, leaves the card at its own time.
+        for other in [message("taf", "Elsewhere.", "2026-12-18T01:06:12Z", session: "s2"), message("taf", "Elsewhere.", "2026-12-18T01:06:12Z", session: nil)] {
+            let p = try page([card("signin", "2026-12-18T01:06:10Z"), other].joined(separator: ","))
+            try expectEqual(order(p), ["c:signin", "m:Elsewhere."])
+        }
     },
     Test("An answered card, or one that waits for no one, stays at its own time; at the same time a message comes first") {
         let answered = try page([card("signin", "2026-12-18T01:06:10Z", answered: true),

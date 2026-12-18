@@ -508,7 +508,7 @@ enum Thread {
 
         /// tafs cloud's order, with the iPad's one exception (`SetupThread.items`, kiff/tafs#58 and #423), as Android,
         /// Windows and Linux draw it: a card that waits for the person comes after what Coach wrote with it, up to the
-        /// person's next message, so its words lead to the card. An answered card stays at its own time (this read
+        /// person's next message (Coach's lines of its own session only), so its words lead to the card. An answered card stays at its own time (this read
         /// carries no answer time), and at the same time a message comes before a card. An item with no time keeps its
         /// place after the one before it. Positions (the items' ids) don't change.
         static func placed(_ items: [Item]) -> [Item] {
@@ -523,7 +523,8 @@ enum Thread {
                     }.min() ?? .distantFuture
                     let after = items.compactMap { i -> Date? in
                         guard case .message(let m, _) = i, m.from == "taf", let t = m.at, t >= shown, t < nextOwner else { return nil }
-                        if let a = m.session, let b = card.session, a != b { return nil }
+                        // Only Coach's lines of the card's own session, as the iPad counts them: no session matches only no session.
+                        guard m.session == card.session else { return nil }
                         return t
                     }
                     at = after.max() ?? shown

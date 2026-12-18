@@ -53,7 +53,9 @@ struct ComposerText: NSViewRepresentable {
         let font = NSFont.systemFont(ofSize: fontSize)
         let line = ceil(font.ascender - font.descender + font.leading)
         guard width > 0 else { return line }
-        let used = (text.isEmpty ? " " : text as NSString).boundingRect(
+        // A trailing empty line counts too: after Shift-Return at the end, the box grows before anything is typed.
+        let measured = text.isEmpty ? " " : (text.hasSuffix("\n") ? text + " " : text)
+        let used = (measured as NSString).boundingRect(
             with: NSSize(width: width, height: .greatestFiniteMagnitude),
             options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font]).height
         return min(max(ceil(used), line), line * CGFloat(maxLines))
