@@ -117,6 +117,12 @@ struct QuestionsCard: View {
         }
         .buttonStyle(.plain)
         .disabled(busy)
+        // Named by its label, its detail read after it (a stack of two texts left the button with no
+        // name, so VoiceOver and every assistive tool met an unnamed button).
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: label))
+        .accessibilityHint(Text(verbatim: detail ?? ""))
+        .accessibilityAddTraits(.isButton)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
