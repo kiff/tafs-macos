@@ -132,6 +132,8 @@ let guardsPlanqueTests: [Test] = [
         }
         try expectEqual(code("/v1/accounts/"), [
             #"AppConnections.swift: var path: String { "/v1/accounts/\(CloudClient.escaped(tenant))/grants" }"#,
+            // The askable grant approve's path, which only an ask to the phone names (`PlanqueBan.asksGrantApprove`).
+            #"Asks.swift: static let planqueGrantApprove = "/v1/accounts/{tenant}/grants/{id}/approve""#,
             #"DataExport.swift: let base = "/v1/accounts/\(CloudClient.escaped(tenant))/export""#,
             #"PlanqueClient.swift: "/v1/accounts/\(CloudClient.escaped(tenant))/grants/\(CloudClient.escaped(grantID))""#,
             #"PlanqueClient.swift: let account = "/v1/accounts/\(CloudClient.escaped(tenant))""#,
@@ -143,6 +145,7 @@ let guardsPlanqueTests: [Test] = [
             #"AppConnections.swift: var path: String { "/v1/accounts/\(CloudClient.escaped(tenant))/grants" }"#,
             // KIFF's never-askable list in `Asks`: sharing a taf is a route no ask names (`asks.NeverAskable`), listed to refuse it.
             #"Asks.swift: Route(service: .kiff, method: "POST", path: "/v1/agents/{id}/grants"),"#,
+            #"Asks.swift: static let planqueGrantApprove = "/v1/accounts/{tenant}/grants/{id}/approve""#,
             // KIFF's sharing of a taf's agent, not planque's: an approval KIFF takes from the security key (`KeyAct.share`).
             #"KeyApproval.swift: case .share(let agent, _): return "/v1/agents/\(CloudClient.escaped(agent))/grants""#,
             #"KeyApproval.swift: return "/v1/agents/\(CloudClient.escaped(agent))/grants?\(query)""#,
@@ -154,8 +157,8 @@ let guardsPlanqueTests: [Test] = [
         for (path, text) in all {
             try expect(!text.contains("path + \"/") && !text.contains("path + \"\\(") && !text.contains("account + "), "\(path) adds to a path")
         }
-        // `grants/` once, in the client, in the DELETE's path and nowhere else.
-        let naming = all.filter { $0.text.contains("grants/") }
+        // `grants/` once, in the client, in the DELETE's path and nowhere else (beside the askable approve's exact line).
+        let naming = all.filter { $0.text.replacingOccurrences(of: PlanqueBan.asksGrantApprove, with: "").contains("grants/") }
         try expectEqual(naming.map { URL(fileURLWithPath: $0.path).lastPathComponent }, ["PlanqueClient.swift"])
         let client = naming[0].text
         // Six times: the DELETE's path; a Slack door's subscription stopped on planque's safe route (`Safe.deleteTrigger`,

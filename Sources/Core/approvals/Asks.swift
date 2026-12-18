@@ -55,7 +55,7 @@ enum Asks {
         Route(service: .kiff, method: "POST", path: approveOnce),
         // Coach's tools step (KIFF's `BatchAskable`): only the control server's tools, each `control: true` (`batchAskable`).
         Route(service: .gateway, method: "POST", path: toolsBatch),
-        // A Coach connection's approve, on planque (KIFF's `{planque, POST, …/grants/{id}/approve}`): no body.
+        // A Coach connection's approve, on planque (`planqueGrantApprove`), with its approve body: hashes only, as KIFF takes it.
         Route(service: .planque, method: "POST", path: planqueGrantApprove),
     ]
 
