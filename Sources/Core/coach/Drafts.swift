@@ -160,17 +160,11 @@ extension AccountClient {
         /// The held call it was made from ("Allow this from now on"), as KIFF keeps it.
         var fromHold: String?
         /// What its owner reads, by category (KIFF's `category_lines`, cloud#733): drawn in place of the Cards' lines when it
-        /// holds any. An older KIFF's `lines` is read only when `category_lines` is absent, as the iPhone and tafs-windows#556
-        /// and tafs-linux#319; a `category_lines` that doesn't read is none, never a reason to read the older key.
-        var mayDo: MayDoLines? {
-            get { categoryLines ?? olderLines }
-            set { categoryLines = newValue; olderLines = nil }
-        }
-        private var categoryLines: MayDoLines?
-        private var olderLines: MayDoLines?
+        /// holds any. Only that key, as tafs-windows#556 and tafs-linux#319: KIFF no longer serves a draft's top-level `lines`.
+        var mayDo: MayDoLines?
         enum CodingKeys: String, CodingKey {
             case id, status, version, cards, label, retires, agentID = "agent_id", noTools = "no_tools", fromHold = "from_hold"
-            case categoryLines = "category_lines", olderLines = "lines"
+            case mayDo = "category_lines"
         }
 
         /// A Card the version doesn't have: confirming removes it. `current` is what it allows now.
