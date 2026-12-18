@@ -1649,9 +1649,10 @@ final class CoachModel: ObservableObject {
     /// The ask for a connection card's approve at planque (3.1): a card waiting for the person, not replaced, whose grant
     /// planque listed with its digest matching what it covers, on this session's own account. Hashes only, as the approve
     /// body this card shows. A grant with a profile isn't asked yet (its words' hash is the phone's to rebuild): it keeps
-    /// "approve on your phone". Nil: nothing to ask.
+    /// "approve on your phone". Nor is a card that also carries the taf's Card (`draft`): the phone would approve the
+    /// connection while the Card's confirm stayed unsigned, as Windows and Linux. Nil: nothing to ask.
     func grantPhoneAsk(_ card: Thread.Card, tenant: String) -> Ask? {
-        guard card.type == "approval", card.waitsForPerson, !replaced(card), let grant = grant(for: card), grant.profile == nil,
+        guard card.type == "approval", card.waitsForPerson, card.draft == nil, !replaced(card), let grant = grant(for: card), grant.profile == nil,
               grant.digestMatches == true, let digest = grant.digest else { return nil }
         return Ask.planqueGrant(grant.id, tenant: tenant, ownTenant: tenant, digest: digest)
     }

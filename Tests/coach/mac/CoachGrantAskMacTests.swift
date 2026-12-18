@@ -4,22 +4,20 @@ private let session = Session(accessToken: "tok", expiresIn: 60, tenant: "t1", s
 private let digest = String(repeating: "a", count: 64)
 
 /// A chat waiting on a Coach connection's approval: a pending planque grant, no Card made yet.
-private let grantThread = #"""
-{"working":false,"items":[
-  {"type":"card","card":{"key":"s1#a1","session":"s1","at":"2026-12-18T12:36:00Z","component":{"id":"a1","type":"approval","title":"Connect Stripe","grant":"grt_AbCdEfGhIjKlMnOp","waits":"owner"}}}
-]}
-"""#
+private func grantThread(draft: Bool = false) -> String {
+    #"{"working":false,"items":[{"type":"card","card":{"key":"s1#a1","session":"s1","at":"2026-12-18T12:36:00Z","component":{"id":"a1","type":"approval","title":"Connect Stripe","grant":"grt_AbCdEfGhIjKlMnOp","waits":"owner"\#(draft ? #","draft":"d_1""# : "")}}}]}"#
+}
 
 private func grantJSON(profile: Bool = false) -> String {
     #"[{"id":"grt_AbCdEfGhIjKlMnOp","status":"pending","vendor":"Stripe","digest":"\#(digest)","request":{"server":"https://mcp.stripe.com","agent":"refunds","tools":[]\#(profile ? #","profile":{"v":1}"# : "")}}]"#
 }
 
 @MainActor
-private func make(matches: Bool = true, profile: Bool = false) async throws -> (CoachModel, Thread.Card) {
+private func make(matches: Bool = true, profile: Bool = false, draft: Bool = false) async throws -> (CoachModel, Thread.Card) {
     var grants = try AccountClient.decoder.decode([AppConnections.Grant].self, from: Data(grantJSON(profile: profile).utf8))
     grants[0].digestMatches = matches
     if profile { grants[0].profile = .object(["v": .number("1")]) }
-    let transport = CannedTransport([(200, setupAnswer), (200, noChats), (200, grantThread)])
+    let transport = CannedTransport([(200, setupAnswer), (200, noChats), (200, grantThread(draft: draft))])
     let model = CoachModel(cloud: CloudClient(transport: transport, session: session), sleep: { _ in },
                            grants: { grants }, drafts: { _ in throw KIFFError.unreadable })
     await model.load()
@@ -39,10 +37,12 @@ let coachGrantAskMacTests: [Test] = [
         let want = #"{"method":"POST","url":"https://planque.kiff.dev/v1/accounts/t1/grants/grt_AbCdEfGhIjKlMnOp/approve","body":"{\"digest\":\"\#(digest)\"}"}"#
         try expect(ask?.body == Data(want.utf8), "the ask's bytes")
     }),
-    Test("never asked: a digest that doesn't match what it covers, or a grant with a profile (its words' hash is the phone's)", awaiting: { @MainActor in
+    Test("never asked: a digest that doesn't match, a grant with a profile, or a card that also carries the taf's Card", awaiting: { @MainActor in
         let (unmatched, card) = try await make(matches: false)
         try expect(unmatched.grantPhoneAsk(card, tenant: "t1") == nil, "a digest that doesn't match")
         let (profiled, card2) = try await make(profile: true)
         try expect(profiled.grantPhoneAsk(card2, tenant: "t1") == nil, "a grant with a profile")
+        let (carded, card3) = try await make(draft: true)
+        try expect(carded.grantPhoneAsk(card3, tenant: "t1") == nil, "a card that also carries the taf's Card")
     }),
 ]
