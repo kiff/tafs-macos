@@ -102,21 +102,21 @@ let pairingAppSignInMacTests: [Test] = [
         await model.toggleTick()
         let run = Task { @MainActor in await model.signInInApp(language: "en") }
         for _ in 0..<500 where sheet.opened.isEmpty { await Task.yield() }
-        try expectEqual(sheet.opened.count, 1, "the sheet opened")
-        try expectEqual(model.signingInApp, true, "waiting on the sheet")
+        try expect(sheet.opened.count == 1, "the sheet opened")
+        try expect(model.signingInApp, "waiting on the sheet")
         model.cancelInApp()
-        try expectEqual(model.signingInApp, false, "Cancel ends the wait at once")
-        try expectEqual(sheet.cancelled, 1, "the sheet is closed")
+        try expect(!model.signingInApp, "Cancel ends the wait at once")
+        try expect(sheet.cancelled == 1, "the sheet is closed")
         await run.value
-        try expectEqual(model.signingInApp, false, "the cancelled wait's own end changes nothing")
-        try expectEqual(model.problem, nil, "a cancel says nothing")
+        try expect(!model.signingInApp, "the cancelled wait's own end changes nothing")
+        try expect(model.problem == nil, "a cancel says nothing")
         try expectEqual(model.session, nil)
         try expectEqual(model.tick.canContinue, true)
         // Continue again: a new sheet, and this time it signs in.
         await model.signInInApp(language: "en")
-        try expectEqual(sheet.opened.count, 2, "Continue opens the page again")
+        try expect(sheet.opened.count == 2, "Continue opens the page again")
         let signedIn = model.session != nil
-        try expectEqual(signedIn, true, "the second Continue signs in")
+        try expect(signedIn, "the second Continue signs in")
         try expectEqual(transport.sent.map(\.path), ["/v1/auth/app/terms", "/v1/auth/app/token"])
     }),
     Test("Cancel with no wait does nothing", awaiting: { @MainActor in

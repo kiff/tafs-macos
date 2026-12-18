@@ -112,7 +112,7 @@ let approvalsHeldAskTests: [Test] = [
         for (shown, key) in [(HeldAsk.Shown.paused, "approval.ask_paused_unnamed"), (.approved, "approval.ask_approved_on_unnamed"),
                              (.declined, "approval.ask_declined_on_unnamed"), (.noAnswer, "approval.ask_no_answer_unnamed")] {
             try expectEqual(HeldAsk.line(shown, device: "")?.key, key)
-            try expectEqual(HeldAsk.line(shown, device: "")?.values, [:], "no name filled in")
+            try expect(HeldAsk.line(shown, device: "")?.values == [:], "no name filled in")
         }
         try expectEqual(HeldAsk.left(until: at.addingTimeInterval(3599), at: at), "59:59")
         try expectEqual(HeldAsk.left(until: at.addingTimeInterval(-5), at: at), "0:00")
