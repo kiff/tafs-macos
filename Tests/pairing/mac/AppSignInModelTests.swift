@@ -11,15 +11,25 @@ private let outdated = (409, #"{"error":"terms_outdated"}"#)
 /// The sheet, as a test drives it: it answers with KIFF's redirect for the state it was opened with, or as told.
 @MainActor
 private final class StandInSheet: KIFFSheet {
-    enum Answer { case code(String), state(String), error(Error), query(String) }
+    /// `never`: the sheet that didn't show, which answers only when it's cancelled.
+    enum Answer { case code(String), state(String), error(Error), query(String), never }
     var answers: [Answer]
     private(set) var opened: [URL] = []
+    private(set) var cancelled = 0
+    private var waiting: CheckedContinuation<URL, Error>?
     init(_ answers: [Answer]) { self.answers = answers }
+
+    func cancel() {
+        cancelled += 1
+        waiting?.resume(throwing: AppSignIn.Failure.closed)
+        waiting = nil
+    }
 
     func open(_ url: URL, callbackScheme: String) async throws -> URL {
         opened.append(url)
         let state = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "state" }?.value ?? ""
         switch answers.removeFirst() {
+        case .never: return try await withCheckedThrowingContinuation { waiting = $0 }
         case .code(let code): return URL(string: "\(callbackScheme):/oauth?code=\(code)&state=\(state)")!
         case .state(let other): return URL(string: "\(callbackScheme):/oauth?code=c_9&state=\(other)")!
         case .query(let query): return URL(string: "\(callbackScheme):/oauth?\(query)&state=\(state)")!
@@ -85,6 +95,36 @@ let pairingAppSignInMacTests: [Test] = [
         try expectEqual(model.problem, nil)
         try expectEqual(model.tick.canContinue, true)
         try expectEqual(transport.sent.map(\.path), ["/v1/auth/app/terms"])
+    }),
+    Test("Cancel ends Continue's wait when the sheet never answers: the sheet is closed, nothing is said, Continue works again", awaiting: { @MainActor in
+        let sheet = StandInSheet([.never, .code("c_2")])
+        let (model, transport) = try model([terms, sessionAnswer], sheet: sheet)
+        await model.toggleTick()
+        let run = Task { @MainActor in await model.signInInApp(language: "en") }
+        for _ in 0..<500 where sheet.opened.isEmpty { await Task.yield() }
+        try expectEqual(sheet.opened.count, 1, "the sheet opened")
+        try expectEqual(model.signingInApp, true, "waiting on the sheet")
+        model.cancelInApp()
+        try expectEqual(model.signingInApp, false, "Cancel ends the wait at once")
+        try expectEqual(sheet.cancelled, 1, "the sheet is closed")
+        await run.value
+        try expectEqual(model.signingInApp, false, "the cancelled wait's own end changes nothing")
+        try expectEqual(model.problem, nil, "a cancel says nothing")
+        try expectEqual(model.session, nil)
+        try expectEqual(model.tick.canContinue, true)
+        // Continue again: a new sheet, and this time it signs in.
+        await model.signInInApp(language: "en")
+        try expectEqual(sheet.opened.count, 2, "Continue opens the page again")
+        let signedIn = model.session != nil
+        try expectEqual(signedIn, true, "the second Continue signs in")
+        try expectEqual(transport.sent.map(\.path), ["/v1/auth/app/terms", "/v1/auth/app/token"])
+    }),
+    Test("Cancel with no wait does nothing", awaiting: { @MainActor in
+        let sheet = StandInSheet([])
+        let (model, _) = try model([terms], sheet: sheet)
+        model.cancelInApp()
+        try expectEqual(sheet.cancelled, 0)
+        try expectEqual(model.signingInApp, false)
     }),
     Test("another state's code is never traded, and signing in didn't work is said", awaiting: { @MainActor in
         let (model, transport) = try model([terms], sheet: StandInSheet([.state("someone-else")]))

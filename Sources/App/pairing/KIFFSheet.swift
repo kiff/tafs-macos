@@ -6,6 +6,12 @@ import AuthenticationServices
 @MainActor
 protocol KIFFSheet {
     func open(_ url: URL, callbackScheme: String) async throws -> URL
+    /// Ends the sheet open now, if one is: its `open` then throws `AppSignIn.Failure.closed`, as if the person closed it.
+    func cancel()
+}
+
+extension KIFFSheet {
+    func cancel() {}
 }
 
 /// The system's own sign-in sheet (`ASWebAuthenticationSession`, macOS 10.15 and later), as the iPad's
@@ -16,6 +22,8 @@ protocol KIFFSheet {
 final class SystemKIFFSheet: NSObject, KIFFSheet, ASWebAuthenticationPresentationContextProviding {
     /// The sheet open now, kept until it ends: the system lets go of one nobody holds.
     private var current: ASWebAuthenticationSession?
+    /// The open sheet's waiting `open`, resumed once: by the system's answer, or by `cancel`, whichever comes first.
+    private var waiting: CheckedContinuation<URL, Error>?
     /// The window the sheet opens over, read as it opens (on the main actor), for the system's ask, which comes
     /// on the main thread but outside the actor.
     private let anchor = AnchorBox()
@@ -38,15 +46,18 @@ final class SystemKIFFSheet: NSObject, KIFFSheet, ASWebAuthenticationPresentatio
         guard url.scheme == "https", url.host == host else { throw AppSignIn.Failure.refused("not_kiff") }
         anchor.window = NSApp.keyWindow ?? NSApp.windows.first ?? ASPresentationAnchor()
         return try await withCheckedThrowingContinuation { continuation in
+            waiting = continuation
             let session = ASWebAuthenticationSession(url: url, callbackURLScheme: callbackScheme) { back, error in
                 // The sheet has ended: this one holds it no longer (the system calls back on the main thread).
-                DispatchQueue.main.async { self.current = nil }
-                if let back {
-                    continuation.resume(returning: back)
-                } else if let error = error as? ASWebAuthenticationSessionError, error.code == .canceledLogin {
-                    continuation.resume(throwing: AppSignIn.Failure.closed)
-                } else {
-                    continuation.resume(throwing: error ?? AppSignIn.Failure.refused("no_answer"))
+                DispatchQueue.main.async {
+                    self.current = nil
+                    if let back {
+                        self.answer(.success(back))
+                    } else if let error = error as? ASWebAuthenticationSessionError, error.code == .canceledLogin {
+                        self.answer(.failure(AppSignIn.Failure.closed))
+                    } else {
+                        self.answer(.failure(error ?? AppSignIn.Failure.refused("no_answer")))
+                    }
                 }
             }
             session.prefersEphemeralWebBrowserSession = true
@@ -54,9 +65,24 @@ final class SystemKIFFSheet: NSObject, KIFFSheet, ASWebAuthenticationPresentatio
             current = session
             if !session.start() {
                 current = nil
-                continuation.resume(throwing: AppSignIn.Failure.refused("sheet_not_started"))
+                answer(.failure(AppSignIn.Failure.refused("sheet_not_started")))
             }
         }
+    }
+
+    /// Cancel while it waits: the sheet is closed, and `open` throws `closed`, never waiting on for an answer. The system
+    /// doesn't always answer by itself: a page that opened in the browser and was closed there sends nothing back.
+    func cancel() {
+        current?.cancel()
+        current = nil
+        answer(.failure(AppSignIn.Failure.closed))
+    }
+
+    /// The waiting `open`'s one answer: a later one (the system's, after a cancel) finds none to resume.
+    private func answer(_ result: Result<URL, Error>) {
+        guard let waiting else { return }
+        self.waiting = nil
+        waiting.resume(with: result)
     }
 
     /// The sheet opens over the app's window, as it was when the sheet was asked for.
