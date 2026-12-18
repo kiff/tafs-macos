@@ -46,7 +46,7 @@ struct PhoneAskArea: View {
                 Button { Task { await send() } } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "iphone").accessibilityHidden(true)
-                        Text(verbatim: ask == nil || ask?.shown == .cancelled ? first : words("approval.ask_again"))
+                        if ask == nil || ask?.shown == .cancelled { Text(verbatim: first) } else { Text(words.line("approval.ask_again")) }
                         if asking { ProgressView().controlSize(.small) }
                     }
                 }
