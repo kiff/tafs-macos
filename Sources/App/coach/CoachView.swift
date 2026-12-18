@@ -1538,11 +1538,15 @@ final class CoachModel: ObservableObject {
     /// signed by this Mac's device key with nothing asked of the person. The phone draws it from its own read of the same start,
     /// adds the draft and signs the pair; this Mac only reads the ask, and Coach's thread once the phone has started it.
     func askPhoneToStart(account: AccountClient) async {
-        guard let start = toolsAsk, let ask = Ask.coachTools(start), let sign = account.sign, !askingPhone,
-              startAsk.map({ HeldAsk.asksAgain($0.shown) }) ?? true else { return }
+        guard toolsAsk != nil, account.sign != nil, !askingPhone, startAsk.map({ HeldAsk.asksAgain($0.shown) }) ?? true else { return }
         askingPhone = true
         defer { askingPhone = false }
         let gen = accountGeneration
+        // tafs cloud's start is read again first, so the phone is asked for the batch it holds now; with Coach started
+        // meanwhile, or no pair to ask for, nothing is asked.
+        await load()
+        guard gen == accountGeneration, state == .notStarted, let start = toolsAsk, let ask = Ask.coachTools(start),
+              let sign = account.sign else { return }
         let client = AsksClient(transport: account.transport, session: account.session)
         let sent = try? await client.send(ask, hasDeviceKey: true) { body in
             try sign(HTTPRequest(method: "POST", path: Asks.path, body: body))
