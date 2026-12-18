@@ -142,6 +142,10 @@ enum Thread {
         /// The rules notice a `confirm` agrees to (`agrees`: the notice's id, docs/coach.md): its Agree only counts after
         /// the person read those rules, so its Agree is drawn only under that notice (`Page.mayAgree`).
         var agrees: String?
+        /// On a confirm that asks for an Agree, tafs cloud's word on whether an Agree now would be taken (`agreeable`,
+        /// docs/coach.md): the one fact Agree is drawn from wherever it's served. Nil (not served, or not a boolean):
+        /// today's check (`Page.mayAgree`) stands.
+        var agreeable: Bool?
         /// How many rules a rules `notice` carries (`rules`, tafs cloud's, never drawn): nil when it carries none, or none
         /// that reads as a list. Its Agree stands only when its text has a row for each (`Page.mayAgree`).
         var ruleCount: Int?
@@ -527,7 +531,7 @@ enum Thread {
         /// under `component`, what tafs cloud keeps about it beside it.
         enum CardKeys: String, CodingKey { case key, session, answer, component, at }
         enum ComponentKeys: String, CodingKey { case id, type, title, text, options, waits, steps, line, tone, taf, tools, connection, service, note, yes, no, questions, wider, grant, draft, signs, agrees, rules, version, trigger, expires, route, words, cards, tafID = "taf_id", draftID = "draft_id",
-                                                      cardTitle = "card_title", linesError = "lines_error", rowsDigest = "rows_digest" }
+                                                      cardTitle = "card_title", linesError = "lines_error", rowsDigest = "rows_digest", agreeable }
         private struct NoticeCard: Decodable { var lines: [String]? }
         enum PlanKeys: String, CodingKey { case label, status }
         enum TafKeys: String, CodingKey { case name, agent, improves, note }
@@ -669,6 +673,7 @@ enum Thread {
                     made.note = text(.note)
                     made.yes = text(.yes)
                     made.agrees = text(.agrees)
+                    made.agreeable = try? shown.decode(Bool.self, forKey: .agreeable)
                     // Only the count is read: a rule's content is tafs cloud's, and what the person reads is the text.
                     made.ruleCount = (try? shown.decode([JSONValue].self, forKey: .rules))?.count
                     if made.type == "notice" {
@@ -954,14 +959,20 @@ enum Thread {
         /// names a notice. So nothing is agreed blind: a card offering Agree with no rules above it keeps its other
         /// options ("Change something") and loses the Agree.
         func drawnOptions(_ card: Card) -> [Card.Option] {
-            mayAgree(card) ? card.options : card.options.filter { $0.value != "agree" }
+            offersAgree(card) ? card.options : card.options.filter { $0.value != "agree" }
+        }
+
+        /// Whether this card's Agree is drawn: tafs cloud's served `agreeable` wherever it's given (the same check its Agree
+        /// meets), else today's `mayAgree`.
+        func offersAgree(_ card: Card) -> Bool {
+            card.agreeable ?? mayAgree(card)
         }
 
         /// Whether a card's Agree is held back: it offers one (value `agree`) and `mayAgree` doesn't hold. Only then does the
         /// app say the rules didn't come through (`coach.rules_not_shown`), never beside a working Agree or on a confirm
         /// that offers none.
         func holdsBackAgree(_ card: Card) -> Bool {
-            card.options.contains { $0.value == "agree" } && !mayAgree(card)
+            card.options.contains { $0.value == "agree" } && !offersAgree(card)
         }
 
         /// Whether something in this chat waits for the person.

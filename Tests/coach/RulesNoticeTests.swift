@@ -108,6 +108,19 @@ let rulesNoticeTests: [Test] = [
         try expectEqual(try drawn(notice + "," + confirm), ["agree", "change"])
         try expectEqual(try digest(notice + "," + confirm), nil)
     },
+    Test("tafs cloud's served agreeable decides the Agree wherever it's given; without it, today's check stands") {
+        func served(_ value: String) -> String {
+            confirm.replacingOccurrences(of: #""waits":"owner""#, with: #""waits":"owner","agreeable":"# + value)
+        }
+        try expectEqual(try drawn(notice + "," + confirm), ["agree", "change"])
+        try expectEqual(try drawn(notice + "," + served("false")), ["change"])
+        try expectEqual(try drawn(served("true")), ["agree", "change"])
+        try expectEqual(try drawn(confirm), ["change"])
+        // Not a boolean: not served, so today's check (no notice here: no Agree), and the card is kept.
+        try expectEqual(try drawn(served(#""yes""#)), ["change"])
+        let p = try page(notice + "," + served("false"))
+        try expect(p.holdsBackAgree(try must(cards(p).last, "the confirm")), "a served no says the rules didn't come through")
+    },
     Test("the rules-didn't-come-through line is said only where an offered Agree is held back") {
         func holds(_ items: String) throws -> Bool {
             let p = try page(items)
