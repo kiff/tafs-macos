@@ -44,6 +44,13 @@ struct CoachTools: Equatable {
     var cardTitle: String?
     var cards: [CardWords]?
     var step: Step?
+    /// The pair tafs cloud built for a Coach that exists with tools and Cards missing (`requests` with `together`), read as a
+    /// first start's: the phone signs its batch and draft together, as at the first start.
+    var pair: CoachStart.FirstStart?
+    /// The lone batch's bytes, re-written with sorted keys, which the phone matches as JSON (JCS), when tafs cloud sends one.
+    var connectBody: Data?
+    /// Whether tafs cloud sends a Cards' draft to sign (`card`): then the batch is never asked alone.
+    var hasCard = false
 
     var toGive: Bool { state == "to_give" }
     var given: Bool { state == "given" }
@@ -58,8 +65,13 @@ struct CoachTools: Equatable {
         tools.taken = fields["taken"] as? String
         if let connect = fields["connect"] as? [String: Any], connect["body"] != nil {
             tools.connectLines = (connect["lines"] as? [Any])?.compactMap { $0 as? String } ?? []
+            tools.connectBody = connect["body"].flatMap { try? JSONSerialization.data(withJSONObject: $0, options: [.fragmentsAllowed, .sortedKeys]) }
+        }
+        if fields["requests"] != nil, let raw = try? JSONSerialization.data(withJSONObject: ["start": fields], options: [.sortedKeys]) {
+            tools.pair = CoachStart.FirstStart.read(raw)
         }
         if let card = fields["card"] as? [String: Any], card["body"] != nil {
+            tools.hasCard = true
             tools.cardTitle = card["card_title"] as? String
             tools.cards = (card["cards"] as? [Any] ?? []).compactMap { item in
                 guard let c = item as? [String: Any] else { return nil }
@@ -98,6 +110,17 @@ struct CoachTools: Equatable {
     static func said(_ server: String?, _ own: String) -> String {
         guard let server, !server.trimmingCharacters(in: .whitespaces).isEmpty else { return own }
         return server
+    }
+
+    /// The ask this Mac sends its phone for the step while Coach's tools are to give (KIFF's ask for `POST /v1/connections/batch`
+    /// on its gateway), as Windows' `PhoneBatch`: the pair's own batch, which the phone matches to its own together start and
+    /// signs with its own draft; else a lone batch, only when there's no Cards' draft to sign. None for Cards alone (a draft is
+    /// the phone's own, never asked), and none for a batch KIFF wouldn't take as an ask.
+    var phoneAsk: Ask? {
+        guard toGive else { return nil }
+        if let pair, pair.together, let ask = Ask.coachTools(pair) { return ask }
+        guard !hasCard, pair?.together != true, let body = connectBody else { return nil }
+        return Ask.of(method: "POST", path: Asks.toolsBatch, body: body)
     }
 
     /// The row above Coach's conversation: shown while tafs cloud says the tools aren't given.
