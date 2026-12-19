@@ -26,6 +26,14 @@ private func consentCase(_ name: String) throws -> String {
 }
 
 let accountControlsTests: [Test] = [
+    Test("the AI-data consent with words that draw nothing is no screen") {
+        func consent(title: String, lines: String) throws -> TafsCloud.AIConsent {
+            try JSONDecoder().decode(TafsCloud.AIConsent.self, from: Data(#"{"given":false,"version":"1","words":{"title":"\#(title)","lines":[\#(lines)],"allow":"Allow","not_now":"Not now","withdraw":"Withdraw","given":"Given"}}"#.utf8))
+        }
+        try expectEqual(try consent(title: "Your data and AI", lines: #""x""#).drawable, true)
+        try expectEqual(try consent(title: #"\u200b"#, lines: #""x""#).drawable, false)
+        try expectEqual(try consent(title: "Your data and AI", lines: #""\u2060\ufeff""#).drawable, false)
+    },
     Test("the time zone is confirmed, then saved to KIFF signed, who is signed in read again, and tafs cloud takes it", awaiting: {
         let words = try english()
         let (account, kiff, cloud, cloudSent) = clients([(200, #"{"time_zone":"Europe/Paris"}"#), (200, meParis)], [(200, #"{"time_zone":"Europe/Paris","updated":2}"#)])

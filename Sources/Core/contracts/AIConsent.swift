@@ -31,7 +31,8 @@ enum TafsCloud {
         /// Drawn only with everything it must say: a title, the lines, Allow and Not now.
         /// Anything less is no screen.
         var drawable: Bool {
-            [words.title, words.allow, words.notNow].allSatisfy { !$0.trimmingCharacters(in: .whitespaces).isEmpty } && !words.lines.isEmpty
+            [words.title, words.allow, words.notNow].allSatisfy { !HeldCall.showsNothing($0) }
+                && words.lines.contains { !HeldCall.showsNothing($0) }
         }
     }
 

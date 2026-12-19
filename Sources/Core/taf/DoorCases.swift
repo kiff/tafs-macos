@@ -111,7 +111,8 @@ struct DoorCase: Decodable, Equatable, Identifiable {
     /// The buttons this case draws, in tafs cloud's order: only ones this build can take, each with a label; a signed one
     /// only with tafs cloud's prompt words (nothing is signed under the app's own); Edit only beside Send (as Android).
     var drawnActions: [Action] {
-        let blank = { (s: String?) in (s ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        // Blank includes words that draw nothing (`HeldCall.showsNothing`): nothing is signed under a prompt that shows none.
+        let blank = { (s: String?) in HeldCall.showsNothing(s ?? "") }
         // A signed action is drawn only where this Mac has its signed act (Send, Reply myself): any other one tafs cloud marks
         // signed would be a button that sends nothing, so it isn't drawn.
         let shown = actions.filter {

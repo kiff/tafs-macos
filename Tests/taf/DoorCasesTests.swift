@@ -108,6 +108,9 @@ let tafDoorCasesTests: [Test] = [
         try expectEqual(c.drawnActions.map(\.id), ["send", "edit", "archive"])
         c.actions = [A(id: "edit", label: "Edit"), A(id: "close", label: "Close")]
         try expectEqual(c.drawnActions.map(\.id), ["close"])
+        // A prompt or a label that draws nothing is blank: nothing is signed under it, and it isn't drawn.
+        c.actions = [A(id: "send", label: "Send", signed: true, prompt: "\u{200B}"), A(id: "archive", label: "\u{2060}\u{FEFF}"), A(id: "close", label: "Close")]
+        try expectEqual(c.drawnActions.map(\.id), ["close"])
         // A known action tafs cloud marks signed, with no signed act here, isn't drawn: never a button that sends nothing.
         c.actions = [A(id: "close", label: "Close", signed: true, prompt: "Close it?"), A(id: "archive", label: "Archive")]
         try expectEqual(c.drawnActions.map(\.id), ["archive"])

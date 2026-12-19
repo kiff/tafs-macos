@@ -23,6 +23,12 @@ private let confirm = #"{"type":"card","card":{"key":"s1:agree-1","session":"s1"
 private let emptyAgain = #"{"type":"card","card":{"key":"s1:rules-1b","session":"s1","component":{"id":"rules-1","type":"notice","title":"Its rules"}}}"#
 
 let rulesNoticeTests: [Test] = [
+    Test("an option whose label draws nothing isn't drawn") {
+        let unseen = confirm.replacingOccurrences(of: #""label":"Change something""#, with: #""label":"\u200b""#)
+        try expect(unseen != confirm, "the fixture has the label")
+        let card = try must(cards(try page(unseen)).first { $0.id == "agree-1" }, "the confirm")
+        try expectEqual(card.options.map(\.value), ["agree"])
+    },
     Test("Agree stands only when the notice has a row for each of its rules, as tafs cloud checks at Agree") {
         func with(text: String, rules: String?) -> String {
             let rulesPart = rules.map { #","rules":"# + $0 } ?? ""

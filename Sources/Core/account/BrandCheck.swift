@@ -199,7 +199,7 @@ struct BrandCheck: Equatable {
               let hosts = sent["hosts_ascii"]?.array?.map(\.string), let prompt = sent["prompt"]?.string,
               let signed = fields.hosts, hosts == signed.map(Optional.some),
               (fields.lines + [prompt]).allSatisfy({ CallNames.visible($0) == $0 }),
-              !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, prompt.contains(fields.name),
+              !HeldCall.showsNothing(prompt), prompt.contains(fields.name),
               signed.allSatisfy(prompt.contains) else { return nil }
         return BrandCheck(fields: fields, jcs: bytes, kitSHA256: sha, hostsASCII: signed, prompt: prompt)
     }

@@ -68,6 +68,8 @@ let coachApprovalTests: [Test] = [
         // A mark of another shape is no mark, never the card unread.
         let odd = try card(approval("a2", #","signs":{"card":"yes","words":7},"draft":3"#))
         try expectEqual(odd.signs, Thread.Card.Signs(card: nil, words: nil, takes: nil))
+        let unseen = try card(approval("a4", #","signs":{"card":false,"words":"\u200b\u2060","takes":"tap"}"#))
+        try expectEqual(unseen.signs?.words, nil)
         try expectEqual(odd.draft, nil)
         let unmarked = try card(approval("a3", grant: nil, #","signs":"tap""#))
         try expectEqual(unmarked.signs, nil)
