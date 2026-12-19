@@ -209,7 +209,7 @@ let receiptStepWordsTests: [Test] = [
         let raw = Data(#"""
         {"causal_chain":[{"sequence":1,"kind":"decision","message":"Allowed"},{"sequence":2,"kind":"hold_settled","message":"Approved once"},
                          {"sequence":3,"kind":"tool_result","message":"Done"}],
-         "step_words":[{"sequence":1,"code":"decision.allowed","words":"Erlaubt"},{"sequence":2,"code":"x","words":"   "},
+         "step_words":[{"sequence":1,"code":"decision.allowed","words":"Erlaubt"},{"sequence":2,"code":"x","words":"   "},{"sequence":3,"words":"\u200b"},
                        {"sequence":true,"words":"nein"},{"sequence":3.5,"words":"nein"},{"words":"no sequence"}]}
         """#.utf8)
         let steps = ReceiptSteps(raw).steps

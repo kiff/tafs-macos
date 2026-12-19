@@ -57,7 +57,7 @@ struct ChatDeleteWords: Decodable, Equatable {
 
     /// Every line there: a read with one missing or blank offers no Delete at all.
     var complete: Bool {
-        ![item, confirmTitle, confirmBody, confirmButton, failed].contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        ![item, confirmTitle, confirmBody, confirmButton, failed].contains(where: HeldCall.showsNothing)
     }
 }
 

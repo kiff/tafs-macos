@@ -62,7 +62,7 @@ struct ActivitySection: Decodable, Equatable {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             func text(_ key: CodingKeys) -> String? {
                 guard let raw = (try? c.decodeIfPresent(String.self, forKey: key)) ?? nil else { return nil }
-                let shown = CallNames.visible(raw).trimmingCharacters(in: .whitespacesAndNewlines)
+                let shown = CallNames.shownText(raw)
                 return shown.isEmpty ? nil : shown
             }
             id = (try? c.decode(String.self, forKey: .id)) ?? ""

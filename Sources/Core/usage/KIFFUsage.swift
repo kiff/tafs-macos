@@ -78,9 +78,8 @@ struct KIFFUsage: Decodable, Equatable {
             init(from decoder: Decoder) throws {
                 let c = try decoder.container(keyedBy: CodingKeys.self)
                 func line(_ key: CodingKeys) -> String? {
-                    guard let value = (try? c.decodeIfPresent(String.self, forKey: key)) ?? nil else { return nil }
-                    let clean = CallNames.visible(value)
-                    return clean.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : clean
+                    guard let value = (try? c.decodeIfPresent(String.self, forKey: key)) ?? nil, !HeldCall.showsNothing(value) else { return nil }
+                    return CallNames.visible(value)
                 }
                 noRollover = line(.noRollover)
                 billedElsewhere = line(.billedElsewhere)

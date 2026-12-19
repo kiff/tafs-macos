@@ -59,6 +59,13 @@ enum CallNames {
         return visible(first.uppercased() + v.dropFirst().replacingOccurrences(of: "-", with: " "))
     }
 
+    /// A server's words as drawn (`visible`), trimmed: empty when they show nothing (`HeldCall.showsNothing`: blank, or only
+    /// direction marks, controls and the characters that draw nothing), so every "no words" check treats invisible-only words
+    /// as none, as a held reason does (table B, B2g; the iPhone's `KIFFMapping.shownText`).
+    static func shownText(_ text: String) -> String {
+        HeldCall.showsNothing(text) ? "" : visible(text).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     /// A vendor's line as the approval draws it, as the iPad's `KIFFMapping.visible`: no direction
     /// character (`Words.withoutDirection`), so a name can't reorder what stands beside it; any
     /// other control character becomes a space.

@@ -21,8 +21,8 @@ extension AccountClient.Draft {
             let all = (try? [Lenient](from: decoder)) ?? []
             let read: [Line?] = all.map { item in
                 guard let raw = item.raw, let group = raw.group.flatMap(Group.init(rawValue:)),
-                      let category = raw.category?.trimmingCharacters(in: .whitespaces), !category.isEmpty,
-                      let words = raw.words?.trimmingCharacters(in: .whitespacesAndNewlines), !words.isEmpty else { return nil }
+                      let category = raw.category?.trimmingCharacters(in: .whitespaces), !HeldCall.showsNothing(category),
+                      let words = raw.words?.trimmingCharacters(in: .whitespacesAndNewlines), !HeldCall.showsNothing(words) else { return nil }
                 return Line(group: group, category: category, words: words)
             }
             // One line that doesn't read and none are kept: never a list with a permission missing.

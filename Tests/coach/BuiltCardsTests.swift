@@ -282,4 +282,26 @@ let coachSignCheckVectorTests: [Test] = [
         try expectEqual(said, Set(["canonical", "preview", "keys", "agent", "digest", "unworded"]))
         try expect(rows.contains { ($0["out"] as? [String: Any])?["sign"] != nil }, "it signs too")
     },
+    Test("a Setup step's Card whose preview lines all draw nothing is unworded, and never signed; one inside a line keeps it") {
+        func must<T>(_ value: T?, _ what: String) throws -> T {
+            guard let value else { throw Failure(description: "the table has no \(what)") }
+            return value
+        }
+        let url = URL(fileURLWithPath: ".shared/vectors/sign-check.json")
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        let rows = (try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])?["rows"] as? [[String: Any]] ?? []
+        let signs = try must(rows.first { ($0["out"] as? [String: Any])?["sign"] != nil }, "a row that signs")
+        let draft = try must(signs["draft"] as? String, "its draft")
+        let agent = try must(signs["agent"] as? String, "its agent")
+        var preview = try must(signs["preview"] as? [String: Any], "its preview")
+        let cards = try must(preview["cards"] as? [[String: Any]], "its cards")
+        func check(_ lines: [String]) throws -> SignCheck.Out {
+            preview["cards"] = cards.map { card -> [String: Any] in var c = card; c["lines"] = lines; return c }
+            return SignCheck.draft(Data(draft.utf8), preview: try JSONSerialization.data(withJSONObject: preview), expected: .init(agent: agent))
+        }
+        try expect(try check(["\u{200B}"]) == .refuse(why: "unworded"), "a zero-width space alone")
+        try expect(try check(["\u{2060}\u{FEFF}", " \u{00AD}\u{200E}"]) == .refuse(why: "unworded"), "only hidden characters, spaces and a direction mark")
+        let inside = "Refund a pay\u{200B}ment: up to €100.00 each"
+        try expect(try check([inside, "\u{200B}"]) == .sign(lines: Array(repeating: [inside], count: cards.count)), "one inside a line keeps it; the empty one goes")
+    },
 ]

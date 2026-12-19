@@ -23,6 +23,12 @@ private let confirm = #"{"type":"card","card":{"key":"s1:agree-1","session":"s1"
 private let emptyAgain = #"{"type":"card","card":{"key":"s1:rules-1b","session":"s1","component":{"id":"rules-1","type":"notice","title":"Its rules"}}}"#
 
 let rulesNoticeTests: [Test] = [
+    Test("an option whose label draws nothing isn't drawn") {
+        let unseen = confirm.replacingOccurrences(of: #""label":"Change something""#, with: #""label":"\u200b""#)
+        try expect(unseen != confirm, "the fixture has the label")
+        let card = try must(cards(try page(unseen)).first { $0.id == "agree-1" }, "the confirm")
+        try expectEqual(card.options.map(\.value), ["agree"])
+    },
     Test("KIFF's rows go under each rule's heading, in the rules' order, then the Cards under no rule; every line drawn without direction marks") {
         let served = #"{"type":"card","card":{"key":"s1:rules-1","session":"s1","component":{"id":"rules-1","type":"notice","title":"Its rules","text":"Its rules are below.","rules":[{"tool":"create_refund","title":"Refunds\u202e"},{"tool":"door_send","title":"Mail"},{"tool":"unused","title":"Nothing"}],"cards":[{"id":"c2","rule":1,"lines":["Sends mail: asks you each time"]},{"id":"c1","rule":0,"lines":["Refunds: up to \u2066€5\u2069 each"]},{"id":"c3","lines":["Looks up payments: asks you each time"]},{"id":"c4","rule":7,"lines":["Fills a page: asks you each time"]}],"rows_digest":"d1"}}}"#
         let notice = try must(cards(try page(served)).first, "the notice")

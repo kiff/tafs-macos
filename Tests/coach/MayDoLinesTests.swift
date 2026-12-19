@@ -28,7 +28,8 @@ let coachMayDoLinesTests: [Test] = [
     Test("One line that doesn't read and none are kept: the Cards' lines are drawn, and the draft still reads") {
         let good = #"{"group":"goes_ahead","category":"read","words":"Read product pages"}"#
         for bad in [#"{"group":"later","category":"read","words":"x"}"#, #"{"group":"asks_first","category":"","words":"y"}"#,
-                    #"{"group":"asks_first","category":"unclear"}"#, "42"] {
+                    #"{"group":"asks_first","category":"unclear"}"#, "42",
+                    #"{"group":"goes_ahead","category":"read","words":"\u200b"}"#, #"{"group":"goes_ahead","category":"\u2060","words":"x"}"#] {
             let d = try draft("[\(good),\(bad)]")
             try expect(d.mayDo?.isEmpty == true, bad)
             try expectEqual(d.id, "d1")
