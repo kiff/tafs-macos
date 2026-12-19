@@ -27,8 +27,9 @@ let signInAgainTests: [Test] = [
         try expectEqual(SignInAgain.opens(SignInAgain(entry: "microsoft-outlook", app: "Outlook", taf: "taf_1"), apps: [app], grants: grants, tafs: tafs), .app(app))
         let placed = try outlook(#","connections":[{"grant":"g_out","taf":{"id":"taf_1","name":"Inbox summaries"}}]"#)
         try expectEqual(SignInAgain.opens(SignInAgain(entry: "microsoft-outlook", app: "Outlook", taf: "taf_1"), apps: [placed], grants: grants, tafs: []), .app(placed))
-        // Named, but another taf's connected one or one this Mac doesn't hold: nothing started either.
+        // Named, but one this Mac doesn't hold, or one connected by now: nothing started either.
         try expectEqual(SignInAgain.opens(SignInAgain(app: "Outlook", taf: "taf_1", grant: "g_gone"), apps: [app], grants: grants, tafs: tafs), .app(app))
+        try expectEqual(SignInAgain.opens(SignInAgain(app: "Outlook", taf: "taf_1", grant: "g_other"), apps: [app], grants: grants, tafs: tafs), .app(app))
     },
     Test("planque's own row signs in again on its page, by its action's place; a provider's or a waiting one has no Sign in again to press") {
         let tafs = [try AccountClient.decoder.decode(Home.Taf.self, from: Data(inbox.utf8))]
