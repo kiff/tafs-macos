@@ -583,5 +583,11 @@ let approvalsHeldTests: [Test] = [
             }
             try expect(call.approvableOnce == (expect_["approve_once"] as? Bool ?? false), "\(id): approve once")
         }
+        // Table B's next rows (B1e, B1f), held here too: KIFF's spaces as sent, none folded or trimmed; a CR LF or a lone CR
+        // one line break on the card, and each control a space on one line.
+        try expectEqual(HeldCall.oneLine("  Over  the day's 20 calls "), "  Over  the day's 20 calls ")
+        try expectEqual(HeldCall.asDrawn("  Over  the day's 20 calls "), "  Over  the day's 20 calls ")
+        try expectEqual(HeldCall.oneLine("Sends to:\r\nshop A\rshop B"), "Sends to:  shop A shop B")
+        try expectEqual(HeldCall.asDrawn("Sends to:\r\nshop A\rshop B"), "Sends to:\nshop A\nshop B")
     },
 ]

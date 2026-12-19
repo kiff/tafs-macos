@@ -90,20 +90,18 @@ struct HeldCall: Decodable, Identifiable, Equatable {
         reasonText.map(Self.asDrawn) ?? Self.outcomeLine(reasonOutcome, words)
     }
 
-    /// KIFF's words on one line, as lists draw them: direction marks dropped, every control (a line break too) a space,
-    /// runs of spaces one, trimmed (table B's `reason`).
+    /// KIFF's words on one line, as lists draw them: direction marks dropped and every control (each line break too) a
+    /// space; KIFF's own spaces as sent, none folded or trimmed (table B's `reason`, rows B1b, B1e, B1f; the iPhone's
+    /// `KIFFMapping.visible`).
     static func oneLine(_ text: String) -> String {
-        CallNames.visible(text).split(whereSeparator: { $0 == " " }).joined(separator: " ")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        CallNames.visible(text)
     }
 
-    /// KIFF's words as the card draws them: direction marks dropped, line breaks kept, any other control a space.
+    /// KIFF's words as the card draws them: direction marks dropped, a CR LF or a lone CR one line break, any other
+    /// control a space, KIFF's spaces as sent (table B's `reason_lines`; the iPhone's `KIFFMapping.visibleLines`).
     static func asDrawn(_ text: String) -> String {
-        var kept = String.UnicodeScalarView()
-        for scalar in Words.withoutDirection(text).unicodeScalars {
-            kept.append(scalar == "\n" || scalar.properties.generalCategory != .control ? scalar : " ")
-        }
-        return String(kept).trimmingCharacters(in: .whitespacesAndNewlines)
+        text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+            .split(separator: "\n", omittingEmptySubsequences: false).map { CallNames.visible(String($0)) }.joined(separator: "\n")
     }
 
     /// Whether KIFF's side lets it be approved once, before what this device can sign: KIFF says it can
