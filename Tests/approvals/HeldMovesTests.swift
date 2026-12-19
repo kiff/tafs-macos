@@ -43,4 +43,25 @@ let approvalsHeldMovesTests: [Test] = [
         try expectEqual(words("needs_you.moves", ["amount": "€20.00"]), "Amount: €20.00")
         try expectEqual(words("needs_you.moves_unread"), "KIFF couldn't read the amount.")
     },
+    Test("the held card lets the action lead: the summary at an action's size without money, KIFF's ask in a band above the answers") {
+        let src = try String(contentsOfFile: "Sources/App/approvals/NeedsYou.swift", encoding: .utf8)
+        for line in [
+            "Text(verbatim: call.summary).font(.system(size: Self.leadsWithMoney(call) ? 16 : 22, weight: Self.leadsWithMoney(call) ? .semibold : .bold))",
+            "if let moves = call.moves, moves.read, moves.text != nil { return true }",
+            "if call.moves?.read == false { return true }",
+            "return call.amount != nil",
+            ".background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.amber.opacity(0.14)))",
+            ".accessibilityIdentifier(\"held.reason\")",
+        ] {
+            try expect(src.contains(line), line)
+        }
+        // The band comes after the details and before the answers; the pill under the summary is gone.
+        guard let body = src.range(of: "@ViewBuilder private func callBody(_ call: HeldCall) -> some View {"),
+              let details = src.range(of: "if !call.argumentLines.isEmpty { details(call) }", range: body.upperBound..<src.endIndex),
+              let band = src.range(of: "if let reason = call.reasonCard(words) {", range: body.upperBound..<src.endIndex) else {
+            throw Failure(description: "the card's body, details and band")
+        }
+        try expect(details.lowerBound < band.lowerBound, "the band follows the details")
+        try expect(!src.contains("Capsule().fill(Theme.amber.opacity(0.14))\n            }\n            if call.tafAbout"), "no pill under the summary")
+    },
 ]

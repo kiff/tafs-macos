@@ -1007,7 +1007,9 @@ struct NeedsYouView: View {
                         .overlay(Text(verbatim: String(taf.name.prefix(1)).uppercased()).font(.system(size: 16, weight: .bold, design: .rounded)).foregroundColor(.white))
                         .accessibilityHidden(true)
                 }
+                // The taf's whole name, wrapped, never cut short (the design book's page 3).
                 Text(verbatim: taf?.name ?? words.line("needs_you.a_taf")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 if let expires = call.expiresAt {
                     if let now {
@@ -1048,14 +1050,11 @@ struct NeedsYouView: View {
             } else if let amount = call.amount {
                 Text(verbatim: amount.written(language: words.language)).font(.system(size: 44, weight: .bold, design: .rounded)).foregroundColor(Theme.ink)
             }
-            Text(verbatim: call.summary).font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.ink)
+            // With no amount, what the taf asks to do leads, at an action's size, so an identifier never reads as supporting
+            // text (the design book's page 3); wrapped whole, never cut short.
+            Text(verbatim: call.summary).font(.system(size: Self.leadsWithMoney(call) ? 16 : 22, weight: Self.leadsWithMoney(call) ? .semibold : .bold))
+                .foregroundColor(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
-            // Why KIFF held it, on the amber pill: KIFF's words, else its outcome in the shared words (`reasonLine`).
-            if let reason = call.reasonCard(words) {
-                Text(verbatim: reason).font(.system(size: 12, weight: .medium)).foregroundColor(Theme.amberText)
-                    .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(Capsule().fill(Theme.amber.opacity(0.14)))
-            }
             if call.tafAbout != nil || call.tafReason != nil {
                 // The taf's own words, possibly a customer's: in their own box, drawn plain and
                 // apart from KIFF's, never in place of KIFF's amount, rule or action.
@@ -1070,6 +1069,24 @@ struct NeedsYouView: View {
                 .accessibilityElement(children: .combine)
             }
             if !call.argumentLines.isEmpty { details(call) }
+            // Why KIFF held it, in its own amber band right above the answers (the design book's page 3): KIFF's words,
+            // else its outcome in the shared words (`reasonLine`).
+            if let reason = call.reasonCard(words) {
+                Text(verbatim: reason).font(.system(size: 14, weight: .medium)).foregroundColor(Theme.amberText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 12).padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.amber.opacity(0.14)))
+                    .accessibilityIdentifier("held.reason")
+            }
+    }
+
+    /// Whether the card leads with money: KIFF's amount, that KIFF couldn't read it, or the old figure. Without one, the
+    /// summary leads.
+    static func leadsWithMoney(_ call: HeldCall) -> Bool {
+        if let moves = call.moves, moves.read, moves.text != nil { return true }
+        if call.moves?.read == false { return true }
+        return call.amount != nil
     }
 
     /// A held purchase, as the approved design draws it (Thune): the shop, the total with what it includes, where it's
