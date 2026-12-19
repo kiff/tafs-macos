@@ -530,11 +530,11 @@ signature verifies with the device key and is not an approval's.
 `NeedsYouView`, driven by `NeedsYouModel`, draws each held call as the iPad's
 `HeldCallCard`, on a panel edged in amber (radius 18):
 
-- **the taf**, by the KIFF agent the call is for: its coloured square and its name, or "A taf"
+- **the taf**, by the KIFF agent the call is for: its coloured square and its whole name, wrapped, or "A taf"
   when the list doesn't have it; and at the right **the time left, counting down every
   second** as a clock ("8:06 left", or "1:02:05 left"), then "expired";
-- **the amount** in large rounded figures, when KIFF gives one, then KIFF's name for the call;
-- **KIFF's reason on an amber pill**;
+- **the amount** in large rounded figures, when KIFF gives one, then KIFF's name for the call. With no amount, the
+  name leads at an action's size (22, bold; `NeedsYouView.leadsWithMoney`), wrapped whole (the design book's page 3);
 - "The taf says", then the taf's own words **in a box of their own**, apart from KIFF's and
   drawn plain;
 - **Details ▾**, open until the person folds it, with **every argument KIFF keeps for the call, in full**
@@ -546,6 +546,8 @@ signature verifies with the device key and is not an approval's.
   and nothing ever shortened to "…". A held browser call's `steps` (each fill's field and value, each
   click's button) are what the person reads before approving. Arguments that aren't an object show no
   Details;
+- **KIFF's reason in its own amber band**, the card's width, right above the answers (the design book's page 3:
+  the rule beside the action), `held.reason`; a purchase keeps its own reason inside its body;
 - "Nothing is sent until you approve.";
 - **Refuse**, as an outlined red button the card's width;
 - on a Mac with no approval key, "This device can't approve. Approve on another device

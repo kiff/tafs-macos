@@ -223,6 +223,8 @@ struct OverviewView: View {
     @ObservedObject var model: OverviewModel
     /// The calls held for the person, one row each under NEEDS YOU.
     var held: [HeldRow] = []
+    /// Whether the Overview's content is narrower than `labeledBelow`, so the table shows labeled rows.
+    @State private var narrow = false
     /// Opens Needs you, where each is answered.
     var openNeedsYou: () -> Void = {}
     /// Opens a taf's page from its line.
@@ -429,9 +431,12 @@ struct OverviewView: View {
 
     private func needsRow<End: View>(_ title: String, @ViewBuilder end: () -> End) -> some View {
         Button(action: openNeedsYou) {
-            HStack(spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Circle().fill(Theme.amber).frame(width: 8, height: 8).accessibilityHidden(true)
-                Text(verbatim: title).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink).lineLimit(1)
+                // The taf and its ask whole, as tafs cloud serves them: wrapped, never cut, so an amount or a payee is never
+                // trimmed (the design book's page 8, with page 3's rule).
+                Text(verbatim: title).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 end()
             }
@@ -445,8 +450,60 @@ struct OverviewView: View {
     /// A time as the app shows it, in its language.
     private var clock: DateFormatter { AppDates.formatter(words, time: .short) }
 
-    /// The iPad's four columns, headed in plain 11 bold.
+    /// Below this content width the table's four columns become labeled rows, before a value clips (the design book's
+    /// page 8).
+    static let labeledBelow: CGFloat = 720
+
+    /// The four columns at the window's width, or, narrower than `labeledBelow`, each taf as labeled rows: every value under
+    /// its column's own heading word, none dropped.
     private func table(_ tafs: [Home.Taf]) -> some View {
+        Group {
+            if narrow { labeledRows(tafs) } else { columns(tafs) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(GeometryReader { g in Color.clear.preference(key: OverviewWidth.self, value: g.size.width) })
+        .onPreferenceChange(OverviewWidth.self) { narrow = $0 > 0 && $0 < Self.labeledBelow }
+    }
+
+    /// Each taf with its three values under their headings, one under another.
+    private func labeledRows(_ tafs: [Home.Taf]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(tafs) { taf in
+                Rectangle().fill(Theme.line).frame(height: 1)
+                if let openTaf {
+                    Button { openTaf(taf) } label: { labeledRow(taf).contentShape(Rectangle()) }.buttonStyle(.plain)
+                } else {
+                    labeledRow(taf)
+                }
+            }
+        }
+    }
+
+    private func labeledRow(_ taf: Home.Taf) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            nameCell(taf)
+            labeled("home.overview.column_now") {
+                Text(verbatim: taf.now(words, time: { clock.string(from: $0) })).foregroundColor(Theme.ink)
+            }
+            labeled("home.overview.column_card") { Text(verbatim: taf.cards.first?.line(words) ?? "–").foregroundColor(Theme.ink) }
+            labeled("home.overview.column_last_result") {
+                Text(verbatim: model.lastResult(taf, words: words, time: { clock.string(from: $0) })).foregroundColor(Theme.soft)
+            }
+        }
+        .font(.system(size: 13))
+        .accessibilityElement(children: .combine)
+    }
+
+    /// A value under its column's heading, in the table's heading style, wrapped whole.
+    private func labeled<Value: View>(_ heading: String, @ViewBuilder _ value: () -> Value) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(words.line(heading)).font(.system(size: 11, weight: .bold)).foregroundColor(Theme.dim)
+            value().fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// The iPad's four columns, headed in plain 11 bold.
+    private func columns(_ tafs: [Home.Taf]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 16) {
                 ForEach(["home.overview.column_taf", "home.overview.column_now", "home.overview.column_card", "home.overview.column_last_result"], id: \.self) { key in
@@ -581,4 +638,10 @@ struct SettingUpRow: View {
             if !shown.text.isEmpty { Text(verbatim: shown.text) }
         }
     }
+}
+
+/// The Overview table's width, read so it can switch to labeled rows before a value clips (macOS 12 has no `ViewThatFits`).
+private struct OverviewWidth: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
