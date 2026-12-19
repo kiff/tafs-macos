@@ -438,7 +438,7 @@ let approvalsScreenTests: [Test] = [
         try expectEqual(NeedsYouView.notTakenLine(model, calls[0]), Words.app("approval.device_can_not_approve_approve"))
     }),
     Test("Allow this from now on: offered only when live, read on the tap, one key approval for the Card, then the call's own Approve once", awaiting: { @MainActor in
-        let held = #"{"exceptions":[{"id":"ce_9","subject":"refunds-1","action":"create_refund","title":"Refund a payment","reason_text":"Over its limit.","created_at":"2026-11-14T18:00:00Z","accounting_version":3,"breaches":[{"outcome":"per_action_exceeded"}]}]}"#
+        let held = #"{"exceptions":[{"id":"ce_9","subject":"refunds-1","action":"create_refund","title":"Refund a payment","reason_text":"Over its limit.","created_at":"2026-11-14T18:00:00Z","accounting_version":3,"allowable":true,"breaches":[{"outcome":"per_action_exceeded"}]}]}"#
         let cap = #"{"quantity":"amount","max":15000,"unit":"EUR","scale":2}"#
         let draft = #"{"id":"dr_9","agent_id":"refunds-1","status":"draft","version":"v7","cards":[{"revises":"c1","lines":["Refunds up to €320 each"],"grants":[{"action":"create_refund","per_action_max":[\#(cap.replacingOccurrences(of: "15000", with: "32000"))]}],"current":{"lines":["Refunds up to €150 each"],"grants":[{"action":"create_refund","per_action_max":[\#(cap)]}]}}]}"#
         let offer = #"{"offer":{"changes":[{"mandate_id":"c1","kind":"per_action","before":15000,"after":32000,"unit":"EUR","words_before":"Refunds up to €150 each","words_after":"Refunds up to €320 each"}],"draft":"dr_9","send_held":true}}"#
@@ -471,7 +471,7 @@ let approvalsScreenTests: [Test] = [
                          "GET /v1/me/card-exceptions?status=held", "GET /v1/me/card-exceptions?status=held"])
     }),
     Test("Allow this from now on signs nothing for a draft that isn't what was offered, and with the switch off the call still waits", awaiting: { @MainActor in
-        let held = #"{"exceptions":[{"id":"ce_9","subject":"refunds-1","action":"create_refund","title":"T","reason_text":"Over its limit.","created_at":"2026-11-14T18:00:00Z","accounting_version":3,"breaches":[{"outcome":"per_action_exceeded"}]}]}"#
+        let held = #"{"exceptions":[{"id":"ce_9","subject":"refunds-1","action":"create_refund","title":"T","reason_text":"Over its limit.","created_at":"2026-11-14T18:00:00Z","accounting_version":3,"allowable":true,"breaches":[{"outcome":"per_action_exceeded"}]}]}"#
         let cap = #"{"quantity":"amount","max":15000,"unit":"EUR","scale":2}"#
         let offer = #"{"offer":{"changes":[{"mandate_id":"c1","kind":"per_action","before":15000,"after":32000,"unit":"EUR"}],"draft":"dr_9"}}"#
         func draft(_ max: Int) -> String {

@@ -56,11 +56,11 @@ private func signs(_ draft: String, _ offerJSON: String = offerJSON(), agent: St
     return HoldAllow.matches(d, try offer(offerJSON), agent: agent, hold: hold, action: "create_refund")
 }
 
-private func held(_ outcomes: String?, extra: String = "") throws -> HeldCall {
+private func held(_ outcomes: String?, extra: String = "", action: String = "create_refund") throws -> HeldCall {
     let breaches = outcomes.map { #","breaches":[\#($0)]"# } ?? ""
     // KIFF's why, unless the case sends its own: a hold without it is never allowed from now on.
     let reason = extra.contains(#""reason_text""#) ? "" : #","reason_text":"Over its limit.""#
-    let json = #"{"id":"ce_9","subject":"refunds-1","action":"create_refund","title":"Refund a payment","created_at":"2026-11-14T18:00:00Z","accounting_version":3"# + breaches + reason + extra + "}"
+    let json = #"{"id":"ce_9","subject":"refunds-1","action":"\#(action)","title":"Refund a payment","created_at":"2026-11-14T18:00:00Z","accounting_version":3"# + breaches + reason + extra + "}"
     return try AccountClient.decoder.decode(HeldCall.self, from: Data(json.utf8))
 }
 
@@ -85,18 +85,19 @@ let approvalsHoldAllowTests: [Test] = [
         let itself = #",{"revises":"c3","unchanged":true,\#(before),"current":{"id":"c3",\#(before)}}"#
         try expect(try signs(card(after, before, extra: itself)), "an unchanged Card whose current is its own")
     },
-    Test("the button shows on a hold a Card change can lift, and never on Coach's install, a Card unit request or a fill in Chrome") {
-        try expect(HoldAllow.allowable(try held(#"{"outcome":"per_action_exceeded"}"#)), "a cap")
-        try expect(HoldAllow.allowable(try held(#"{"outcome":"limit_reached"},{"outcome":"resource_not_on_card"}"#)), "a total and a scope")
-        try expect(!HoldAllow.allowable(try held(#"{"outcome":"per_action_exceeded"},{"outcome":"action_not_on_card"}"#)), "one breach no Card change lifts")
-        try expect(!HoldAllow.allowable(try held(#"{"outcome":"something_new"}"#)), "a breach this app doesn't know")
-        try expect(!HoldAllow.allowable(try held("")), "no breach")
-        try expect(!HoldAllow.allowable(try held(nil)), "no breaches listed")
-        try expect(!HoldAllow.allowable(try held(#"{"outcome":"per_action_exceeded"}"#, extra: #","kind":"card_unit""#)), "a Card unit request")
-        let install = try AccountClient.decoder.decode(HeldCall.self, from: Data(#"{"id":"ce_1","subject":"coach","action":"version_install","created_at":"2026-11-14T18:00:00Z","breaches":[{"outcome":"limit_reached"}]}"#.utf8))
-        try expect(!HoldAllow.allowable(install), "Coach's install")
-        try expect(!HoldAllow.allowable(try held(#"{"outcome":"per_action_exceeded"}"#, extra: #","browser":{"sealed_fill":{"sealed":"h"}}"#)),
-                   "a fill in Chrome: allowing it from now on would skip the phone's release")
+    Test("the button shows only where KIFF says a Card change lets the call go on (allowable), never on a fill in Chrome") {
+        try expect(HoldAllow.allowable(try held(#"{"outcome":"per_action_exceeded"}"#, extra: #","allowable":true"#)), "KIFF says yes")
+        try expect(!HoldAllow.allowable(try held(#"{"outcome":"per_action_exceeded"}"#)), "KIFF says nothing: no button, whatever the breach")
+        try expect(!HoldAllow.allowable(try held(#"{"outcome":"per_action_exceeded"}"#, extra: #","allowable":false,"allowable_reason":"per_call_count""#)), "KIFF says no")
+        try expect(!HoldAllow.allowable(try held(#"{"outcome":"per_action_exceeded"}"#, extra: #","allowable":"yes""#)), "a value that isn't a Boolean")
+        try expect(HoldAllow.allowable(try held(#"{"outcome":"something_new"}"#, extra: #","allowable":true"#)), "a breach this app doesn't know: KIFF's word stands")
+        try expect(!HoldAllow.allowable(try held(#"{"outcome":"per_action_exceeded"}"#, extra: #","allowable":true,"browser":{"sealed_fill":{"sealed":"h"}}"#)),
+                   "a fill in Chrome: this Mac can't give the phone's release")
+        try expect(!HoldAllow.allowable(try held(#"{"outcome":"per_action_exceeded"}"#, extra: #","allowable":true,"reason_text":" ""#)), "a hold partly read: refused only")
+        try expect(!HoldAllow.allowable(try held(#"{"outcome":"per_action_exceeded"}"#, extra: #","allowable":true"#, action: "version_install")),
+                   "Coach's install, which a confirm answers: never, even with KIFF's yes")
+        try expect(!HoldAllow.allowable(try held(#"{"outcome":"per_action_exceeded"}"#, extra: #","allowable":true,"kind":"card_unit""#)),
+                   "a Card unit request isn't a held call: never, even with KIFF's yes")
     },
     Test("the button waits for the service to say it's live: holds.allow in the account's capabilities") {
         func me(_ capabilities: String) throws -> Me {
