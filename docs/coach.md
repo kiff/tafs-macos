@@ -757,6 +757,31 @@ phone's, and a card that waits on it says to approve there.
 4. **What came of it is reported** (`POST …/approval/{ask}`, `confirmed` or `failed` with why), signed as a KIFF
    request by the device key over the exact bytes sent, with a fresh planque read proof; the thread is followed.
 
+### tafs cloud's built Cards (`built_cards`)
+
+tafs cloud may build the Cards from what the owner agreed and ask for them as one KIFF draft request in place of the
+`cards` step (kiff/tafs docs/secure-connection.md, 3.2 step 4). This Mac signs it as the iPhone and Android do; KIFF takes
+`POST /v1/me/agent-drafts` from a passkey session's assertion as an approval by its body.
+
+1. **Approve says it can** (`can: ["built_cards"]`, `SetupApproval.canSign`) only where the card drew Coach's draft at the
+   version shown, over a grant read here, with the security key at hand, and **never over a grant on the owner's own
+   Chrome** (`request.browser.driver == "extension"`). tafs cloud never asks a step a device didn't say it can sign, and
+   an ask for one this tap didn't say is never signed (`stepWasOffered`).
+2. **The ask is read strictly** from tafs cloud's own bytes (`Decision.Ask.Built.read`): only the ask's known keys, scheme
+   `kiff.request.v1`, an empty message, a request of exactly `id` (`draft`), `method`, `path` and `body`, no key written
+   twice, a body naming its agent. Only `POST /v1/me/agent-drafts` is signed, and it goes to KIFF's own API.
+3. **Shown = signed.** The body is written as this Mac's own canonical JSON (RFC 8785), KIFF previews exactly those bytes
+   with this Mac's session (`POST /v1/me/agent-drafts/preview`), and `SignCheck.draft` holds them to it: a draft's keys
+   only, the card's own draft's agent at the top and as every Card's `subject`, KIFF's digests, every Card worded, then
+   KIFF's `card_title`. tafs cloud's relayed preview is never read. `SignCheck` gives the shared refusal names
+   (`canonical`, `preview`, `keys`, `agent`, `digest`, `unworded`) and reads kiff/tafs `vectors/sign-check.json` once the
+   pin carries it.
+4. **KIFF's words on a sheet of their own** (`BuiltCardsSheet`): its title and each Card's lines, Cancel and Approve.
+   Only that Approve asks the security key, in its own PIN sheet, over `kiff.request.v1` and exactly those bytes
+   (`KeyAct.submitBuiltCards`), sent to KIFF with the assertion alone.
+5. **The report** names KIFF's new draft (`confirmed` with `draft`), or `failed` only once something was signed. A refusal
+   before signing, Cancel, or a key that didn't sign only says why on the card: nothing is reported.
+
 ## Not yet
 
 Approving a connection or a Card (the phone's: see above), giving Coach's tools, and Coach mode over a
