@@ -145,6 +145,36 @@ enum Thread {
         /// How many rules a rules `notice` carries (`rules`, tafs cloud's, never drawn): nil when it carries none, or none
         /// that reads as a list. Its Agree stands only when its text has a row for each (`Page.mayAgree`).
         var ruleCount: Int?
+        /// A rules `notice`'s rows, KIFF's own (the seat, docs/coach.md "The rules the owner agreed"): each Card its rules
+        /// make, as KIFF's preview words it (`cards[].lines`), under `card_title`. Coach's `text` is the lead-in only. Nil
+        /// when KIFF couldn't word them (`lines_error`), sent none, or left a Card without a line: then no Agree under it.
+        var noticeRows: [RuleRows]?
+        var cardTitle: String?
+        /// KIFF's rows under one of the notice's rules: the rule's heading (`rules[i].title`, nil for the Cards under no
+        /// rule) and KIFF's lines for the Cards under it, in KIFF's order. As the iPhone's `RuleRows` and Android's.
+        struct RuleRows: Equatable {
+            let title: String?
+            let lines: [String]
+        }
+        /// On a `confirm` that asks for an Agree, tafs cloud's verdict on whether it takes that Agree (`agreeable`): a lock
+        /// of its own over this Mac's (`Page.mayAgree`). Agree only where it's `true`: false, a value that isn't a Boolean,
+        /// or none at all offers no Agree, as on the iPhone and Android.
+        var agreeable: Bool?
+
+        /// Served words as this Mac draws them: direction marks and every character that draws nothing (`DoorCase.hidden`)
+        /// out, a control a space, trimmed; nil when nothing is left. As the iPhone's `TafsCloud.Handling.shown`.
+        static func served(_ text: String?) -> String? {
+            guard let text else { return nil }
+            var kept = String.UnicodeScalarView()
+            for scalar in CallNames.visible(text).unicodeScalars where !DoorCase.hidden(scalar.value) { kept.append(scalar) }
+            let shown = String(kept).trimmingCharacters(in: .whitespacesAndNewlines)
+            return shown.isEmpty ? nil : shown
+        }
+        /// Whether tafs cloud served KIFF's rows at all (`cards` or `lines_error`): until it does, today's check stands.
+        var servesRows = false
+        /// The digest of those rows (`rows_digest`), which an Agree names so tafs cloud checks the rows agreed to are the
+        /// ones it rebuilds. Nil: no Agree over KIFF's rows.
+        var rowsDigest: String?
         /// What changed, in the owner's language (`taf.note`), on an improvement.
         var tafNote: String?
         /// What came of a hand-over, once tafs cloud answered it.
@@ -550,7 +580,17 @@ enum Thread {
         /// A card item is `{key, session, answer?, component: {…}}`: what the agent showed is
         /// under `component`, what tafs cloud keeps about it beside it.
         enum CardKeys: String, CodingKey { case key, session, answer, component, at }
-        enum ComponentKeys: String, CodingKey { case id, type, title, text, options, waits, steps, line, tone, taf, tools, connection, service, note, yes, no, questions, wider, grant, draft, signs, agrees, rules, version, trigger, expires, route, words, tafID = "taf_id", draftID = "draft_id" }
+        enum ComponentKeys: String, CodingKey { case id, type, title, text, options, waits, steps, line, tone, taf, tools, connection, service, note, yes, no, questions, wider, grant, draft, signs, agrees, rules, version, trigger, expires, route, words, cards, tafID = "taf_id", draftID = "draft_id",
+                                                      cardTitle = "card_title", linesError = "lines_error", rowsDigest = "rows_digest", agreeable }
+        private struct NoticeCard: Decodable { var lines: [String]?; var rule: Int? }
+        /// A rule read only for its heading: one that doesn't read, or has none, is a rule with no heading.
+        private struct RuleHeading: Decodable {
+            var title: String?
+            init(from decoder: Decoder) throws {
+                struct Shape: Decodable { var title: String? }
+                title = (try? Shape(from: decoder))?.title
+            }
+        }
         enum PlanKeys: String, CodingKey { case label, status }
         enum TafKeys: String, CodingKey { case name, agent, improves, note }
         enum OutcomeKeys: String, CodingKey { case tafID = "taf_id", version, failed, planNeeded = "plan_needed" }
@@ -691,8 +731,34 @@ enum Thread {
                     made.note = text(.note)
                     made.yes = text(.yes)
                     made.agrees = text(.agrees)
+                    made.agreeable = (try? shown.decodeIfPresent(Bool.self, forKey: .agreeable)) ?? nil
                     // Only the count is read: a rule's content is tafs cloud's, and what the person reads is the text.
                     made.ruleCount = (try? shown.decode([JSONValue].self, forKey: .rules))?.count
+                    if made.type == "notice" {
+                        made.cardTitle = text(.cardTitle)
+                        made.servesRows = shown.contains(.cards) || shown.contains(.linesError)
+                        made.rowsDigest = text(.rowsDigest)
+                        // Rows stand only over a rules list (tafs cloud serves them only over one), with their digest, and
+                        // with no `lines_error` of any kind (an empty or non-text one holds them back too), as on the iPhone.
+                        let linesErrorSent = shown.contains(.linesError) && (try? shown.decodeNil(forKey: .linesError)) != true
+                        if !linesErrorSent, made.rowsDigest != nil, made.ruleCount != nil, let cards = try? shown.decode([NoticeCard].self, forKey: .cards), !cards.isEmpty {
+                            // KIFF's lines as served words are drawn (`Card.served`): a line left with nothing is dropped; a
+                            // Card with none holds Agree back.
+                            func shownLines(_ card: NoticeCard) -> [String] { (card.lines ?? []).compactMap(Card.served) }
+                            if !cards.contains(where: { shownLines($0).isEmpty }) {
+                                // Under each rule's heading, in the rules' order; then the Cards under no rule (or a rule the
+                                // notice lacks), with no heading. Every Card served is drawn once.
+                                let titles = ((try? shown.decode([RuleHeading].self, forKey: .rules)) ?? []).map { Card.served($0.title) }
+                                var groups = titles.indices.compactMap { i -> Card.RuleRows? in
+                                    let under = cards.filter { $0.rule == i }.flatMap(shownLines)
+                                    return under.isEmpty ? nil : Card.RuleRows(title: titles[i], lines: under)
+                                }
+                                let loose = cards.filter { $0.rule.map { !titles.indices.contains($0) } ?? true }.flatMap(shownLines)
+                                if !loose.isEmpty { groups.append(Card.RuleRows(title: nil, lines: loose)) }
+                                made.noticeRows = groups
+                            }
+                        }
+                    }
                     made.no = text(.no)
                     if let taf = try? shown.nestedContainer(keyedBy: TafKeys.self, forKey: .taf) {
                         func named(_ key: TafKeys) -> String? { ((try? taf.decodeIfPresent(String.self, forKey: key)) ?? nil).flatMap { $0.isEmpty ? nil : $0 } }
@@ -928,23 +994,46 @@ enum Thread {
         /// line breaks) as it has rules, and at least one (`rules: []`, a taf with no tools, needs one row). A notice with fewer rows than rules didn't show them all,
         /// so nothing is agreed blind. An older one with words never stands in for a newer one.
         func mayAgree(_ card: Card) -> Bool {
-            guard let notice = card.agrees else { return false }
+            guard let newest = agreedNotice(card) else { return false }
+            // The rows agreed to are KIFF's once tafs cloud serves them: Agree only when KIFF worded every Card, and named them.
+            let drawn: Bool
+            if newest.servesRows {
+                drawn = newest.noticeRows != nil && newest.rowsDigest != nil
+            } else {
+                // A notice served as before keeps today's check: a row of its text for each rule. Rows split on "\n" as tafs
+                // cloud splits them, by the scalar, so a "\r\n" splits too and its "\r" is trimmed with the row's space.
+                guard let text = newest.text, let rules = newest.ruleCount else { return false }
+                // A row that draws nothing (`HeldCall.showsNothing`) isn't a row, so it never counts toward the rules.
+                let rows = text.components(separatedBy: "\n").filter { !HeldCall.showsNothing($0) }
+                // A taf with no tools sends `rules: []`: one row that reads is enough, as tafs cloud allows it.
+                drawn = rows.count >= max(rules, 1)
+            }
+            // tafs cloud's own verdict on this confirm (`agreeable`), as the iPhone's and Android's: Agree only where it says
+            // yes; a no, a value that isn't a Boolean, or none at all offers none.
+            return drawn && card.agreeable == true
+        }
+
+        /// The digest of KIFF's rows an Agree on this card agrees to (`rows_digest`), sent with the Agree: nil where the
+        /// notice above it isn't served with KIFF's rows, so the Agree goes as before.
+        func agreedRowsDigest(_ card: Card) -> String? {
+            guard let notice = agreedNotice(card), notice.servesRows, notice.noticeRows != nil else { return nil }
+            return notice.rowsDigest
+        }
+
+        /// The notice a card's Agree stands under: the newest `notice` named by `agrees` above this showing of the card.
+        private func agreedNotice(_ card: Card) -> Card? {
+            guard let notice = card.agrees else { return nil }
             // This showing of the card: a card shown again keeps its key, so it's found as itself (its time and answer
             // included), the last such in the chat, never an earlier showing with the same key.
             guard let mine = items.lastIndex(where: { if case .card(let shown, _) = $0 { return shown == card } else { return false } }) else {
-                return false // the card isn't in this chat
+                return nil // the card isn't in this chat
             }
             var newest: Card?
             for item in items[..<mine] {
                 guard case .card(let shown, _) = item, shown.id == notice, shown.type == "notice" else { continue }
                 newest = shown
             }
-            guard let newest, let text = newest.text, let rules = newest.ruleCount else { return false }
-            // Rows split on "\n" as tafs cloud splits them: by the scalar, so a "\r\n" (one Character in Swift) splits too,
-            // and its "\r" is trimmed with the rest of the row's space.
-            let rows = text.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-            // A taf with no tools sends `rules: []`: one row that reads is enough, as tafs cloud allows it.
-            return rows.count >= max(rules, 1)
+            return newest
         }
 
         /// The options to draw on a card: an Agree (value `agree`) only where `mayAgree` holds, whether or not the card
@@ -1037,13 +1126,20 @@ extension CloudClient {
 
     /// Answers a card that waits with one of its own options, as data. The run that waited
     /// goes on. Only a choice is answered this way: never a card whose answer is a signature.
-    func answer(_ card: Thread.Card, with option: Thread.Card.Option, in taf: String) async throws {
+    /// An Agree over KIFF's rows names them (`rowsDigest`, `rows_digest`) and carries this device's fresh signed read of
+    /// its planque grants (`proof`, `Planque-Device-Signature`), from which tafs cloud rebuilds the rows (docs/coach.md,
+    /// the rows); without it, such an Agree is `rows_none`. No other answer carries either.
+    func answer(_ card: Thread.Card, with option: Thread.Card.Option, in taf: String, rowsDigest: String? = nil,
+                proof: String? = nil) async throws {
         guard card.isChoice, !card.grants, card.options.contains(option) else {
             throw CloudRefusal(status: 0, body: Data(#"{"error":"not_this_cards_answer"}"#.utf8))
         }
+        let agree = option.value == "agree"
         var fields = ["answer": option.value]
         if let session = card.session { fields["session"] = session }
-        _ = try await post("/v1/tafs/\(Self.escaped(taf))/components/\(Self.escaped(card.id))/answer", fields)
+        if agree, let rowsDigest { fields["rows_digest"] = rowsDigest }
+        let headers = agree ? proof.map { ["Planque-Device-Signature": $0] } ?? [:] : [:]
+        _ = try await post("/v1/tafs/\(Self.escaped(taf))/components/\(Self.escaped(card.id))/answer", body: fields, headers: headers)
     }
 
     /// Says no to a card whose answer would be a signature: `declined` for an approval, `not now`
