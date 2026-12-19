@@ -676,8 +676,8 @@ final class NeedsYouModel: ObservableObject {
     /// the card of a held install either: it's installed from its taf's card, and the version going live answers it
     /// (`installed`, from `answerCoachInstall`).
     func offersApproveOnce(_ call: HeldCall, installed: Bool = false) -> Bool {
-        call.canApproveOnce && call.accountingVersion != nil && answerWithKey != nil && !call.fillsInChrome && !call.purchaseUnreadable
-            && !call.partlyRead && (!call.isInstall || installed)
+        call.approvableOnce && call.accountingVersion != nil && answerWithKey != nil && !call.fillsInChrome && !call.purchaseUnreadable
+            && (!call.isInstall || installed)
     }
 
     /// Whether this card offers Extra room, as the iPad's: over a total approving once can't pass, for someone who
@@ -1044,7 +1044,7 @@ struct NeedsYouView: View {
             Text(verbatim: call.summary).font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
             // Why KIFF held it, on the amber pill: KIFF's words, else its outcome in the shared words (`reasonLine`).
-            if let reason = call.reasonLine(words) {
+            if let reason = call.reasonCard(words) {
                 Text(verbatim: reason).font(.system(size: 12, weight: .medium)).foregroundColor(Theme.amberText)
                     .padding(.horizontal, 10).padding(.vertical, 5)
                     .background(Capsule().fill(Theme.amber.opacity(0.14)))
@@ -1093,7 +1093,7 @@ struct NeedsYouView: View {
                 }
             }
         }
-        if let reason = p.words.reason ?? call.reasonLine(words) {
+        if let reason = p.words.reason ?? call.reasonCard(words) {
             Text(verbatim: reason).font(.system(size: 12, weight: .medium)).foregroundColor(Theme.amberText)
                 .padding(.horizontal, 10).padding(.vertical, 5)
                 .background(Capsule().fill(Theme.amber.opacity(0.14)))
