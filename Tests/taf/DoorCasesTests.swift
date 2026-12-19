@@ -31,6 +31,11 @@ private func caseRow(_ file: String) throws -> DoorCaseRow {
 }
 
 let tafDoorCasesTests: [Test] = [
+    Test("a line from outside of only B2i's blank characters is none; inside words they stay") {
+        try expectEqual(DoorCase.line("\u{3164}"), nil)
+        try expectEqual(DoorCase.line(" \u{FFA0} "), nil)
+        try expectEqual(DoorCase.line("Ana \u{2764}\u{FE0F}"), "Ana \u{2764}\u{FE0F}")
+    },
     Test("a row says what it can no longer show in tafs cloud's own sentence: a knock gone (Close only), messages cut, a reply unsaved") {
         let gone = try caseRow("door-case-knock-gone.json")
         try expectEqual(gone.notes, [try gone.knockGoneLine.unwrap("the knock's line")])

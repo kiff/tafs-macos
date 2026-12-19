@@ -24,6 +24,13 @@ private func cloud(_ answers: [(Int, String)]) -> (CloudClient, CannedTransport)
 }
 
 let coachThreadTests: [Test] = [
+    Test("a rules notice's Card line or rule title of only B2i's blank characters is no row and no heading; inside words they stay") {
+        try expectEqual(Thread.Card.served("\u{3164}"), nil)
+        try expectEqual(Thread.Card.served(" \u{2800} "), nil)
+        try expectEqual(Thread.Card.served("\u{115F}\u{1160}"), nil)
+        try expectEqual(Thread.Card.served("Refunds up to 50 EUR"), "Refunds up to 50 EUR")
+        try expectEqual(Thread.Card.served("Hi \u{2764}\u{FE0F}"), "Hi \u{2764}\u{FE0F}")
+    },
     Test("a taf's run at work and what the person wrote while it worked are read as tafs cloud keeps them; a broken part is none") {
         let json = #"""
         {"working":{"session":"s1","run":"run-7"},"items":[],

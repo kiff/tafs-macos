@@ -593,6 +593,12 @@ let approvalsHeldTests: [Test] = [
         // they're drawn as sent. B1g: U+2028 and U+2029 are a break on the card and a space on one line.
         for none in ["\u{200B}", "\u{2060}\u{FEFF}", " \u{200B}\u{200E}\u{0007} ", "\u{00AD}", "\u{180E}\u{200D}", "\u{2064}\u{206A}\u{206F}", "\u{E0001}\u{E007F}"] { try expect(HeldCall.showsNothing(none), "no words: \(none.unicodeScalars.map { String($0.value, radix: 16) })") }
         try expect(!HeldCall.showsNothing("Over\u{200B}the limit"), "a zero-width space inside words")
+        // B2i: tafs cloud's other blank characters are no words alone, and stay as sent inside real words.
+        for blank in ["\u{3164}", "\u{115F}\u{1160}", " \u{FFA0} ", "\u{2800}", "\u{034F}", "\u{FE0F}", "\u{1D173}\u{1BCA0}"] {
+            try expect(HeldCall.showsNothing(blank), "B2i: \(blank.unicodeScalars.map { String($0.value, radix: 16) })")
+        }
+        try expect(!HeldCall.showsNothing("\u{2764}\u{FE0F}"), "an emoji with its variation selector shows")
+        try expectEqual(CallNames.shownText(" \u{2764}\u{FE0F} "), "\u{2764}\u{FE0F}")
         // Beyond the reason: every "no words" check reads words as drawn (`CallNames.shownText`), so invisible-only words are none.
         try expectEqual(CallNames.shownText("\u{200B}\u{FEFF} \u{2060}"), "")
         try expectEqual(CallNames.shownText(" Ana\u{200B}Lopez "), "Ana\u{200B}Lopez")
