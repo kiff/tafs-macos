@@ -11,11 +11,14 @@ struct Reconnect: Decodable, Equatable, Identifiable {
     let vendor: String
     /// The Connect apps entry its sign-in starts from; nil when tafs cloud names none.
     let entry: String?
+    /// This taf's own signed-out connection, the one Sign in again starts; nil when tafs cloud names none, and then no Sign
+    /// in again is started (`SignInAgain.opens`).
+    let grant: String?
     let title: String
     let line: String
     let signIn: String
 
-    enum CodingKeys: String, CodingKey { case kind, id, taf, vendor, entry, words }
+    enum CodingKeys: String, CodingKey { case kind, id, taf, vendor, entry, grant, words }
     enum TafKeys: String, CodingKey { case id, name }
     enum WordKeys: String, CodingKey { case title, line, signIn = "sign_in" }
 
@@ -31,6 +34,8 @@ struct Reconnect: Decodable, Equatable, Identifiable {
         vendor = try Self.text(c, .vendor)
         let raw = (try? c.decodeIfPresent(String.self, forKey: .entry)) ?? nil
         entry = raw.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+        let named = (try? c.decodeIfPresent(String.self, forKey: .grant)) ?? nil
+        grant = named.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
         let w = try c.nestedContainer(keyedBy: WordKeys.self, forKey: .words)
         title = try Self.text(w, .title)
         line = try Self.text(w, .line)
