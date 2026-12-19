@@ -81,8 +81,34 @@ struct HeldCall: Decodable, Identifiable, Equatable {
     /// reason is about (`reasonOutcome`), in the shared words (`card.outcome.*`), "Outside the Card" when none is named.
     /// Never KIFF's machine reason, and never the app's own figures worded.
     func reasonLine(_ words: Words) -> String? {
-        reasonText ?? Self.outcomeLine(reasonOutcome, words)
+        reasonText.map(Self.oneLine) ?? Self.outcomeLine(reasonOutcome, words)
     }
+
+    /// Why it is held on its card: KIFF's words with their line breaks kept (`reasonText` as drawn, `asDrawn`), else the
+    /// outcome's shared words, as `reasonLine` (table B's `reason_lines`, kiff/tafs vectors/held-shown.json).
+    func reasonCard(_ words: Words) -> String? {
+        reasonText.map(Self.asDrawn) ?? Self.outcomeLine(reasonOutcome, words)
+    }
+
+    /// KIFF's words on one line, as lists draw them: direction marks dropped, every control (a line break too) a space,
+    /// runs of spaces one, trimmed (table B's `reason`).
+    static func oneLine(_ text: String) -> String {
+        CallNames.visible(text).split(whereSeparator: { $0 == " " }).joined(separator: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// KIFF's words as the card draws them: direction marks dropped, line breaks kept, any other control a space.
+    static func asDrawn(_ text: String) -> String {
+        var kept = String.UnicodeScalarView()
+        for scalar in Words.withoutDirection(text).unicodeScalars {
+            kept.append(scalar == "\n" || scalar.properties.generalCategory != .control ? scalar : " ")
+        }
+        return String(kept).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Whether KIFF's side lets it be approved once, before what this device can sign: KIFF says it can
+    /// (`can_approve_once`), and everything KIFF sent read, its reason too (table B's `approve_once`).
+    var approvableOnce: Bool { canApproveOnce && !partlyRead }
 
     /// The breach the reason is about, as the iPad's `KIFFMapping.reasonBreach` and Windows': a hold that can't be approved
     /// once is over a total, so its first breach that isn't one action's; else its first.

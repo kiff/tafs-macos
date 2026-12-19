@@ -559,4 +559,29 @@ let approvalsHeldTests: [Test] = [
         for (browser, _) in cases { read.append(try await fills(browser)) }
         try expectEqual(read, cases.map(\.1))
     }),
+    Test("every row of the shared held-shown table draws as it says: KIFF's words on one line and on the card, else the outcome, and Approve once only as KIFF allows, as every app") {
+        let table = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: ".shared/vectors/held-shown.json"))) as? [String: Any]
+        let rows = table?["rows"] as? [[String: Any]] ?? []
+        try expect(rows.count >= 13, "the table holds every row")
+        let words = try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))
+        for row in rows {
+            let id = row["id"] as? String ?? ""
+            let hold = try JSONSerialization.data(withJSONObject: row["hold"] as? [String: Any] ?? [:])
+            let call = try AccountClient.decoder.decode(HeldCall.self, from: hold)
+            let expect_ = row["expect"] as? [String: Any] ?? [:]
+            if let reason = expect_["reason"] as? String {
+                try expect(call.reasonLine(words) == reason, "\(id): one line \(call.reasonLine(words) ?? "nil")")
+                try expect(HeldRow(call, tafs: []).reason == reason, "\(id): the list row")
+            }
+            let lines = expect_["reason_lines"] as? String ?? expect_["reason"] as? String
+            if let lines { try expect(call.reasonCard(words) == lines, "\(id): the card \(call.reasonCard(words) ?? "nil")") }
+            if let outcome = expect_["outcome"] as? String {
+                // No words of KIFF's to draw: the outcome's shared words, "Outside the Card" for none.
+                try expect(call.reasonText == nil, "\(id): no reason of KIFF's read")
+                try expect((call.reasonOutcome ?? "") == outcome, "\(id): outcome \(call.reasonOutcome ?? "")")
+                try expect(call.reasonLine(words) == HeldCall.outcomeLine(outcome.isEmpty ? nil : outcome, words), "\(id): drawn in the shared words")
+            }
+            try expect(call.approvableOnce == (expect_["approve_once"] as? Bool ?? false), "\(id): approve once")
+        }
+    },
 ]
