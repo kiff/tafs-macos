@@ -25,12 +25,14 @@ enum Asks {
     /// The service a route is at, and so the host its url names.
     enum Service: Equatable {
         /// KIFF's gateway is Coach's tools step's own host: its batch is the one askable route there.
-        case kiff, tafs, gateway
+        /// planque is a Coach connection's approve's own host: its grant approve is the one askable route there.
+        case kiff, tafs, gateway, planque
         var host: String {
             switch self {
             case .kiff: return "api.kiff.dev"
             case .tafs: return "cloud.tafs.kiff.dev"
             case .gateway: return "mcp.kiff.dev"
+            case .planque: return "planque.kiff.dev"
             }
         }
     }
@@ -53,7 +55,14 @@ enum Asks {
         Route(service: .kiff, method: "POST", path: approveOnce),
         // Coach's tools step (KIFF's `BatchAskable`): only the control server's tools, each `control: true` (`batchAskable`).
         Route(service: .gateway, method: "POST", path: toolsBatch),
+        // A Coach connection's approve, on planque (`planqueGrantApprove`), with its approve body: hashes only, as KIFF takes it.
+        Route(service: .planque, method: "POST", path: planqueGrantApprove),
     ]
+
+    /// A Coach connection's approve, at planque: the phone reads the grant itself, from its own read of planque, and signs
+    /// planque's digest from that read. The ask carries the approve body this Mac showed (hashes only), and the phone signs
+    /// only when its own read builds the same.
+    static let planqueGrantApprove = "/v1/accounts/{tenant}/grants/{id}/approve"
 
     /// Coach's tools step, on KIFF's gateway: the batch a first start sends with Coach's draft.
     static let toolsBatch = "/v1/connections/batch"
@@ -78,6 +87,23 @@ enum Asks {
 
     /// Askable routes whose ask carries no body: KIFF refuses one that does.
     static let noBody: [Route] = [Route(service: .kiff, method: "POST", path: approveOnce)]
+
+    /// Whether `body` is a grant approve's body KIFF takes as an ask (`GrantApproveAskable`): one JSON object, no key twice,
+    /// with exactly `digest` (64 lower-case hex) and, for a grant with a profile, `kiff_profile` with exactly `profile_sha256`
+    /// (64 lower-case hex). Hashes only, and never KIFF's words for the profile: those are in the phone's own language, so
+    /// the phone reads them, checks the profile's digest, and signs them itself.
+    static func grantApproveAskable(_ body: Data) -> Bool {
+        guard case .object(let fields)? = HeldArguments.parse(body, keysOnce: true), case .text(let digest)? = fields["digest"],
+              isHex64(digest), fields.keys.allSatisfy({ $0 == "digest" || $0 == "kiff_profile" }) else { return false }
+        guard let profile = fields["kiff_profile"] else { return true }
+        guard case .object(let p) = profile, p.count == 1, case .text(let ps)? = p["profile_sha256"], isHex64(ps) else { return false }
+        return true
+    }
+
+    /// A SHA-256 as KIFF takes one in an ask: 64 lower-case hex digits.
+    static func isHex64(_ s: String) -> Bool {
+        s.utf8.count == 64 && s.utf8.allSatisfy { ($0 >= 0x30 && $0 <= 0x39) || ($0 >= 0x61 && $0 <= 0x66) }
+    }
 
     /// KIFF's `asks.NeverAskable`: routes no ask names, whatever `askableRoutes` says.
     static let neverAskable: [Route] = [
@@ -180,7 +206,8 @@ struct Ask: Equatable {
         guard let service = Asks.askable(method: method, path: path), body.count <= Asks.maxBody,
               let text = String(data: body, encoding: .utf8),
               body.isEmpty || !Asks.noBody.contains(where: { $0.method == method && Asks.matches($0.path, path) }),
-              service != .gateway || Asks.batchAskable(body)
+              service != .gateway || Asks.batchAskable(body),
+              service != .planque || Asks.grantApproveAskable(body)
         else { return nil }
         let wire = "{\"method\":" + Asks.quoted(method) + ",\"url\":" + Asks.quoted("https://\(service.host)\(path)")
             + ",\"body\":" + Asks.quoted(text) + "}"
@@ -191,6 +218,24 @@ struct Ask: Equatable {
     /// The ask for a held call's Approve once, by the hold's id: nil for an id the phone wouldn't read.
     static func approveOnce(heldID: String) -> Ask? {
         of(method: "POST", path: Asks.approveOnce.replacingOccurrences(of: "{id}", with: heldID), body: Data())
+    }
+
+    /// A grant's profile, as a computer's ask names it: the profile's own hash alone. KIFF's words for it are the phone's to
+    /// read in its own language and sign.
+    struct GrantProfile: Equatable {
+        let profileSHA256: String
+    }
+
+    /// The ask for a Coach connection's approve at planque, by the grant's id, on this session's own account (`tenant`), with
+    /// the approve body this Mac showed: the grant's digest and, for a grant with a profile, its hashes. Keys in JCS order.
+    /// nil for an id the phone wouldn't read, another account's grant, or a hash that isn't one, which KIFF refuses too.
+    static func planqueGrant(_ grant: String, tenant grantTenant: String, ownTenant: String, digest: String,
+                             profile: GrantProfile? = nil) -> Ask? {
+        guard !ownTenant.isEmpty, grantTenant == ownTenant, Asks.isID(grantTenant), Asks.isID(grant) else { return nil }
+        let path = Asks.planqueGrantApprove.replacingOccurrences(of: "{tenant}", with: grantTenant).replacingOccurrences(of: "{id}", with: grant)
+        var body = "{\"digest\":" + Asks.quoted(digest)
+        if let profile { body += ",\"kiff_profile\":{\"profile_sha256\":" + Asks.quoted(profile.profileSHA256) + "}" }
+        return of(method: "POST", path: path, body: Data((body + "}").utf8))
     }
 
     /// The ask for Coach's tools step, on a Mac that can't approve: the first start's batch, as tafs cloud wrote it. The phone
@@ -227,6 +272,9 @@ enum AskStatus: Equatable {
     case ended
     /// This computer cancelled it (`AsksClient.cancel`): nothing was sent, and it counts as a miss.
     case cancelled
+    /// The phone closed it because what it would approve changed while it waited (a planque grant's request): nothing was
+    /// signed, and asking again shows the phone the new one. Not a miss.
+    case stale
     /// A word this app doesn't know: shown as not known, never as done, and still waited on until the ask's end.
     case notKnown
 
@@ -238,6 +286,7 @@ enum AskStatus: Equatable {
         case "expired": self = .expired
         case "ended": self = .ended
         case "cancelled": self = .cancelled
+        case "stale": self = .stale
         default: self = .notKnown
         }
     }
@@ -333,6 +382,9 @@ enum AskRefused: Equatable {
     case unavailable
     /// `403 no_phone_to_ask`: no phone approved this computer's pairing, or it was removed.
     case noPhoneToAsk
+    /// `429 asks_stale`: five of this computer's asks closed as changed within an hour; it asks again once the first is an
+    /// hour old.
+    case staleCapped
     /// Anything else.
     case other
 
@@ -344,6 +396,7 @@ enum AskRefused: Equatable {
         case (403, "view_only"): self = .viewOnly
         case (403, "no_phone_to_ask"): self = .noPhoneToAsk
         case (400, "not_askable"): self = .notAskable
+        case (429, "asks_stale"): self = .staleCapped
         case (503, _): self = .unavailable
         default: self = .other
         }

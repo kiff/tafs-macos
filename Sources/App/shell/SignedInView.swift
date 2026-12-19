@@ -378,7 +378,10 @@ struct SignedInView: View {
                   openUsage: { panel.close(); selection = .usage }, mayUseCoach: mayUseCoach, start: coachStart, askPhone: coachAskPhone,
                   cancelAskPhone: { [coach, account] in await coach.cancelStartAsk(account: account) },
                   askPhoneTools: coachAskPhoneTools,
-                  cancelAskPhoneTools: { [coach, account] in await coach.cancelToolsAsk(account: account) }, close: closeCoach,
+                  cancelAskPhoneTools: { [coach, account] in await coach.cancelToolsAsk(account: account) },
+                  askPhoneGrant: coachAskPhoneGrant,
+                  cancelAskPhoneGrant: { [coach, account] card in await coach.cancelGrantAsk(card, account: account) },
+                  askTenant: account.session.tenant, close: closeCoach,
                   timeZone: accountModel.me?.timeZone, fullScreen: $panel.full, tafs: overview.tafs,
                   managesTaf: { id in overview.tafs.first { $0.tafID == id }.map { Access.manages(access[$0.id]) } ?? false },
                   openTafSetup: { id in
@@ -577,6 +580,13 @@ struct SignedInView: View {
     private var coachAskPhoneTools: (() async -> Void)? {
         guard route == .phoneOrPasskey, accountModel.me?.asksPhone == true, account.sign != nil else { return nil }
         return { [coach, account] in await coach.askPhoneForTools(account: account) }
+    }
+
+    /// Asks the phone for a Coach connection's approve (3.1), on the phone's route, for a session that asks its phone and
+    /// signs with its device key, as the tools step's ask. Nil: the card says where to approve.
+    private var coachAskPhoneGrant: ((Thread.Card) async -> Void)? {
+        guard route == .phoneOrPasskey, accountModel.me?.asksPhone == true, account.sign != nil else { return nil }
+        return { [coach, account] card in await coach.askPhoneForGrant(card, account: account) }
     }
 
     /// tafs cloud's start is Coach talking first, and this Mac's session may send it (`CoachStart.mayTalkFirst`).

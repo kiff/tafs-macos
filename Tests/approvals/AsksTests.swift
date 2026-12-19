@@ -185,6 +185,44 @@ let approvalsAsksTests: [Test] = [
         }
         try expect(Asks.askable(method: "POST", path: "/v1/me/card-exceptions/h_1/approve-once") == .kiff, "approve-once is KIFF's")
     },
+    Test("a Coach connection's approve is asked at planque with the approve body shown: hashes only, this account's own grant") {
+        let d = String(repeating: "a", count: 64), h = String(repeating: "b", count: 64), w = String(repeating: "c", count: 64)
+        try expectEqual(try wire(Ask.planqueGrant("grt_AbCdEfGhIjKlMn-_", tenant: "t1", ownTenant: "t1", digest: d)),
+                        ["method": "POST", "url": "https://planque.kiff.dev/v1/accounts/t1/grants/grt_AbCdEfGhIjKlMn-_/approve",
+                         "body": #"{"digest":"\#(d)"}"#])
+        // With a profile: the profile's own hash alone. KIFF's words for it are the phone's, in its own language.
+        try expectEqual(try wire(Ask.planqueGrant("g_1", tenant: "t1", ownTenant: "t1", digest: d,
+                                                  profile: Ask.GrantProfile(profileSHA256: h)))["body"],
+                        #"{"digest":"\#(d)","kiff_profile":{"profile_sha256":"\#(h)"}}"#)
+        try expect(Ask.of(method: "POST", path: "/v1/accounts/t1/grants/g_1/approve",
+                          body: Data(#"{"digest":"\#(d)","kiff_profile":{"profile_sha256":"\#(h)"}}"#.utf8)) != nil, "KIFF's shape is taken")
+        try expect(Asks.askable(method: "POST", path: "/v1/accounts/t1/grants/g_1/approve") == .planque, "the approve is planque's")
+        // Another account's grant, or no account of its own: never asked (KIFF refuses it too).
+        try expect(Ask.planqueGrant("g_1", tenant: "t2", ownTenant: "t1", digest: d) == nil, "another account")
+        try expect(Ask.planqueGrant("g_1", tenant: "", ownTenant: "", digest: d) == nil, "no account")
+        for id in ["", "..", "a/b", "g 1", String(repeating: "a", count: 129)] {
+            try expect(Ask.planqueGrant(id, tenant: "t1", ownTenant: "t1", digest: d) == nil, "the id \(id)")
+        }
+        // Only hashes, as KIFF's `GrantApproveAskable`: a digest that isn't 64 lower-case hex, no body, another field, a key
+        // twice, KIFF's words or their language in the profile, are never asked.
+        let path = "/v1/accounts/t1/grants/g_1/approve"
+        for body in ["", "{}", #"{"digest":"\#(d.uppercased())"}"#, #"{"digest":"\#(d.dropLast())"}"#,
+                     #"{"digest":"\#(d)","text":"Approve all"}"#, #"{"digest":"\#(d)","digest":"\#(h)"}"#,
+                     #"{"digest":"\#(d)","kiff_profile":{}}"#,
+                     #"{"digest":"\#(d)","kiff_profile":{"profile_sha256":"\#(h)","words_sha256":"\#(w)"}}"#,
+                     #"{"digest":"\#(d)","kiff_profile":{"profile_sha256":"\#(h)","words_lang":"fr"}}"#,
+                     #"{"digest":"\#(d)","kiff_profile":{"profile_sha256":"\#(h.uppercased())"}}"#] {
+            try expect(Ask.of(method: "POST", path: path, body: Data(body.utf8)) == nil, "the body \(body)")
+        }
+        try expect(Ask.planqueGrant("g_1", tenant: "t1", ownTenant: "t1", digest: "nothex") == nil, "a digest that isn't one")
+        // Nothing else of planque's is askable: the sites' approve, a sign-in, a removal, a read.
+        for (method, p) in [("POST", "/v1/accounts/t1/grants/g_1/sites/approve"), ("POST", "/v1/accounts/t1/grants/g_1/sign-in"),
+                            ("DELETE", "/v1/accounts/t1/grants/g_1"), ("GET", "/v1/accounts/t1/grants")] {
+            try expect(Ask.of(method: method, path: p, body: Data(#"{"digest":"\#(d)"}"#.utf8)) == nil, "\(method) \(p) was asked")
+        }
+        // Five stale asks in an hour: KIFF's 429 is read as its own refusal.
+        try expectEqual(AskRefused(status: 429, body: Data(#"{"error":"asks_stale"}"#.utf8)), .staleCapped)
+    },
     Test("only a phone session with a tenant and a device key asks; KIFF's phone reads as view for everything else") {
         try expect(Asks.mayAsk(approvalMode: "phone", tenant: "t1", hasDeviceKey: true), "phone")
         try expect(!Asks.mayAsk(approvalMode: "view", tenant: "t1", hasDeviceKey: true), "view")

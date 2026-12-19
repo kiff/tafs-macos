@@ -254,6 +254,7 @@ let wordsTests: [Test] = [
     Test("every key the code names is in the shared words") {
         let english = try words("en").lines
         let named = try NSRegularExpression(pattern: #"\bwords(\.count)?\(\s*"([a-z0-9_.]+)""#)
+        let withDevice = try NSRegularExpression(pattern: #"\bnamed\(\s*"([a-z0-9_.]+)""#)
         let sources = FileManager.default.enumerator(at: URL(fileURLWithPath: "Sources"), includingPropertiesForKeys: nil)
         while let file = sources?.nextObject() as? URL {
             guard file.pathExtension == "swift" else { continue }
@@ -266,6 +267,15 @@ let wordsTests: [Test] = [
                 case .forms?: try expect(isCount, "\(key) is a count: words.count, in \(file.lastPathComponent)")
                 case .text?: try expect(!isCount, "\(key) is not a count, in \(file.lastPathComponent)")
                 case nil: throw Failure(description: "\(key) is not in kiff/tafs app/strings/en (\(file.lastPathComponent))")
+                }
+            }
+            // A line named with its device (`HeldAsk.named`): the key and its `_unnamed` twin, drawn when KIFF names no
+            // phone, are both in the words.
+            for match in withDevice.matches(in: code, range: NSRange(code.startIndex..., in: code)) {
+                guard let range = Range(match.range(at: 1), in: code) else { continue }
+                let key = String(code[range])
+                for line in [key, key + "_unnamed"] where english[line] == nil {
+                    throw Failure(description: "\(line) is not in kiff/tafs app/strings/en (\(file.lastPathComponent))")
                 }
             }
         }
