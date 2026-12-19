@@ -27,5 +27,7 @@ let tafCallOutputsTests: [Test] = [
         try expectEqual(CallOutputs.fallback(picked: 80, listed: [55, 75], systemDefault: 55), 55)
         try expectEqual(CallOutputs.fallback(picked: 80, listed: [55, 80], systemDefault: 55), nil)
         try expectEqual(CallOutputs.fallback(picked: nil, listed: [55], systemDefault: 55), nil)
+        // A read that lists nothing failed: the call stays on the headset, never moved to the speakers.
+        try expectEqual(CallOutputs.fallback(picked: 80, listed: [], systemDefault: 55), nil)
     },
 ]

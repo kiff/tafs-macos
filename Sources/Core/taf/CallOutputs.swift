@@ -57,9 +57,10 @@ struct CallOutputs: Equatable {
     var symbol: String { inUse?.symbol ?? "speaker.wave.2.fill" }
 
     /// The output a call goes on when the one it was put on is gone (unplugged, switched off): the system's default,
-    /// nil while the one picked is still there or nothing was picked.
+    /// nil while the one picked is still there or nothing was picked. A read that lists nothing is a read that failed,
+    /// never every output gone: the call stays where it is, so a headset call never moves to the speakers on a bad read.
     static func fallback(picked: UInt32?, listed: [UInt32], systemDefault: UInt32?) -> UInt32? {
-        guard let picked, !listed.contains(picked) else { return nil }
+        guard let picked, !listed.isEmpty, !listed.contains(picked) else { return nil }
         return systemDefault
     }
 }
