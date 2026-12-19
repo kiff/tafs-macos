@@ -62,6 +62,9 @@ let tafRunsMacTests: [Test] = [
         try expectEqual(RunsPanel.shortTime(ISO8601DateFormatter().date(from: "2026-11-15T14:05:00Z")!, zone: TimeZone(identifier: "UTC")!,
                                             twentyFour: true), "14:05")
         try expectEqual(RunsPanel.next(try taf(#""state":"idle""#), words: words), "On its schedule")
+        // Its dial says its schedule is paused while Home says it's active: Paused,
+        // never "On its schedule".
+        try expectEqual(RunsPanel.next(try taf(#""state":"working""#), words: words, schedulePaused: true), "Paused")
         try expectEqual(try taf(#""state":"idle","unscheduled":true"#).unscheduled, true)
     },
     Test("the screenshot: a taf's runs and the runs it kept", awaiting: { @MainActor in
@@ -70,7 +73,7 @@ let tafRunsMacTests: [Test] = [
         // Read before the builder: a SwiftUI builder can't throw.
         let idle = try taf(#""state":"idle","next_run_words":"Next run Mon 09:00""#)
         let view = VStack(spacing: 14) {
-            RunsPanel(model: pages, taf: idle)
+            RunsPanel(model: pages, knob: pages.knob, taf: idle)
             RetainedRuns(model: pages)
         }
         .padding(20).frame(width: 520).background(Theme.background)

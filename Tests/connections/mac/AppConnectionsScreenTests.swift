@@ -185,4 +185,26 @@ let appConnectionsMacTests: [Test] = [
         try write(ConnectAppsView(model: model, tafs: [], connectable: []).environment(\.words, words), "connect-apps-make-one-first-en",
                   size: CGSize(width: 980, height: 760), dark: false)
     }),
+    Test("Sign in again from Your brief or Needs you: the Apps tab, whatever was open, that app's connections, its row's Sign in again pressed", awaiting: { @MainActor in
+        let words = Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["en"])
+        let (model, cloud, planque) = makeModel(grants: (200, grantsAnswer))
+        model.tab = .browsers
+        // Qonto's one connection that needs signing in again (g4, a key): found among the account's, read now.
+        await model.signInAgain(SignInAgain(entry: "reviewed:qonto-invoicing", app: "Qonto"), tafs: [])
+        try expectEqual(model.tab, .apps)
+        try expectEqual(model.opened?.entry, "reviewed:qonto-invoicing")
+        try expectEqual(model.openedAt, ConnectAppsModel.OpenedAt(gate: "g4|fix"))
+        // Nothing but the reads is sent: Sign in again grants access, never from this Mac.
+        try expectEqual(Set((cloud.sent + planque.sent).map(\.method)), ["GET"])
+        try write(ConnectAppsView(model: model, tafs: []).environment(\.words, words), "connect-sign-in-again-en", size: CGSize(width: 980, height: 1100), dark: false)
+        // Back to the list: nothing stays pressed for the next app opened.
+        model.closeApp()
+        try expectEqual(model.opened, nil)
+        try expectEqual(model.openedAt, ConnectAppsModel.OpenedAt())
+        // An app this account doesn't list: the Apps tab, no page.
+        model.tab = .browsers
+        await model.signInAgain(SignInAgain(entry: "microsoft-outlook", app: "Outlook", taf: "t1"), tafs: [])
+        try expectEqual(model.tab, .apps)
+        try expectEqual(model.opened, nil)
+    }),
 ]

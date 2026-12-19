@@ -21,8 +21,9 @@ struct BriefScreen<NeedsYouList: View>: View {
     /// A taf's page, for a decision that's answered there (a failing check's "Open the taf", as the iPad's); nil shows
     /// Needs you, as for every other decision.
     var openTaf: ((Home.Taf) -> Void)?
-    /// Connect apps, for an app whose sign-in ended (the brief's "Sign in again"); nil shows Needs you.
-    var openConnect: (() -> Void)?
+    /// That connection's own Sign in again, in Connect apps, for an app whose sign-in ended (the brief's "Sign in again");
+    /// nil shows Needs you.
+    var openSignInAgain: ((SignInAgain) -> Void)?
     /// Needs you shown in the brief's place, opened from it.
     @State private var showingList = false
     @State private var log: LogShown?
@@ -35,8 +36,8 @@ struct BriefScreen<NeedsYouList: View>: View {
         let destination = Brief.destination(of: decision)
         if case .taf(let id) = destination, let openTaf, let taf = tafs.first(where: { $0.tafID == id }) {
             openTaf(taf)
-        } else if destination == .connectApps, let openConnect {
-            openConnect()
+        } else if case .signInAgain(let connection) = destination, let openSignInAgain {
+            openSignInAgain(connection)
         } else {
             showingList = true
         }

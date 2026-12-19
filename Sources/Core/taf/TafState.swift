@@ -24,9 +24,24 @@ enum TafState {
     /// "Works from its chat"), as served (kiff/tafs work.ts). A list without `work.status` draws `state` as before.
     enum Head: Equatable { case chip(key: String, tone: Tone); case line(String) }
 
+    /// tafs cloud's rule (kiff/tafs `docs/api.md`, Home's `work`): while `work.attention` is true, the taf's status is
+    /// `work.line`, as served, **in place of** "Ready", "Running" or "Working" and the next run, so no screen says a taf is
+    /// ready or running when it can't reach its app. Only those: a waiting, paused, halted or stopped taf keeps its own
+    /// state ("Waiting on you", its red chip), as on the iPhone and Android. Nil otherwise, or with no line to draw.
+    /// The Overview's Now, the sidebar's row and the taf's head all read it here, so they can't differ.
+    static func attentionLine(state: String, attention: Bool, workLine: String?) -> String? {
+        guard attention, overriddenByAttention(state), let line = workLine,
+              !line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return CallNames.visible(line)
+    }
+
+    /// The states tafs cloud's attention line stands in for: only "Ready"/"Working" (`idle`, `working`).
+    static func overriddenByAttention(_ state: String) -> Bool { state == "working" || state == "idle" }
+
     static func head(state: String, attention: Bool, workStatus: String?, workLine: String?) -> Head? {
+        // Flagged by tafs cloud over Ready or Working: its line, never that chip; none drawn with no line.
+        if attention, overriddenByAttention(state) { return attentionLine(state: state, attention: attention, workLine: workLine).map(Head.line) }
         if state == "working", let status = workStatus, status != "working" {
-            if attention { return nil }
             if let line = workLine?.trimmingCharacters(in: .whitespacesAndNewlines), !line.isEmpty { return .line(line) }
             return .chip(key: "taf.state.ready", tone: .soft)
         }

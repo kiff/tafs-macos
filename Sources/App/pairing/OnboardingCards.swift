@@ -258,7 +258,8 @@ struct OnboardingPicture: View {
                 ["label": words("sample.support.rule.promises"), "outside": "hold"],
                 ["label": words("sample.support.rule.customer_data"), "outside": "refuse"],
             ],
-            "calls": ["limit": 40, "used": 12, "window_words": day],
+            // The sample has no KIFF behind it: what's left is its own, the one place it's written here.
+            "calls": ["limit": 40, "used": 12, "remaining": 28, "window_words": day],
         ]
         guard let data = try? JSONSerialization.data(withJSONObject: ["cards": [card]]) else { return nil }
         struct Cards: Decodable { let cards: [TafCard] }

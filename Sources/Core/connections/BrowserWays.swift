@@ -4,6 +4,19 @@ import Foundation
 /// browser or the owner's Chrome, and each saved sign-in's health. Every word is tafs cloud's; the app works out nothing,
 /// not which way, not "soon", not when a run waits.
 enum BrowserWays {
+    /// The saved sign-ins Browsers shows under the cloud browser before "and {count} more", which opens the rest in place,
+    /// as the iPad's `BrowserWaysSections.sitesShown`.
+    static let sitesShown = 6
+
+    /// The sites drawn: the first `sitesShown`, or every one once "and {count} more" was clicked.
+    static func shown<Site>(_ sites: [Site], all: Bool) -> [Site] { all ? sites : Array(sites.prefix(sitesShown)) }
+
+    /// How many "and {count} more" counts, or nil when it isn't drawn: every site shows, or was opened.
+    static func more(_ sites: Int, all: Bool) -> Int? { !all && sites > sitesShown ? sites - sitesShown : nil }
+
+    /// Whether the sites follow the ways rather than sit under the cloud browser: tafs cloud sent no cloud way.
+    static func sitesAfterWays(_ ways: [Way]) -> Bool { !ways.contains { $0.way == "cloud" } }
+
     /// One of the two ways, as Connect apps lists them for the account, with or without a browser connection.
     struct Way: Decodable, Equatable, Identifiable {
         /// `cloud` or `chrome`.

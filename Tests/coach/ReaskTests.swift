@@ -10,8 +10,8 @@ let reaskGrant = #"""
 
 /// KIFF's preview of Setup's read Card for it: one Card, with a tool KIFF doesn't know whose app marks it read-only.
 let reaskCard = #"""
-{"id":"c-setup","grants":[{"action":"wiki.page","title":"Read a page","tool_class":"irreversible","kind_floor":"read","kind_unknown":true,"gate":"asks"},
- {"action":"wiki.search","title":"Search pages","tool_class":"read","kind_floor":"read","gate":"none"}],"lines":["Read a page","Search pages"]}
+{"id":"c-setup","grants":[{"action":"wiki.page","title":"Read a page","tool_class":"irreversible","kind_floor":"read","kind_unknown":true,"gate":"asks","kind_choices":["read","irreversible","delete"]},
+ {"action":"wiki.search","title":"Search pages","tool_class":"read","kind_floor":"read","gate":"none","kind_choices":["read","irreversible","delete"]}],"lines":["Read a page","Search pages"]}
 """#
 
 /// planque's re-ask of Setup's reads on this Mac (Windows' way: drawn by kind, approved on the phone or the iPad with the

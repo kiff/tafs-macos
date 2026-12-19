@@ -17,6 +17,8 @@ struct ReceiptSheet: View {
     /// The pictures a paired Chrome kept before this line's steps, read once the sheet opens; none until then.
     @State private var shots: [ChromeShots.Ref] = []
     @State private var openedShot: ChromeShots.Ref?
+    /// The receipt's text being shared: macOS's share menu shows it, then this goes back to nil.
+    @State private var sharing: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -212,7 +214,7 @@ struct ReceiptSheet: View {
             Text(words.line("receipt.checked_why")).font(.system(size: 13)).foregroundColor(Theme.soft)
             receiptFacts
             fullReceipt(signer: signer)
-            copyButton
+            receiptButtons(share: true)
         }
     }
 
@@ -224,6 +226,10 @@ struct ReceiptSheet: View {
                 Text(words.line("receipt.if_it_stays")).font(.system(size: 13)).foregroundColor(Theme.soft)
                 Text(verbatim: entry.receipt?.traceID ?? "").font(.system(size: 11.5, design: .monospaced)).foregroundColor(Theme.dim).textSelection(.enabled)
             }
+            // Read again now, as Android's: KIFF may have signed it since.
+            Button(words.line("approval.check_again")) { Task { await model.loadReceipt() } }
+                .buttonStyle(OutlineButtonStyle())
+                .accessibilityIdentifier("receipt.check-again")
         }
     }
 
@@ -235,7 +241,7 @@ struct ReceiptSheet: View {
             if let why { Text(words.drawn(why)).font(.system(size: 13)).foregroundColor(Theme.soft) }
             receiptFacts
             fullReceipt(signer: nil)
-            copyButton
+            receiptButtons(share: false)
         }
     }
 
@@ -286,15 +292,29 @@ struct ReceiptSheet: View {
         return lines.joined(separator: "\n")
     }
 
-    @ViewBuilder private var copyButton: some View {
-        if let raw = model.receiptRaw, let text = String(data: raw, encoding: .utf8) {
-            Button(words.line("receipt.copy")) {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(text, forType: .string)
+    /// Copy receipt, and Share where it checked out, as the iPad's and Android's `receiptButtons`: both the receipt KIFF
+    /// served, as it served it, which is what anyone can check again; nothing is added to it here.
+    @ViewBuilder private func receiptButtons(share: Bool) -> some View {
+        if let text = Self.shared(model.receiptRaw) {
+            HStack(spacing: 8) {
+                Button(words.line("receipt.copy")) {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(text, forType: .string)
+                }
+                .buttonStyle(OutlineButtonStyle())
+                if share {
+                    Button(words.line("receipt.share")) { sharing = text }
+                        .buttonStyle(OutlineButtonStyle())
+                        .background(ReceiptSharePicker(text: $sharing))
+                        .accessibilityIdentifier("receipt.share")
+                }
             }
-            .buttonStyle(OutlineButtonStyle())
         }
     }
+
+    /// What Copy receipt and Share give: KIFF's receipt as KIFF served it, its action (`action_name`) and what it acted on
+    /// (`entity_id`) with it; none when it isn't text.
+    static func shared(_ raw: Data?) -> String? { raw.flatMap { String(data: $0, encoding: .utf8) } }
 
     private func panel<Content: View>(stroke: Color, @ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 8) { content() }
@@ -306,4 +326,21 @@ struct ReceiptSheet: View {
 
     private func time(_ date: Date) -> String { AppDates.formatter(words, time: .medium).string(from: date) }
     private func dateTime(_ date: Date) -> String { AppDates.formatter(words, date: .medium, time: .medium).string(from: date) }
+}
+
+/// macOS's share menu for a receipt's text, shown from the button it sits behind when `text` is set.
+private struct ReceiptSharePicker: NSViewRepresentable {
+    @Binding var text: String?
+
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        guard text != nil else { return }
+        DispatchQueue.main.async {
+            // Read again here: two updates before this runs show the menu once.
+            guard let shared = text else { return }
+            text = nil
+            NSSharingServicePicker(items: [shared]).show(relativeTo: view.bounds, of: view, preferredEdge: .minY)
+        }
+    }
 }
