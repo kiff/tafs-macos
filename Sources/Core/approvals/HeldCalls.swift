@@ -81,8 +81,42 @@ struct HeldCall: Decodable, Identifiable, Equatable {
     /// reason is about (`reasonOutcome`), in the shared words (`card.outcome.*`), "Outside the Card" when none is named.
     /// Never KIFF's machine reason, and never the app's own figures worded.
     func reasonLine(_ words: Words) -> String? {
-        reasonText ?? Self.outcomeLine(reasonOutcome, words)
+        reasonText.map(Self.oneLine) ?? Self.outcomeLine(reasonOutcome, words)
     }
+
+    /// Why it is held on its card: KIFF's words with their line breaks kept (`reasonText` as drawn, `asDrawn`), else the
+    /// outcome's shared words, as `reasonLine` (table B's `reason_lines`, kiff/tafs vectors/held-shown.json).
+    func reasonCard(_ words: Words) -> String? {
+        reasonText.map(Self.asDrawn) ?? Self.outcomeLine(reasonOutcome, words)
+    }
+
+    /// KIFF's words on one line, as lists draw them: direction marks dropped and every control or line separator (each
+    /// line break, U+2028 and U+2029 too) a space; KIFF's own spaces as sent, none folded or trimmed (table B's `reason`,
+    /// rows B1b, B1e, B1f, B1g; the iPhone's `KIFFMapping.visible`).
+    static func oneLine(_ text: String) -> String {
+        CallNames.visible(text.replacingOccurrences(of: "\u{2028}", with: " ").replacingOccurrences(of: "\u{2029}", with: " "))
+    }
+
+    /// KIFF's words as the card draws them: direction marks dropped, a CR LF, a lone CR or a Unicode line or paragraph
+    /// separator (U+2028, U+2029) one line break, any other control a space, KIFF's spaces as sent (table B's
+    /// `reason_lines`, rows B1f, B1g; the iPhone's `KIFFMapping.visibleLines`).
+    static func asDrawn(_ text: String) -> String {
+        text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+            .replacingOccurrences(of: "\u{2028}", with: "\n").replacingOccurrences(of: "\u{2029}", with: "\n")
+            .split(separator: "\n", omittingEmptySubsequences: false).map { CallNames.visible(String($0)) }.joined(separator: "\n")
+    }
+
+    /// Words that show nothing once drawn: blank, or only direction marks, controls, line separators and the characters
+    /// that draw nothing (`DoorCase.hidden`: U+00AD, U+180E, U+200B–U+200D, U+2060–U+2064, U+FEFF, U+206A–U+206F, tags,
+    /// the iPhone's `TafsCloud.Handling.hidden`). They are no words (table B's B2 rows, B2g). One of those inside real
+    /// words is drawn as sent (B1h).
+    static func showsNothing(_ text: String) -> Bool {
+        oneLine(text).unicodeScalars.allSatisfy { DoorCase.hidden($0.value) || $0.properties.isWhitespace }
+    }
+
+    /// Whether KIFF's side lets it be approved once, before what this device can sign: KIFF says it can
+    /// (`can_approve_once`), and everything KIFF sent read, its reason too (table B's `approve_once`).
+    var approvableOnce: Bool { canApproveOnce && !partlyRead }
 
     /// The breach the reason is about, as the iPad's `KIFFMapping.reasonBreach` and Windows': a hold that can't be approved
     /// once is over a total, so its first breach that isn't one action's; else its first.
@@ -201,7 +235,7 @@ struct HeldCall: Decodable, Identifiable, Equatable {
         // person can't read is no reason, so the hold stays Refuse only.
         func text(_ key: CodingKeys) -> String? {
             guard let value = (try? c.decodeIfPresent(String.self, forKey: key)) ?? nil else { return nil }
-            return CallNames.visible(value).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : value
+            return HeldCall.showsNothing(value) ? nil : value
         }
         title = text(.title)
         reasonText = text(.reasonText)

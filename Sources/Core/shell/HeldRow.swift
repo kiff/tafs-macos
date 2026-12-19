@@ -29,7 +29,7 @@ struct HeldRow: Equatable, Identifiable {
         taf = name
         agent = listed?.kiffAgent
         title = name.map { $0 + ": " + asks } ?? asks
-        reason = call.reasonText
+        reason = call.reasonText.map(HeldCall.oneLine)
         outcome = call.reasonOutcome
         answerBy = call.expiresAt
     }

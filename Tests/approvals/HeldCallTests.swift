@@ -559,4 +559,44 @@ let approvalsHeldTests: [Test] = [
         for (browser, _) in cases { read.append(try await fills(browser)) }
         try expectEqual(read, cases.map(\.1))
     }),
+    Test("every row of the shared held-shown table draws as it says: KIFF's words on one line and on the card, else the outcome, and Approve once only as KIFF allows, as every app") {
+        let table = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: ".shared/vectors/held-shown.json"))) as? [String: Any]
+        let rows = table?["rows"] as? [[String: Any]] ?? []
+        try expect(rows.count >= 13, "the table holds every row")
+        let words = try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))
+        for row in rows {
+            let id = row["id"] as? String ?? ""
+            let hold = try JSONSerialization.data(withJSONObject: row["hold"] as? [String: Any] ?? [:])
+            let call = try AccountClient.decoder.decode(HeldCall.self, from: hold)
+            let expect_ = row["expect"] as? [String: Any] ?? [:]
+            if let reason = expect_["reason"] as? String {
+                try expect(call.reasonLine(words) == reason, "\(id): one line \(call.reasonLine(words) ?? "nil")")
+                try expect(HeldRow(call, tafs: []).reason == reason, "\(id): the list row")
+            }
+            let lines = expect_["reason_lines"] as? String ?? expect_["reason"] as? String
+            if let lines { try expect(call.reasonCard(words) == lines, "\(id): the card \(call.reasonCard(words) ?? "nil")") }
+            if let outcome = expect_["outcome"] as? String {
+                // No words of KIFF's to draw: the outcome's shared words, "Outside the Card" for none.
+                try expect(call.reasonText == nil, "\(id): no reason of KIFF's read")
+                try expect((call.reasonOutcome ?? "") == outcome, "\(id): outcome \(call.reasonOutcome ?? "")")
+                try expect(call.reasonLine(words) == HeldCall.outcomeLine(outcome.isEmpty ? nil : outcome, words), "\(id): drawn in the shared words")
+            }
+            try expect(call.approvableOnce == (expect_["approve_once"] as? Bool ?? false), "\(id): approve once")
+        }
+        // Table B's next rows (B1e, B1f), held here too: KIFF's spaces as sent, none folded or trimmed; a CR LF or a lone CR
+        // one line break on the card, and each control a space on one line.
+        try expectEqual(HeldCall.oneLine("  Over  the day's 20 calls "), "  Over  the day's 20 calls ")
+        try expectEqual(HeldCall.asDrawn("  Over  the day's 20 calls "), "  Over  the day's 20 calls ")
+        try expectEqual(HeldCall.oneLine("Sends to:\r\nshop A\rshop B"), "Sends to:  shop A shop B")
+        try expectEqual(HeldCall.asDrawn("Sends to:\r\nshop A\rshop B"), "Sends to:\nshop A\nshop B")
+        // B2g: words made only of U+200B, U+2060 or U+FEFF (with spaces, marks or controls) are no words; inside real words
+        // they're drawn as sent. B1g: U+2028 and U+2029 are a break on the card and a space on one line.
+        for none in ["\u{200B}", "\u{2060}\u{FEFF}", " \u{200B}\u{200E}\u{0007} ", "\u{00AD}", "\u{180E}\u{200D}", "\u{2064}\u{206A}\u{206F}", "\u{E0001}\u{E007F}"] { try expect(HeldCall.showsNothing(none), "no words: \(none.unicodeScalars.map { String($0.value, radix: 16) })") }
+        try expect(!HeldCall.showsNothing("Over\u{200B}the limit"), "a zero-width space inside words")
+        try expectEqual(HeldCall.oneLine("Over\u{200B}the limit"), "Over\u{200B}the limit")
+        let invisible = try AccountClient.decoder.decode(HeldCall.self, from: Data(#"{"id":"e","subject":"a","action":"refund","created_at":"2026-11-14T18:00:00Z","reason_text":"\u200b\ufeff","breaches":[{"outcome":"limit_reached"}]}"#.utf8))
+        try expect(invisible.reasonText == nil && !invisible.approvableOnce, "B2g: no reason, Refuse only")
+        try expectEqual(HeldCall.oneLine("Sends to:\u{2028}shop A\u{2029}shop B"), "Sends to: shop A shop B")
+        try expectEqual(HeldCall.asDrawn("Sends to:\u{2028}shop A\u{2029}shop B"), "Sends to:\nshop A\nshop B")
+    },
 ]
