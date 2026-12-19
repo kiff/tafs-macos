@@ -147,6 +147,11 @@ let coachCardTests: [Test] = [
         // A list with a kind this app doesn't know offers nothing, as the iPhone's and Android's.
         try expectEqual(r.first { $0.action == "desk.tag" }?.choices, [])
         try expectEqual(r.first { $0.action == "desk.note" }?.choices, [])
+        // The picks KIFF serves, as stored and as signed: the first grant per action, nothing without a draft.
+        let decoded = try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(#"{"id":"d1","agent_id":"a","status":"pending","version":"1","cards":[{"grants":[{"action":"desk.reply","tool_class":"write","kind_floor":"read","kind_choices":["read","irreversible","delete"]},{"action":"desk.read","tool_class":"write","kind_floor":"read"}]},{"grants":[{"action":"desk.reply","tool_class":"write","kind_floor":"write","kind_choices":["write"]}]}]}"#.utf8))
+        try expectEqual(ToolKinds.servedPicks(["desk.reply": .read, "desk.read": .read], in: decoded), ["desk.reply": .read])
+        try expectEqual(ToolKinds.servedPicks(["desk.reply": .write], in: decoded), [:])
+        try expectEqual(ToolKinds.servedPicks(["desk.reply": .read], in: nil), [:])
         // A pick is kept only where KIFF offers it.
         let picked = try rows(#"{"action":"desk.read","title":"Read","tool_class":"write","kind_floor":"read"}"#, picks: ["desk.read": .read])
         try expect(picked.first?.picked == false, "no read offered by KIFF: the pick isn't kept")

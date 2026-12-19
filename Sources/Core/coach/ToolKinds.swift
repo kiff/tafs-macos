@@ -228,6 +228,16 @@ enum ToolKinds {
     /// The kinds the person may pick: KIFF's own `kind_choices` for the grant, in its order, as the iPhone's and Android's.
     /// Never worked out here (the old ladder offered `write` on a `read` floor, which KIFF won't issue). None served, or a
     /// list with a kind this app doesn't know, is no choice: the row shows its kind, and nothing is offered to change it.
+    /// The picks KIFF serves for their grants in `draft` (`kind_choices`, the first grant for each action, as `rows` draws
+    /// it); none without the draft. A pick it doesn't serve is never stored, previewed or signed, as the other apps'.
+    static func servedPicks(_ picks: [String: ToolKind], in draft: AccountClient.Draft?) -> [String: ToolKind] {
+        var served: [String: [ToolKind]] = [:]
+        for card in draft?.cards ?? [] {
+            for g in card.grants ?? [] where served[g.action] == nil { served[g.action] = choices(served: g.kindChoices) }
+        }
+        return picks.filter { action, kind in served[action]?.contains(kind) == true }
+    }
+
     static func choices(served: [String]?) -> [ToolKind] {
         let kinds = (served ?? []).compactMap(ToolKind.init(rawValue:))
         return kinds.count == served?.count ? kinds : []

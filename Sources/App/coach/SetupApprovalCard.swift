@@ -224,7 +224,7 @@ struct ApprovalDraft: View {
             // What it may do, by kind, as KIFF classes each tool (design/coach-tool-kinds.md §2), as the iPad's.
             ToolKindsSection(rows: ToolKinds.rows(draft.cards ?? [], picks: model.kindPicks[picksKey] ?? [:],
                                                   preview: model.kindPreviews[picksKey]?.cards), app: grant?.vendor ?? "",
-                             pick: { model.pickKinds($0, draft: draft.id, version: draft.version) },
+                             pick: { model.pickKinds($0, draft: draft) },
                              picks: model.kindPicks[picksKey] ?? [:])
             if let why = model.kindPickWhy[picksKey] {
                 Text(verbatim: why).font(.system(size: 12)).foregroundColor(Theme.no)
