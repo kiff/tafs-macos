@@ -26,14 +26,19 @@ struct Brief: Decodable, Equatable {
         }
     }
 
-    /// What a decision is about: a held call, a step, a connection or a proposal.
+    /// What a decision is about: a held call, a step, a connection or a proposal. A connection's `id` is its app's name,
+    /// with the Connect apps `entry` its sign-in starts from when planque names one.
     struct Ref: Decodable, Equatable {
         var kind = "", id = "", taf = ""
-        enum CodingKeys: String, CodingKey { case kind, id, taf }
-        init(kind: String = "", id: String = "", taf: String = "") { self.kind = kind; self.id = id; self.taf = taf }
+        var entry: String?
+        enum CodingKeys: String, CodingKey { case kind, id, taf, entry }
+        init(kind: String = "", id: String = "", taf: String = "", entry: String? = nil) {
+            self.kind = kind; self.id = id; self.taf = taf; self.entry = entry
+        }
         init(from decoder: Decoder) throws {
             guard let c = try? decoder.container(keyedBy: CodingKeys.self) else { return }
             kind = Brief.text(c, .kind) ?? ""; id = Brief.text(c, .id) ?? ""; taf = Brief.text(c, .taf) ?? ""
+            entry = Brief.text(c, .entry)
         }
         /// How Needs you names the same item: `hold:<id>`, `step:<handoff>`.
         var item: String { kind + ":" + id }
@@ -193,13 +198,16 @@ struct Brief: Decodable, Equatable {
     /// given, as the iPad's `destination(of:answer:)`. A held call opens on its own card with
     /// **no answer chosen**: the answer is never part of the route, so nothing is signed from the
     /// brief and no unlock is reused. A step opens on its step; a failing check, its taf (tafs cloud's id for it, as the
-    /// iPad's); an app's ended sign-in (`connection`), Connect apps, where its row signs in again; anything else, Needs you.
+    /// iPad's); an app's ended sign-in (`connection`), that connection's own Sign in again (`SignInAgain`: its app, taf
+    /// and entry, for Connect apps to find it, on its Apps tab); anything else, Needs you.
     enum Destination: Equatable {
-        case hold(String), step(String), taf(String), connectApps, needsYou
+        case hold(String), step(String), taf(String), signInAgain(SignInAgain), needsYou
     }
     static func destination(of decision: Decision) -> Destination {
         if decision.ref.kind == "check" { return decision.ref.taf.isEmpty ? .needsYou : .taf(decision.ref.taf) }
-        if decision.ref.kind == "connection" { return .connectApps }
+        if decision.ref.kind == "connection" {
+            return .signInAgain(SignInAgain(entry: decision.ref.entry, app: decision.ref.id, taf: decision.ref.taf))
+        }
         guard !decision.ref.id.isEmpty else { return .needsYou }
         switch decision.ref.kind {
         case "hold": return .hold(decision.ref.id)

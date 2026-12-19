@@ -41,8 +41,9 @@ brief), then two columns.
   own card, a step to its step, anything else to Needs you's list. Needs you shows a back row to
   the brief. A failing check (`ref.kind` `check`) opens its taf's Activity instead, from tafs
   cloud's id for it (`ref.taf`), as on the iPhone and iPad; a taf this Mac doesn't list, or none,
-  opens Needs you. An app whose sign-in ended (`connection`) opens Connect apps, where its row
-  has Sign in again; nothing is sent from the brief.
+  opens Needs you. An app whose sign-in ended (`connection`: `ref.id` its app's name, `ref.taf`,
+  `ref.entry`) opens that connection's own Sign in again (`SignInAgain`, docs/connections.md),
+  on Connect apps' Apps tab, never the tab last open there; nothing is sent from the brief.
 - **Later** posts `POST /v1/brief/decisions/{id}/later`, the id one escaped path segment
   (`CloudClient.escaped`), with no signature. The card is set aside only once tafs cloud has
   moved it; a refusal keeps it, with tafs cloud's words. An urgent decision never offers Later,

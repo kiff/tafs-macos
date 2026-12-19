@@ -77,6 +77,18 @@ panels.
   account. The Chrome card offers **Pair a Chrome** (Account › Chrome in a sheet) when it isn't `paired` and planque
   offers Chromes. Unsaid, the cards are as before.
 - A slower answer to an older search is dropped.
+- **Browsers lists every saved sign-in** (`saved_sign_ins`), as the iPad's `BrowserWaysSections`: under the cloud
+  browser's title, or after the ways when tafs cloud sends no cloud way, each with its health, Watch the run and Sign in
+  again (`SavedSignIns`). The first 6 show, then "and {count} more" (`connect.v2.more_sites`), which opens the rest in
+  place (`BrowserWays.shown`, `more`). The Apps tab no longer draws them under a matching row.
+- **Sign in again from Your brief or Needs you** (`SignInAgain`, `ConnectAppsModel.signInAgain`). Neither item names
+  its connection: the brief's `ref` has the app's name, taf and entry, and Needs you's reconnect has its vendor, taf and
+  entry. Connect apps opens on its Apps tab, never the tab last open, reads its lists, and finds the app by its entry
+  (any route's), else by name. It then finds the connection: the one named, else that taf's that needs signing in again
+  (tafs cloud's placing or the taf's KIFF agent), else, with no taf named, the only one that does. "Your {app}
+  connections" opens with that connection's Sign in again as after a click (its row's, or on planque's own row its
+  page's action), which says to approve on another device and sends nothing. With no connection found, that app's
+  connections open; with no app, the Apps tab. A read that fails leaves the Apps tab and opens nothing later.
 
 ## Logos (`AppLogos`, `AppLogoImages`, `AppLogo`)
 

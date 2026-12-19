@@ -426,7 +426,7 @@ struct TafActivityTab: View {
                 TafWorkPanel(model: model, homeHealth: taf.health, manages: manages, openUsage: openUsage,
                              needsYou: needsYou, answersHolds: answersHolds, answered: answered)
                 // Then its runs, and the runs it kept, as the iPad's `TafActivityList.parts`.
-                RunsPanel(model: model, taf: taf)
+                RunsPanel(model: model, knob: model.knob, taf: taf)
                 // Each run opens itself; Ask Coach opens Coach on this taf, as the iPad's `openCoach`.
                 RetainedRuns(model: model, manages: manages, askCoach: askCoach.map { ask in { ask("") } })
                 switch model.activity {
@@ -464,6 +464,10 @@ struct TafActivityTab: View {
         }
         .task { await model.loadActivity() }
         .task { await model.loadItems() }
+        // Its work, for Its work's panel and Answer within, read here: the panel draws nothing until it's read.
+        .task { await model.loadWork() }
+        // Its dial, for whether its schedule is paused (`RunsPanel`), when Setup hasn't read it yet.
+        .task { if model.knob.knob == nil { await model.knob.load(words: words) } }
     }
 
     /// What a fix does here, as `HealthLines.action`; nil draws no button.

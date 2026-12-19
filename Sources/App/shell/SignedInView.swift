@@ -342,11 +342,11 @@ struct SignedInView: View {
             // A taf's held replies are answered on its door's page, so its row opens Setup, where its doors are.
             case .needsYou: return AnyView(BriefScreen(model: brief, needsYou: NeedsYouView(model: needsYou, tafs: overview.tafs, answersHolds: accountModel.me?.answersHolds ?? true, managesCards: accountModel.me?.managesCards ?? true, allowIsLive: accountModel.me?.allowIsLive ?? false,
                                                                                             openKnocks: { open($0, on: .setup) }, answered: { await needsYou.load(); await readTafs() },
-                                                                                            mayUseCoach: mayUseCoach, openCoach: openCoachWaiting, backToChat: openAskingChat, openReply: openReplyWaiting, openConnect: { self.openTaf = nil; self.selection = .connectApps }, setAsideDone: { coach.setAside(chats: $0); await readTafs() },
+                                                                                            mayUseCoach: mayUseCoach, openCoach: openCoachWaiting, backToChat: openAskingChat, openReply: openReplyWaiting, openSignInAgain: openSignInAgain, setAsideDone: { coach.setAside(chats: $0); await readTafs() },
                                                                                             alerts: alerts),
                                                        beyond: briefBeyond, tafs: overview.tafs, zone: accountModel.me?.timeZone, startNextMove: mayUseCoach ? startNextMove : nil,
                                                       openTaf: { open($0, on: .activity) },
-                                                      openConnect: { self.openTaf = nil; self.selection = .connectApps }))
+                                                      openSignInAgain: openSignInAgain))
             case .overview: return AnyView(OverviewView(model: overview, held: heldRows, openNeedsYou: { selection = .needsYou }, openTaf: open,
                                                         needsCount: needsYou.needsYouCount(), needsWords: NeedsYouCount.words(needsYou.countParts(), words),
                                                         people: people, manages: { Access.manages(access[$0.id]) }, readShares: { [account] in try await account.shares(agent: $0) },
@@ -528,6 +528,15 @@ struct SignedInView: View {
         open(target.taf, on: target.tab)
         guard let chat = tafChat else { return }
         Task { await chat.open(chat: target.session) }
+    }
+
+    /// Sign in again on Your brief's or Needs you's card for an app whose sign-in ended: Connect apps, on its Apps tab, with
+    /// that connection's own Sign in again (`ConnectAppsModel.signInAgain`), never the tab last open there.
+    private func openSignInAgain(_ connection: SignInAgain) {
+        openTaf = nil
+        selection = .connectApps
+        let connect = self.connect, tafs = overview.tafs
+        Task { await connect.signInAgain(connection, tafs: tafs) }
     }
 
     /// The brief's next move, in Coach's box to edit and send, as the iPad's `startNextMove`.

@@ -30,7 +30,7 @@ final class ConnectAppsModel: ObservableObject {
     @Published private(set) var removedTafsNote: String?
     /// The two ways a taf uses websites, for this account, in tafs cloud's words (browser batch 2).
     @Published private(set) var ways: [BrowserWays.Way] = []
-    /// The account's saved sign-ins, each under its connection's row.
+    /// The account's saved sign-ins, every one in Browsers, under the cloud browser, as the iPad's.
     @Published private(set) var savedSignIns: [BrowserWays.SavedSignIn] = []
 
     /// Asks planque for a cloud connection's live sign-in view, signed by this Mac's device key (Sign in again); nil
@@ -89,6 +89,49 @@ final class ConnectAppsModel: ObservableObject {
     @Published private(set) var calls: [Record.Entry] = []
     /// The app whose connections are open ("Your {app} connections"), from its row's chevron.
     @Published var opened: Apps.App?
+    /// How they open, for a connection's Sign in again asked for elsewhere (`signInAgain`): its action as after a click on
+    /// it, on its row (`gate`) or on its page (`page`, `pageGate`). Empty from the chevron.
+    @Published private(set) var openedAt = OpenedAt()
+    struct OpenedAt: Hashable {
+        var gate: String?
+        var page: String?
+        var pageGate: String?
+    }
+    /// A Sign in again asked for from Your brief or Needs you, until the lists it's found in are read.
+    private var signingInAgain: (connection: SignInAgain, tafs: [Home.Taf])?
+
+    /// Sign in again on Your brief's or Needs you's card: the Apps tab, never the one last open, with that connection's own
+    /// Sign in again, found once the account's connections and apps are read (`SignInAgain.opens`); else that app's
+    /// connections, else the Apps tab. Nothing is sent but those reads: its Sign in again says to approve on another device.
+    func signInAgain(_ connection: SignInAgain, tafs: [Home.Taf]) async {
+        tab = .apps
+        search = ""
+        closeApp()
+        signingInAgain = (connection, tafs)
+        await load()
+    }
+
+    /// Back to the list: the app's connections close.
+    func closeApp() {
+        opened = nil
+        openedAt = OpenedAt()
+    }
+
+    /// Opens what a Sign in again asked for, from the lists just read.
+    private func openSigningInAgain() {
+        guard let pending = signingInAgain else { return }
+        signingInAgain = nil
+        switch SignInAgain.opens(pending.connection, apps: apps, grants: grants, tafs: pending.tafs) {
+        case .connection(let app, let grant, let gate, let page):
+            openedAt = page ? OpenedAt(page: grant, pageGate: gate) : OpenedAt(gate: gate)
+            opened = app
+        case .app(let app):
+            openedAt = OpenedAt()
+            opened = app
+        case .apps:
+            break
+        }
+    }
 
     /// Where ending a connection is done, as last worked out (`refreshRoute`): the rows draw
     /// this, so a redraw reads no Keychain and loads no Secure Enclave key. A click works it out
@@ -238,11 +281,14 @@ final class ConnectAppsModel: ObservableObject {
             ways = page.ways
             savedSignIns = page.savedSignIns
             show(page)
+            openSigningInAgain()
         } catch {
             // A read the system cancelled (the screen's task ended, or a newer read took its place) failed nothing: what's
             // drawn stays, and nothing says "Couldn't load".
             guard mine == asked, !PlanqueEnrolment.cancelled(error) else { return }
             state = .unread(why: NeedsYouModel.why(error))
+            // Unread, the Apps tab stays, and nothing opens later on its own.
+            signingInAgain = nil
         }
     }
 
@@ -312,6 +358,8 @@ struct ConnectAppsView: View {
     /// Account › Chrome's model, only where planque offers this person Chromes: the Chrome card's Pair a Chrome opens it.
     var chromes: ChromesModel? = nil
     @State private var pairingChrome = false
+    /// "and {count} more" was clicked: every saved sign-in shows.
+    @State private var allSites = false
     /// The app whose Connect sheet is open: For, Sign in, Other ways.
     @State private var connecting: Apps.App?
 
@@ -326,7 +374,10 @@ struct ConnectAppsView: View {
 
     var body: some View {
         if let app = model.opened {
-            AppConnectionsView(app: app, model: model, tafs: tafs, managesCards: managesCards) { model.opened = nil }
+            AppConnectionsView(app: app, model: model, tafs: tafs, managesCards: managesCards, gated: model.openedAt.gate,
+                               page: model.openedAt.page, pageGated: model.openedAt.pageGate) { model.closeApp() }
+                // A Sign in again asked for anew opens the page anew, its action pressed.
+                .id(model.openedAt)
         } else {
             list
         }
@@ -420,7 +471,8 @@ struct ConnectAppsView: View {
     }
 
     /// Where the account's tafs browse: the cloud browser and the owner's Chrome, each in tafs cloud's words, before
-    /// any browser connection exists too.
+    /// any browser connection exists too; then every saved sign-in, the cloud browser's, as the iPad's
+    /// `BrowserWaysSections`: under its title, or after the ways when tafs cloud sent no cloud way.
     @ViewBuilder private var browsers: some View {
         if !model.ways.isEmpty {
             HStack(alignment: .top, spacing: 14) {
@@ -433,6 +485,29 @@ struct ConnectAppsView: View {
             }
             .padding(.top, 8)
         }
+        if !model.savedSignIns.isEmpty { sites }
+    }
+
+    /// The saved sign-ins, each with its health, Watch the run and Sign in again (`SavedSignIns`): the first
+    /// `BrowserWays.sitesShown`, then "and {count} more", which opens the rest in place.
+    private var sites: some View {
+        let all = model.savedSignIns
+        let cloud = BrowserWays.sitesAfterWays(model.ways) ? nil : model.ways.first { $0.way == "cloud" }
+        return VStack(alignment: .leading, spacing: 8) {
+            if let cloud {
+                Text(verbatim: cloud.words.title).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.soft)
+            }
+            SavedSignIns(signIns: BrowserWays.shown(all, all: allSites), model: model, inset: 0)
+            if let more = BrowserWays.more(all.count, all: allSites) {
+                Button(words.lineCount("connect.v2.more_sites", more)) { allSites = true }
+                    .buttonStyle(.plain).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.amberText)
+                    .accessibilityIdentifier("connect.sites.more")
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Look.panelRadius).fill(Theme.panel))
+        .accessibilityIdentifier("connect.sites")
     }
 
     @ViewBuilder private var appsTab: some View {
@@ -452,9 +527,6 @@ struct ConnectAppsView: View {
                 ForEach(model.yours) { app in
                     Rectangle().fill(Theme.line).frame(height: 1)
                     row(app, yours: true)
-                    // A cloud browser connection's saved sign-ins, each with its health in tafs cloud's words.
-                    let signIns = model.savedSignIns(of: app)
-                    if !signIns.isEmpty { SavedSignIns(signIns: signIns, model: model) }
                 }
             }
         }
@@ -714,13 +786,15 @@ struct SavedSignIns: View {
     @Environment(\.words) private var appWords
     let signIns: [BrowserWays.SavedSignIn]
     @ObservedObject var model: ConnectAppsModel
+    /// How far in the rows start: under a row, past its logo; in their own panel, none.
+    var inset: CGFloat = 34
     @State private var why: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(signIns) { site in siteRow(site) }
         }
-        .padding(.leading, 34).padding(.bottom, 10)
+        .padding(.leading, inset).padding(.bottom, inset > 0 ? 10 : 0)
     }
 
     /// A site's first two letters, upper-cased ("supplier-portal.example" is "SP"): its first word's, then its second's.

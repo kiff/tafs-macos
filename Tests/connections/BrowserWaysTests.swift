@@ -124,4 +124,26 @@ let connectionsBrowserWaysTests: [Test] = [
         try expect(!p.savedSignIns[0].site.unicodeScalars.contains { $0.value == 0x202E }, "site")
         try expect(!(p.savedSignIns[0].health?.words.line.unicodeScalars.contains { $0.value == 0x202E } ?? true), "line")
     },
+    Test("Browsers lists every saved sign-in, as the iPad's: the first 6, then \"and {count} more\", which opens the rest; after the ways with no cloud way") {
+        let p = try AccountClient.decoder.decode(Apps.Page.self, from: Data(page.utf8))
+        try expectEqual(p.savedSignIns.count, 7)
+        try expectEqual(BrowserWays.shown(p.savedSignIns, all: false).map(\.site), Array(p.savedSignIns.prefix(6)).map(\.site))
+        try expectEqual(BrowserWays.more(p.savedSignIns.count, all: false), 1)
+        try expectEqual(BrowserWays.shown(p.savedSignIns, all: true).count, 7)
+        try expectEqual(BrowserWays.more(p.savedSignIns.count, all: true), nil)
+        try expectEqual(BrowserWays.more(6, all: false), nil)
+        try expectEqual(BrowserWays.more(0, all: false), nil)
+        let words = try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))
+        try expectEqual(words.count("connect.v2.more_sites", 1), "and 1 more")
+        // Under the cloud browser when tafs cloud sends it; with none sent, after the ways.
+        try expectEqual(BrowserWays.sitesAfterWays(p.ways), false)
+        try expectEqual(BrowserWays.sitesAfterWays(p.ways.filter { $0.way != "cloud" }), true)
+        try expectEqual(BrowserWays.sitesAfterWays([]), true)
+        // Drawn in Browsers, whatever row the Apps tab has: not under a Yours row any more, as on the iPad.
+        let view = try String(contentsOfFile: "Sources/App/connections/ConnectAppsView.swift", encoding: .utf8)
+        try expect(view.contains("if !model.savedSignIns.isEmpty { sites }"), "every one, with or without ways")
+        try expect(view.contains("SavedSignIns(signIns: BrowserWays.shown(all, all: allSites), model: model, inset: 0)"), "the first ones, then all")
+        try expect(view.contains(#"Button(words.lineCount("connect.v2.more_sites", more)) { allSites = true }"#), "and {count} more opens the rest")
+        try expect(!view.contains("model.savedSignIns(of: app)"), "never only under a matching Yours row")
+    },
 ]
