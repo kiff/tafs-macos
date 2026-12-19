@@ -72,8 +72,9 @@ let tafCardTests: [Test] = [
         try expectEqual(roomLeft.minor, 1500)
     },
     Test("no figure is shown when KIFF served none, one below zero, or one in another unit or scale") {
+        // A use without KIFF's figure is never worked out into one.
         let usedOnly = #"{"id":"c","title":"t","calls":{"limit":200,"used":1,"window":"calendar_day"}}"#
-        try expectEqual(try JSONDecoder().decode(TafCard.self, from: Data(usedOnly.utf8)).figure(cardEnglish), nil, "a use without KIFF's figure is never worked out")
+        try expectEqual(try JSONDecoder().decode(TafCard.self, from: Data(usedOnly.utf8)).figure(cardEnglish), nil)
         let below = #"{"id":"c","title":"t","calls":{"limit":200,"used":1,"remaining":-5,"window":"calendar_day"}}"#
         try expectEqual(try JSONDecoder().decode(TafCard.self, from: Data(below.utf8)).figure(cardEnglish), nil)
         let otherScale = #"{"id":"c","title":"t","total":{"limit":{"minor":1000,"unit":"EUR","scale":2},"remaining":{"minor":10,"unit":"EUR","scale":0},"window":"calendar_day"}}"#
