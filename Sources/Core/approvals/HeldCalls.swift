@@ -90,18 +90,26 @@ struct HeldCall: Decodable, Identifiable, Equatable {
         reasonText.map(Self.asDrawn) ?? Self.outcomeLine(reasonOutcome, words)
     }
 
-    /// KIFF's words on one line, as lists draw them: direction marks dropped and every control (each line break too) a
-    /// space; KIFF's own spaces as sent, none folded or trimmed (table B's `reason`, rows B1b, B1e, B1f; the iPhone's
-    /// `KIFFMapping.visible`).
+    /// KIFF's words on one line, as lists draw them: direction marks dropped and every control or line separator (each
+    /// line break, U+2028 and U+2029 too) a space; KIFF's own spaces as sent, none folded or trimmed (table B's `reason`,
+    /// rows B1b, B1e, B1f, B1g; the iPhone's `KIFFMapping.visible`).
     static func oneLine(_ text: String) -> String {
-        CallNames.visible(text)
+        CallNames.visible(text.replacingOccurrences(of: "\u{2028}", with: " ").replacingOccurrences(of: "\u{2029}", with: " "))
     }
 
-    /// KIFF's words as the card draws them: direction marks dropped, a CR LF or a lone CR one line break, any other
-    /// control a space, KIFF's spaces as sent (table B's `reason_lines`; the iPhone's `KIFFMapping.visibleLines`).
+    /// KIFF's words as the card draws them: direction marks dropped, a CR LF, a lone CR or a Unicode line or paragraph
+    /// separator (U+2028, U+2029) one line break, any other control a space, KIFF's spaces as sent (table B's
+    /// `reason_lines`, rows B1f, B1g; the iPhone's `KIFFMapping.visibleLines`).
     static func asDrawn(_ text: String) -> String {
         text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+            .replacingOccurrences(of: "\u{2028}", with: "\n").replacingOccurrences(of: "\u{2029}", with: "\n")
             .split(separator: "\n", omittingEmptySubsequences: false).map { CallNames.visible(String($0)) }.joined(separator: "\n")
+    }
+
+    /// Words that show nothing once drawn: blank, or only direction marks, controls, line separators and the invisible
+    /// U+200B, U+2060 and U+FEFF. They are no words (table B's B2 rows, B2g). One of those inside real words is drawn as sent.
+    static func showsNothing(_ text: String) -> Bool {
+        oneLine(text).unicodeScalars.allSatisfy { [0x200B, 0x2060, 0xFEFF].contains($0.value) || $0.properties.isWhitespace }
     }
 
     /// Whether KIFF's side lets it be approved once, before what this device can sign: KIFF says it can
@@ -225,7 +233,7 @@ struct HeldCall: Decodable, Identifiable, Equatable {
         // person can't read is no reason, so the hold stays Refuse only.
         func text(_ key: CodingKeys) -> String? {
             guard let value = (try? c.decodeIfPresent(String.self, forKey: key)) ?? nil else { return nil }
-            return CallNames.visible(value).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : value
+            return HeldCall.showsNothing(value) ? nil : value
         }
         title = text(.title)
         reasonText = text(.reasonText)
