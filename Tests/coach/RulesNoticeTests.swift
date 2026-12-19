@@ -31,6 +31,14 @@ let rulesNoticeTests: [Test] = [
             Thread.Card.RuleRows(title: "Mail", lines: ["Sends mail: asks you each time"]),
             Thread.Card.RuleRows(title: nil, lines: ["Looks up payments: asks you each time", "Fills a page: asks you each time"]),
         ])
+        // Characters that draw nothing go too (U+200B, U+2060, U+FEFF), and a line made only of them is dropped.
+        let hidden = #"{"type":"card","card":{"key":"s1:rules-1","session":"s1","component":{"id":"rules-1","type":"notice","title":"Its rules","text":"Its rules are below.","rules":[{"tool":"create_refund","title":"Re\u200bfunds"}],"cards":[{"id":"c1","rule":0,"lines":["Refunds:\u2060 up to\ufeff €5 each","\u200b\u2060"]}],"rows_digest":"d1"}}}"#
+        try expectEqual(try must(cards(try page(hidden)).first, "the notice").noticeRows, [Thread.Card.RuleRows(title: "Refunds", lines: ["Refunds: up to €5 each"])])
+        // Rows with no rules list aren't a rules notice's: none drawn, and no Agree under it.
+        let ruleless = hidden.replacingOccurrences(of: #""rules":[{"tool":"create_refund","title":"Re\u200bfunds"}],"#, with: "")
+        try expect(!ruleless.contains(#""rules""#), "the rules list is gone")
+        try expectEqual(try must(cards(try page(ruleless)).first, "the notice").noticeRows, nil)
+        try expectEqual(try drawn(ruleless + "," + confirm), ["change"])
     },
     Test("tafs cloud's agreeable is a lock of its own: a no, or a value that isn't a Boolean, or none at all offers no Agree") {
         let served = #"{"type":"card","card":{"key":"s1:rules-1","session":"s1","component":{"id":"rules-1","type":"notice","title":"Its rules","text":"Its rules are below.","rules":[{"tool":"browse_pay","title":"Buys"}],"cards":[{"id":"c1","rule":0,"lines":["Buys: asks you each time"]}],"rows_digest":"d1"}}}"#
