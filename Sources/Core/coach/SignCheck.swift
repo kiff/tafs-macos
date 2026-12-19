@@ -1,0 +1,71 @@
+import Foundation
+
+/// Shown = signed: the one check before this Mac signs a draft KIFF takes (`POST /v1/me/agent-drafts`), as it is sent, as the
+/// iPhone's and Android's `SignCheck` (kiff/tafs `ios/Tafs/KIFF/SignCheck.swift`), with the same refusal names, so every app
+/// reads the shared table (`vectors/sign-check.json`) the same way. Only KIFF's preview (`POST /v1/me/agent-drafts/preview`,
+/// read with this Mac's own session) words the draft, so what the person reads is KIFF's for exactly these bytes.
+///
+/// No Card's figures are held here: KIFF's rules stay KIFF's, and this Mac holds the bytes to what was shown.
+/// - **A draft:** its bytes are their own canonical JSON (RFC 8785, `JCS`); it holds only a draft's keys; every Card in it came
+///   back worded by the preview, with lines; its KIFF digests are exactly the preview's (absent where the preview answered
+///   none); and its agent is the step's own, at the top and as every Card's `subject` (a Card with none is refused).
+/// Anything else, a preview that failed, or bytes that aren't their own JCS: nothing is drawn and nothing is signed.
+enum SignCheck {
+    /// What the step itself says the draft is for: its agent.
+    struct Expected: Equatable {
+        var agent: String
+    }
+
+    enum Out: Equatable {
+        /// Sign these bytes; draw `lines`, KIFF's words for each Card in the draft's order.
+        case sign(lines: [[String]])
+        /// Nothing is drawn or signed; `why` names the condition that failed: `canonical`, `preview`, `keys`, `agent`,
+        /// `digest` or `unworded`.
+        case refuse(why: String)
+    }
+
+    static let draftKeys: Set<String> = ["agent_id", "label", "cards", "contract_digest", "openings_digest", "no_tools", "lines"]
+    static let digests = ["openings_digest", "contract_digest"]
+
+    /// Checks `draft`, the exact bytes to send, against `preview`, KIFF's answer to this Mac's own preview of them (nil: it failed).
+    static func draft(_ draft: Data, preview: Data?, expected: Expected) -> Out {
+        guard let d = canonical(draft) else { return .refuse(why: "canonical") }
+        guard let preview, case .object(let p)? = try? JCS.parse(preview) else { return .refuse(why: "preview") }
+        guard Set(d.keys).isSubset(of: draftKeys) else { return .refuse(why: "keys") }
+        guard !expected.agent.trimmingCharacters(in: .whitespaces).isEmpty, text(d["agent_id"]) == expected.agent else {
+            return .refuse(why: "agent")
+        }
+        for k in digests where (text(d[k]) ?? "") != (text(p[k]) ?? "") { return .refuse(why: "digest") }
+        guard case .array(let cards)? = d["cards"], !cards.isEmpty else { return .refuse(why: "unworded") }
+        var worded: [String: [String: JCS.Value]] = [:]
+        if case .array(let said)? = p["cards"] {
+            // A preview naming one id twice keeps the last, as Android's `associateBy` (KIFF's ids are unique).
+            for case .object(let card) in said { if let id = text(card["id"]) { worded[id] = card } }
+        }
+        var lines: [[String]] = []
+        for c in cards {
+            guard case .object(let card) = c else { return .refuse(why: "unworded") }
+            guard text(card["subject"]) == expected.agent else { return .refuse(why: "agent") }
+            guard let id = text(card["id"]), let said = worded[id] else { return .refuse(why: "unworded") }
+            var words: [String] = []
+            if case .array(let each)? = said["lines"] {
+                for case .string(let line) in each where !line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { words.append(line) }
+            }
+            guard !words.isEmpty else { return .refuse(why: "unworded") }
+            lines.append(words)
+        }
+        return .sign(lines: lines)
+    }
+
+    /// `body` parsed, only when it is exactly its own canonical JSON object.
+    private static func canonical(_ body: Data) -> [String: JCS.Value]? {
+        guard let parsed = try? JCS.parse(body), case .object(let o) = parsed,
+              (try? JCS.canonical(parsed)) == body else { return nil }
+        return o
+    }
+
+    private static func text(_ v: JCS.Value?) -> String? {
+        if case .string(let s)? = v { return s }
+        return nil
+    }
+}

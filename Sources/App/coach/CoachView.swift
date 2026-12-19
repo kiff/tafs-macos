@@ -103,7 +103,8 @@ final class CoachModel: ObservableObject {
          grants: (() async throws -> [AppConnections.Grant])? = nil, drafts: ((String) async throws -> AccountClient.Draft)? = nil,
          profileWords: ((JCS.Value) async throws -> ProfileWords)? = nil,
          previews: ((String, [String: String]) async throws -> AccountClient.Draft)? = nil,
-         reaskPreviews: ((String, AppConnections.Grant.SetupReadsAsk) async throws -> AccountClient.Draft)? = nil) {
+         reaskPreviews: ((String, AppConnections.Grant.SetupReadsAsk) async throws -> AccountClient.Draft)? = nil,
+         kiffAPI: Transport? = nil) {
         self.cloud = cloud
         self.fixed = taf
         self.proof = proof
@@ -134,12 +135,14 @@ final class CoachModel: ObservableObject {
             self.readProfileWords = profileWords ?? words
             self.readPreview = previews ?? preview
             self.readReask = reaskPreviews ?? reask
+            self.kiff = kiffAPI ?? NetworkTransport()
         } else {
             self.readGrants = taf == nil ? grants : nil
             self.readDraft = taf == nil ? drafts : nil
             self.readProfileWords = taf == nil ? profileWords : nil
             self.readPreview = taf == nil ? previews : nil
             self.readReask = taf == nil ? reaskPreviews : nil
+            self.kiff = taf == nil ? kiffAPI : nil
         }
     }
 
@@ -178,6 +181,9 @@ final class CoachModel: ObservableObject {
     private let readDraft: ((String) async throws -> AccountClient.Draft)?
     private let readPreview: ((String, [String: String]) async throws -> AccountClient.Draft)?
     private let readReask: ((String, AppConnections.Grant.SetupReadsAsk) async throws -> AccountClient.Draft)?
+    /// KIFF's own API, for tafs cloud's built Cards (`built_cards`): KIFF's preview of their exact bytes, read with the
+    /// session, and the draft sent with the security key's assertion. Only Coach's own chat has it.
+    private let kiff: Transport?
 
     // MARK: planque's re-ask of Setup's reads, drawn here and approved on the phone or the iPad
 
@@ -1104,10 +1110,15 @@ final class CoachModel: ObservableObject {
         defer { answering = nil }
         notAnswered[card.key] = nil
         let tenant = cloud.session.tenant
+        let gen = accountGeneration
+        // tafs cloud's built Cards (`built_cards`) are said only where this card drew its Card over a grant read here, never
+        // on the owner's own Chrome, and only with the security key's assertion and KIFF's own API at hand.
+        let can = signWithKey != nil && kiff != nil ? SetupApproval.canSign(grant: grant(for: card), drawn: read, shownDraft: shown) : nil
         do {
             let decision = try await cloud.approval(taf: coach.id, component: card.id,
-                                                    body: .init(grant: card.grant, draft: draft, shownDraft: shown, session: card.session),
+                                                    body: .init(grant: card.grant, draft: draft, shownDraft: shown, session: card.session, can: can),
                                                     proof: await proof?())
+            guard gen == accountGeneration else { return }
             switch decision.outcome {
             case "answered":
                 notAnswered[card.key] = nil
@@ -1118,6 +1129,20 @@ final class CoachModel: ObservableObject {
                 drafts[draft] = nil
                 await reload(coach)
             case "sign":
+                // A step this Mac didn't say it can sign on this tap (`can`) is never signed, whatever tafs cloud asks.
+                if let ask = decision.ask, ask.step == SetupApproval.builtCards {
+                    guard SetupApproval.stepWasOffered(ask.step, can: can) else {
+                        notAnswered[card.key] = Words.app("approval.device_can_not_approve_approve")
+                        return
+                    }
+                    guard let came = await approveBuiltCards(ask, card: card, agent: read.agentID,
+                                                             session: decision.session ?? card.session, gen: gen) else { return }
+                    let reported = try await cloud.approvalReport(taf: coach.id, component: card.id, ask: ask.id, body: came,
+                                                                  proof: await proof?(), sign: sign)
+                    notAnswered[card.key] = came.result == "confirmed" ? nil : (reported.note ?? came.why)
+                    await follow(coach)
+                    return
+                }
                 guard let ask = decision.ask, SetupApproval.signsHere(ask, draft: draft, shownDraft: shown, tenant: tenant) else {
                     // Not the Card's step (the connection's is the phone's), or not what this card shows: nothing signed.
                     notAnswered[card.key] = Words.app("approval.device_can_not_approve_approve")
@@ -1150,6 +1175,125 @@ final class CoachModel: ObservableObject {
             notAnswered[card.key] = Self.why(error)
         }
     }
+
+    /// tafs cloud's Cards built from what the owner agreed, as one request (`built_cards`, kiff/tafs docs/secure-connection.md,
+    /// 3.2 step 4), as the iPhone's `approveBuiltCards`. This Mac is the last check: the ask must be KIFF's draft route
+    /// (`SetupApproval.builtCardsRequest`); it writes the body as its own canonical JSON, asks KIFF itself for its words for
+    /// exactly those bytes with this Mac's session, and holds them to it (`builtCardsCheck`: `SignCheck.draft`, the card's own
+    /// draft's agent on it and on every Card, KIFF's digests, every Card worded, KIFF's title). tafs cloud's relayed preview is
+    /// never drawn. KIFF's words go on their own sheet (`builtCards`), and only that sheet's Approve asks the security key, in
+    /// its PIN sheet of its own, over `kiff.request.v1` and exactly those bytes (`KeyAct.submitBuiltCards`), then sends them to
+    /// KIFF. What came of it names KIFF's new draft. An ask refused before anything is signed says why on the card and is never
+    /// signed or reported, as Android and the iPhone; only a failure after the signature is reported. Nil when nothing is
+    /// reported.
+    private func approveBuiltCards(_ ask: SetupApproval.Decision.Ask, card: Thread.Card, agent: String, session: String?,
+                                   gen: Int) async -> SetupApproval.ReportBody? {
+        guard let kiff, let signWithKey else {
+            notAnswered[card.key] = Words.app("approval.device_can_not_approve_approve")
+            return nil
+        }
+        guard let request = SetupApproval.builtCardsRequest(ask), let bytes = try? JCS.canonical(request.body) else {
+            notAnswered[card.key] = Words.app("approval.device_can_not_approve_approve")
+            return nil
+        }
+        let client = AccountClient(transport: kiff, session: cloud.session, language: cloud.language)
+        // KIFF's own words for exactly the bytes to be signed, read with this Mac's session: nothing of tafs cloud's is drawn.
+        let preview = try? await client.previewDraft(bytes)
+        guard gen == accountGeneration else { return nil }
+        let shown: BuiltCardsPreview
+        switch SetupApproval.builtCardsCheck(bytes, preview: preview, agent: agent) {
+        case .refused(let why):
+            notAnswered[card.key] = Words.app(why)
+            return nil
+        case .sign(let title, let lines):
+            shown = BuiltCardsPreview(card: card.key, cardTitle: title, lines: lines)
+        }
+        // KIFF's words on their own sheet: nothing is signed or sent before its Approve.
+        let approved = await askBuiltCards(shown)
+        guard gen == accountGeneration else { return nil }
+        guard approved else {
+            notAnswered[card.key] = Words.app("approval.cancelled")
+            return nil
+        }
+        try? await sleep(Self.sheetGap)
+        guard gen == accountGeneration else { return nil }
+        let assertion: String
+        do {
+            assertion = try await signWithKey(.submitBuiltCards(body: bytes), ask.reason)
+        } catch is CancellationError {
+            notAnswered[card.key] = Words.app("approval.cancelled")
+            return nil
+        } catch is ApproveOnPhone {
+            notAnswered[card.key] = Words.app("approval.device_can_not_approve_approve")
+            return nil
+        } catch {
+            // Not signed: the card's note, no report.
+            notAnswered[card.key] = Self.why(error)
+            return nil
+        }
+        guard gen == accountGeneration else { return nil }
+        let made: String
+        do {
+            made = try await client.submitBuiltCards(bytes, assertion: assertion)
+        } catch {
+            return SetupApproval.ReportBody(result: "failed", why: Self.why(error), session: session)
+        }
+        // tafs cloud approves it only on KIFF's record of the draft named: none named, nothing to check.
+        guard !made.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return SetupApproval.ReportBody(result: "failed", why: Words.app("coach.no_draft_named"), session: session)
+        }
+        return SetupApproval.ReportBody(result: "confirmed", session: session, draft: made)
+    }
+
+    /// KIFF's preview of tafs cloud's built Cards, waiting on the person's second Approve: its own sheet, drawn after the
+    /// card's Approve and before the security key is asked. Answered once; a new one answers the one before it with Cancel.
+    struct BuiltCardsPreview: Identifiable {
+        let id = UUID()
+        /// The card whose Approve asked for it.
+        let card: String
+        /// KIFF's title for the Cards, and each Card's lines, from this Mac's own preview.
+        let cardTitle: String
+        let lines: [[String]]
+        fileprivate var answer: (Bool) -> Void = { _ in }
+
+        init(card: String, cardTitle: String, lines: [[String]]) {
+            self.card = card; self.cardTitle = cardTitle; self.lines = lines
+        }
+    }
+
+    @Published private(set) var builtCards: BuiltCardsPreview?
+
+    /// Shows KIFF's preview and waits for its Approve (true) or Cancel (false), as `askTapInstall`.
+    func askBuiltCards(_ preview: BuiltCardsPreview) async -> Bool {
+        answerBuiltCards(false)
+        return await withCheckedContinuation { continuation in
+            var answered = false
+            var shown = preview
+            shown.answer = { ok in
+                guard !answered else { return }
+                answered = true
+                continuation.resume(returning: ok)
+            }
+            builtCards = shown
+        }
+    }
+
+    /// The person's answer on the preview's sheet; nothing when none is on screen.
+    func answerBuiltCards(_ ok: Bool) {
+        guard let asked = builtCards else { return }
+        builtCards = nil
+        asked.answer(ok)
+    }
+
+    /// The sheet for `id` closed without an answer: Cancel, for that preview only (a newer one on screen stays).
+    func closeBuiltCards(_ id: UUID) {
+        guard builtCards?.id == id else { return }
+        answerBuiltCards(false)
+    }
+
+    /// How long the preview's sheet takes to close before the security key's PIN sheet opens on the same window: a Mac
+    /// window draws one sheet at a time.
+    static let sheetGap: TimeInterval = 0.4
 
     func decline(_ card: Thread.Card) async {
         guard case .loaded(let coach, _) = state, answering == nil, card.grants || card.appEvent != nil else { return }
@@ -1468,6 +1612,7 @@ final class CoachModel: ObservableObject {
         kindPicks = [:]
         kindPreviews = [:]
         kindPickWhy = [:]
+        answerBuiltCards(false)
         profileWords = [:]
         coachTools = nil
         talksFirst = nil
@@ -1951,6 +2096,10 @@ struct CoachView: View {
             consentSheet(consent)
         }
         .sheet(item: $reporting) { ReportAnswerSheet(model: model, answer: $0).environment(\.words, words) }
+        // tafs cloud's built Cards, in KIFF's own words, before the security key is asked (`CoachModel.askBuiltCards`).
+        .sheet(item: Binding(get: { model.builtCards }, set: { if $0 == nil { model.answerBuiltCards(false) } })) { preview in
+            BuiltCardsSheet(model: model, preview: preview).environment(\.words, words)
+        }
         .alert(linkAsked.map { ChatLink.confirm($0.ask, taf: model.tafName, live: $0.live, words: words).title } ?? "",
                isPresented: Binding(get: { linkAsked != nil }, set: { if !$0 { linkAsked = nil } }), presenting: linkAsked) { asked in
             // Open only for a clean https address, and it opens exactly that address in the system browser.
