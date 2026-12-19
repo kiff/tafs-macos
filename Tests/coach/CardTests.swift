@@ -144,7 +144,8 @@ let coachCardTests: [Test] = [
         try expectEqual(r.first { $0.action == "desk.reply" }?.choices, [.read, .irreversible, .delete])
         try expect(r.first { $0.action == "desk.reply" }?.choices.contains(.write) == false, "never write on a read floor")
         try expectEqual(r.first { $0.action == "desk.read" }?.choices, [])
-        try expectEqual(r.first { $0.action == "desk.tag" }?.choices, [.write, .delete])
+        // A list with a kind this app doesn't know offers nothing, as the iPhone's and Android's.
+        try expectEqual(r.first { $0.action == "desk.tag" }?.choices, [])
         try expectEqual(r.first { $0.action == "desk.note" }?.choices, [])
         // A pick is kept only where KIFF offers it.
         let picked = try rows(#"{"action":"desk.read","title":"Read","tool_class":"write","kind_floor":"read"}"#, picks: ["desk.read": .read])

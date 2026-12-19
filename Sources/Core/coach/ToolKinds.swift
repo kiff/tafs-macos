@@ -225,11 +225,12 @@ enum ToolKinds {
     /// How many tools here KIFF doesn't know, for the section's count (`may_do.kind.unknown_count`).
     static func unknownCount(_ rows: [ToolKindRow]) -> Int { rows.filter { $0.sureness == .unknown }.count }
 
-    /// The kinds the person may pick: KIFF's own `kind_choices` for the grant, in its order, any kind this app doesn't know
-    /// dropped, as the iPhone's. Never worked out here (the old ladder offered `write` on a `read` floor, which KIFF won't
-    /// issue). None served is no choice: the row shows its kind, and nothing is offered to change it.
+    /// The kinds the person may pick: KIFF's own `kind_choices` for the grant, in its order, as the iPhone's and Android's.
+    /// Never worked out here (the old ladder offered `write` on a `read` floor, which KIFF won't issue). None served, or a
+    /// list with a kind this app doesn't know, is no choice: the row shows its kind, and nothing is offered to change it.
     static func choices(served: [String]?) -> [ToolKind] {
-        (served ?? []).compactMap(ToolKind.init(rawValue:))
+        let kinds = (served ?? []).compactMap(ToolKind.init(rawValue:))
+        return kinds.count == served?.count ? kinds : []
     }
 
     /// The rows by kind, in the screen's order, and within a kind by what KIFF serves for their calls (its gate, the values
