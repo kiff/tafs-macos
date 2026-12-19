@@ -7,8 +7,8 @@ let tafWithCards = #"""
      "rules":[{"action":"mail.list","label":"List inbox conversations","outside":"refuse","count_per_window":200,"window":"calendar_day","window_words":{"each":"a day","now":"today"}},
               {"action":"mail.me","label":"Read my mail address","outside":"hold","window":"calendar_day"},
               {"action":"mail.send","label":"Send a reply","outside":"ask_the_moon"}],
-     "total":null,"calls":{"limit":200,"used":1,"window":"calendar_day","window_words":{"each":"a day","now":"today"}}},
-    {"id":"c2","title":"Refunds","rules":[],"total":{"limit":{"minor":200000,"unit":"EUR","scale":2},"used":{"minor":4000,"unit":"EUR","scale":2},"window":"calendar_day","window_words":{"each":"a day","now":"today"}}},
+     "total":null,"calls":{"limit":200,"used":1,"remaining":199,"window":"calendar_day","window_words":{"each":"a day","now":"today"}}},
+    {"id":"c2","title":"Refunds","rules":[],"total":{"limit":{"minor":200000,"unit":"EUR","scale":2},"used":{"minor":4000,"unit":"EUR","scale":2},"remaining":{"minor":196000,"unit":"EUR","scale":2},"window":"calendar_day","window_words":{"each":"a day","now":"today"}}},
     {"title":"no id"}
   ]}}]}
 """#
@@ -57,25 +57,38 @@ let tafCardTests: [Test] = [
         try expectEqual(all[1].rules, [])
         try expectEqual(all[1].active, true)
     },
-    Test("the Card's figure is the limit less what was used, in KIFF's own numbers") {
+    Test("the Card's figure is what's left as KIFF serves it (remaining), never the limit less what was used") {
         let all = try cards()
         try expectEqual(all[0].figure(cardEnglish), .calls(left: 199, limit: 200, window: "today"))
         guard case .money(let left, let limit, let window)? = all[1].figure(cardEnglish) else { throw Failure(description: "no money figure") }
         try expectEqual(left.minor, 196_000)
         try expectEqual(limit.minor, 200_000)
         try expectEqual(window, "today")
+        // KIFF's figure as sent, where it isn't the limit less the use (refused calls still counted, extra room).
+        let served = #"{"id":"c","title":"t","calls":{"limit":200,"used":10,"remaining":150,"window":"calendar_day"}}"#
+        try expectEqual(try JSONDecoder().decode(TafCard.self, from: Data(served.utf8)).figure(cardEnglish), .calls(left: 150, limit: 200, window: "today"))
+        let room = #"{"id":"c","title":"t","total":{"limit":{"minor":1000,"unit":"EUR","scale":2},"used":{"minor":0,"unit":"EUR","scale":2},"remaining":{"minor":1500,"unit":"EUR","scale":2},"window":"calendar_day"}}"#
+        guard case .money(let roomLeft, _, _)? = try JSONDecoder().decode(TafCard.self, from: Data(room.utf8)).figure(cardEnglish) else { throw Failure(description: "extra room's figure") }
+        try expectEqual(roomLeft.minor, 1500)
     },
-    Test("no figure is shown when KIFF couldn't say what was used, or when the units don't agree") {
+    Test("no figure is shown when KIFF served none, one below zero, or one in another unit or scale") {
+        let usedOnly = #"{"id":"c","title":"t","calls":{"limit":200,"used":1,"window":"calendar_day"}}"#
+        try expectEqual(try JSONDecoder().decode(TafCard.self, from: Data(usedOnly.utf8)).figure(cardEnglish), nil, "a use without KIFF's figure is never worked out")
+        let below = #"{"id":"c","title":"t","calls":{"limit":200,"used":1,"remaining":-5,"window":"calendar_day"}}"#
+        try expectEqual(try JSONDecoder().decode(TafCard.self, from: Data(below.utf8)).figure(cardEnglish), nil)
+        let otherScale = #"{"id":"c","title":"t","total":{"limit":{"minor":1000,"unit":"EUR","scale":2},"remaining":{"minor":10,"unit":"EUR","scale":0},"window":"calendar_day"}}"#
+        try expectEqual(try JSONDecoder().decode(TafCard.self, from: Data(otherScale.utf8)).figure(cardEnglish), nil)
         let unknown = #"{"id":"c","title":"t","calls":{"limit":200,"window":"calendar_day"}}"#
         try expectEqual(try JSONDecoder().decode(TafCard.self, from: Data(unknown.utf8)).figure(cardEnglish), nil)
-        let mixed = #"{"id":"c","title":"t","total":{"limit":{"minor":1000,"unit":"EUR","scale":2},"used":{"minor":100,"unit":"USD","scale":2},"window":"calendar_day"}}"#
+        let mixed = #"{"id":"c","title":"t","total":{"limit":{"minor":1000,"unit":"EUR","scale":2},"used":{"minor":100,"unit":"USD","scale":2},"remaining":{"minor":900,"unit":"USD","scale":2},"window":"calendar_day"}}"#
         try expectEqual(try JSONDecoder().decode(TafCard.self, from: Data(mixed.utf8)).figure(cardEnglish), nil)
         // A money Card whose money use is unknown says nothing, even with its calls known.
-        let moneyUnknown = #"{"id":"c","title":"t","total":{"limit":{"minor":200000,"unit":"EUR","scale":2},"used":null,"window":"calendar_day"},"calls":{"limit":40,"used":1,"window":"calendar_day"}}"#
+        let moneyUnknown = #"{"id":"c","title":"t","total":{"limit":{"minor":200000,"unit":"EUR","scale":2},"used":null,"window":"calendar_day"},"calls":{"limit":40,"used":1,"remaining":39,"window":"calendar_day"}}"#
         try expectEqual(try JSONDecoder().decode(TafCard.self, from: Data(moneyUnknown.utf8)).figure(cardEnglish), nil)
-        let moneyMixed = #"{"id":"c","title":"t","total":{"limit":{"minor":1000,"unit":"EUR","scale":2},"used":{"minor":100,"unit":"USD","scale":2},"window":"calendar_day"},"calls":{"limit":40,"used":1,"window":"calendar_day"}}"#
+        let moneyMixed = #"{"id":"c","title":"t","total":{"limit":{"minor":1000,"unit":"EUR","scale":2},"used":{"minor":100,"unit":"USD","scale":2},"remaining":{"minor":900,"unit":"USD","scale":2},"window":"calendar_day"},"calls":{"limit":40,"used":1,"remaining":39,"window":"calendar_day"}}"#
         try expectEqual(try JSONDecoder().decode(TafCard.self, from: Data(moneyMixed.utf8)).figure(cardEnglish), nil)
-        let over = #"{"id":"c","title":"t","calls":{"limit":10,"used":14,"window":"calendar_day"}}"#
+        // Past its limit KIFF says 0 left, never below.
+        let over = #"{"id":"c","title":"t","calls":{"limit":10,"used":14,"remaining":0,"window":"calendar_day"}}"#
         // KIFF's window with no words from tafs cloud still reads, in the app's own words.
         try expectEqual(try JSONDecoder().decode(TafCard.self, from: Data(over.utf8)).figure(cardEnglish), .calls(left: 0, limit: 10, window: "today"))
     },
@@ -91,7 +104,7 @@ let tafCardTests: [Test] = [
             try expectEqual(CardWindow.now(raw, cardArabic), now)
         }
         // A window the app doesn't know keeps tafs cloud's words.
-        let other = #"{"id":"c","title":"t","calls":{"limit":10,"used":1,"window":"fortnight","window_words":{"each":"a fortnight","now":"this fortnight"}}}"#
+        let other = #"{"id":"c","title":"t","calls":{"limit":10,"used":1,"remaining":9,"window":"fortnight","window_words":{"each":"a fortnight","now":"this fortnight"}}}"#
         try expectEqual(try JSONDecoder().decode(TafCard.self, from: Data(other.utf8)).figure(cardArabic), .calls(left: 9, limit: 10, window: "this fortnight"))
     },
     Test("money is written as its language writes it, whole amounts without zeros") {

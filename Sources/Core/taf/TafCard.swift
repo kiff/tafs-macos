@@ -30,8 +30,8 @@ enum CardWindow {
 }
 
 /// One KIFF Card of a taf, as tafs cloud sends it with the list (`card.cards`): what the taf
-/// may do on its own, and how much of it is left. The limits and what was used are KIFF's
-/// numbers; the app only takes one from the other and writes the result.
+/// may do on its own, and how much of it is left. The limits, what was used and what's left are
+/// KIFF's numbers (`remaining`, as served); the app writes them and never works one out from the others.
 struct TafCard: Decodable, Identifiable, Equatable {
     /// An amount in its smallest unit, with what KIFF says it means ("EUR", 2).
     struct Amount: Decodable, Equatable {
@@ -44,6 +44,9 @@ struct TafCard: Decodable, Identifiable, Equatable {
     struct Total<Value: Decodable & Equatable>: Decodable, Equatable {
         let limit: Value
         let used: Value?
+        /// What's left of `limit` this window, as KIFF says it (`remaining`, never below zero), passed on by tafs cloud as
+        /// sent: nil where KIFF read no use, or sent none. Drawn as served, never worked out from `limit` and `used`.
+        var remaining: Value?
         /// KIFF's window ("calendar_day"), and tafs cloud's words for it ("a day", "today"): `nowWords` reads the
         /// app's own words first.
         var window: String?
@@ -56,13 +59,14 @@ struct TafCard: Decodable, Identifiable, Equatable {
         /// more. Nil otherwise.
         var unitWords: String?
 
-        enum CodingKeys: String, CodingKey { case limit, used, window, words = "window_words", pendingText = "pending_text", unitWords = "unit_words" }
+        enum CodingKeys: String, CodingKey { case limit, used, remaining, window, words = "window_words", pendingText = "pending_text", unitWords = "unit_words" }
         enum WordsKeys: String, CodingKey { case each, now }
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             limit = try c.decode(Value.self, forKey: .limit)
             window = (try? c.decodeIfPresent(String.self, forKey: .window)) ?? nil
             used = (try? c.decodeIfPresent(Value.self, forKey: .used)) ?? nil
+            remaining = (try? c.decodeIfPresent(Value.self, forKey: .remaining)) ?? nil
             let words = try? c.nestedContainer(keyedBy: WordsKeys.self, forKey: .words)
             each = words.flatMap { (try? $0.decodeIfPresent(String.self, forKey: .each)) ?? nil }
             now = words.flatMap { (try? $0.decodeIfPresent(String.self, forKey: .now)) ?? nil }
@@ -264,12 +268,13 @@ struct TafCard: Decodable, Identifiable, Equatable {
         // A Card with a money total says what is left of its money, or nothing: never its
         // calls in place of money it couldn't read.
         if let total {
-            guard let used = total.used, total.limit.unit == used.unit, total.limit.scale == used.scale else { return nil }
-            let left = Amount(minor: max(0, total.limit.minor - used.minor), unit: total.limit.unit, scale: total.limit.scale)
+            // KIFF's own figure, in the limit's own unit, as the iPhone's: below zero breaks KIFF's word, so it reads as
+            // no figure, never "-€5 left"; one above the limit is drawn as served (extra room can take it there).
+            guard let left = total.remaining, left.minor >= 0, total.limit.unit == left.unit, total.limit.scale == left.scale else { return nil }
             return .money(left: left, limit: total.limit, window: total.nowWords(words))
         }
-        if let calls, let used = calls.used {
-            return .calls(left: max(0, calls.limit - used), limit: calls.limit, window: calls.nowWords(words))
+        if let calls, let left = calls.remaining, left >= 0 {
+            return .calls(left: left, limit: calls.limit, window: calls.nowWords(words))
         }
         return nil
     }
