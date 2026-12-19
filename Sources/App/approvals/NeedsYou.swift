@@ -1050,8 +1050,8 @@ struct NeedsYouView: View {
             }
             Text(verbatim: call.summary).font(.system(size: 16, weight: .semibold)).foregroundColor(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
-            // Why KIFF held it, on the amber pill.
-            if let reason = call.reasonText {
+            // Why KIFF held it, on the amber pill: KIFF's words, else its outcome in the shared words (`reasonLine`).
+            if let reason = call.reasonLine(words) {
                 Text(verbatim: reason).font(.system(size: 12, weight: .medium)).foregroundColor(Theme.amberText)
                     .padding(.horizontal, 10).padding(.vertical, 5)
                     .background(Capsule().fill(Theme.amber.opacity(0.14)))
@@ -1100,7 +1100,7 @@ struct NeedsYouView: View {
                 }
             }
         }
-        if let reason = p.words.reason ?? call.reasonText {
+        if let reason = p.words.reason ?? call.reasonLine(words) {
             Text(verbatim: reason).font(.system(size: 12, weight: .medium)).foregroundColor(Theme.amberText)
                 .padding(.horizontal, 10).padding(.vertical, 5)
                 .background(Capsule().fill(Theme.amber.opacity(0.14)))

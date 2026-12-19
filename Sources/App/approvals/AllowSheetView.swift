@@ -65,7 +65,7 @@ struct AllowSheetView: View {
         // KIFF's own lines for each Card that changes, as it keeps them: what's signed.
         // A Card only KIFF can word, sent without its lines, is never drawn from this app's own (it would read as less).
         if let draft = open.read?.draft, !draft.wordsMissing {
-            ForEach(Array(Self.changedLines(draft, words).enumerated()), id: \.offset) { _, line in
+            ForEach(Array(Self.changedLines(draft).enumerated()), id: \.offset) { _, line in
                 Text(verbatim: line).font(.system(size: 13)).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -99,9 +99,7 @@ struct AllowSheetView: View {
 
     /// KIFF's lines for each Card the draft changes, not those it keeps as they are: as the iPad's
     /// `zip(draft.cards, draft.cardLines).filter { !$0.0.isUnchanged }`.
-    static func changedLines(_ draft: AccountClient.Draft, _ words: Words) -> [String] {
-        let cards = draft.cards ?? []
-        let alike = AccountClient.Draft.alike(cards.flatMap { $0.grants ?? [] })
-        return cards.filter { !$0.isUnchanged }.flatMap { AccountClient.Draft.lines(of: $0, alike: alike, words) }
+    static func changedLines(_ draft: AccountClient.Draft) -> [String] {
+        (draft.cards ?? []).filter { !$0.isUnchanged }.flatMap { AccountClient.Draft.lines(of: $0) }
     }
 }

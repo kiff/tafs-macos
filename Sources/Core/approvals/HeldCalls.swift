@@ -9,7 +9,8 @@ struct HeldCall: Decodable, Identifiable, Equatable {
     let action: String
     /// The call's tool, as KIFF names it for people.
     let title: String?
-    /// Why it is held, in KIFF's words for people.
+    /// Why it is held, in KIFF's words for people (`reason_text`). Nil when KIFF sent none, or only blank: such a hold is
+    /// refused only (`partlyRead`), and its card draws `reasonLine`.
     let reasonText: String?
     /// What the call is on and why, in the taf's own words. Unsigned, possibly from a
     /// customer's text: drawn plain, and never used to decide anything.
@@ -71,8 +72,37 @@ struct HeldCall: Decodable, Identifiable, Equatable {
     /// `breaches` entry, its `amount_text`, a `details` line, its `mail`, or `details` itself when `arguments` came
     /// without them. Such a call is listed and can be refused, never approved or allowed from now on, as on every app.
     /// Only KIFF's own fields count: the taf's words (`taf_about`, `taf_reason`) never do. KIFF saying the arguments
-    /// can't be shown (`arguments_unavailable`), or arguments this Mac can't write out (`withArguments`), count too.
+    /// can't be shown (`arguments_unavailable`), or arguments this Mac can't write out (`withArguments`), count too. So
+    /// does a hold with no `reason_text` (absent, null or blank): approving a hold whose why the owner can't read is never
+    /// offered, on any app.
     var partlyRead: Bool
+
+    /// Why it is held, as every app draws it: KIFF's own words (`reason_text`); else KIFF's outcome for the breach the
+    /// reason is about (`reasonOutcome`), in the shared words (`card.outcome.*`), "Outside the Card" when none is named.
+    /// Never KIFF's machine reason, and never the app's own figures worded.
+    func reasonLine(_ words: Words) -> String? {
+        reasonText ?? Self.outcomeLine(reasonOutcome, words)
+    }
+
+    /// The breach the reason is about, as the iPad's `KIFFMapping.reasonBreach` and Windows': a hold that can't be approved
+    /// once is over a total, so its first breach that isn't one action's; else its first.
+    var reasonOutcome: String? {
+        let all = breachOutcomes ?? []
+        if !canApproveOnce, let total = all.first(where: { $0 != "per_action_exceeded" }) { return total }
+        return all.first
+    }
+
+    /// KIFF's outcome in the shared words, as the iPad's `KIFFMapping.outcomeText` and Windows': over one action, over a
+    /// total, not one of the Card's resources, else (none named, or no breach at all) outside the Card. A held call always
+    /// says why.
+    static func outcomeLine(_ outcome: String?, _ words: Words) -> String? {
+        switch outcome {
+        case "per_action_exceeded": return words("card.outcome.over_one_action")
+        case "limit_reached": return words("card.outcome.over_total")
+        case "resource_not_on_card": return words("card.outcome.not_a_resource")
+        default: return words("card.outcome.outside")
+        }
+    }
 
     /// The held list with each call's arguments set apart (an object left empty in their place, so `hasArguments` reads
     /// the same): the decoder reads numbers through `Double` and refuses the whole list for one it can't hold (`1e400`),
@@ -166,10 +196,12 @@ struct HeldCall: Decodable, Identifiable, Equatable {
         createdAt = try c.decode(Date.self, forKey: .createdAt)
         expiresAt = try c.decodeIfPresent(Date.self, forKey: .expiresAt)
         accountingVersion = try c.decodeIfPresent(Int.self, forKey: .accountingVersion)
-        // Words that aren't text are left out, never the hold.
+        // Words that aren't text are left out, never the hold. Words with nothing to show once drawn (blank, or only direction
+        // marks and control characters, which `CallNames.visible` takes out) are none too, as on the iPhone: a reason the
+        // person can't read is no reason, so the hold stays Refuse only.
         func text(_ key: CodingKeys) -> String? {
             guard let value = (try? c.decodeIfPresent(String.self, forKey: key)) ?? nil else { return nil }
-            return value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : value
+            return CallNames.visible(value).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : value
         }
         title = text(.title)
         reasonText = text(.reasonText)
@@ -205,7 +237,8 @@ struct HeldCall: Decodable, Identifiable, Equatable {
         // The amount's parts: a value that isn't a whole number, or a unit without its scale, would leave the card with no
         // amount, so it's refused only.
         struct AmountUnit: Decodable { let unit: String; let scale: Int }
-        partlyRead = unread(.summary, as: String.self) || unread(.reasonText, as: String.self)
+        // No reason KIFF's words give (none sent, null or blank) is refuse only too, the same as one read only in part.
+        partlyRead = reasonText == nil || unread(.summary, as: String.self) || unread(.reasonText, as: String.self)
             || (sent(.breaches) && breachOutcomes == nil) || unread(.amountText, as: String.self)
             || unread(.details, as: [String].self) || unread(.mail, as: [String: JSONValue].self)
             || (hasArguments && !sent(.details))

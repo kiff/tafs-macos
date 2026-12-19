@@ -176,7 +176,7 @@ struct DraftCardsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            ForEach(Array(draft.shown(words).enumerated()), id: \.offset) { _, shown in
+            ForEach(Array(draft.shown().enumerated()), id: \.offset) { _, shown in
                 switch shown {
                 case .new(let lines):
                     panel {
@@ -202,7 +202,7 @@ struct DraftCardsView: View {
             ForEach(draft.retires ?? [], id: \.id) { retired in
                 panel {
                     Eyebrow(text: words.line("version.removes_card"))
-                    ForEach(Array((retired.current.map { AccountClient.Draft.lines(of: $0, words) } ?? []).enumerated()), id: \.offset) { _, line in
+                    ForEach(Array((retired.current.map { AccountClient.Draft.lines(of: $0) } ?? []).enumerated()), id: \.offset) { _, line in
                         Text(verbatim: line).font(.system(size: 14)).strikethrough().foregroundColor(Theme.soft)
                             .fixedSize(horizontal: false, vertical: true)
                     }

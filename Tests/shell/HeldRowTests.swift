@@ -25,10 +25,11 @@ let shellHeldTests: [Test] = [
         // the title doesn't say it; the action in words without a title.
         try expectEqual(rows.map(\.title), ["Deploys: Run migration 0042 · migrate", "send", "Deploys: run", "Deploys: run"])
         try expectEqual(rows[0].line(words, time: time), "Schema migrations: always asks you · answer by 00:27")
-        // A taf that isn't listed: the call alone, never a name made up.
-        try expectEqual(rows[1].line(words, time: time), nil)
+        // A taf that isn't listed: the call alone, never a name made up. Without KIFF's words or a breach, the reason is
+        // still said, "Outside the Card", as every app does.
+        try expectEqual(rows[1].line(words, time: time), "Outside the Card")
         try expectEqual(rows[2].line(words, time: time), "Over its limit")
-        try expectEqual(rows[3].line(words, time: time), "answer by 00:27")
+        try expectEqual(rows[3].line(words, time: time), "Outside the Card · answer by 00:27")
         try expectEqual(rows.map(\.id), ["exc_1", "exc_2", "exc_3", "exc_4"])
         try expectEqual(rows.map(\.taf), ["Deploys", nil, "Deploys", "Deploys"])
         // Its taf's agent, where the list has it: the row opens that taf's page; with none, Needs you.

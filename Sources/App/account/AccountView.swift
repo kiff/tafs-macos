@@ -343,18 +343,14 @@ struct AccountView: View {
         .padding(2).background(Capsule().fill(Theme.raised)).padding(.vertical, 10)
     }
 
-    /// Whether the new onboarding is on (`Onboarding.on`): then Legal opens How tafs works.
-    var onboarding = Onboarding.on
     @State private var showingHowItWorks = false
 
     /// Legal (with How tafs works), About and Sign out, as the iPad's list ends.
     @ViewBuilder private var aboutGroups: some View {
         group(words("settings.legal")) {
-            // The new onboarding's How tafs works: the four cards again, and KIFF's and tafs's pages (`HowTafsWorksView`).
-            if onboarding {
-                action(words("onboarding.how_it_works"), color: Theme.amberText) { showingHowItWorks = true }
-                divider
-            }
+            // How tafs works: the four cards again, and KIFF's and tafs's pages (`HowTafsWorksView`).
+            action(words("onboarding.how_it_works"), color: Theme.amberText) { showingHowItWorks = true }
+            divider
             action(legal(words("settings.terms")), color: Theme.amberText) { Self.openPage(LegalPages.terms(words.language)) }
             divider
             action(legal(words("settings.privacy_policy")), color: Theme.amberText) { Self.openPage(LegalPages.privacy(words.language)) }

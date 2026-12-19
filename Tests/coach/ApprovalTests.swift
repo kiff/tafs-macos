@@ -22,10 +22,11 @@ private func approval(_ id: String, grant: String? = "g_stripe", at: String? = n
     return #"{"key":"s1#\#(id)","session":"s1"\#(when)\#(answered),"component":{"id":"\#(id)","type":"approval","title":"Connect Stripe","waits":"owner"\#(g)\#(more)}}"#
 }
 
-/// KIFF's draft as `GET /v1/me/agent-drafts/{id}` answers it.
+/// KIFF's draft as `GET /v1/me/agent-drafts/{id}` answers it, its Card with KIFF's own lines.
 let approvalDraftAnswer = #"""
 {"id":"drf_s1","agent_id":"refunds-acme","status":"draft","version":"v3","label":"Refunds assistant","future_field":{"anything":1},
- "cards":[{"grants":[
+ "cards":[{"lines":["Refund a payment: up to €100 each","list charges","€1,000 in total a day","20 calls a day"],
+  "grants":[
    {"action":"stripe__create_refund","title":"Refund a payment","per_action_max":[{"quantity":"sum(amount)","max":10000,"unit":"EUR","scale":2}]},
    {"action":"stripe__list_charges"}],
   "aggregates":[{"quantity":"sum(amount)","limit":100000,"window":"calendar_day","unit":"EUR","scale":2},
@@ -151,30 +152,48 @@ let coachApprovalTests: [Test] = [
         let untimed = try page([approval("u1"), approval("u2")])
         try expectEqual(untimed.cards.map { untimed.replaced($0) }, [true, false])
     }),
-    Test("KIFF's draft reads with its lines and title, as the iPad's DraftCard words it", awaiting: {
+    Test("KIFF's draft reads with KIFF's own lines and its title; a Card with terms and none leaves the draft unread", awaiting: {
         let d = try draft(approvalDraftAnswer)
         try expectEqual(d.confirmed, false)
         try expectEqual(d.signed, false)
         try expectEqual(d.cardTitle(words), "Refunds assistant's Card")
-        try expectEqual(d.lines(words), ["Refund a payment: up to €100 each", "list charges", "€1,000 in total a day", "20 calls a day"])
+        try expectEqual(d.lines(), ["Refund a payment: up to €100 each", "list charges", "€1,000 in total a day", "20 calls a day"])
         let own = try draft(#"{"id":"d","agent_id":"a","status":"claimed","version":"1","cards":[{"lines":["Refund up to €50"],"grants":[{"action":"x"}]}]}"#)
         try expectEqual(own.signed, true)
-        try expectEqual(own.lines(words), ["Refund up to €50"])
-        let asks = try draft(#"""
-        {"id":"d","agent_id":"a","status":"confirmed","version":"1","cards":[{"on_exceed":"owner",
-          "grants":[{"action":"pay","title":"Pay","per_action_max":[{"quantity":"count","max":3}]}],
-          "aggregates":[{"quantity":"count","limit":0,"window":"calendar_day"},{"quantity":"count","limit":5,"window":"rolling_1h"},
-                        {"quantity":"sum(amount)","limit":3000,"window":"lifetime"}]}]}
+        try expectEqual(own.lines(), ["Refund up to €50"])
+        // Each Card's lines are its own, in the draft's order, whatever its grants and totals hold: never worded here.
+        let two = try draft(#"""
+        {"id":"d","agent_id":"a","status":"confirmed","version":"1","label":"  ","cards":[
+          {"on_exceed":"owner","lines":["Pay: up to 3 each; more asks you first","Each call asks you first"],
+           "grants":[{"action":"pay","title":"Pay","per_action_max":[{"quantity":"count","max":3}]}],
+           "aggregates":[{"quantity":"count","limit":0,"window":"calendar_day"},{"quantity":"sum(amount)","limit":3000,"window":"lifetime"}]},
+          {"lines":["Write customers"],"grants":[{"action":"stripe__write_customers","title":"write stripe api data"}]}]}
         """#)
-        try expectEqual(asks.lines(words), ["Pay: up to 3 each; more asks you first", "Each call asks you first", "5 calls in any hour, then it asks you",
-                                            "3,000 (no currency) in total, then it asks you"])
-        let alike = try draft(#"""
-        {"id":"d","agent_id":"a","status":"draft","version":"1","label":"  ","cards":[
-          {"grants":[{"action":"stripe__write_refunds","title":"Write Stripe API data"}]},
-          {"grants":[{"action":"stripe__write_customers","title":"write stripe api data"}]}]}
+        try expectEqual(two.cardLines(), [["Pay: up to 3 each; more asks you first", "Each call asks you first"], ["Write customers"]])
+        try expectEqual(two.lines(), ["Pay: up to 3 each; more asks you first", "Each call asks you first", "Write customers"])
+        try expectEqual(two.cardTitle(words), "The taf's Card")
+        // No `lines` from KIFF, or an empty list: no lines at all, never the app's own words for its grants and totals; and
+        // since those Cards have terms, the draft is unread: never drawn, and its Approve never offered.
+        let unworded = try draft(#"""
+        {"id":"d","agent_id":"a","status":"draft","version":"1","cards":[
+          {"on_exceed":"owner","grants":[{"action":"pay","title":"Pay","per_action_max":[{"quantity":"sum(amount)","max":500,"unit":"EUR","scale":2}]}],
+           "aggregates":[{"quantity":"count","limit":5,"window":"rolling_1h"}]},
+          {"lines":[],"grants":[{"action":"stripe__list_charges"}]}],
+         "retires":[{"id":"c9","current":{"grants":[{"action":"files.delete","title":"Delete files"}]}}]}
         """#)
-        try expectEqual(alike.lines(words), ["Write Stripe API data · write refunds", "write stripe api data · write customers"])
-        try expectEqual(alike.cardTitle(words), "The taf's Card")
+        try expectEqual(unworded.cardLines(), [[], []])
+        try expectEqual(unworded.lines(), [])
+        try expectEqual(unworded.retires?.first.flatMap { $0.current }.map { AccountClient.Draft.lines(of: $0) }, [])
+        try expect(unworded.wordsMissing && !unworded.drawable, "Cards with terms and no KIFF lines: unread")
+        let signsNow = try card(approval("a", #","draft":"d","signs":{"card":true}"#))
+        try expect(!ApprovalLines.drawsDraft(signsNow, unworded), "not drawn")
+        try expect(ApprovalLines.drawsDraft(signsNow, d), "KIFF's worded draft is drawn")
+        // Approve is offered only on a version drawn, and an unread draft draws none (as `CoachModel.cardStepOffered`).
+        func offered(_ read: AccountClient.Draft) -> Bool {
+            SetupApproval.offered(connected: true, cardNext: true, draft: read.id, shownDraft: read.wordsMissing ? nil : read.version)
+        }
+        try expectEqual(offered(d), true)
+        try expectEqual(offered(unworded), false)
     }),
     Test("an approval's draft is read as the session, never signed: GET /v1/me/agent-drafts/{id}, its id escaped", awaiting: {
         let transport = CannedTransport([(200, approvalDraftAnswer), (404, #"{"error":"not_found"}"#)])
@@ -209,13 +228,13 @@ let coachApprovalTests: [Test] = [
         let confirmed = try draft(approvalDraftAnswer.replacingOccurrences(of: #""status":"draft""#, with: #""status":"confirmed""#))
         let approved = try card(approval("a", answer: #"{"state":"answered","words":"Approved","answer":"approved"}"#, #","draft":"drf_s1""#))
         try expectEqual(ApprovalLines.outcome(approved, .done, grant: nil, draft: confirmed, words), "Approved · Refunds assistant's Card")
-        try expectEqual(ApprovalLines.signedLines(.done, draft: confirmed, words).first, "Refund a payment: up to €100 each")
+        try expectEqual(ApprovalLines.signedLines(.done, draft: confirmed).first, "Refund a payment: up to €100 each")
         try expectEqual(ApprovalLines.outcome(approved, .done, grant: nil, draft: nil, words), "Approved · Connect Stripe")
         let already = try card(approval("a", answer: #"{"state":"answered","words":"Already approved","answer":"already approved"}"#))
         try expectEqual(ApprovalLines.outcome(already, .done, grant: nil, draft: nil, words), "Already approved · Connect Stripe")
         let declined = try card(approval("a", answer: #"{"state":"answered","words":"Declined"}"#))
         try expectEqual(ApprovalLines.outcome(declined, .declined, grant: nil, draft: confirmed, words), "Declined · Connect Stripe")
-        try expectEqual(ApprovalLines.signedLines(.declined, draft: confirmed, words), [])
+        try expectEqual(ApprovalLines.signedLines(.declined, draft: confirmed), [])
         // No title: the Card drafted, else the vendor as people say it.
         let untitled = try card(#"{"key":"k","answer":{"state":"answered","words":"Approved"},"component":{"id":"a","type":"approval","service":"mcp.stripe.com","grant":"g"}}"#)
         try expectEqual(ApprovalLines.outcome(untitled, .done, grant: nil, draft: nil, words), "Approved · signed in to Stripe")
@@ -252,7 +271,7 @@ let coachApprovalTests: [Test] = [
     }),
     Test("KIFF's own Card lines and the Card's label are drawn through visible: a direction override can't reorder a cap", awaiting: {
         let d = try draft(#"{"id":"d","agent_id":"a","status":"draft","version":"1","label":"Refunds\u202e","cards":[{"lines":["Refund up to \u202e05€ each"],"grants":[{"action":"x"}]}]}"#)
-        try expectEqual(d.lines(words), ["Refund up to 05€ each"])
+        try expectEqual(d.lines(), ["Refund up to 05€ each"])
         try expect(!d.cardTitle(words).unicodeScalars.contains { $0.value == 0x202E }, "the label's override is gone")
     }),
 ]

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The new welcome's consent, as the iPad's `OnboardingView.consent` (docs/pairing.md, "Signing in inside the app"):
+/// The welcome's consent, as the iPad's `OnboardingView.consent` (docs/pairing.md, "Signing in inside the app"):
 /// one tick for KIFF's Terms and the tafs Terms, each linked in its line; privacy as two links below it, never ticked;
 /// and the age line for this Mac's country. The box is its own control, so clicking a link opens its page and never
 /// ticks the box.

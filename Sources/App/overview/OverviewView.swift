@@ -246,8 +246,6 @@ struct OverviewView: View {
     var handSay: (String) -> Void = { _ in }
     /// Whether planque offers this person Chromes: How tafs works then has Chrome's help section.
     var chromeOffered = false
-    /// Whether the new onboarding is on (`Onboarding.on`): then Home with no taf is the first Home.
-    var onboarding = Onboarding.on
     /// Discard a taf being set up (Home's `setting_up[].discard`), on the security key; what to tell the person, or nil.
     var discard: ((SettingUp) async -> String?)? = nil
     /// The sample's "Play the next sample actions", as the iPad's Home in sample mode: each taf plays its next call,
@@ -333,8 +331,8 @@ struct OverviewView: View {
     }
 
     /// With no taf, as the iPad's Home (HomeView.swift:104-125): tafs cloud's recipes under its
-    /// line where it lists them; else its empty line, or the app's own when it sent none, and
-    /// "Say it in your own words" still leading to Coach.
+    /// line where it lists them; else the first Home for someone who may use Coach, and its empty
+    /// line, or the app's own when it sent none, for anyone else.
     @ViewBuilder private var noTaf: some View {
         if let recipes = model.recipes, recipes.homeListsRecipes {
             // A first taf to try leads the list, above tafs cloud's line and the jobs.
@@ -343,7 +341,7 @@ struct OverviewView: View {
         } else {
             // Board 2, no tafs yet (docs/window.md › Illustrations), above the empty line.
             if board == .noTafs { Illustration.noTafs.frame(maxWidth: .infinity) }
-            if Onboarding.showsFirstHome(on: onboarding, mayUseCoach: mayUseCoach) {
+            if Onboarding.showsFirstHome(mayUseCoach: mayUseCoach) {
                 firstHome
             } else {
                 emptyLine
@@ -391,7 +389,8 @@ struct OverviewView: View {
         }
     }
 
-    /// Home with no taf and no job listed, before the new onboarding: tafs cloud's empty line, or the app's own.
+    /// Home with no taf and no job listed, for someone who may not use Coach (the first Home is everyone else's): tafs
+    /// cloud's empty line, or the app's own, which says where shared tafs show.
     @ViewBuilder private var emptyLine: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let line = model.recipes?.homeWords {
@@ -400,18 +399,12 @@ struct OverviewView: View {
             } else {
                 // Not read yet, or a tafs cloud from before the line: the app's own.
                 Text(words.line("home.no_tafs")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
-                // Setting one up is Coach's: someone who may not use it reads where shared tafs show.
-                Text(mayUseCoach ? words.line("home.empty.coach") : words.line("home.empty.shared")).font(.system(size: 14)).foregroundColor(Theme.soft)
+                Text(words.line("home.empty.shared")).font(.system(size: 14)).foregroundColor(Theme.soft)
             }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.panel))
-        firstTaf
-        // No job listed: "Say it in your own words" still leads to Coach.
-        if mayUseCoach, let own = model.recipes?.homeOwnWords {
-            OwnWordsRow(title: own.title, line: own.line, action: ownWords)
-        }
     }
 
     /// NEEDS YOU, as the iPad's: one row per held call, then a row for the rest tafs cloud

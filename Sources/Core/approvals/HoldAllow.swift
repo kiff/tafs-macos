@@ -242,7 +242,7 @@ enum HoldAllow {
     /// tafs cloud's offer for a held call, then KIFF's draft, read by this Mac with its bytes as KIFF sent them, and
     /// whether the draft is what was offered: every key of its Cards one this check reads (`keysKnown`), the change the
     /// one offered (`matches`), and each Card worded by KIFF where only KIFF can word it (`!wordsMissing`: an allow is
-    /// often a scope widened, "this address from now on", which this app's own lines can't say). A `none` reads no draft.
+    /// often a scope widened, "this address from now on", which this app never words). A `none` reads no draft.
     static func read(offer: (Bool) async throws -> CloudClient.AllowAnswer,
                      draft: (String) async throws -> (draft: AccountClient.Draft, raw: Data),
                      call: HeldCall, round: Bool) async throws -> Read {

@@ -296,7 +296,7 @@ let approvalsPasskeyTests: [Test] = [
         let transport = CannedTransport([(200, "{}")])
         let session = Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: "dev_1")
         let passkey = PasskeySession(transport: transport, session: session, approver: approver(key))
-        let call = try heldCall(#"{"id":"exc/1","subject":"a","action":"b","created_at":"2026-11-14T18:00:00Z","title":"Refund","accounting_version":3}"#)
+        let call = try heldCall(#"{"id":"exc/1","subject":"a","action":"b","reason_text":"Over its limit.","created_at":"2026-11-14T18:00:00Z","title":"Refund","accounting_version":3}"#)
         let now = Date(timeIntervalSince1970: 1_794_679_800)
         try await passkey.approveOnce(call, pin: nil, now: now)
         let signedAt = KIFFMessage.time(now)
@@ -330,17 +330,17 @@ let approvalsPasskeyTests: [Test] = [
         let transport = CannedTransport([])
         let session = Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: "dev_1")
         let passkey = PasskeySession(transport: transport, session: session, approver: approver(key))
-        let cannot = try heldCall(#"{"id":"e1","subject":"a","action":"b","created_at":"2026-11-14T18:00:00Z","title":"T","accounting_version":3,"can_approve_once":false}"#)
-        let unversioned = try heldCall(#"{"id":"e2","subject":"a","action":"b","created_at":"2026-11-14T18:00:00Z","title":"T"}"#)
+        let cannot = try heldCall(#"{"id":"e1","subject":"a","action":"b","reason_text":"Over its limit.","created_at":"2026-11-14T18:00:00Z","title":"T","accounting_version":3,"can_approve_once":false}"#)
+        let unversioned = try heldCall(#"{"id":"e2","subject":"a","action":"b","reason_text":"Over its limit.","created_at":"2026-11-14T18:00:00Z","title":"T"}"#)
         for call in [cannot, unversioned] {
             do { try await passkey.approveOnce(call, pin: nil); throw Failure(description: "\(call.id) was sent") } catch is KIFFError {}
         }
         // A fill in Chrome, however it's reached: neither Approve once nor Extra room asks the key.
-        let fill = try heldCall(#"{"id":"e3","subject":"a","action":"b","created_at":"2026-11-14T18:00:00Z","title":"T","accounting_version":3,"browser":{"sealed_fill":{"sealed":"h"}}}"#)
+        let fill = try heldCall(#"{"id":"e3","subject":"a","action":"b","reason_text":"Over its limit.","created_at":"2026-11-14T18:00:00Z","title":"T","accounting_version":3,"browser":{"sealed_fill":{"sealed":"h"}}}"#)
         do { try await passkey.approveOnce(fill, pin: nil); throw Failure(description: "the fill was sent") } catch is ApproveOnPhone {}
         do { try await passkey.extraRoom(fill, pin: nil); throw Failure(description: "the fill was sent") } catch is ApproveOnPhone {}
         // Partly read (arguments without KIFF's details): neither Approve once nor Extra room is signed, whatever drew it.
-        let partly = try heldCall(#"{"id":"e4","subject":"a","action":"b","created_at":"2026-11-14T18:00:00Z","title":"T","accounting_version":3,"arguments":{"to":"a@example.com"}}"#)
+        let partly = try heldCall(#"{"id":"e4","subject":"a","action":"b","reason_text":"Over its limit.","created_at":"2026-11-14T18:00:00Z","title":"T","accounting_version":3,"arguments":{"to":"a@example.com"}}"#)
         try expect(partly.partlyRead, "arguments without details")
         for answer in [{ try await passkey.approveOnce(partly, pin: nil) }, { try await passkey.extraRoom(partly, pin: nil) }] {
             do { try await answer(); throw Failure(description: "the partly read call was sent") } catch let error as KIFFError {
@@ -357,7 +357,7 @@ let approvalsPasskeyTests: [Test] = [
         let transport = CannedTransport([(403, #"{"error":"passkey_not_this_device"}"#)])
         let session = Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: "dev_1")
         let passkey = PasskeySession(transport: transport, session: session, approver: approver(FakeKey()))
-        let call = try heldCall(#"{"id":"e1","subject":"a","action":"b","created_at":"2026-11-14T18:00:00Z","title":"T","accounting_version":3}"#)
+        let call = try heldCall(#"{"id":"e1","subject":"a","action":"b","reason_text":"Over its limit.","created_at":"2026-11-14T18:00:00Z","title":"T","accounting_version":3}"#)
         do { try await passkey.approveOnce(call, pin: nil); throw Failure(description: "taken") } catch KIFFError.refused(status: 403, code: let code) {
             try expectEqual(code, "passkey_not_this_device")
         }
@@ -368,13 +368,13 @@ let approvalsPasskeyTests: [Test] = [
         let session = Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: "dev_1")
         let passkey = PasskeySession(transport: transport, session: session, approver: approver(key))
         // Over a total: KIFF says it can't be approved once, which Extra room doesn't ask.
-        let call = try heldCall(#"{"id":"e1","subject":"a","action":"b","created_at":"2026-11-14T18:00:00Z","title":"T","accounting_version":4,"can_approve_once":false}"#)
+        let call = try heldCall(#"{"id":"e1","subject":"a","action":"b","reason_text":"Over its limit.","created_at":"2026-11-14T18:00:00Z","title":"T","accounting_version":4,"can_approve_once":false}"#)
         let now = Date(timeIntervalSince1970: 1_794_679_800)
         try await passkey.extraRoom(call, pin: nil, now: now)
         let message = "kiff.answer.v1\nt1\ne1\nchange-card\n\n\n4\n" + KIFFMessage.time(now)
         try expectEqual(key.asked, [testSHA256(PasskeyApprover.clientDataJSON(Data(message.utf8), sha256: testSHA256))])
         try expectEqual(transport.sent.map { $0.method + " " + $0.path }, ["POST /v1/me/card-exceptions/e1/change-card"])
-        let unversioned = try heldCall(#"{"id":"e2","subject":"a","action":"b","created_at":"2026-11-14T18:00:00Z","title":"T","can_approve_once":false}"#)
+        let unversioned = try heldCall(#"{"id":"e2","subject":"a","action":"b","reason_text":"Over its limit.","created_at":"2026-11-14T18:00:00Z","title":"T","can_approve_once":false}"#)
         do { try await passkey.extraRoom(unversioned, pin: nil); throw Failure(description: "sent") } catch is KIFFError {}
         try expectEqual(key.asked.count, 1)
     }),
