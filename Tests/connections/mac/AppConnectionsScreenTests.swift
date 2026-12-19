@@ -189,8 +189,15 @@ let appConnectionsMacTests: [Test] = [
         let words = Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["en"])
         let (model, cloud, planque) = makeModel(grants: (200, grantsAnswer))
         model.tab = .browsers
-        // Qonto's one connection that needs signing in again (g4, a key): found among the account's, read now.
+        // With no connection named, Sign in again starts none: that app's connections open, nothing pressed, and the
+        // person picks (#515: only the connection tafs cloud names is started).
         await model.signInAgain(SignInAgain(entry: "reviewed:qonto-invoicing", app: "Qonto"), tafs: [])
+        try expectEqual(model.tab, .apps)
+        try expectEqual(model.opened?.entry, "reviewed:qonto-invoicing")
+        try expectEqual(model.openedAt, ConnectAppsModel.OpenedAt(gate: nil))
+        // tafs cloud names Qonto's connection that needs signing in again (g4, a key): its row's Sign in again is pressed.
+        model.tab = .browsers
+        await model.signInAgain(SignInAgain(entry: "reviewed:qonto-invoicing", app: "Qonto", grant: "g4"), tafs: [])
         try expectEqual(model.tab, .apps)
         try expectEqual(model.opened?.entry, "reviewed:qonto-invoicing")
         try expectEqual(model.openedAt, ConnectAppsModel.OpenedAt(gate: "g4|fix"))
