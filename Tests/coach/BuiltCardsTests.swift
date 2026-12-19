@@ -104,6 +104,12 @@ let coachBuiltCardsTests: [Test] = [
             let g = try read(BuiltCardsFixture.grant(browserJSON: "", extra: sent))[0]
             try expect(g.setupReadsAskSent && SetupApproval.canSign(grant: g, drawn: drawn, shownDraft: "v3") == nil, "not offered: \(sent)")
         }
+        // A request that isn't an object: its browser is unknown, so nothing built is offered, whatever the digest says.
+        for request in [#""x""#, "[]", "null"] {
+            let json = #"[{"id":"g1","status":"connected","vendor":"Stripe","request":"# + request + "}]"
+            let g = try read(json)[0]
+            try expect(!g.browserOffersBuilt && SetupApproval.canSign(grant: g, drawn: drawn, shownDraft: "v3") == nil, "not offered: request \(request)")
+        }
         let none = try read(BuiltCardsFixture.grant(browserJSON: "", extra: #","setup_reads_ask":null"#))[0]
         try expectEqual(SetupApproval.canSign(grant: none, drawn: drawn, shownDraft: "v3"), ["built_cards"])
         try expect(SetupApproval.canSign(grant: nil, drawn: drawn, shownDraft: "v3") == nil, "a taf with no app, or a grant not read")

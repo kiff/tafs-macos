@@ -77,8 +77,8 @@ enum AppConnections {
         /// Whether the grant's browser lets tafs cloud's built Cards be offered over it (`SetupApproval.canSign`), as
         /// Windows' `GrantBrowser.None or Hosted`. It's an allow-list: no `request.browser` (absent or null), or planque's
         /// hosted browser, a browser object with no `driver` (absent or null: planque writes only `"extension"` there).
-        /// Anything else is never offered: the owner's own Chrome, any other driver (`"Extension"`, `"hosted"` too), or a
-        /// browser this Mac can't read.
+        /// Anything else is never offered: the owner's own Chrome, any other driver (`"Extension"`, `"hosted"` too), a
+        /// browser this Mac can't read, or a `request` it can't read at all.
         var browserOffersBuilt = true
         /// Whether planque sent `setup_reads_ask` at all (present and not null), read or not: a grant with one is never
         /// offered the built set, even where the ask itself didn't read.
@@ -210,8 +210,10 @@ enum AppConnections {
             let browser = try? request?.nestedContainer(keyedBy: BrowserKeys.self, forKey: .browser)
             ownChrome = ((try? browser?.decodeIfPresent(String.self, forKey: .driver)) ?? nil) == "extension"
             browserOffersBuilt = {
-                // A request with no browser at all (or one KIFF sent as null) is a grant with no browser.
-                guard let request, request.contains(.browser), ((try? request.decodeNil(forKey: .browser)) ?? false) == false else { return true }
+                // A request this Mac couldn't read (absent, or not an object) is never offered: its browser is unknown.
+                guard let request else { return false }
+                // A request with no browser at all (or one sent as null) is a grant with no browser.
+                guard request.contains(.browser), ((try? request.decodeNil(forKey: .browser)) ?? false) == false else { return true }
                 guard let browser else { return false }
                 return !browser.contains(.driver) || ((try? browser.decodeNil(forKey: .driver)) ?? false)
             }()
