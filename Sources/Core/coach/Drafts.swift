@@ -201,7 +201,7 @@ extension AccountClient {
         /// iPad's `cardTitle`.
         func cardTitle(_ words: Words) -> String {
             // Through `visible`, as every other server text here: no direction mark can reorder it.
-            let name = CallNames.visible(label ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let name = CallNames.shownText(label ?? "")
             return name.isEmpty ? words("card.the_tafs_card") : words("coach.card_of", ["owner": name])
         }
 

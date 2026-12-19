@@ -171,7 +171,7 @@ enum Apps {
             grant = ((try? c.decodeIfPresent(String.self, forKey: .grant)) ?? nil).flatMap { $0.isEmpty ? nil : $0 }
             how = ((try? c.decodeIfPresent(String.self, forKey: .how)) ?? nil) ?? ""
             func words(_ k: CodingKeys) -> String? {
-                ((try? c.decodeIfPresent(String.self, forKey: k)) ?? nil).map { CallNames.visible($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+                ((try? c.decodeIfPresent(String.self, forKey: k)) ?? nil).map { CallNames.shownText($0) }
                     .flatMap { $0.isEmpty ? nil : $0 }
             }
             holder = words(.holder)
@@ -196,7 +196,7 @@ enum Apps {
                 entry = try c.decode(String.self, forKey: .entry)
                 how = ((try? c.decodeIfPresent(String.self, forKey: .how)) ?? nil) ?? ""
                 func words(_ k: CodingKeys) -> String? {
-                    ((try? c.decodeIfPresent(String.self, forKey: k)) ?? nil).map { CallNames.visible($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+                    ((try? c.decodeIfPresent(String.self, forKey: k)) ?? nil).map { CallNames.shownText($0) }
                         .flatMap { $0.isEmpty ? nil : $0 }
                 }
                 holder = words(.holder)
@@ -211,7 +211,7 @@ enum Apps {
             init(from decoder: Decoder) throws {
                 let c = try decoder.container(keyedBy: CodingKeys.self)
                 status = try c.decode(String.self, forKey: .status)
-                words = ((try? c.decodeIfPresent(String.self, forKey: .words)) ?? nil).map { CallNames.visible($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+                words = ((try? c.decodeIfPresent(String.self, forKey: .words)) ?? nil).map { CallNames.shownText($0) }
                     .flatMap { $0.isEmpty ? nil : $0 }
             }
         }
@@ -273,7 +273,7 @@ enum Apps {
             grant = try c.decode(String.self, forKey: .grant)
             taf = try c.decode(Taf.self, forKey: .taf)
             func words(_ k: CodingKeys) -> String? {
-                ((try? c.decodeIfPresent(String.self, forKey: k)) ?? nil).map { CallNames.visible($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+                ((try? c.decodeIfPresent(String.self, forKey: k)) ?? nil).map { CallNames.shownText($0) }
                     .flatMap { $0.isEmpty ? nil : $0 }
             }
             account = words(.account)

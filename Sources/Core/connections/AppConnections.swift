@@ -21,7 +21,7 @@ enum AppConnections {
                 let c = try decoder.container(keyedBy: CodingKeys.self)
                 ok = ((try? c.decodeIfPresent(Bool.self, forKey: .ok)) ?? nil) ?? false
                 // planque's words, through `visible` as the phones read them (tafs#2525).
-                words = CallNames.visible((((try? c.decodeIfPresent(String.self, forKey: .words)) ?? nil) ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
+                words = CallNames.shownText(((try? c.decodeIfPresent(String.self, forKey: .words)) ?? nil) ?? "")
             }
         }
 
