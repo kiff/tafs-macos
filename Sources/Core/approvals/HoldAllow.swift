@@ -7,9 +7,10 @@ import Foundation
 enum HoldAllow {
     /// Offered only where KIFF says so (`HeldCall.kiffAllowable`); this Mac keeps no copy of KIFF's rule. Never a fill in
     /// Chrome: this Mac holds no key for the phone's release, so it offers no allowing answer for one. Never a hold partly
-    /// read (`HeldCall.partlyRead`): it can only be refused.
+    /// read (`HeldCall.partlyRead`): it can only be refused. Never Coach's install, which a confirm answers on its own, nor
+    /// a Card unit request, which isn't a held call: KIFF serves no yes for either, and this stays closed if that changes.
     static func allowable(_ call: HeldCall) -> Bool {
-        call.kiffAllowable && !call.fillsInChrome && !call.partlyRead
+        call.kiffAllowable && !call.fillsInChrome && !call.partlyRead && call.action != "version_install" && call.kind != "card_unit"
     }
 
     /// The Mac signs what the person saw. KIFF's draft is for `agent` (and, when KIFF says, made from held call `hold`).

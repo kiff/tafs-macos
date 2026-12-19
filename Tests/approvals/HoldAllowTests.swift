@@ -56,11 +56,11 @@ private func signs(_ draft: String, _ offerJSON: String = offerJSON(), agent: St
     return HoldAllow.matches(d, try offer(offerJSON), agent: agent, hold: hold, action: "create_refund")
 }
 
-private func held(_ outcomes: String?, extra: String = "") throws -> HeldCall {
+private func held(_ outcomes: String?, extra: String = "", action: String = "create_refund") throws -> HeldCall {
     let breaches = outcomes.map { #","breaches":[\#($0)]"# } ?? ""
     // KIFF's why, unless the case sends its own: a hold without it is never allowed from now on.
     let reason = extra.contains(#""reason_text""#) ? "" : #","reason_text":"Over its limit.""#
-    let json = #"{"id":"ce_9","subject":"refunds-1","action":"create_refund","title":"Refund a payment","created_at":"2026-11-14T18:00:00Z","accounting_version":3"# + breaches + reason + extra + "}"
+    let json = #"{"id":"ce_9","subject":"refunds-1","action":"\#(action)","title":"Refund a payment","created_at":"2026-11-14T18:00:00Z","accounting_version":3"# + breaches + reason + extra + "}"
     return try AccountClient.decoder.decode(HeldCall.self, from: Data(json.utf8))
 }
 
@@ -94,6 +94,10 @@ let approvalsHoldAllowTests: [Test] = [
         try expect(!HoldAllow.allowable(try held(#"{"outcome":"per_action_exceeded"}"#, extra: #","allowable":true,"browser":{"sealed_fill":{"sealed":"h"}}"#)),
                    "a fill in Chrome: this Mac can't give the phone's release")
         try expect(!HoldAllow.allowable(try held(#"{"outcome":"per_action_exceeded"}"#, extra: #","allowable":true,"reason_text":" ""#)), "a hold partly read: refused only")
+        try expect(!HoldAllow.allowable(try held(#"{"outcome":"per_action_exceeded"}"#, extra: #","allowable":true"#, action: "version_install")),
+                   "Coach's install, which a confirm answers: never, even with KIFF's yes")
+        try expect(!HoldAllow.allowable(try held(#"{"outcome":"per_action_exceeded"}"#, extra: #","allowable":true,"kind":"card_unit""#)),
+                   "a Card unit request isn't a held call: never, even with KIFF's yes")
     },
     Test("the button waits for the service to say it's live: holds.allow in the account's capabilities") {
         func me(_ capabilities: String) throws -> Me {
