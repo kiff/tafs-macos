@@ -127,4 +127,15 @@ let tafKnobTests: [Test] = [
         let empty = try JSONDecoder().decode(Knob.Item.Approval.self, from: Data(#"{"state":"needed","grant":"g1","event":"e","config":{}}"#.utf8))
         try expectEqual(Knob.filtersText(empty), nil)
     },
+    Test("a dial whose timed stops are all off says its schedule is paused; one on, or none at all, doesn't") {
+        func dial(_ wakes: String) throws -> Knob { try JSONDecoder().decode(Knob.self, from: Data(#"{"wakes":[\#(wakes)]}"#.utf8)) }
+        try expectEqual(try JSONDecoder().decode(Knob.self, from: Data(knobAnswer.utf8)).schedulePaused, false)
+        // The dial's paused schedule: the schedule's stop, off.
+        try expectEqual(try dial(#"{"id":"trg_schedule","kind":"schedule","label":"Paused","words":"Every day at 07:00, paused","on":false}"#).schedulePaused, true)
+        try expectEqual(try dial(#"{"id":"trg_schedule","kind":"schedule","words":"x","on":false},{"id":"trg_2","kind":"app_check","words":"y","on":false}"#).schedulePaused, true)
+        try expectEqual(try dial(#"{"id":"trg_schedule","kind":"schedule","words":"x","on":false},{"id":"trg_2","kind":"schedule","words":"y"}"#).schedulePaused, false)
+        // A door closed, or an app's event off, is no schedule.
+        try expectEqual(try dial(#"{"id":"door_1","kind":"door","words":"Closed","on":false}"#).schedulePaused, false)
+        try expectEqual(try dial("").schedulePaused, false)
+    },
 ]

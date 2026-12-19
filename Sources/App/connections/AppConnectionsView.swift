@@ -23,15 +23,21 @@ struct AppConnectionsView: View {
     @State private var gated: String?
     /// The connection whose page is open (planque's row), by id.
     @State private var detail: String?
+    /// The action on that page clicked last, as the page first opens (`pageGated`); none once it closes.
+    @State private var detailGated: String?
 
-    /// `gated` starts the page as after a click on that action (its screenshot).
-    init(app: Apps.App, model: ConnectAppsModel, tafs: [Home.Taf], managesCards: Bool, gated: String? = nil, back: @escaping () -> Void) {
+    /// `gated` starts the page as after a click on that action (its screenshot, or a connection's Sign in again asked for
+    /// from Your brief or Needs you); `page` opens that connection's page, with `pageGated` its action so clicked.
+    init(app: Apps.App, model: ConnectAppsModel, tafs: [Home.Taf], managesCards: Bool, gated: String? = nil,
+         page: String? = nil, pageGated: String? = nil, back: @escaping () -> Void) {
         self.app = app
         self.model = model
         self.tafs = tafs
         self.managesCards = managesCards
         self.back = back
         _gated = State(initialValue: gated)
+        _detail = State(initialValue: page)
+        _detailGated = State(initialValue: page == nil ? nil : pageGated)
     }
 
     var body: some View {
@@ -45,7 +51,8 @@ struct AppConnectionsView: View {
             let end = grant.id + "|end"
             ConnectionDetailView(grant: grant, appTitle: app.name, managesCards: managesCards, lastFailed: lastFailure(grant),
                                  ending: ConnectionEnd(route: model.endRoute, busy: model.ending.contains(end), note: model.notes[end],
-                                                perform: { [model] prompt in await model.disconnect(grant.id, prompt: prompt, id: end) })) { detail = nil }
+                                                perform: { [model] prompt in await model.disconnect(grant.id, prompt: prompt, id: end) }),
+                                 gated: detailGated) { detail = nil; detailGated = nil }
         } else {
             page
         }

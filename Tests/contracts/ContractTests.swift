@@ -187,9 +187,9 @@ let contractsTests: [Test] = [
         try expectEqual(rae.name, "Rae")
         try expectEqual(rae.state, "working")
         try expectEqual(rae.attention, true)
-        // "Now" by its state, as the iPad's mapping: working, so its next run in tafs cloud's words, dated by the served rule.
+        // Flagged by tafs cloud (`work.attention`): "Now" is its work line, never its next run (kiff/tafs `docs/api.md`).
         let words = try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))
-        try expectEqual(rae.now(words, time: { _ in "–" }), "Next run Fri 16 Oct 12:30")
+        try expectEqual(rae.now(words, time: { _ in "–" }), "Its last 2 checks found work too big for one run, so nothing ran")
         // What went wrong last is its work line, flagged by tafs cloud: the sidebar shows it.
         try expectEqual(rae.healthNow, "Its last 2 checks found work too big for one run, so nothing ran")
         try expectEqual(rae.nextRunWords, "Next run Fri 16 Oct 12:30")

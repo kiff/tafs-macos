@@ -609,8 +609,8 @@ its chat for a day at most. tafs cloud turns it on with `TAFS_ASK_OWNER`.
 Home is read with `?can=reconnect` (`Home.path`), so tafs cloud lists and counts `reconnects`: one per taf this person
 manages and app whose connection needs signing in again, the brief's urgent "Sign in again" with its own row. Each is read
 whole or left out (`Reconnect.listed`): its id, taf, vendor, tafs cloud's title, line and Sign in again, and the Connect
-apps `entry` when planque names one. The row's Sign in again opens Connect apps, where that app's row signs in again, as
-the brief's `connection` decision does; nothing is sent from Needs you. "Nothing is waiting" is never drawn while one is.
+apps `entry` when planque names one. The row's Sign in again opens that connection's own Sign in again (`SignInAgain`,
+docs/connections.md), on Connect apps' Apps tab, as the brief's `connection` decision does; nothing is sent from Needs you. "Nothing is waiting" is never drawn while one is.
 
 ### A step handed to the person, or a send held for them (`YourTurn`, `YourTurnCard`)
 

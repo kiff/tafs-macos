@@ -142,7 +142,7 @@ let tafCardTests: [Test] = [
         try expectEqual(roomOnly.summary(words), "€2,300 in total a day, then it asks you")
         try expectEqual(try rule(#"{"label":"x","outside":"hold"}"#).summary(words), "")
     },
-    Test("a taf's state chip is the iPad's: its shared word and tone, none for a word unknown or a working taf needing you") {
+    Test("a taf's state chip is the iPad's: its shared word and tone, none for a word unknown; a taf needing you shows its line") {
         try expectEqual(TafState.chip(state: "working", attention: false)?.key, "taf.state.working")
         try expectEqual(TafState.chip(state: "working", attention: false)?.tone, .ok)
         try expect(TafState.chip(state: "working", attention: true) == nil, "a working taf that needs you shows no chip")
@@ -162,7 +162,10 @@ let tafCardTests: [Test] = [
                         .chip(key: "taf.state.ready", tone: .soft))
         try expectEqual(TafState.head(state: "working", attention: false, workStatus: nil, workLine: nil),
                         .chip(key: "taf.state.working", tone: .ok))
-        try expect(TafState.head(state: "working", attention: true, workStatus: "idle", workLine: "Next run") == nil, "needing you shows none")
+        // Flagged by tafs cloud (`work.attention`): its line, never a chip (kiff/tafs `docs/api.md`); with no line, nothing.
+        try expectEqual(TafState.head(state: "working", attention: true, workStatus: "idle", workLine: "Outlook needs you to sign in again"),
+                        .line("Outlook needs you to sign in again"))
+        try expect(TafState.head(state: "working", attention: true, workStatus: "idle", workLine: " ") == nil, "needing you shows no chip")
         try expectEqual(TafState.head(state: "paused", attention: false, workStatus: "idle", workLine: "Paused"),
                         .chip(key: "taf.state.paused", tone: .soft))
         // Every chip's word is a shared line.

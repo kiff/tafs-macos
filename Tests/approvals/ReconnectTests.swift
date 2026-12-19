@@ -39,9 +39,24 @@ let approvalsReconnectTests: [Test] = [
     Test("Home asks for them, and Needs you draws them and counts them before saying nothing waits") {
         try expectEqual(Home.path, "/v1/home?can=reconnect")
         let src = try String(contentsOfFile: "Sources/App/approvals/NeedsYou.swift", encoding: .utf8)
-        try expect(src.contains("ForEach(model.reconnects) { ReconnectCard(reconnect: $0, open: openConnect) }"), "the rows")
+        try expect(src.contains("ForEach(model.reconnects) { reconnect in ReconnectCard(reconnect: reconnect) { openSignInAgain(SignInAgain(reconnect)) } }"), "the rows")
         try expect(src.contains("model.reconnects.isEmpty { nothing }"), "never \"Nothing is waiting\" while one does")
         let sample = try String(contentsOfFile: "Sources/Core/shell/Sample.swift", encoding: .utf8)
         try expect(sample.contains(#"case "/v1/home", Home.path:"#), "the sample answers the read with its can")
+    },
+    Test("Needs you's Sign in again opens that connection's own Sign in again, on Connect apps' Apps tab, never its last tab") {
+        let reconnect = try JSONDecoder().decode(Reconnect.self, from: Data(one.utf8))
+        // Its app, taf and entry, for Connect apps to find the connection (`SignInAgain.opens`).
+        try expectEqual(SignInAgain(reconnect), SignInAgain(entry: "microsoft-outlook", app: "Outlook", taf: "taf_1"))
+        let window = try String(contentsOfFile: "Sources/App/shell/SignedInView.swift", encoding: .utf8)
+        try expect(window.contains("openReply: openReplyWaiting, openSignInAgain: openSignInAgain, setAsideDone:"), "Needs you, in the window")
+        try expect(!window.contains("openConnect: { self.openTaf = nil; self.selection = .connectApps }, setAsideDone:"), "never Connect apps as it was left")
+        let connect = try String(contentsOfFile: "Sources/App/connections/ConnectAppsView.swift", encoding: .utf8)
+        guard let start = connect.range(of: "func signInAgain(_ connection: SignInAgain, tafs: [Home.Taf]) async {") else {
+            throw Failure(description: "Connect apps' Sign in again")
+        }
+        let body = connect[start.upperBound...].prefix(200)
+        try expect(body.contains("tab = .apps"), "the Apps tab, whatever was open")
+        try expect(!connect.contains("tab = .browsers"), "never set to Browsers")
     },
 ]

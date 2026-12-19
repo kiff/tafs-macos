@@ -214,7 +214,7 @@ final class NeedsYouModel: ObservableObject {
         await answerTurn(turn) { [self] in
             let view = try await handView(turn)
             guard view.opens else {
-                signInProblem[Self.turnKey(turn)] = Words.app("error.changed")
+                noteTurnProblem(turn, Words.app("error.changed"))
                 return
             }
             signInView = ConnectAppsModel.OpenSignIn(grant: turn.grant, view: view)
@@ -232,7 +232,14 @@ final class NeedsYouModel: ObservableObject {
 
     /// One Your turn at a time. A failure is said under its row; 410 means it no longer waits (done, put off or lapsed), so it
     /// leaves the list, and the next read agrees.
-    private func answerTurn(_ turn: YourTurn, _ act: () async throws -> Void) async {
+    /// A turn's problem, set from an act: a plain call, as Swift 5.7 (macOS 12) refuses a dictionary write inside an async
+    /// closure as an `inout` pass of the actor's property.
+    private func noteTurnProblem(_ turn: YourTurn, _ why: String) {
+        signInProblem[Self.turnKey(turn)] = why
+    }
+
+    // `@MainActor`: Swift 5.7 doesn't infer the closure's actor, and the acts set this model's properties (macOS 12's compiler).
+    private func answerTurn(_ turn: YourTurn, _ act: @MainActor () async throws -> Void) async {
         guard answeringTurn == nil else { return }
         let key = Self.turnKey(turn)
         signInProblem[key] = nil
@@ -737,8 +744,8 @@ struct NeedsYouView: View {
     var backToChat: (HeldContinue.AskingChat) -> Void = { _ in }
     /// Open on a taf's question: the taf, on the chat its run waits in.
     var openReply: (ReplyWaiting) -> Void = { _ in }
-    /// Connect apps, where an app whose sign-in ended signs in again (a reconnect's Sign in again).
-    var openConnect: () -> Void = {}
+    /// A reconnect's Sign in again: that connection's own, in Connect apps (`SignInAgain`), on its Apps tab.
+    var openSignInAgain: (SignInAgain) -> Void = { _ in }
     /// What follows chats set aside: Coach leaves them, and the lists are read again.
     var setAsideDone: (Set<String>) async -> Void = { _ in }
     /// Alerts on this Mac: in a `PUSH=1` build, `AlertsCard` offers them while they're off.
@@ -776,9 +783,9 @@ struct NeedsYouView: View {
                     // planque for its live view, as on the iPhone and Android.
                     ForEach(model.yourTurns) { YourTurnCard(model: model, turn: $0) }
                     ForEach(model.signIns) { SignInNeedCard(model: model, need: $0, reread: answered) }
-                    // An app a taf uses whose sign-in ended (the brief's "Sign in again"), in tafs cloud's words: its row
-                    // opens Connect apps, where that app signs in again, as on the iPhone and Android.
-                    ForEach(model.reconnects) { ReconnectCard(reconnect: $0, open: openConnect) }
+                    // An app a taf uses whose sign-in ended (the brief's "Sign in again"), in tafs cloud's words: its button
+                    // opens that connection's own Sign in again, in Connect apps, never the tab last open there.
+                    ForEach(model.reconnects) { reconnect in ReconnectCard(reconnect: reconnect) { openSignInAgain(SignInAgain(reconnect)) } }
                 }
                 // A money call whose outcome KIFF can't prove: the owner says whether it happened.
                 ForEach(model.unproven) { happened($0) }
@@ -1239,18 +1246,40 @@ struct NeedsYouView: View {
     /// Approve once on a Mac that can't sign, asked of the phone (M1-M3): while the ask waits, the phone's name, the time
     /// left and Cancel; once it's over, its outcome in one line, and Ask again where the design offers it. The time left
     /// is drawn from KIFF's end each second, not from the last read.
+    /// KIFF's name for the phone an ask went to: the ask's, else the one a refusal named.
+    private static func phoneName(_ ask: NeedsYouModel.PhoneAsk?) -> String? {
+        if let name = ask?.asked?.phoneName { return name }
+        return ask?.phoneName
+    }
+
+    /// What an ask shows at `date`: cancelled stays cancelled; a taken ask by KIFF's end; a refused one as it was.
+    private static func shownNow(_ ask: NeedsYouModel.PhoneAsk, at date: Date) -> HeldAsk.Shown {
+        guard let asked = ask.asked else { return ask.shown }
+        if ask.shown == .cancelled { return .cancelled }
+        return HeldAsk.shown(asked, now: date)
+    }
+
+    /// The button's words: Approve once with no ask or a cancelled one, else Ask again.
+    private static func askKey(_ ask: NeedsYouModel.PhoneAsk?) -> String {
+        guard let ask, ask.shown != .cancelled else { return "needs_you.approve_once" }
+        return "approval.ask_again"
+    }
+
     @ViewBuilder private func phoneAsk(_ call: HeldCall) -> some View {
-        let ask = model.phoneAsks[call.id]
+        let ask: NeedsYouModel.PhoneAsk? = model.phoneAsks[call.id]
         // KIFF's name for the phone; with none, the in-force "A device", as Windows and Linux draw it.
-        let phone = ask?.asked?.phoneName ?? ask?.phoneName ?? words("settings.devices.unnamed")
+        let named: String? = Self.phoneName(ask)
+        let phone: String = named ?? words("settings.devices.unnamed")
+        // Typed and split out so macOS 12's Swift 5.7 type-checks this view in time.
+        let askKey: String = Self.askKey(ask)
         if let ask {
             TimelineView(.periodic(from: Date(), by: 1)) { context in
-                let shown = ask.asked.map { ask.shown == .cancelled ? .cancelled : HeldAsk.shown($0, now: context.date) } ?? ask.shown
+                let shown: HeldAsk.Shown = Self.shownNow(ask, at: context.date)
                 VStack(alignment: .leading, spacing: 6) {
                     if case .waiting = shown {
                         Text(words.line("approval.sent_to_device", ["device": phone])).font(.system(size: 13)).foregroundColor(Theme.ink)
                     }
-                    if let line = HeldAsk.line(shown, device: ask.asked?.phoneName ?? ask.phoneName ?? "") {
+                    if let line = HeldAsk.line(shown, device: named ?? "") {
                         Text(words.line(line.key, line.values.merging(["what": words("needs_you.approve_once")]) { kept, _ in kept }))
                             .font(.system(size: 13))
                             .foregroundColor(shown == .approved ? Theme.ink : Theme.soft)
@@ -1269,7 +1298,7 @@ struct NeedsYouView: View {
             Button { Task { await model.askPhone(call) } } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "iphone").accessibilityHidden(true)
-                    Text(words.line(ask == nil || ask?.shown == .cancelled ? "needs_you.approve_once" : "approval.ask_again"))
+                    Text(words.line(askKey))
                     if model.answering == call.id { ProgressView().controlSize(.small) }
                 }
             }
@@ -1343,7 +1372,7 @@ struct AlertsCard: View {
 /// with Later; or stopped, edged in red, its run waiting before it starts, with Skip this run. Sign in again opens planque's
 /// live view; Why? says how tafs knows.
 /// An app a taf uses whose sign-in ended, on Needs you (`reconnects`): tafs cloud's title and line, and its Sign in again,
-/// which opens Connect apps, where that app's row signs in again.
+/// which opens that connection's own Sign in again in Connect apps (`SignInAgain`).
 struct ReconnectCard: View {
     let reconnect: Reconnect
     let open: () -> Void

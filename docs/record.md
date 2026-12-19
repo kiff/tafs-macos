@@ -169,11 +169,13 @@ this Mac. Nothing opens outside the app.
   (RecordView.swift:569-576): its decision (`receipt.decision.*`, `Record.Entry.decisionWords`: who
   answered a held call, else what its Card did) and when KIFF issued it (`receipt.issued`), 11.5
   monospaced `dim`, selectable.
-- **The full receipt** (each step's hash, the signature's ends) and **Copy receipt**.
+- **The full receipt** (each step's hash, the signature's ends), **Copy receipt** and, in the
+  checked panel only, **Share** (macOS's share menu), as the iPad's and Android's
+  `receiptButtons(share:)`: both give KIFF's receipt as KIFF served it, its `action_name` and
+  `entity_id` with it; nothing is added. Not signed yet, **Check again** reads it again, as Android's.
 - **A line without a KIFF receipt opens its facts only**, with Open in the taf's chat: no check, and
   nothing KIFF signed, as the iPad's.
-- **Mac differences:** Open in the taf's chat sits under the facts, where the iPad has it last; no
-  Share. A receipt opened from inside a case's sheet is a sheet on that sheet.
+- **Mac differences:** Open in the taf's chat sits under the facts, where the iPad has it last. A receipt opened from inside a case's sheet is a sheet on that sheet.
 
 ## The page before a Chrome step (`ChromeShots`, `ChromeShotSheet`)
 
