@@ -27,18 +27,21 @@ struct Brief: Decodable, Equatable {
     }
 
     /// What a decision is about: a held call, a step, a connection or a proposal. A connection's `id` is its app's name,
-    /// with the Connect apps `entry` its sign-in starts from when planque names one.
+    /// with the Connect apps `entry` its sign-in starts from when planque names one, and this taf's own signed-out
+    /// `grant`, the one Sign in again starts, never another taf's on the same app (tafs cloud's, when it names one).
     struct Ref: Decodable, Equatable {
         var kind = "", id = "", taf = ""
         var entry: String?
-        enum CodingKeys: String, CodingKey { case kind, id, taf, entry }
-        init(kind: String = "", id: String = "", taf: String = "", entry: String? = nil) {
-            self.kind = kind; self.id = id; self.taf = taf; self.entry = entry
+        var grant: String?
+        enum CodingKeys: String, CodingKey { case kind, id, taf, entry, grant }
+        init(kind: String = "", id: String = "", taf: String = "", entry: String? = nil, grant: String? = nil) {
+            self.kind = kind; self.id = id; self.taf = taf; self.entry = entry; self.grant = grant
         }
         init(from decoder: Decoder) throws {
             guard let c = try? decoder.container(keyedBy: CodingKeys.self) else { return }
             kind = Brief.text(c, .kind) ?? ""; id = Brief.text(c, .id) ?? ""; taf = Brief.text(c, .taf) ?? ""
             entry = Brief.text(c, .entry)
+            grant = Brief.text(c, .grant)
         }
         /// How Needs you names the same item: `hold:<id>`, `step:<handoff>`.
         var item: String { kind + ":" + id }
@@ -206,7 +209,7 @@ struct Brief: Decodable, Equatable {
     static func destination(of decision: Decision) -> Destination {
         if decision.ref.kind == "check" { return decision.ref.taf.isEmpty ? .needsYou : .taf(decision.ref.taf) }
         if decision.ref.kind == "connection" {
-            return .signInAgain(SignInAgain(entry: decision.ref.entry, app: decision.ref.id, taf: decision.ref.taf))
+            return .signInAgain(SignInAgain(entry: decision.ref.entry, app: decision.ref.id, taf: decision.ref.taf, grant: decision.ref.grant))
         }
         guard !decision.ref.id.isEmpty else { return .needsYou }
         switch decision.ref.kind {
