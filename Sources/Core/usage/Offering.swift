@@ -137,8 +137,7 @@ struct Offering: Decodable, Equatable {
     }
 
     static func visible(_ value: String) -> String? {
-        let clean = CallNames.visible(value)
-        return clean.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : clean
+        HeldCall.showsNothing(value) ? nil : CallNames.visible(value)
     }
 
     fileprivate static func text<K: CodingKey>(_ c: KeyedDecodingContainer<K>, _ key: K) -> String? {

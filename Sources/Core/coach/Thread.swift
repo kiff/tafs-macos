@@ -629,13 +629,12 @@ enum Thread {
                     guard let card = try? item.nestedContainer(keyedBy: CardKeys.self, forKey: .card),
                           let shown = try? card.nestedContainer(keyedBy: ComponentKeys.self, forKey: .component) else { continue }
                     func outer(_ key: CardKeys) -> String? {
-                        guard let value = (try? card.decodeIfPresent(String.self, forKey: key)) ?? nil,
-                              !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+                        guard let value = (try? card.decodeIfPresent(String.self, forKey: key)) ?? nil, !HeldCall.showsNothing(value) else { return nil }
                         return value
                     }
                     func text(_ key: ComponentKeys) -> String? {
-                        guard let value = (try? shown.decodeIfPresent(String.self, forKey: key)) ?? nil,
-                              !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+                        // Words that draw nothing (`HeldCall.showsNothing`) are none, so no option, title or line is drawn blank.
+                        guard let value = (try? shown.decodeIfPresent(String.self, forKey: key)) ?? nil, !HeldCall.showsNothing(value) else { return nil }
                         return value
                     }
                     guard let id = text(.id) ?? outer(.key) else { continue }
@@ -645,7 +644,7 @@ enum Thread {
                             guard let option = try? list.nestedContainer(keyedBy: OptionKeys.self) else { _ = try? list.decode(Skipped.self); continue }
                             // An option with no value can't be answered, and one with no label can't be read.
                             guard let label = try? option.decode(String.self, forKey: .label), let value = try? option.decode(String.self, forKey: .value),
-                                  !label.isEmpty, !value.isEmpty else { continue }
+                                  !HeldCall.showsNothing(label), !value.isEmpty else { continue }
                             options.append(Card.Option(label: label, value: value))
                         }
                     }
@@ -735,7 +734,7 @@ enum Thread {
                     if let signs = try? shown.nestedContainer(keyedBy: SignsKeys.self, forKey: .signs) {
                         made.signs = Card.Signs(card: (try? signs.decodeIfPresent(Bool.self, forKey: .card)) ?? nil,
                                                 words: ((try? signs.decodeIfPresent(String.self, forKey: .words)) ?? nil)
-                                                    .flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 },
+                                                    .flatMap { HeldCall.showsNothing($0) ? nil : $0 },
                                                 takes: (try? signs.decodeIfPresent(String.self, forKey: .takes)) ?? nil)
                     }
                     // The settled answer, as the iPad's `CardAnswer.answer`: text, or none.

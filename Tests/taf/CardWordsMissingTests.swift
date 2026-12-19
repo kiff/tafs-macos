@@ -33,6 +33,11 @@ let cardWordsMissingTests: [Test] = [
         // Decided on the lines as drawn: blank lines, or lines of direction marks alone, are no lines.
         try expect(try oneCard(#"{"grants":[{"action":"x"}],"lines":["  ",""]}"#).wordsMissing, "blank lines only: refused")
         try expect(try oneCard(#"{"grants":[{"action":"x"}],"lines":["\u202e\u2066"]}"#).wordsMissing, "direction marks only: refused")
+        // Characters that draw nothing are no line either (zero-width space, word joiner, byte-order mark), so the Card is
+        // unworded and never drawn or signed; one inside a real line keeps the line.
+        let invisible = try oneCard(#"{"grants":[{"action":"x"}],"lines":["\u200b","\u2060\ufeff"]}"#)
+        try expect(invisible.wordsMissing && !invisible.drawable, "characters that draw nothing only: refused")
+        try expect(try oneCard(#"{"grants":[{"action":"x"}],"lines":["Refund\u200b up to €50"]}"#).drawable, "a real line with one inside: drawn")
         let mixed = try oneCard(#"{"grants":[{"action":"x"}],"lines":["Refund up to €50"," "]}"#)
         try expect(mixed.drawable && mixed.lines() == ["Refund up to €50"], "a real line beside a blank one: drawn, the blank dropped")
         let bare = try oneCard(#"{"grants":[],"aggregates":[]}"#)

@@ -21,6 +21,8 @@ let tafDoorAnswersTests: [Test] = [
         let half = try door(answersDoorJSON(words: #"{"state":"Open","tap":"Tap","settings":"Below","proven_senders":{"title":"x","line":"y"},"replies":"nope"}"#))
         try expectEqual(half.words?.provenSenders?.whole, false)
         try expectEqual(half.words?.replies?.whole, false)
+        let unseen = try door(answersDoorJSON(words: #"{"state":"Open","tap":"Tap","settings":"Below","proven_senders":{"title":"x","line":"y","on_prompt":"\u200b"}}"#))
+        try expectEqual(unseen.words?.provenSenders?.whole, false)
         try expect(!(try door(answersDoorJSON(proof: "none")).hasAnswerSettings))
         try expect(!(try door(answersDoorJSON(kind: "slack")).hasAnswerSettings))
     },

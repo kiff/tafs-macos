@@ -247,7 +247,7 @@ enum ReceiptStepWords {
         guard let top = try? JSONDecoder().decode(Top.self, from: raw) else { return [:] }
         var words: [Int: String] = [:]
         for entry in top.stepWords ?? [] {
-            guard let n = entry.sequence, let text = entry.words?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { continue }
+            guard let n = entry.sequence, let text = entry.words?.trimmingCharacters(in: .whitespacesAndNewlines), !HeldCall.showsNothing(text) else { continue }
             words[n] = text
         }
         return words

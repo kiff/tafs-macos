@@ -96,6 +96,8 @@ let approvalsPurchaseTests: [Test] = [
         }
         let wordsBroken: [(String, (inout [String: Any]) -> Void)] = [
             ("no total", words { $0["total"] = " " }),
+            ("a shop of only a zero-width space", words { $0["title"] = "\u{200B}" }),
+            ("a total of only characters that draw nothing", words { $0["total"] = "\u{2060}\u{FEFF}" }),
             ("no prompt", words { $0["prompt"] = nil }),
             ("no delivery", words { $0["delivery"] = nil }),
             ("a line that doesn't read", words { $0["lines"] = [["name": "x"]] }),

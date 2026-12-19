@@ -41,6 +41,10 @@ let usagePlansTests: [Test] = [
         try expectEqual(store.plans[1].current, false)
         try expectEqual(store.plansWords?.noRollover, nil)
         try expectEqual(store.plansWords?.billedElsewhere, nil)
+        // Words that draw nothing are none; the other line is kept.
+        let unseen = try AccountClient.decoder.decode(KIFFUsage.self, from: Data(#"{"store":{"solo_product":"s","plans":[{"id":"solo","name":"Solo","line":"500","current":true}],"plans_words":{"no_rollover":"\u200b","billed_elsewhere":"Billed by Apple"}}}"#.utf8))
+        try expectEqual(unseen.store?.plansWords?.noRollover, nil)
+        try expectEqual(unseen.store?.plansWords?.billedElsewhere, "Billed by Apple")
     },
 ]
 

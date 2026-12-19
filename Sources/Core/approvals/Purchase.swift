@@ -84,11 +84,12 @@ struct Purchase: Decodable, Equatable {
 
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
-            // Direction characters are taken out of every word, so none can turn the shop or an amount around.
+            // Direction characters are taken out of every word, so none can turn the shop or an amount around. Words that
+            // show nothing once drawn (blank, or only characters that draw nothing: `HeldCall.showsNothing`) are none, so a
+            // shop of only a zero-width space is no shop.
             func text(_ key: CodingKeys) -> String? {
-                guard let value = (try? c.decodeIfPresent(String.self, forKey: key)) ?? nil else { return nil }
-                let shown = BidiFree.text(value)
-                return shown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : shown
+                guard let value = (try? c.decodeIfPresent(String.self, forKey: key)) ?? nil, !HeldCall.showsNothing(value) else { return nil }
+                return BidiFree.text(value)
             }
             // The shop, the total, where it's delivered and the prompt are what's approved: without any of them there is
             // nothing complete to show or name, so nothing to sign.
