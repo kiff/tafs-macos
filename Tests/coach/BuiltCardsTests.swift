@@ -14,7 +14,7 @@ enum BuiltCardsFixture {
     }
 
     /// KIFF's own preview of the canonical bytes: a title and a line with a direction character, and blank lines.
-    static func kiffPreview(title: String? = #"Refunds‮ Cards"#, lines: String = #"["Refunds up to 40.50 EUR each‮"," ",""]"#,
+    static func kiffPreview(title: String? = #"Refunds\u202e Cards"#, lines: String = #"["Refunds up to 40.50 EUR each\u202e"," ",""]"#,
                             digest: String = "od_1") -> String {
         let named = title.map { #""card_title":"\#($0)","# } ?? ""
         return #"{\#(named)"cards":[{"id":"refunds-refunds","lines":\#(lines)}],"openings_digest":"\#(digest)"}"#
@@ -180,8 +180,8 @@ let coachBuiltCardsTests: [Test] = [
         // KIFF's words missing: a Card unworded, a title missing or left blank, lines left blank.
         try expectEqual(SetupApproval.builtCardsCheck(bytes, preview: Data(BuiltCardsFixture.kiffPreview(lines: #"[" "]"#).utf8), agent: "refunds-acme"), missing)
         try expectEqual(SetupApproval.builtCardsCheck(bytes, preview: Data(BuiltCardsFixture.kiffPreview(title: nil).utf8), agent: "refunds-acme"), missing)
-        try expectEqual(SetupApproval.builtCardsCheck(bytes, preview: Data(BuiltCardsFixture.kiffPreview(title: #"‮ "#).utf8), agent: "refunds-acme"), missing)
-        try expectEqual(SetupApproval.builtCardsCheck(bytes, preview: Data(BuiltCardsFixture.kiffPreview(lines: #"["‮"]"#).utf8), agent: "refunds-acme"), missing)
+        try expectEqual(SetupApproval.builtCardsCheck(bytes, preview: Data(BuiltCardsFixture.kiffPreview(title: #"\u202e "#).utf8), agent: "refunds-acme"), missing)
+        try expectEqual(SetupApproval.builtCardsCheck(bytes, preview: Data(BuiltCardsFixture.kiffPreview(lines: #"["\u202e"]"#).utf8), agent: "refunds-acme"), missing)
     },
     Test("KIFF's preview is read with the session, unsigned, over exactly the bytes; the draft goes with the key's assertion alone", awaiting: {
         let kiff = CannedTransport([(200, BuiltCardsFixture.kiffPreview()), (201, #"{"id":"dr_new","status":"confirmed"}"#), (403, #"{"error":"critical_key_required"}"#)])
