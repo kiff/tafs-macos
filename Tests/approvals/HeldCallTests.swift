@@ -60,7 +60,7 @@ let approvalsHeldTests: [Test] = [
             return call
         }
         // Whole: every field KIFF sent reads, and Details came with the arguments.
-        let whole = try one(#","summary":"Send a reply","reason_text":"Over 5 a day.","amount_text":"€5","arguments":{"to":"a@example.com"},"details":["To: a@example.com"],"mail":{"to":["a@example.com"]},"expires_at":"2026-12-05T11:10:00Z""#)
+        let whole = try one(#","allowable":true,"summary":"Send a reply","reason_text":"Over 5 a day.","amount_text":"€5","arguments":{"to":"a@example.com"},"details":["To: a@example.com"],"mail":{"to":["a@example.com"]},"expires_at":"2026-12-05T11:10:00Z""#)
         try expect(!whole.partlyRead, "whole")
         try expect(HoldAllow.allowable(whole), "a whole hold can be allowed")
         // The recipient missing: arguments with no details, written generically, with no tool's own field.
@@ -135,7 +135,7 @@ let approvalsHeldTests: [Test] = [
             try expect(call.partlyRead, "blank \(blank): refused only")
         }
         // Allowed from now on only with KIFF's words, the breach being one a Card change lifts either way.
-        let liftable = #","breaches":[{"outcome":"per_action_exceeded"}]"#
+        let liftable = #","breaches":[{"outcome":"per_action_exceeded"}],"allowable":true"#
         try expect(HoldAllow.allowable(try one(#","reason_text":"Over its €150 each.""# + liftable)), "with KIFF's words")
         try expect(!HoldAllow.allowable(try one(liftable)), "never without them")
         try expect(!HoldAllow.allowable(try one(#","reason_text":" ""# + liftable)), "nor with blank ones")
