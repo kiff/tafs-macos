@@ -1003,7 +1003,8 @@ enum Thread {
                 // A notice served as before keeps today's check: a row of its text for each rule. Rows split on "\n" as tafs
                 // cloud splits them, by the scalar, so a "\r\n" splits too and its "\r" is trimmed with the row's space.
                 guard let text = newest.text, let rules = newest.ruleCount else { return false }
-                let rows = text.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+                // A row that draws nothing (`HeldCall.showsNothing`) isn't a row, so it never counts toward the rules.
+                let rows = text.components(separatedBy: "\n").filter { !HeldCall.showsNothing($0) }
                 // A taf with no tools sends `rules: []`: one row that reads is enough, as tafs cloud allows it.
                 drawn = rows.count >= max(rules, 1)
             }
