@@ -70,6 +70,11 @@ let coachApprovalTests: [Test] = [
         try expectEqual(odd.signs, Thread.Card.Signs(card: nil, words: nil, takes: nil))
         let unseen = try card(approval("a4", #","signs":{"card":false,"words":"\u200b\u2060","takes":"tap"}"#))
         try expectEqual(unseen.signs?.words, nil)
+        // A done connection's words and the wider line: words that draw nothing are none, so neither stands in blank.
+        let unseenDone = try card(approval("a5", #","connection":{"done":true,"words":"\u200b"}"#))
+        try expectEqual(unseenDone.connectionWords, nil)
+        let unseenWider = try card(approval("a6", #","wider":{"words":"\u2060\ufeff"}"#))
+        try expectEqual(unseenWider.widerWords, nil)
         try expectEqual(odd.draft, nil)
         let unmarked = try card(approval("a3", grant: nil, #","signs":"tap""#))
         try expectEqual(unmarked.signs, nil)

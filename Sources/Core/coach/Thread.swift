@@ -509,7 +509,7 @@ enum Thread {
             private struct Raw: Decodable {
                 let text: String?; let at: String?; let why: String?
                 var line: Line? {
-                    guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+                    guard let text, !HeldCall.showsNothing(text) else { return nil }
                     return Line(text: text, at: at ?? "")
                 }
             }
@@ -524,7 +524,7 @@ enum Thread {
                 held = ((try? c.decodeIfPresent(Lenient.self, forKey: .held)) ?? nil)?.raw?.line
                 notSent = (((try? c.decodeIfPresent([Lenient].self, forKey: .notSent)) ?? nil) ?? []).compactMap { item in
                     guard let raw = item.raw, let line = raw.line, let why = raw.why,
-                          !why.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+                          !HeldCall.showsNothing(why) else { return nil }
                     return NotSent(text: line.text, at: line.at, why: why)
                 }
             }
@@ -637,7 +637,7 @@ enum Thread {
                                 guard let step = try? list.nestedContainer(keyedBy: WorkStepKeys.self) else { _ = try? list.decode(Skipped.self); continue }
                                 // A step is shown by tafs cloud's words for it, never by its tool's name.
                                 guard let words = (try? step.decodeIfPresent(String.self, forKey: .words)) ?? nil,
-                                      !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+                                      !HeldCall.showsNothing(words) else { continue }
                                 let failed = ((try? step.decodeIfPresent(Bool.self, forKey: .failed)) ?? nil) ?? ((try? step.decodeIfPresent(Bool.self, forKey: .error)) ?? nil) ?? false
                                 steps.append(Work.Step(words: words, failed: failed, why: (try? step.decodeIfPresent(String.self, forKey: .why)) ?? nil,
                                                        notMade: ((try? step.decodeIfPresent(Bool.self, forKey: .notMade)) ?? nil) ?? false))
@@ -707,7 +707,7 @@ enum Thread {
                             // One of the three isn't text: no answer is read, its outcome neither.
                         }
                     }
-                    let answered = state == "answered" ? words.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 } : nil
+                    let answered = state == "answered" ? words.flatMap { HeldCall.showsNothing($0) ? nil : $0 } : nil
                     var made = Card(key: outer(.key) ?? id, id: id, type: text(.type) ?? "", session: outer(.session), title: text(.title),
                                     text: text(.text), options: options, waits: text(.waits), answerState: state, answered: answered)
                     if var list = try? shown.nestedUnkeyedContainer(forKey: .steps) {
@@ -767,7 +767,7 @@ enum Thread {
                         // makes the next version of, and what changed.
                         made.improves = named(.improves)
                         made.tafNote = ((try? taf.decodeIfPresent(String.self, forKey: .note)) ?? nil)
-                            .flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+                            .flatMap { HeldCall.showsNothing($0) ? nil : $0 }
                     }
                     if let o = try? answer?.nestedContainer(keyedBy: OutcomeKeys.self, forKey: .outcome) {
                         var outcome = Card.Outcome()
@@ -782,13 +782,13 @@ enum Thread {
                     if let connection = try? shown.nestedContainer(keyedBy: ConnectionKeys.self, forKey: .connection),
                        ((try? connection.decodeIfPresent(Bool.self, forKey: .done)) ?? nil) == true {
                         made.connected = true
-                        made.connectionWords = ((try? connection.decodeIfPresent(String.self, forKey: .words)) ?? nil).flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+                        made.connectionWords = ((try? connection.decodeIfPresent(String.self, forKey: .words)) ?? nil).flatMap { HeldCall.showsNothing($0) ? nil : $0 }
                     }
                     // Read leniently, as the iPad's `SetupComponent.Wider`: a mark of another shape,
                     // or blank words, is no mark, and the card reads as before.
                     if let wider = try? shown.nestedContainer(keyedBy: WiderKeys.self, forKey: .wider) {
                         made.widerWords = ((try? wider.decodeIfPresent(String.self, forKey: .words)) ?? nil)
-                            .flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+                            .flatMap { HeldCall.showsNothing($0) ? nil : $0 }
                     }
                     made.grant = text(.grant)
                     made.draft = text(.draft)
