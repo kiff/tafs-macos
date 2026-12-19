@@ -42,10 +42,22 @@ protocol VoiceAudio: AnyObject {
     func stop()
     /// What the microphone heard and converted so far, and its input's channels and rate.
     func micCounts() -> VoiceRelay.MicCounts
+    /// The outputs the call may play on, and the one it plays on (the call screen's Audio).
+    func outputs() -> CallOutputs
+    /// Plays the call on this output from now on; false when it can't, and the call stays where it was.
+    func useOutput(_ id: UInt32) -> Bool
+    /// Called when the outputs change during the call (one plugged in or gone), on the main actor.
+    var outputsChanged: (() -> Void)? { get set }
 }
 
 extension VoiceAudio {
     func micCounts() -> VoiceRelay.MicCounts { VoiceRelay.MicCounts() }
+    func outputs() -> CallOutputs { .none }
+    func useOutput(_ id: UInt32) -> Bool { false }
+    var outputsChanged: (() -> Void)? {
+        get { nil }
+        set {}
+    }
 }
 
 /// A call's microphone, counted from the audio thread: buffers heard, converted or not, the wire bytes, the input's
@@ -162,6 +174,21 @@ final class VoiceSession: VoiceLineListener {
         guard !over, muted != on else { return }
         muted = on
         if opened { line?.text(VoiceRelay.mute(on), failed: nil) }
+    }
+
+    /// The outputs the call may play on and the one it plays on; none once it's over.
+    func outputs() -> CallOutputs { over ? .none : audio.outputs() }
+
+    /// Plays the call on another output (the call screen's Audio); never once it's over.
+    func useOutput(_ id: UInt32) -> Bool {
+        guard !over else { return false }
+        return audio.useOutput(id)
+    }
+
+    /// Told when the outputs change during the call, so the call screen's Audio reads them again.
+    var outputsChanged: (() -> Void)? {
+        get { audio.outputsChanged }
+        set { audio.outputsChanged = newValue }
     }
 
     /// The person's hang-up, or anything else on the Mac that ends the call (Account's switch, sign-out, closing).

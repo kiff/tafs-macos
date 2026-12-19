@@ -154,6 +154,55 @@ final class MacVoiceAudio: VoiceAudio {
 
     func micCounts() -> VoiceRelay.MicCounts { counts.counted(processed: processed) }
 
+    /// The output the person picked on the call screen's Audio; nil while the call plays on the system's default.
+    private var picked: UInt32?
+    /// Watching the system's outputs while the call runs, so Audio reads them again and a picked one that's gone (unplugged,
+    /// switched off) gives way to the system's default.
+    private var watching: AudioObjectPropertyListenerBlock?
+    var outputsChanged: (() -> Void)?
+
+    func outputs() -> CallOutputs {
+        guard running, let unit = engine.outputNode.audioUnit else { return .none }
+        return CallOutputs(all: MacOutputs.list(), current: MacOutputs.current(of: unit))
+    }
+
+    /// Plays the call on another output: the engine stops, its output unit is put on that device, and it starts again with
+    /// the microphone as it was. Nothing in the system's settings changes. When the unit doesn't take it, the call goes on
+    /// where it was.
+    func useOutput(_ id: UInt32) -> Bool {
+        guard running, let unit = engine.outputNode.audioUnit else { return false }
+        let was = MacOutputs.current(of: unit)
+        engine.stop()
+        let taken = MacOutputs.use(id, on: unit)
+        if !taken, let was { _ = MacOutputs.use(was, on: unit) }
+        engine.prepare()
+        do { try engine.start() } catch {
+            stop()
+            return false
+        }
+        player.play()
+        if taken { picked = id }
+        return taken
+    }
+
+    private func watchOutputs() {
+        let me = WeakBox(self)
+        watching = MacOutputs.watch {
+            Task { @MainActor in me.object?.outputsMoved() }
+        }
+    }
+
+    /// The outputs changed: a picked one that's gone gives way to the system's default, and Audio reads them again.
+    private func outputsMoved() {
+        guard running else { return }
+        if let back = CallOutputs.fallback(picked: picked, listed: MacOutputs.list().map(\.id), systemDefault: MacOutputs.systemDefault()) {
+            picked = nil
+            _ = useOutput(back)
+            picked = nil
+        }
+        outputsChanged?()
+    }
+
     func startMic(_ onPCM: @escaping @Sendable (Data) -> Void) -> Bool {
         guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else { return false }
         do {
@@ -167,10 +216,12 @@ final class MacVoiceAudio: VoiceAudio {
                 return false
             }
             running = true
+            picked = nil
             engine.prepare()
             try engine.start()
             player.play()
             watchForNothing()
+            watchOutputs()
             return true
         } catch {
             stop()
@@ -214,6 +265,8 @@ final class MacVoiceAudio: VoiceAudio {
             self.engine.stop()
             self.processed = false
             guard self.capture(processed: false) else { return self.stop() }
+            // The output the person picked stays the call's when its capture starts again.
+            if let picked = self.picked, let unit = self.engine.outputNode.audioUnit { _ = MacOutputs.use(picked, on: unit) }
             self.engine.prepare()
             do { try self.engine.start() } catch { return self.stop() }
             self.player.play()
@@ -234,6 +287,9 @@ final class MacVoiceAudio: VoiceAudio {
     func stop() {
         watch?.cancel()
         watch = nil
+        if let watching { MacOutputs.stopWatching(watching) }
+        watching = nil
+        picked = nil
         if running { engine.inputNode.removeTap(onBus: 0) }
         running = false
         player.stop()

@@ -1,0 +1,65 @@
+import Foundation
+
+/// One of this Mac's sound outputs, as the call screen's Audio lists it (work#907's frame, as the iPhone's): its name as
+/// the system gives it, never translated, and what it is, for its icon.
+struct CallOutput: Equatable, Identifiable {
+    enum Kind: Equatable {
+        case builtIn, headphones, bluetooth, airPlay, display, other
+    }
+
+    let id: UInt32
+    /// The system's own name, as it comes: a device's name is the device's, not ours.
+    let name: String
+    let kind: Kind
+
+    /// The name as drawn: without direction characters of its own, so none can turn the button's line around.
+    var drawnName: String { Words.withoutDirection(name).trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// The icon, by what the output is.
+    var symbol: String {
+        switch kind {
+        case .builtIn, .other: return "speaker.wave.2.fill"
+        case .headphones, .bluetooth: return "headphones"
+        case .airPlay: return "airplayaudio"
+        case .display: return "tv"
+        }
+    }
+}
+
+/// The outputs a call may play on and the one it plays on: what the call screen's Audio draws and what its click does.
+struct CallOutputs: Equatable {
+    var all: [CallOutput]
+    /// The output the call plays on now; nil where it can't tell.
+    var current: UInt32?
+
+    static let none = CallOutputs(all: [], current: nil)
+
+    /// What a click on Audio does.
+    enum Click: Equatable {
+        /// One output, or none to pick from: `voice.call.only_output` shows under the buttons for a few seconds.
+        case alone
+        /// More than one: the list opens, the current one ticked.
+        case list
+    }
+
+    var click: Click { all.count > 1 ? .list : .alone }
+
+    /// The output in use, when it's listed.
+    var inUse: CallOutput? { all.first { $0.id == current } }
+
+    /// The button's name: the output in use, by its own name; nil when it has none that draws, and the button says Audio.
+    var label: String? {
+        guard let name = inUse?.drawnName, !name.isEmpty else { return nil }
+        return name
+    }
+
+    /// The button's icon: the output in use's, else a speaker's.
+    var symbol: String { inUse?.symbol ?? "speaker.wave.2.fill" }
+
+    /// The output a call goes on when the one it was put on is gone (unplugged, switched off): the system's default,
+    /// nil while the one picked is still there or nothing was picked.
+    static func fallback(picked: UInt32?, listed: [UInt32], systemDefault: UInt32?) -> UInt32? {
+        guard let picked, !listed.contains(picked) else { return nil }
+        return systemDefault
+    }
+}
