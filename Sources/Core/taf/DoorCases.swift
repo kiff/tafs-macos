@@ -80,8 +80,9 @@ struct DoorCase: Decodable, Equatable, Identifiable {
         return String(kept).trimmingCharacters(in: .whitespaces)
     }
 
-    /// The invisible characters `fileName` drops besides direction marks.
-    private static func hidden(_ v: UInt32) -> Bool {
+    /// The invisible characters `fileName` drops besides direction marks; the set a held reason made only of them is no
+    /// reason for (`HeldCall.showsNothing`, table B's B2g), the iPhone's `TafsCloud.Handling.hidden`.
+    static func hidden(_ v: UInt32) -> Bool {
         v == 0x00AD || v == 0x180E || (0x200B...0x200D).contains(v) || (0x2060...0x2064).contains(v) || v == 0xFEFF
             || (0x206A...0x206F).contains(v) || (0xE0000...0xE007F).contains(v)
     }

@@ -34,7 +34,6 @@ private let notYet = [
     "voice-call-turns.json": "a call's turns in the chat (from: owner or voice, spoken): the Mac draws the voice's turns once the redrawn call mockup is in; until then a voice turn is left out (Thread.Message.senders)",
     "hosted-choices.json": "the hosted browser's choices the account keeps: the Mac's, after the phones' and the extension's",
     "door-case-holding.json": "a case whose taf's run waits on a call KIFF holds for the owner (holding, holding_line, no action): the Mac's cases list draws it once the case card in an item's shape is in, after the iPhone's and Android's",
-    "approval-may-do.json": "an approval card's \"What this taf may do\" (`may_do`, served while TAFS_MAY_DO is on): the Mac's approval card, once the flag is on, after the phones'",
     "home-refusals.json": "the refusals Home lists for the person, for Needs you: the Mac's, after the iPhone's and Android's",
     "items-products.json": "the products item kind (the purchase companion's picks), for the product cards: the Mac's, after Android's",
     "setup-start-items.json": "Coach's first start with the item tools in its batch (X-Tafs-Item-Tools): the Mac doesn't give Coach's tools (that approval is the phone's), so it sends no such header; read when the Mac gives Coach's tools",

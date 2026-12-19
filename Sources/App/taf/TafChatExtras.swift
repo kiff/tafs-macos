@@ -102,7 +102,7 @@ struct TafChatHeldCard: View {
             }
             Text(verbatim: call.summary).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
-            if let reason = call.reasonLine(words) {
+            if let reason = call.reasonCard(words) {
                 Text(verbatim: reason).font(.system(size: 12, weight: .medium)).foregroundColor(Theme.amberText)
                     .padding(.horizontal, 10).padding(.vertical, 5)
                     .background(Capsule().fill(Theme.amber.opacity(0.14)))
