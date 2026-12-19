@@ -44,32 +44,56 @@ let coachShapeMacTests: [Test] = [
                                grants: { [] }, drafts: { _ in throw KIFFError.unreadable },
                                previews: { _, kinds in asked.append(kinds); return try answer() })
         func draft(_ json: String) throws -> AccountClient.Draft { try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(json.utf8)) }
+        // The draft the card drew: KIFF serves read, or the class and stricter, for wiki.page.
+        let drawn = try draft(#"{"id":"d1","agent_id":"a","status":"draft","version":"v2","cards":[{"id":"c1","lines":["Read a page"],"grants":[{"action":"wiki.page","tool_class":"irreversible","kind_floor":"read","kind_choices":["read","irreversible","delete"]}]}]}"#)
         answer = { try draft(#"{"id":"d1","agent_id":"a","status":"draft","version":"v2","cards":[{"id":"c1","kinds_said":"sha256:ab","lines":["You said Read a page only reads."]}]}"#) }
-        try expect(model.kindsToSign("d1", version: "v2") == nil, "no pick: the confirm as it always was")
-        model.pickKinds(["wiki.page": .read], draft: "d1", version: "v2")
+        try expect(model.kindsToSign("d1", version: "v2", drawn: drawn) == nil, "no pick: the confirm as it always was")
+        model.pickKinds(["wiki.page": .read], draft: drawn)
         try expect(model.kindsWaiting("d1", version: "v2"), "before KIFF's lines: the card waits, nothing signed")
         for _ in 0..<200 where model.kindPreviews["d1@v2"] == nil { await Task.yield() }
         try expectEqual(asked, [["wiki.page": "read"]])
-        try expectEqual(model.kindsToSign("d1", version: "v2"), KindPicks(kinds: ["wiki.page": "read"], kindsSaid: ["c1": "sha256:ab"]))
+        try expectEqual(model.kindsToSign("d1", version: "v2", drawn: drawn), KindPicks(kinds: ["wiki.page": "read"], kindsSaid: ["c1": "sha256:ab"]))
         try expect(!model.kindsWaiting("d1", version: "v2"), "the preview came")
         // A confirm that didn't go through: read again.
         await model.readKindsAgain("d1", version: "v2")
         try expectEqual(asked.count, 2)
         // Taken back: nothing sent.
-        model.pickKinds([:], draft: "d1", version: "v2")
-        try expect(model.kindsToSign("d1", version: "v2") == nil, "taken back")
+        model.pickKinds([:], draft: drawn)
+        try expect(model.kindsToSign("d1", version: "v2", drawn: drawn) == nil, "taken back")
         // Another version: the Card changed, asked again.
         answer = { try draft(#"{"id":"d1","agent_id":"a","status":"draft","version":"v3"}"#) }
-        model.pickKinds(["wiki.page": .read], draft: "d1", version: "v2")
+        model.pickKinds(["wiki.page": .read], draft: drawn)
         for _ in 0..<200 where model.kindPicks["d1@v2"] != nil { await Task.yield() }
-        try expect(model.kindsToSign("d1", version: "v2") == nil, "another version drops it")
+        try expect(model.kindsToSign("d1", version: "v2", drawn: drawn) == nil, "another version drops it")
         // A refusal: dropped, with why.
         answer = { throw KIFFError.refused(status: 403, code: "kind_below_floor") }
-        model.pickKinds(["wiki.page": .read], draft: "d1", version: "v2")
+        model.pickKinds(["wiki.page": .read], draft: drawn)
         for _ in 0..<200 where model.kindPickWhy["d1@v2"] == nil { await Task.yield() }
-        try expect(model.kindsToSign("d1", version: "v2") == nil && model.kindPickWhy["d1@v2"] != nil, "refused: dropped with why")
+        try expect(model.kindsToSign("d1", version: "v2", drawn: drawn) == nil && model.kindPickWhy["d1@v2"] != nil, "refused: dropped with why")
         // Signed out: every pick goes.
-        model.pickKinds(["wiki.page": .read], draft: "d1", version: "v2")
+        // A pick KIFF doesn't serve is never kept; one it stopped serving in the draft read now is never signed.
+        model.pickKinds(["wiki.page": .write], draft: drawn)
+        try expect(model.kindPicks["d1@v2"] == nil, "write isn't served on a read floor: not kept")
+        model.pickKinds(["wiki.page": .read, "other.tool": .read], draft: drawn)
+        try expectEqual(model.kindPicks["d1@v2"], ["wiki.page": .read])
+        let reread = try draft(#"{"id":"d1","agent_id":"a","status":"draft","version":"v2","cards":[{"id":"c1","lines":["Read a page"],"grants":[{"action":"wiki.page","tool_class":"irreversible","kind_floor":"irreversible","kind_choices":["irreversible","delete"]}]}]}"#)
+        try expect(model.kindsToSign("d1", version: "v2", drawn: reread) == nil, "no longer served: not signed")
+        try expect(model.kindsToSign("d1", version: "v2", drawn: nil) == nil, "no draft read: nothing signed")
+        // At the confirm, any pick the draft read now doesn't serve drops them all with their preview: nothing is signed,
+        // neither the rest nor the plain draft, since neither was shown.
+        try expect(!model.dropsUnservedPicks("d1", version: "v2", drawn: drawn), "all still served: nothing dropped")
+        try expect(model.dropsUnservedPicks("d1", version: "v2", drawn: reread), "one no longer served: dropped")
+        try expect(model.kindPicks["d1@v2"] == nil && model.kindPreviews["d1@v2"] == nil, "the picks and their preview go")
+        model.pickKinds(["wiki.page": .read], draft: drawn)
+        try expect(model.dropsUnservedPicks("d1", version: "v2", drawn: nil), "no draft read: dropped, never signed")
+        // Some dropped: two picks, one still served. Never a subset signed under the full set's preview: both go.
+        let two = try draft(#"{"id":"d1","agent_id":"a","status":"draft","version":"v2","cards":[{"id":"c1","lines":["Read a page"],"grants":[{"action":"wiki.page","tool_class":"irreversible","kind_floor":"read","kind_choices":["read","irreversible","delete"]},{"action":"wiki.edit","tool_class":"delete","kind_floor":"irreversible","kind_choices":["irreversible","delete"]}]}]}"#)
+        model.pickKinds(["wiki.page": .read, "wiki.edit": .irreversible], draft: two)
+        try expectEqual(model.kindPicks["d1@v2"], ["wiki.page": .read, "wiki.edit": .irreversible])
+        let one = try draft(#"{"id":"d1","agent_id":"a","status":"draft","version":"v2","cards":[{"id":"c1","lines":["Read a page"],"grants":[{"action":"wiki.page","tool_class":"irreversible","kind_floor":"read","kind_choices":["read","irreversible","delete"]},{"action":"wiki.edit","tool_class":"delete","kind_floor":"delete","kind_choices":["delete"]}]}]}"#)
+        try expect(model.dropsUnservedPicks("d1", version: "v2", drawn: one), "one of two no longer served: dropped")
+        try expect(model.kindPicks["d1@v2"] == nil && model.kindsToSign("d1", version: "v2", drawn: one) == nil, "neither pick signed")
+        model.pickKinds(["wiki.page": .read], draft: drawn)
         model.signedOut()
         try expect(model.kindPicks.isEmpty && model.kindPreviews.isEmpty, "gone at sign-out")
         // The card draws KIFF's preview with the pick, and Approve waits for it before the security key is asked.
@@ -77,6 +101,8 @@ let coachShapeMacTests: [Test] = [
         try expect(card.contains("let shown = model.kindPreviews[picksKey] ?? draft"), "KIFF's lines with the pick are drawn")
         let coach = try String(contentsOfFile: "Sources/App/coach/CoachView.swift", encoding: .utf8)
         try expect(coach.contains("if kindsWaiting(draft, version: shown) {"), "no key before KIFF's lines")
+        try expect(coach.contains("let kinds = kindsToSign(draft, version: shown, drawn: read)"), "the confirm signs only what the draft read now serves")
+        try expect(coach.contains("if dropsUnservedPicks(draft, version: shown, drawn: read) {"), "a pick no longer served refuses before anything is asked")
         try expect(coach.contains("kinds.map { .confirmDraftKinds(id: draft, version: shown, kinds: $0) } ?? .confirmDraft(id: draft, version: shown)"),
                    "the pick goes in the confirm the key signs")
         try expect(coach.contains("if kinds != nil { await readKindsAgain(draft, version: shown) }"), "a confirm that didn't go through reads the preview again")
@@ -95,13 +121,14 @@ let coachShapeMacTests: [Test] = [
                                    answered.append(first ? "first" : "second")
                                    return try draft(first ? "sha256:aa" : "sha256:bb")
                                })
-        model.pickKinds(["wiki.page": .read], draft: "d1", version: "v2")
-        model.pickKinds(["wiki.page": .delete], draft: "d1", version: "v2")
+        let drawn = try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(#"{"id":"d1","agent_id":"a","status":"draft","version":"v2","cards":[{"id":"c1","lines":["Read a page"],"grants":[{"action":"wiki.page","tool_class":"irreversible","kind_floor":"read","kind_choices":["read","irreversible","delete"]}]}]}"#.utf8))
+        model.pickKinds(["wiki.page": .read], draft: drawn)
+        model.pickKinds(["wiki.page": .delete], draft: drawn)
         for _ in 0..<200 where model.kindPreviews["d1@v2"] == nil { await Task.yield() }
         holdFirst = false
         for _ in 0..<200 where answered.count < 2 { await Task.yield() }
         try expectEqual(answered, ["second", "first"])
-        try expectEqual(model.kindsToSign("d1", version: "v2"), KindPicks(kinds: ["wiki.page": "delete"], kindsSaid: ["c1": "sha256:bb"]))
+        try expectEqual(model.kindsToSign("d1", version: "v2", drawn: drawn), KindPicks(kinds: ["wiki.page": "delete"], kindsSaid: ["c1": "sha256:bb"]))
     }),
     Test("what Coach's cards name is read once Coach is: planque's grants and the drafts its approvals name, and nothing else is sent", awaiting: { @MainActor in
         let (model, transport) = try await shaped()

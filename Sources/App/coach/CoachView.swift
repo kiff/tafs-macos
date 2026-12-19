@@ -208,8 +208,11 @@ final class CoachModel: ObservableObject {
     @Published private(set) var kindPickWhy: [String: String] = [:]
     static func kindPicksKey(_ id: String, version: String) -> String { id + "@" + version }
 
-    /// The person's picks: kept, then KIFF's preview of the draft with them is read. No picks: the draft as it is.
-    func pickKinds(_ picks: [String: ToolKind], draft id: String, version: String) {
+    /// The person's picks on `draft`: only those KIFF serves for their grants (`ToolKinds.servedPicks`) are kept, then
+    /// KIFF's preview of the draft with them is read. No picks: the draft as it is.
+    func pickKinds(_ asked: [String: ToolKind], draft: AccountClient.Draft) {
+        let picks = ToolKinds.servedPicks(asked, in: draft)
+        let id = draft.id, version = draft.version
         let key = Self.kindPicksKey(id, version: version)
         kindPicks[key] = picks.isEmpty ? nil : picks
         kindPickWhy[key] = nil
@@ -236,14 +239,27 @@ final class CoachModel: ObservableObject {
         }
     }
 
-    /// What the confirm of this draft's version sends of the person's kinds: each pick, and each previewed Card's
-    /// `kinds_said`. Nil with no picks, so the confirm is the one it always was.
-    func kindsToSign(_ id: String, version: String) -> KindPicks? {
+    /// What the confirm of this draft's version sends of the person's kinds: each pick KIFF still serves in `drawn`, the
+    /// draft as read now (`ToolKinds.servedPicks`), and each previewed Card's `kinds_said`. Nil with no picks, so the
+    /// confirm is the one it always was.
+    func kindsToSign(_ id: String, version: String, drawn: AccountClient.Draft?) -> KindPicks? {
         let key = Self.kindPicksKey(id, version: version)
-        guard let picks = kindPicks[key], !picks.isEmpty else { return nil }
+        guard let stored = kindPicks[key] else { return nil }
+        let picks = ToolKinds.servedPicks(stored, in: drawn)
+        guard !picks.isEmpty else { return nil }
         var said: [String: String] = [:]
         for card in kindPreviews[key]?.cards ?? [] { if let id = card.id, let digest = card.kindsSaid { said[id] = digest } }
         return KindPicks(kinds: picks.mapValues(\.rawValue), kindsSaid: said)
+    }
+
+    /// Whether the draft read now (`drawn`) no longer serves every pick kept for this version: then the picks and their
+    /// preview are dropped, so the owner picks again over what's served, and the confirm signs nothing meanwhile.
+    func dropsUnservedPicks(_ id: String, version: String, drawn: AccountClient.Draft?) -> Bool {
+        let key = Self.kindPicksKey(id, version: version)
+        guard let stored = kindPicks[key], ToolKinds.servedPicks(stored, in: drawn) != stored else { return false }
+        kindPicks[key] = nil
+        kindPreviews[key] = nil
+        return true
     }
 
     /// A pick whose KIFF preview hasn't come: the card's confirm waits, signed by nothing (as the iPhone's and Android's).
@@ -1111,6 +1127,12 @@ final class CoachModel: ObservableObject {
             notAnswered[card.key] = Words.app("connect.reading_request")
             return
         }
+        // A pick the draft read now no longer serves: nothing is asked or signed (neither the picks left nor the plain draft,
+        // as neither was the preview shown). The picks and their preview go, and the card says it changed, as Android's.
+        if dropsUnservedPicks(draft, version: shown, drawn: read) {
+            notAnswered[card.key] = Words.app("version.out_of_date_card")
+            return
+        }
         answering = card.key
         defer { answering = nil }
         notAnswered[card.key] = nil
@@ -1155,7 +1177,7 @@ final class CoachModel: ObservableObject {
                 }
                 var came = SetupApproval.ReportBody(result: "confirmed", session: decision.session ?? card.session)
                 // The person's kinds go with it, in the bytes the security key signs (kiff/cloud k4 › the setup's one approval).
-                let kinds = kindsToSign(draft, version: shown)
+                let kinds = kindsToSign(draft, version: shown, drawn: read)
                 do {
                     _ = try await approve(kinds.map { .confirmDraftKinds(id: draft, version: shown, kinds: $0) } ?? .confirmDraft(id: draft, version: shown), ask.reason)
                 } catch is CancellationError {

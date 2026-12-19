@@ -22,9 +22,9 @@ private func storeWords(_ language: String = "en") -> Words {
     Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: [language], chosen: nil)
 }
 
-/// A Card counted in calls, as tafs cloud sends a taf's Card: `used` of `limit` today.
+/// A Card counted in calls, as tafs cloud sends a taf's Card: `used` of `limit` today, and KIFF's `remaining`.
 private func storeCard(_ id: String, _ title: String, limit: Int, used: Int) -> String {
-    #"{"cards":[{"id":"\#(id)","title":"\#(title)","active":true,"rules":[{"label":"\#(title)","outside":"hold","count_per_window":\#(limit),"window":"calendar_day","window_words":{"each":"a day","now":"today"}}],"calls":{"limit":\#(limit),"used":\#(used),"window":"calendar_day","window_words":{"each":"a day","now":"today"}}}]}"#
+    #"{"cards":[{"id":"\#(id)","title":"\#(title)","active":true,"rules":[{"label":"\#(title)","outside":"hold","count_per_window":\#(limit),"window":"calendar_day","window_words":{"each":"a day","now":"today"}}],"calls":{"limit":\#(limit),"used":\#(used),"remaining":\#(max(0, limit - used)),"window":"calendar_day","window_words":{"each":"a day","now":"today"}}}]}"#
 }
 
 /// The five sample tafs, in the iPad's Overview order: the three a call waits on first.

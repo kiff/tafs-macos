@@ -7,7 +7,8 @@ page reads, then how it is drawn.
 
 tafs cloud sends each taf's Cards with the list (`GET /v1/home`, `tafs[].card.cards`). A
 **Card** is what KIFF lets the taf do on its own, and how much of it is left. The app reads it
-and works out one thing only: what is left, as KIFF's limit less what KIFF says was used.
+and works out nothing: what is left is KIFF's own `remaining`, as tafs cloud passes it on, never the limit less
+the use. None served, one below zero, or one in another unit or scale than the limit is no figure (the use is unavailable).
 
 | Read | From | What |
 |---|---|---|

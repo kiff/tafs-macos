@@ -17,9 +17,16 @@ struct LooseBool: Decodable, Equatable {
     init(from decoder: Decoder) throws { value = try? decoder.singleValueContainer().decode(Bool.self) }
 }
 
+/// A list of words, or nothing when it's of another shape: never fails what holds it.
+struct LooseList: Decodable, Equatable {
+    let values: [String]?
+    init(_ values: [String]?) { self.values = values }
+    init(from decoder: Decoder) throws { values = try? decoder.singleValueContainer().decode([String].self) }
+}
+
 /// What a taf may do, by kind (design/coach-tool-kinds.md §2, §3), as the iPad's `ToolKinds`: each tool of a drafted Card,
 /// grouped by the kind it signs, ? guessed where KIFF's floor is below its class, ✓ known only where KIFF says review covers
-/// it (`kind_known`), unmarked otherwise; with the kinds the person may pick, from KIFF's `kind_floor` up, never into money.
+/// it (`kind_known`), unmarked otherwise; with the kinds the person may pick: KIFF's own `kind_choices`, as served.
 enum ToolKind: String, CaseIterable, Comparable {
     case read, write, irreversible, delete, money
     var rank: Int { ToolKind.allCases.firstIndex(of: self) ?? 0 }
@@ -114,7 +121,7 @@ enum ToolKinds {
                 // read-only and the Card counts its calls, its class elsewhere. Never inferred from the floor.
                 let sureness: ToolKindRow.Sureness = g.kindKnown ? .known
                     : (g.kindUnknown ? .unknown : (floor < cls ? .guessed : .unmarked))
-                let these = choices(floor: floor, toolClass: cls)
+                let these = choices(served: g.kindChoices)
                 let pick = picks[g.action].flatMap { these.contains($0) ? $0 : nil }
                 // The gate the sheet draws: the picks' preview's, once read, else the draft's.
                 let served = previewed[g.action] ?? g
@@ -218,12 +225,22 @@ enum ToolKinds {
     /// How many tools here KIFF doesn't know, for the section's count (`may_do.kind.unknown_count`).
     static func unknownCount(_ rows: [ToolKindRow]) -> Int { rows.filter { $0.sureness == .unknown }.count }
 
-    /// From the floor up to delete; money stays money. On a `read` floor above a read class: `read`, or the class and
-    /// stricter, never `write` (KIFF's `kindBelowFloor`).
-    static func choices(floor: ToolKind, toolClass: ToolKind) -> [ToolKind] {
-        if toolClass == .money || floor == .money { return [.money] }
-        if floor == .read, toolClass > .read { return [.read] + ToolKind.allCases.filter { $0 >= toolClass && $0 <= .delete } }
-        return ToolKind.allCases.filter { $0 >= floor && $0 <= .delete }
+    /// The kinds the person may pick: KIFF's own `kind_choices` for the grant, in its order, as the iPhone's and Android's.
+    /// Never worked out here (the old ladder offered `write` on a `read` floor, which KIFF won't issue). None served, or a
+    /// list with a kind this app doesn't know, is no choice: the row shows its kind, and nothing is offered to change it.
+    /// The picks KIFF serves for their grants in `draft` (`kind_choices`, the first grant for each action, as `rows` draws
+    /// it); none without the draft. A pick it doesn't serve is never stored, previewed or signed, as the other apps'.
+    static func servedPicks(_ picks: [String: ToolKind], in draft: AccountClient.Draft?) -> [String: ToolKind] {
+        var served: [String: [ToolKind]] = [:]
+        for card in draft?.cards ?? [] {
+            for g in card.grants ?? [] where served[g.action] == nil { served[g.action] = choices(served: g.kindChoices) }
+        }
+        return picks.filter { action, kind in served[action]?.contains(kind) == true }
+    }
+
+    static func choices(served: [String]?) -> [ToolKind] {
+        let kinds = (served ?? []).compactMap(ToolKind.init(rawValue:))
+        return kinds.count == served?.count ? kinds : []
     }
 
     /// The rows by kind, in the screen's order, and within a kind by what KIFF serves for their calls (its gate, the values
