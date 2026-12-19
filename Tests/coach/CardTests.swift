@@ -214,6 +214,23 @@ let coachCardTests: [Test] = [
         try expectEqual(transport.sent[0].method + " " + transport.sent[0].path, "POST /v1/tafs/taf-coach/components/plan-1/answer")
         try expectEqual(try JSONDecoder().decode([String: String].self, from: transport.sent[0].body), ["answer": "agree", "session": "s1"])
     }),
+    Test("an Agree over KIFF's rows names them and carries this device's planque read; no other answer carries either", awaiting: {
+        let all = try cards()
+        let proof = "t=1794830400,v1=c2lnbmVk,d=dev_mac"
+        let (client, transport) = cloud([(200, "{}"), (200, "{}"), (200, "{}")])
+        try await client.answer(all[0], with: all[0].options[0], in: "taf-coach", rowsDigest: "d1", proof: proof)
+        try expectEqual(try JSONDecoder().decode([String: String].self, from: transport.sent[0].body),
+                        ["answer": "agree", "session": "s1", "rows_digest": "d1"])
+        try expectEqual(transport.sent[0].headers["Planque-Device-Signature"], proof)
+        // "Change something" on the same card: neither goes, whatever the caller hands in.
+        try await client.answer(all[0], with: all[0].options[1], in: "taf-coach", rowsDigest: "d1", proof: proof)
+        try expectEqual(try JSONDecoder().decode([String: String].self, from: transport.sent[1].body), ["answer": "change", "session": "s1"])
+        try expectEqual(transport.sent[1].headers["Planque-Device-Signature"], nil)
+        // An Agree under a notice served as before: as before.
+        try await client.answer(all[0], with: all[0].options[0], in: "taf-coach")
+        try expectEqual(try JSONDecoder().decode([String: String].self, from: transport.sent[2].body), ["answer": "agree", "session": "s1"])
+        try expectEqual(transport.sent[2].headers["Planque-Device-Signature"], nil)
+    }),
     Test("nothing is sent for an option that isn't the card's, or for an approval or a sign-in", awaiting: {
         let all = try cards()
         let (client, transport) = cloud([(200, "{}"), (200, "{}"), (200, "{}")])
