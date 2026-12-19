@@ -31,7 +31,7 @@ struct Announcement: Equatable {
         id = call.id
         rightToLeft = words.isRightToLeft
         title = words("alert.needs_you")
-        let said = [call.title, call.reasonText].compactMap { $0 }.joined(separator: " · ")
+        let said = [call.title, call.reasonLine(words)].compactMap { $0 }.joined(separator: " · ")
         body = said.isEmpty ? words("push.open_needs_you") : said
     }
 

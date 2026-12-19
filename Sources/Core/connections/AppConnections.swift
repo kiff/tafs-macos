@@ -74,6 +74,9 @@ enum AppConnections {
         /// The request uses the owner's own Chrome (`request.browser.driver` is `extension`, as the iPhone's): its approve
         /// carries the phone's signature over its sites, so it's never asked of the phone from here (3.1).
         var usesOwnChrome = false
+        /// A grant on the owner's own Chrome (`request.browser.driver == "extension"`): its approve needs the Chrome's own
+        /// signed sites, so tafs cloud's built Cards are never offered over it (`SetupApproval.canSign`).
+        var ownChrome = false
         /// `api_key` for a vendor reached with a key.
         let kind: String?
         /// The vendor's name as planque gives it, else its server.
@@ -200,6 +203,7 @@ enum AppConnections {
             kind = (try? request?.decodeIfPresent(String.self, forKey: .kind)) ?? nil
             let browser = try? request?.nestedContainer(keyedBy: BrowserKeys.self, forKey: .browser)
             usesOwnChrome = ((try? browser?.decodeIfPresent(String.self, forKey: .driver)) ?? nil) == "extension"
+            ownChrome = ((try? browser?.decodeIfPresent(String.self, forKey: .driver)) ?? nil) == "extension"
             vendor = text(.vendorName) ?? server
             struct Lenient: Decodable {
                 let tool: Tool?

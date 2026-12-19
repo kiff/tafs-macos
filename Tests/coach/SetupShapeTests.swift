@@ -67,7 +67,7 @@ let coachShapeTests: [Test] = [
         let setup = try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(#"{"id":"drf_setup","agent_id":"setup","status":"confirmed","version":"1","no_tools":true}"#.utf8))
         let shape = SetupShape(page: thread, grants: [], drafts: ["drf_s1": refunds, "drf_setup": setup], words)
         try expectEqual(shape.name, "Refunds")
-        try expectEqual(shape.card, SetupShape.Card(title: "Refunds assistant's Card", lines: refunds.lines(words), confirmed: false))
+        try expectEqual(shape.card, SetupShape.Card(title: "Refunds assistant's Card", lines: refunds.lines(), confirmed: false))
         let onlySetup = SetupShape(page: thread, grants: [], drafts: ["drf_setup": setup], words)
         try expectEqual(onlySetup.card, nil)
     }),

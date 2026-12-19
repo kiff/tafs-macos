@@ -5,7 +5,7 @@ import SwiftUI
 
 private let session = Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: "dev_1")
 private let one = #"{"exceptions":[{"id":"exc_1","subject":"a","action":"stripe.refund","title":"Refund a payment","reason_text":"€640 is over its €500 limit.","taf_about":"Dispute #4825","taf_reason":"The customer was charged twice.","created_at":"2026-11-14T18:00:00Z","expires_at":"2026-11-14T18:42:00Z","accounting_version":3,"parameters":{"amount":64000},"parameter_units":{"amount":{"unit":"EUR","scale":2}}}]}"#
-private let install = #"{"exceptions":[{"id":"exc_i","subject":"agent_coach","action":"version_install","created_at":"2026-12-05T17:00:00Z","accounting_version":1,"arguments":{"taf":"taf_1","n":3,"tafs_op":"op"},"details":["taf: taf_1"]}]}"#
+private let install = #"{"exceptions":[{"id":"exc_i","subject":"agent_coach","action":"version_install","reason_text":"Over its limit.","created_at":"2026-12-05T17:00:00Z","accounting_version":1,"arguments":{"taf":"taf_1","n":3,"tafs_op":"op"},"details":["taf: taf_1"]}]}"#
 private let none = #"{"exceptions":[]}"#
 
 @MainActor
@@ -24,7 +24,9 @@ let approvalsScreenTests: [Test] = [
         guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let approval = (object["approval"] as? [String: Any])?["value"] else { throw Failure(description: "purchase.json has no approval") }
         let one: [String: Any] = ["id": "exc_7f3a", "subject": "agent_shop", "action": "buy", "created_at": "2026-11-28T09:14:00Z",
-                                  "expires_at": "2026-11-28T09:29:00Z", "accounting_version": 1, "purchase": approval]
+                                  "expires_at": "2026-11-28T09:29:00Z", "accounting_version": 1, "purchase": approval,
+                                  // KIFF's own words for the hold: without them it is Refuse only, and Approve once isn't offered.
+                                  "reason_text": "This purchase is over the Card's limit for one buy."]
         let list = String(decoding: try JSONSerialization.data(withJSONObject: ["exceptions": [one]]), as: UTF8.self)
         let (model, _) = model([(200, list)], route: .passkey)
         model.answerWithKey = { _, _ in }
@@ -393,7 +395,7 @@ let approvalsScreenTests: [Test] = [
         try expectEqual(model.count, 1)
     }),
     Test("a call KIFF says can't be approved once, or without its accounting version, offers no Approve once", awaiting: { @MainActor in
-        let cannot = #"{"exceptions":[{"id":"e1","subject":"a","action":"b","title":"T","created_at":"2026-11-14T18:00:00Z","accounting_version":3,"can_approve_once":false},{"id":"e2","subject":"a","action":"b","title":"T","created_at":"2026-11-14T18:00:00Z"}]}"#
+        let cannot = #"{"exceptions":[{"id":"e1","subject":"a","action":"b","title":"T","reason_text":"Over its limit.","created_at":"2026-11-14T18:00:00Z","accounting_version":3,"can_approve_once":false},{"id":"e2","subject":"a","action":"b","title":"T","reason_text":"Over its limit.","created_at":"2026-11-14T18:00:00Z"}]}"#
         let (model, _) = model([(200, cannot)], route: .passkey)
         model.answerWithKey = { _, _ in }
         await model.load()
@@ -401,7 +403,7 @@ let approvalsScreenTests: [Test] = [
         try expectEqual(calls.map { model.offersApproveOnce($0) }, [false, false])
     }),
     Test("Extra room goes through the key only over a total, for someone who manages the Cards; a next step refuses with it", awaiting: { @MainActor in
-        let over = #"{"exceptions":[{"id":"e1","subject":"a","action":"b","title":"T","created_at":"2026-11-14T18:00:00Z","accounting_version":3,"can_approve_once":false,"next_steps":["Return first"]}]}"#
+        let over = #"{"exceptions":[{"id":"e1","subject":"a","action":"b","title":"T","reason_text":"Over its limit.","created_at":"2026-11-14T18:00:00Z","accounting_version":3,"can_approve_once":false,"next_steps":["Return first"]}]}"#
         let (model, transport) = model([(200, over), (200, none), (200, "{}"), (200, none)], route: .passkey)
         await model.load()
         guard case .loaded(let calls) = model.state else { throw Failure(description: "not loaded") }
@@ -419,7 +421,7 @@ let approvalsScreenTests: [Test] = [
         try expectEqual(transport.sent.map(\.path).filter { $0.hasSuffix("/reject") }, ["/v1/me/card-exceptions/e1/reject"])
     }),
     Test("a held step that fills a field in Chrome offers no Approve once and no Extra room on this Mac: the phone's release", awaiting: { @MainActor in
-        let fill = #"{"exceptions":[{"id":"f1","subject":"a","action":"browser.act","title":"Fill a saved sign-in","created_at":"2026-11-14T18:00:00Z","accounting_version":3,"browser":{"site":"shop.example","sealed_fill":{"sealed":"h"}}},{"id":"f2","subject":"a","action":"browser.act","title":"T","created_at":"2026-11-14T18:00:00Z","accounting_version":3,"can_approve_once":false,"browser":{"fill":{"field_ref":"x"}}}]}"#
+        let fill = #"{"exceptions":[{"id":"f1","subject":"a","action":"browser.act","title":"Fill a saved sign-in","reason_text":"Over its limit.","created_at":"2026-11-14T18:00:00Z","accounting_version":3,"browser":{"site":"shop.example","sealed_fill":{"sealed":"h"}}},{"id":"f2","subject":"a","action":"browser.act","title":"T","reason_text":"Over its limit.","created_at":"2026-11-14T18:00:00Z","accounting_version":3,"can_approve_once":false,"browser":{"fill":{"field_ref":"x"}}}]}"#
         let (model, transport) = model([(200, fill)], route: .passkey)
         var asked: [String] = []
         model.answerWithKey = { call, answer in asked.append(call.id + " " + answer.rawValue) }
@@ -436,9 +438,9 @@ let approvalsScreenTests: [Test] = [
         try expectEqual(NeedsYouView.notTakenLine(model, calls[0]), Words.app("approval.device_can_not_approve_approve"))
     }),
     Test("Allow this from now on: offered only when live, read on the tap, one key approval for the Card, then the call's own Approve once", awaiting: { @MainActor in
-        let held = #"{"exceptions":[{"id":"ce_9","subject":"refunds-1","action":"create_refund","title":"Refund a payment","created_at":"2026-11-14T18:00:00Z","accounting_version":3,"breaches":[{"outcome":"per_action_exceeded"}]}]}"#
+        let held = #"{"exceptions":[{"id":"ce_9","subject":"refunds-1","action":"create_refund","title":"Refund a payment","reason_text":"Over its limit.","created_at":"2026-11-14T18:00:00Z","accounting_version":3,"breaches":[{"outcome":"per_action_exceeded"}]}]}"#
         let cap = #"{"quantity":"amount","max":15000,"unit":"EUR","scale":2}"#
-        let draft = #"{"id":"dr_9","agent_id":"refunds-1","status":"draft","version":"v7","cards":[{"revises":"c1","grants":[{"action":"create_refund","per_action_max":[\#(cap.replacingOccurrences(of: "15000", with: "32000"))]}],"current":{"grants":[{"action":"create_refund","per_action_max":[\#(cap)]}]}}]}"#
+        let draft = #"{"id":"dr_9","agent_id":"refunds-1","status":"draft","version":"v7","cards":[{"revises":"c1","lines":["Refunds up to €320 each"],"grants":[{"action":"create_refund","per_action_max":[\#(cap.replacingOccurrences(of: "15000", with: "32000"))]}],"current":{"lines":["Refunds up to €150 each"],"grants":[{"action":"create_refund","per_action_max":[\#(cap)]}]}}]}"#
         let offer = #"{"offer":{"changes":[{"mandate_id":"c1","kind":"per_action","before":15000,"after":32000,"unit":"EUR","words_before":"Refunds up to €150 each","words_after":"Refunds up to €320 each"}],"draft":"dr_9","send_held":true}}"#
         let transport = CannedTransport([(200, held), (200, offer), (200, draft), (200, held), (200, none)])
         let account = AccountClient(transport: transport, session: session, signMessage: { _ in "SIG" })
@@ -469,11 +471,11 @@ let approvalsScreenTests: [Test] = [
                          "GET /v1/me/card-exceptions?status=held", "GET /v1/me/card-exceptions?status=held"])
     }),
     Test("Allow this from now on signs nothing for a draft that isn't what was offered, and with the switch off the call still waits", awaiting: { @MainActor in
-        let held = #"{"exceptions":[{"id":"ce_9","subject":"refunds-1","action":"create_refund","title":"T","created_at":"2026-11-14T18:00:00Z","accounting_version":3,"breaches":[{"outcome":"per_action_exceeded"}]}]}"#
+        let held = #"{"exceptions":[{"id":"ce_9","subject":"refunds-1","action":"create_refund","title":"T","reason_text":"Over its limit.","created_at":"2026-11-14T18:00:00Z","accounting_version":3,"breaches":[{"outcome":"per_action_exceeded"}]}]}"#
         let cap = #"{"quantity":"amount","max":15000,"unit":"EUR","scale":2}"#
         let offer = #"{"offer":{"changes":[{"mandate_id":"c1","kind":"per_action","before":15000,"after":32000,"unit":"EUR"}],"draft":"dr_9"}}"#
         func draft(_ max: Int) -> String {
-            #"{"id":"dr_9","agent_id":"refunds-1","status":"draft","version":"v7","cards":[{"revises":"c1","grants":[{"action":"create_refund","per_action_max":[\#(cap.replacingOccurrences(of: "15000", with: String(max)))]}],"current":{"grants":[{"action":"create_refund","per_action_max":[\#(cap)]}]}}]}"#
+            #"{"id":"dr_9","agent_id":"refunds-1","status":"draft","version":"v7","cards":[{"revises":"c1","lines":["Refunds up to €320 each"],"grants":[{"action":"create_refund","per_action_max":[\#(cap.replacingOccurrences(of: "15000", with: String(max)))]}],"current":{"lines":["Refunds up to €150 each"],"grants":[{"action":"create_refund","per_action_max":[\#(cap)]}]}}]}"#
         }
         let transport = CannedTransport([(200, held), (200, offer), (200, draft(50000)), (200, offer), (200, draft(32000)), (200, held)])
         let account = AccountClient(transport: transport, session: session, signMessage: { _ in "SIG" })
@@ -597,7 +599,7 @@ let approvalsScreenTests: [Test] = [
     }),
     Test("A held install whose arguments don't read (no taf, n of 0, 2.5 or \"2\") still offers no Approve once or Extra room", awaiting: { @MainActor in
         for arguments in [#"{"n":3}"#, #"{"taf":"taf_1","n":0}"#, #"{"taf":"taf_1","n":2.5}"#, #"{"taf":"taf_1","n":"2"}"#] {
-            let body = #"{"exceptions":[{"id":"exc_u","subject":"agent_coach","action":"version_install","created_at":"2026-12-05T17:00:00Z","accounting_version":1,"arguments":\#(arguments),"details":["taf: taf_1"]}]}"#
+            let body = #"{"exceptions":[{"id":"exc_u","subject":"agent_coach","action":"version_install","reason_text":"Over its limit.","created_at":"2026-12-05T17:00:00Z","accounting_version":1,"arguments":\#(arguments),"details":["taf: taf_1"]}]}"#
             let (model, _) = model([(200, body)], route: .passkey)
             model.answerWithKey = { _, _ in }
             await model.load()

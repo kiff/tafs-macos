@@ -2,23 +2,18 @@ import Foundation
 
 /// The first run after one sign-in, as the iPad's `Onboarding` (kiff/tafs `ios/Tafs/Model/Onboarding.swift`,
 /// `docs/onboarding.md`; docs/pairing.md here): the welcome with one tick for the Terms, KIFF's sign-in in the
-/// system's own sheet, four cards on how tafs works, and the first Home. While it's off, the welcome and the sign-in
-/// are as they ship.
+/// system's own sheet, four cards on how tafs works, and the first Home.
 enum Onboarding {
-    /// On in every build, as the iPad's since tafs#1708. The download isn't published, and a
-    /// live Mac sign-in pass on the test account comes before any release.
-    static let on = true
-
     /// The four cards were seen on this Mac (Get started or Skip): they show once, after the first sign-in here,
     /// and How tafs works opens them again any time.
     static let cardsSeenKey = "tafs.onboarding-cards-seen"
 
-    /// Whether the four cards follow the celebration after signing in.
-    static func showsCards(on: Bool = Onboarding.on, seen: Bool) -> Bool { on && !seen }
+    /// Whether the four cards follow the celebration after signing in: only until they were seen on this Mac.
+    static func showsCards(seen: Bool) -> Bool { !seen }
 
-    /// Whether Home with no taf is the first Home (Ask Coach and How tafs works): with the new onboarding on, for
-    /// someone who may use Coach, whatever tafs cloud says there.
-    static func showsFirstHome(on: Bool = Onboarding.on, mayUseCoach: Bool) -> Bool { on && mayUseCoach }
+    /// Whether Home with no taf is the first Home (Ask Coach and How tafs works): for someone who may use Coach,
+    /// whatever tafs cloud says there.
+    static func showsFirstHome(mayUseCoach: Bool) -> Bool { mayUseCoach }
 
     /// The first Home's words: tafs cloud's own empty line when it sends one (its words come first), else the app's
     /// "No tafs yet" and what Coach does.
@@ -27,8 +22,7 @@ enum Onboarding {
         return (words("home.no_tafs"), words("onboarding.home_lead"))
     }
 
-    /// Today's sign-in (the switch off): the country's own age only where it's above the standard (India, Indonesia,
-    /// Brazil…), so a country that asks for more is told before signing in; anywhere else, nothing new is shown.
+    /// The country's own age only where it's above the standard (India, Indonesia, Brazil…); anywhere else, nil.
     static func raisedAgeLine(region: String?, ages: MinimumAge, words: Words) -> String? {
         let age = ages.of(region)
         return age > ages.standard ? words("onboarding.age_n", ["age": words.number(age)]) : nil

@@ -140,7 +140,7 @@ struct SetupShape: Equatable {
         // The latest draft an approval names that KIFF has shown this Mac.
         let named = shown.filter { $0.type == "approval" }.compactMap { c in c.draft.flatMap { drafts[$0] } }
         if let draft = named.last(where: { $0.holdsTools }) {
-            card = Card(title: draft.cardTitle(words), lines: draft.lines(words), confirmed: draft.confirmed)
+            card = Card(title: draft.cardTitle(words), lines: draft.lines(), confirmed: draft.confirmed)
         }
     }
 

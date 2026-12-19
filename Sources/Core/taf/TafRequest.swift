@@ -47,8 +47,6 @@ struct TafRequest: Decodable, Equatable {
         manages ? deliveries.filter(\.sendAgain) : []
     }
 
-    /// The run's Ask Coach, as the iPad's `offersAskCoach`: for someone who may use Coach and manages the taf.
-    static func offersAskCoach(mayUseCoach: Bool, manages: Bool) -> Bool { mayUseCoach && manages }
 }
 
 extension CloudClient {

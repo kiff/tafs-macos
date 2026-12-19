@@ -107,7 +107,7 @@ let connectionEndingMacTests: [Test] = [
         let granted = #"{"access_token":"tok2","token_type":"Bearer","expires_in":60,"tenant":"t1","subject":"u1","device_id":"dev_1"}"#
         let model = SignInModel(client: KIFFClient(transport: CannedTransport([(200, start), (200, granted)])), key: EnclaveLike(),
                                 approval: .passkey, sessions: SessionStore(store: store), deviceName: "A Mac", sleep: { _ in }, open: { _ in },
-                                onboarding: false, endingKey: hook)
+                                endingKey: hook)
         await model.signIn()
         guard let got = model.session else { throw Failure(description: "no session") }
         try expectEqual(made, 1)

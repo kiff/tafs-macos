@@ -243,11 +243,11 @@ let tafVersionSwitchTests: [Test] = [
          "retires":[{"id":"c9","current":{"lines":["Delete files"]}}]}
         """#
         let d = try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(json.utf8))
-        try expectEqual(d.shown(words), [
+        try expectEqual(d.shown(), [
             .new(lines: ["Refund a payment: up to €100.00 each", "20 calls a day"]),
             .one(now: ["Read email"], after: ["Send an email"], unchanged: false),
             .one(now: ["Read files"], after: ["Read files"], unchanged: true),
         ])
-        try expectEqual(d.retires?.first.flatMap { $0.current }.map { AccountClient.Draft.lines(of: $0, words) }, ["Delete files"])
+        try expectEqual(d.retires?.first.flatMap { $0.current }.map { AccountClient.Draft.lines(of: $0) }, ["Delete files"])
     },
 ]

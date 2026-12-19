@@ -41,7 +41,7 @@ final class SignInModel: ObservableObject {
     /// (`ConnectedView`), until the person moves on. Never set by a session kept from the last launch.
     @Published var justConnected = false
 
-    // MARK: The new onboarding's welcome (`Onboarding.on`, docs/pairing.md, "Signing in inside the app")
+    // MARK: The welcome (`Onboarding`, docs/pairing.md, "Signing in inside the app")
 
     /// The welcome's one tick for the Terms: Continue, and the phone's code, wait on it.
     @Published var tick = ConsentTick()
@@ -51,14 +51,12 @@ final class SignInModel: ObservableObject {
     @Published private(set) var termsChanged = false
     /// Why the last in-app sign-in didn't work; nil when the sheet was closed, or nothing went wrong.
     @Published private(set) var problem: String?
-    /// The four cards on how tafs works, over the window after the celebration: once on this Mac, with the onboarding on.
+    /// The four cards on how tafs works, over the window after the celebration: once on this Mac.
     @Published private(set) var showsCards = false
     /// Where this Mac keeps that the cards were seen (`Onboarding.cardsSeenKey`).
     var cardsSeen: UserDefaults = .standard
     /// KIFF's sign-in is open in the system's sheet, or its session is being made.
     @Published private(set) var signingInApp = false
-    /// Whether the welcome is the new onboarding's: `Onboarding.on`, or a test's say.
-    let onboarding: Bool
     /// Where KIFF's sign-in page opens: the system's private sheet, or a test's stand-in.
     private let sheet: KIFFSheet?
     /// A code KIFF refused only for changed Terms, kept so the new tick sends it again with the new version without
@@ -102,13 +100,12 @@ final class SignInModel: ObservableObject {
     init(client: KIFFClient, key: SigningKey, approval: ApprovalMeans, sessions: SessionStore, deviceName: String,
          sleep: @escaping (TimeInterval) async throws -> Void = { try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) },
          open: @escaping (URL) -> Void, now: @escaping () -> Date = Date.init, enclave: Bool? = nil,
-         securityKey: PairingSecurityKey? = nil, sheet: KIFFSheet? = nil, onboarding: Bool = Onboarding.on,
+         securityKey: PairingSecurityKey? = nil, sheet: KIFFSheet? = nil,
          endingKey: EndingKeyHook = .none,
          endSession: @escaping (Session, SigningKey) async -> Void = { _, _ in }) {
         self.endSession = endSession
         self.endingKey = endingKey
         self.sheet = sheet
-        self.onboarding = onboarding
         self.enclave = enclave
         self.securityKey = securityKey
         self.client = client; self.key = key; self.approval = approval; self.sessions = sessions
@@ -176,7 +173,7 @@ final class SignInModel: ObservableObject {
                 guard self.attempt == mine else { throw CancellationError() }
                 return try await self.client.claimPairing(nonce: nonce, publicKey: payload.pub, proof: proof,
                                                           credentialProof: offer?.claimProof,
-                                                          termsVersion: self.onboarding ? self.termsVersion : nil)
+                                                          termsVersion: self.termsVersion)
             }
             guard mine == attempt else {
                 if replaced != nil { DeviceKey.discardNext(in: store) }
@@ -216,10 +213,10 @@ final class SignInModel: ObservableObject {
         }
     }
 
-    /// The celebration's Let's go: then the four cards, the first time on this Mac with the onboarding on.
+    /// The celebration's Let's go: then the four cards, the first time on this Mac.
     func celebrated() {
         justConnected = false
-        showsCards = Onboarding.showsCards(on: onboarding, seen: cardsSeen.bool(forKey: Onboarding.cardsSeenKey))
+        showsCards = Onboarding.showsCards(seen: cardsSeen.bool(forKey: Onboarding.cardsSeenKey))
     }
 
     /// Get started or Skip on the cards: seen on this Mac, and How tafs works opens them again.
@@ -231,7 +228,7 @@ final class SignInModel: ObservableObject {
     /// Reads the Terms version in force as the welcome shows its tick. Unreadable, it's read again at Continue or at
     /// the phone's code, and nothing is sent without one: consent is never skipped.
     func readTerms() async {
-        guard onboarding, termsVersion == nil else { return }
+        guard termsVersion == nil else { return }
         termsVersion = try? await client.appTerms()
     }
 
@@ -247,7 +244,7 @@ final class SignInModel: ObservableObject {
     /// verifier and the ticked Terms version, then the session as any sign-in's (the celebration, then the cards). The
     /// sheet closed or KIFF's page declined leave the welcome as it was; Terms that changed since the tick untick the box.
     func signInInApp(language: String) async {
-        guard onboarding, tick.canContinue, !signingInApp, let sheet else { return }
+        guard tick.canContinue, !signingInApp, let sheet else { return }
         problem = nil
         termsChanged = false
         signingInApp = true
@@ -321,9 +318,9 @@ final class SignInModel: ObservableObject {
     /// key, which asks for nothing (`Signing.claimProof`).
     func showPhoneCode() async {
         guard !still, pinSheet == nil, SignInPlan.showsCode(phase, signedIn: session != nil, asksKey: asksKey) else { return }
-        // The new welcome: the phone's code waits on the tick, and carries the version it agreed to, read now if it
+        // The welcome: the phone's code waits on the tick, and carries the version it agreed to, read now if it
         // couldn't be when the welcome showed. Without one, nothing is shown and the welcome says signing in didn't work.
-        if onboarding, session == nil {
+        if session == nil {
             guard tick.canContinue else { return }
             if termsVersion == nil { termsVersion = try? await client.appTerms() }
             guard termsVersion != nil else { problem = Words.app("sign_in.didnt_work"); return }

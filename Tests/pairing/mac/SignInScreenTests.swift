@@ -7,6 +7,8 @@ import SwiftUI
 private let sessionAnswer = #"{"access_token":"tok","token_type":"Bearer","expires_in":60,"tenant":"t1","subject":"u1","device_id":"dev_1"}"#
 private let pending = (400, #"{"error":"authorization_pending"}"#)
 private let expired = (400, #"{"error":"expired_token"}"#)
+/// The Terms version KIFF serves as the welcome shows, answered aside: the counts below are the pairing's own.
+private let terms = ["/v1/auth/app/terms": (200, #"{"terms_version":"2026-11-20"}"#)]
 
 /// The device key, counting what it signs: the only key showing and renewing the phone's code
 /// may use. It asks for nothing; a key that asked for Touch ID or a password would be another one.
@@ -21,12 +23,15 @@ private final class CountingKey: SigningKey {
     }
 }
 
+/// `ticked`: the welcome's box ticked, as the person does before the phone's code shows on a Mac with no session.
 @MainActor
-private func model(_ answers: [(Int, String)], key: SigningKey, store: MemoryStore = MemoryStore()) -> (SignInModel, CannedTransport) {
-    let transport = CannedTransport(answers)
+private func model(_ answers: [(Int, String)], key: SigningKey, store: MemoryStore = MemoryStore(),
+                   ticked: Bool = false) -> (SignInModel, CannedTransport) {
+    let transport = CannedTransport(answers, fixed: terms)
     let model = SignInModel(client: KIFFClient(transport: transport), key: key, approval: .passkey, sessions: SessionStore(store: store),
                             deviceName: "tafs on this Mac", sleep: { _ in }, open: { _ in }, now: { Date(timeIntervalSince1970: 1_794_679_200) },
-                            enclave: false, onboarding: false)
+                            enclave: false)
+    if ticked { model.tick.toggle() }
     return (model, transport)
 }
 
@@ -54,9 +59,9 @@ let pairingSignInScreenTests: [Test] = [
         let account = try String(contentsOf: URL(fileURLWithPath: "Sources/App/account/AccountView.swift"), encoding: .utf8)
         try expect(account.contains(#"action(words("settings.clear_sample"), color: Theme.no) { signOut() }"#), "Clear the sample")
     }),
-    Test("the QR is shown as the window opens, signed by the device key alone, with no prompt", awaiting: { @MainActor in
+    Test("the QR is shown once the Terms are ticked, signed by the device key alone, with no prompt", awaiting: { @MainActor in
         let key = CountingKey()
-        let (model, transport) = model([pending, (200, sessionAnswer)], key: key)
+        let (model, transport) = model([pending, (200, sessionAnswer)], key: key, ticked: true)
         var codes: [SignInModel.Code] = [], sheets = 0
         let watching = model.$step.sink { if case .pairing(let code) = $0 { codes.append(code) } }
         let sheet = model.$pinSheet.sink { if $0 != nil { sheets += 1 } }
@@ -73,7 +78,7 @@ let pairingSignInScreenTests: [Test] = [
     }),
     Test("a code that runs out is renewed silently: a new nonce, signed by the device key alone, with no prompt", awaiting: { @MainActor in
         let key = CountingKey()
-        let (model, _) = model([expired, pending, (200, sessionAnswer)], key: key)
+        let (model, _) = model([expired, pending, (200, sessionAnswer)], key: key, ticked: true)
         var codes: [SignInModel.Code] = [], sheets = 0
         let watching = model.$step.sink { if case .pairing(let code) = $0 { codes.append(code) } }
         let sheet = model.$pinSheet.sink { if $0 != nil { sheets += 1 } }
@@ -111,7 +116,7 @@ let pairingSignInScreenTests: [Test] = [
         try expectEqual(signedInSent.sent.count, 0)
         try expectEqual(signedIn.justConnected, false)
 
-        let (failed, failedSent) = model([(403, #"{"error":"invalid_proof"}"#)], key: CountingKey())
+        let (failed, failedSent) = model([(403, #"{"error":"invalid_proof"}"#)], key: CountingKey(), ticked: true)
         await failed.showPhoneCode()
         try expectEqual(failed.step, .failed(why: "invalidProof", pairing: true))
         await failed.showPhoneCode()
