@@ -52,9 +52,11 @@ let coachArchiveTests: [Test] = [
         let chat = #"{"session":"s1","started":"2026-11-13T09:00:00Z","updated":"2026-11-13T10:00:00Z","title":"Refunds"}"#
         let blank = #""delete":{"item":"Delete conversation","confirm_title":" ","confirm_body":"b","confirm_button":"Delete","failed":"f"}"#
         let missing = #""delete":{"item":"Delete conversation","confirm_title":"t","confirm_body":"b","confirm_button":"Delete"}"#
+        let unseen = #""delete":{"item":"Delete conversation","confirm_title":"\u200b","confirm_body":"b","confirm_button":"Delete","failed":"f"}"#
         let (client, _) = cloud([(200, "{\"chats\":[\(chat)]}"), (200, "{\"chats\":[\(chat)],\(blank)}"),
-                                 (200, "{\"chats\":[\(chat)],\(missing)}"), (200, "{\"chats\":[\(chat)],\"delete\":\"yes\"}")])
-        for _ in 0..<4 {
+                                 (200, "{\"chats\":[\(chat)],\(missing)}"), (200, "{\"chats\":[\(chat)],\"delete\":\"yes\"}"),
+                                 (200, "{\"chats\":[\(chat)],\(unseen)}")])
+        for _ in 0..<5 {
             let read = try await client.chatsRead(of: "taf-coach")
             try expectEqual(read.chats.count, 1)
             try expect(read.delete == nil, "Delete was offered without all five words")

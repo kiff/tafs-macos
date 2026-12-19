@@ -309,7 +309,7 @@ struct HeldCall: Decodable, Identifiable, Equatable {
                 moves = Moves(read: false, text: nil)
             } else if let minor = raw.minor, minor >= 0, let scale = raw.scale, scale >= 0,
                       let currency = raw.currency, currency.count == 3, currency.allSatisfy({ ("A"..."Z").contains($0) }),
-                      let text = raw.text.map({ CallNames.visible($0).trimmingCharacters(in: .whitespacesAndNewlines) }), !text.isEmpty {
+                      let text = raw.text.map({ CallNames.shownText($0) }), !text.isEmpty {
                 moves = Moves(read: true, text: text)
             } else {
                 moves = Moves(read: false, text: nil)

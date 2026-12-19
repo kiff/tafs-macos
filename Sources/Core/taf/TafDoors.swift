@@ -94,7 +94,7 @@ enum TafDoors {
             var onPrompt = ""
             var sheet: SwitchSheet? = nil
 
-            var whole: Bool { [title, line, onPrompt].allSatisfy { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } }
+            var whole: Bool { [title, line, onPrompt].allSatisfy { !HeldCall.showsNothing($0) } }
 
             enum CodingKeys: String, CodingKey { case title, line, onPrompt = "on_prompt", sheet }
             init(title: String = "", line: String = "", onPrompt: String = "", sheet: SwitchSheet? = nil) {

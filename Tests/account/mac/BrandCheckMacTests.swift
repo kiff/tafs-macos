@@ -95,6 +95,7 @@ let accountBrandCheckMacTests: [Test] = [
     },
     Test("a check that doesn't rebuild here is never signed: a hash or JCS bytes that aren't the form's") {
         try expectEqual(BrandCheck.read(try changed("kit_sha256", .string(String(repeating: "0", count: 64))), sha256: sha256), nil)
+        try expectEqual(BrandCheck.read(try changed("prompt", .string("\u{200B}")), sha256: sha256), nil)
         let jcs = try contract(v2)["answer"]?["jcs"]?.string ?? ""
         try expectEqual(BrandCheck.read(try changed("jcs", .string(jcs.replacingOccurrences(of: "Acme Ltd", with: "Acme Ltd "))), sha256: sha256), nil)
         let sha = try contract(v2)["answer"]?["kit_sha256"]?.string ?? ""

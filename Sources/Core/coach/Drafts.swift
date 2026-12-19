@@ -201,7 +201,7 @@ extension AccountClient {
         /// iPad's `cardTitle`.
         func cardTitle(_ words: Words) -> String {
             // Through `visible`, as every other server text here: no direction mark can reorder it.
-            let name = CallNames.visible(label ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let name = CallNames.shownText(label ?? "")
             return name.isEmpty ? words("card.the_tafs_card") : words("coach.card_of", ["owner": name])
         }
 
@@ -254,9 +254,10 @@ extension AccountClient {
         }
 
         /// KIFF's lines say what an approval grants: through `visible`, so a direction override can't make a cap read
-        /// otherwise than it is; a line left blank by that (only spaces or direction marks) says nothing, so it isn't one.
+        /// otherwise than it is; a line that shows nothing (only spaces, direction marks or characters that draw nothing:
+        /// `HeldCall.showsNothing`) says nothing, so it isn't one, and a Card with terms and only such lines is unworded.
         static func visible(_ own: [String]?) -> [String] {
-            (own ?? []).map(CallNames.visible).filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            (own ?? []).filter { !HeldCall.showsNothing($0) }.map(CallNames.visible)
         }
     }
 
