@@ -63,7 +63,7 @@ struct DoorCase: Decodable, Equatable, Identifiable {
     static func line(_ text: String?) -> String? {
         guard let text else { return nil }
         let shown = fileName(text)
-        return shown.isEmpty ? nil : shown
+        return blankAlone(shown) ? nil : shown
     }
 
     /// A line from outside (a file's name, the writer's name, the subject, as the writer's mail gave them) as drawn: the
@@ -85,6 +85,28 @@ struct DoorCase: Decodable, Equatable, Identifiable {
     static func hidden(_ v: UInt32) -> Bool {
         v == 0x00AD || v == 0x180E || (0x200B...0x200D).contains(v) || (0x2060...0x2064).contains(v) || v == 0xFEFF
             || (0x206A...0x206F).contains(v) || (0xE0000...0xE007F).contains(v)
+    }
+
+    /// Table B's B2i: the other characters that draw nothing, as tafs cloud's own check counts them (its `HIDDEN`), the
+    /// list in B2i's own words: U+034F, U+0600–U+0605, U+061C, U+06DD, U+070F, U+0890, U+0891, U+08E2, the Hangul fillers
+    /// U+115F, U+1160, U+3164 and U+FFA0, U+17B4, U+17B5, U+180B–U+180D, U+180F, the blank braille cell U+2800, the
+    /// variation selectors U+FE00–U+FE0F, U+FFF9–U+FFFB, U+110BD, U+110CD, U+13430–U+1343F, U+1BCA0–U+1BCA3 and
+    /// U+1D173–U+1D17A. They only decide whether words show: nothing drops them from what's drawn, so an emoji keeps its
+    /// variation selector. As the iPhone's `KIFFMapping.drawsNothingAlone`.
+    static func drawsNothingAlone(_ v: UInt32) -> Bool {
+        switch v {
+        case 0x034F, 0x0600...0x0605, 0x061C, 0x06DD, 0x070F, 0x0890, 0x0891, 0x08E2, 0x115F, 0x1160, 0x3164, 0xFFA0,
+             0x17B4, 0x17B5, 0x180B...0x180D, 0x180F, 0x2800, 0xFE00...0xFE0F, 0xFFF9...0xFFFB, 0x110BD, 0x110CD,
+             0x13430...0x1343F, 0x1BCA0...0x1BCA3, 0x1D173...0x1D17A:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Words already drawn (`hidden` out) that show nothing: empty, or only B2i's characters and spaces.
+    static func blankAlone(_ shown: String) -> Bool {
+        shown.unicodeScalars.allSatisfy { drawsNothingAlone($0.value) || $0.properties.isWhitespace }
     }
 
     /// Who wrote, as the screen names them: their name, else how the door has them, each cleaned as a line from outside.
