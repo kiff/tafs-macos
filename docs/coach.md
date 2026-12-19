@@ -763,8 +763,14 @@ tafs cloud may build the Cards from what the owner agreed and ask for them as on
 `POST /v1/me/agent-drafts` from a passkey session's assertion as an approval by its body.
 
 1. **Approve says it can** (`can: ["built_cards"]`, `SetupApproval.canSign`) only where the card drew Coach's draft at the
-   version shown, over a grant read here, with the security key at hand, and **never over a grant on the owner's own
-   Chrome** (`request.browser.driver == "extension"`). tafs cloud never asks a step a device didn't say it can sign, and
+   version shown, over a grant read here, with the security key at hand, as Windows' `offerBuilt`:
+   - **only over a browser on the allow-list** (`Grant.browserOffersBuilt`): no `request.browser`, or one whose `driver` is
+     absent or exactly `"hosted"`. The owner's own Chrome (`"extension"`), a driver this Mac doesn't know (`"Extension"`
+     too) and a browser it can't read are never offered;
+   - **only where planque's digest matched** what the grant covers (`digestMatches == true`);
+   - **never on a re-ask** (`reask`), which the phone answers.
+
+   tafs cloud never asks a step a device didn't say it can sign, and
    an ask for one this tap didn't say is never signed (`stepWasOffered`).
 2. **The ask is read strictly** from tafs cloud's own bytes (`Decision.Ask.Built.read`): only the ask's known keys, scheme
    `kiff.request.v1`, an empty message, a request of exactly `id` (`draft`), `method`, `path` and `body`, no key written

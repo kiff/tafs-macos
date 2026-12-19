@@ -72,8 +72,13 @@ enum AppConnections {
         /// A managed provider's connection.
         let throughProvider: Bool
         /// A grant on the owner's own Chrome (`request.browser.driver == "extension"`): its approve needs the Chrome's own
-        /// signed sites, so tafs cloud's built Cards are never offered over it (`SetupApproval.canSign`).
+        /// signed sites.
         var ownChrome = false
+        /// Whether the grant's browser lets tafs cloud's built Cards be offered over it (`SetupApproval.canSign`), as
+        /// Windows' `GrantBrowser.None or Hosted`. It's an allow-list: no `request.browser` (absent or null), or a browser
+        /// object whose `driver` is absent, null or exactly `"hosted"`. Anything else is never offered: the owner's own
+        /// Chrome, a driver this Mac doesn't know (`"Extension"` too), or a browser it can't read.
+        var browserOffersBuilt = true
         /// `api_key` for a vendor reached with a key.
         let kind: String?
         /// The vendor's name as planque gives it, else its server.
@@ -200,6 +205,13 @@ enum AppConnections {
             kind = (try? request?.decodeIfPresent(String.self, forKey: .kind)) ?? nil
             let browser = try? request?.nestedContainer(keyedBy: BrowserKeys.self, forKey: .browser)
             ownChrome = ((try? browser?.decodeIfPresent(String.self, forKey: .driver)) ?? nil) == "extension"
+            browserOffersBuilt = {
+                // A request with no browser at all (or one KIFF sent as null) is a grant with no browser.
+                guard let request, request.contains(.browser), ((try? request.decodeNil(forKey: .browser)) ?? false) == false else { return true }
+                guard let browser else { return false }
+                guard browser.contains(.driver), ((try? browser.decodeNil(forKey: .driver)) ?? false) == false else { return true }
+                return (try? browser.decode(String.self, forKey: .driver)) == "hosted"
+            }()
             vendor = text(.vendorName) ?? server
             struct Lenient: Decodable {
                 let tool: Tool?

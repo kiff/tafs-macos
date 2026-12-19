@@ -45,8 +45,12 @@ enum BuiltCardsFixture {
 
     /// A connected grant for the card; `browser` adds planque's browser request (the owner's own Chrome: `extension`).
     static func grant(driver: String? = nil) -> String {
-        let browser = driver.map { #","browser":{"driver":"\#($0)"}"# } ?? ""
-        return #"[{"id":"g1","status":"connected","vendor":"Stripe","request":{"server":"mcp.stripe.example","agent":"refunds-acme","tools":[]\#(browser)}}]"#
+        grant(browserJSON: driver.map { #","browser":{"driver":"\#($0)"}"# } ?? "")
+    }
+
+    /// A grant whose request carries `browserJSON` as written (`,"browser":…`, or nothing).
+    static func grant(browserJSON: String, extra: String = "") -> String {
+        #"[{"id":"g1","status":"connected","vendor":"Stripe"\#(extra),"request":{"server":"mcp.stripe.example","agent":"refunds-acme","tools":[]\#(browserJSON)}}]"#
     }
 }
 
@@ -64,14 +68,36 @@ private func draft(_ json: String) throws -> AccountClient.Draft {
 
 let coachBuiltCardsTests: [Test] = [
     Test("built_cards is said only where the card drew its Card over a grant, never on the owner's own Chrome; signed only where said") {
-        let grants = try AccountClient.decoder.decode([AppConnections.Grant].self, from: Data(BuiltCardsFixture.grant().utf8))
-        let chrome = try AccountClient.decoder.decode([AppConnections.Grant].self, from: Data(BuiltCardsFixture.grant(driver: "extension").utf8))
-        let hosted = try AccountClient.decoder.decode([AppConnections.Grant].self, from: Data(BuiltCardsFixture.grant(driver: "hosted").utf8))
+        // planque's digest is checked on every grant this Mac reads (`GrantDigest.check`); here it matched.
+        func read(_ json: String) throws -> [AppConnections.Grant] {
+            try AccountClient.decoder.decode([AppConnections.Grant].self, from: Data(json.utf8)).map { g in var g = g; g.digestMatches = true; return g }
+        }
+        let grants = try read(BuiltCardsFixture.grant())
+        let chrome = try read(BuiltCardsFixture.grant(driver: "extension"))
+        let hosted = try read(BuiltCardsFixture.grant(driver: "hosted"))
         try expect(chrome[0].ownChrome && !grants[0].ownChrome && !hosted[0].ownChrome, "the owner's own Chrome, by its driver")
         let drawn = try draft(BuiltCardsFixture.drawnDraft)
         try expectEqual(SetupApproval.canSign(grant: grants[0], drawn: drawn, shownDraft: "v3"), ["built_cards"])
         try expectEqual(SetupApproval.canSign(grant: hosted[0], drawn: drawn, shownDraft: "v3"), ["built_cards"])
         try expect(SetupApproval.canSign(grant: chrome[0], drawn: drawn, shownDraft: "v3") == nil, "never on the owner's own Chrome")
+        // An allow-list, as Windows' GrantBrowser.None or Hosted: a null browser or driver is none; anything else isn't offered.
+        for ok in [#","browser":null"#, #","browser":{}"#, #","browser":{"driver":null}"#] {
+            try expectEqual(SetupApproval.canSign(grant: try read(BuiltCardsFixture.grant(browserJSON: ok))[0], drawn: drawn, shownDraft: "v3"), ["built_cards"])
+        }
+        for refused in [#","browser":{"driver":"Extension"}"#, #","browser":{"driver":"remote"}"#, #","browser":{"driver":""}"#,
+                        #","browser":{"driver":7}"#, #","browser":"extension""#, #","browser":["hosted"]"#] {
+            let g = try read(BuiltCardsFixture.grant(browserJSON: refused))[0]
+            try expect(!g.browserOffersBuilt && SetupApproval.canSign(grant: g, drawn: drawn, shownDraft: "v3") == nil, "not offered: \(refused)")
+        }
+        // Only where planque's digest matched: unchecked (nil) or failed (false) is never offered.
+        var unchecked = grants[0]; unchecked.digestMatches = nil
+        var failed = grants[0]; failed.digestMatches = false
+        try expect(SetupApproval.canSign(grant: unchecked, drawn: drawn, shownDraft: "v3") == nil, "a digest not checked")
+        try expect(SetupApproval.canSign(grant: failed, drawn: drawn, shownDraft: "v3") == nil, "a digest that didn't match")
+        // Never on a re-ask, which the phone answers.
+        let reasked = try read(BuiltCardsFixture.grant(browserJSON: "", extra: #","setup_reads_ask":{"tools":["list"],"digest":"sha256:ab"}"#))[0]
+        try expect(reasked.reask != nil, "the fixture is a re-ask")
+        try expect(SetupApproval.canSign(grant: reasked, drawn: drawn, shownDraft: "v3") == nil, "never on a re-ask")
         try expect(SetupApproval.canSign(grant: nil, drawn: drawn, shownDraft: "v3") == nil, "a taf with no app, or a grant not read")
         try expect(SetupApproval.canSign(grant: grants[0], drawn: drawn, shownDraft: "v2") == nil, "another version than drawn")
         try expect(SetupApproval.canSign(grant: grants[0], drawn: nil, shownDraft: "v3") == nil, "no draft read")
