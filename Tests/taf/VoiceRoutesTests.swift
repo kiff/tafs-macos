@@ -43,6 +43,9 @@ let tafVoiceRoutesTests: [Test] = [
         let note = try views.range(of: "if !state.note.isEmpty {").unwrap("the note's drawing")
         let drawn = String(views[note.upperBound...].prefix(500))
         try expect(drawn.contains("words.line(\"voice.call.note_label\")"), "the label is drawn with the note")
+        // Muted, the call window's status says the taf can't hear you, as the iPhone's; the bar keeps "Muted".
+        try expect(views.contains("Text(verbatim: muted ? words.line(\"voice.call.muted_cant_hear\") : state.stateWords(words))"), "the window's muted status")
+        try expect(views.contains("let status = voice.muted ? words.line(\"voice.call.muted\") : call.state.stateWords(words)"), "the bar's muted status")
         try expect(views.contains("words.line(\"voice.turn.voice\") + \" · \" + words.line(\"voice.turn.said_in_call\")"), "the voice is named, never the taf")
         let chat = try String(contentsOfFile: "Sources/App/coach/CoachView.swift", encoding: .utf8)
         try expect(chat.contains("if message.spoken {\n                    // A call's turn"), "a turn is drawn before the person's and the taf's cases")

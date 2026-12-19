@@ -248,6 +248,11 @@ struct VoiceCallScreen: View {
     @ObservedObject var voice: VoiceCalls
     /// About voice: consent A's words again, one click away on every call, as the iPhone's.
     @State private var about = false
+    /// The call's outputs, listed from Audio.
+    @State private var outputsOpen = false
+    /// The one-output line under the buttons, for a few seconds after a click on Audio.
+    @State private var aloneShown = false
+    @State private var aloneHide: Task<Void, Never>?
 
     /// The call's own dark, in every theme, as the design draws it.
     static let ground = Color(red: 0x11 / 255, green: 0x13 / 255, blue: 0x1A / 255)
@@ -283,17 +288,94 @@ struct VoiceCallScreen: View {
     /// The status under the mascot; muted from the bar, it says so, with Unmute under it.
     @ViewBuilder private func statusLine(_ state: VoiceCallState) -> some View {
         let muted = voice.muted && !state.over
-        Text(verbatim: muted ? words.line("voice.call.muted") : state.stateWords(words))
+        // Muted, the line says the taf can't hear you, as the iPhone's, until the call is over; the Mute button beside End
+        // call is Unmute until then. The call bar keeps its own "Muted".
+        Text(verbatim: muted ? words.line("voice.call.muted_cant_hear") : state.stateWords(words))
             .font(.system(size: 15, weight: .semibold)).foregroundColor(Self.status)
             .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-        if muted {
-            Button { voice.mute(false) } label: {
-                Text(verbatim: words.line("voice.call.unmute")).font(.system(size: 13, weight: .semibold)).foregroundColor(Self.ground)
-                    .padding(.horizontal, 16).frame(minHeight: 32).background(Capsule().fill(Self.text))
+    }
+
+    /// One of the call's round buttons, with its name under it (the mockup's `.ctl`, at the iPhone's sizes).
+    static func control(_ symbol: String, _ label: String, fill: Color, ink: Color) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: symbol).font(.system(size: 22, weight: .semibold)).foregroundColor(ink)
+                .frame(width: 64, height: 64).background(Circle().fill(fill))
+            Text(verbatim: label).font(.system(size: 12)).foregroundColor(Self.soft).lineLimit(1).frame(maxWidth: 84)
+        }
+    }
+
+    /// The call screen's Mute: Unmute while muted, the microphone sending silence until then. One state with the call
+    /// bar's: muting on one shows on the other.
+    private var muteButton: some View {
+        Button { voice.mute(!voice.muted) } label: {
+            Self.control(voice.muted ? "mic.slash.fill" : "mic.fill", words.line(voice.muted ? "voice.call.muted" : "voice.call.mute"),
+                         fill: voice.muted ? Self.text : Self.panel, ink: voice.muted ? Self.ground : Self.text)
+        }
+        .buttonStyle(.plain)
+        .help(words.line(voice.muted ? "voice.call.unmute" : "voice.call.mute"))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(words.line(voice.muted ? "voice.call.unmute" : "voice.call.mute"))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier(voice.muted ? "voice-call.unmute" : "voice-call.screen-mute")
+    }
+
+    /// The call screen's Audio: named and drawn as the output the call plays on (Audio when it has no name). With more
+    /// than one, a click lists them, the one in use ticked, and a pick plays the call there; with one, a click says it's
+    /// the only one for now (`voice.call.only_output`), for a few seconds, read out too.
+    private var audioButton: some View {
+        let name = voice.outputs.label ?? words.line("voice.call.audio")
+        return Button {
+            voice.readOutputs()
+            switch voice.outputs.click {
+            case .list: outputsOpen = true
+            case .alone: showAlone()
             }
-            .buttonStyle(.plain)
-            .padding(.top, 8)
-            .accessibilityIdentifier("voice-call.unmute")
+        } label: {
+            Self.control(voice.outputs.symbol, name, fill: Self.panel, ink: Self.text)
+        }
+        .buttonStyle(.plain)
+        .help(name)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("voice-call.audio")
+        .popover(isPresented: $outputsOpen, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(voice.outputs.all) { output in
+                    let current = output.id == voice.outputs.current
+                    Button {
+                        outputsOpen = false
+                        voice.useOutput(output.id)
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: output.symbol).frame(width: 18)
+                            Text(verbatim: output.drawnName.isEmpty ? words.line("voice.call.audio") : output.drawnName).lineLimit(1)
+                            Spacer(minLength: 12)
+                            Image(systemName: "checkmark").opacity(current ? 1 : 0)
+                        }
+                        .padding(.horizontal, 12).frame(minHeight: 30).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(current ? [.isButton, .isSelected] : .isButton)
+                }
+            }
+            .padding(.vertical, 6)
+            .frame(minWidth: 220)
+            .accessibilityIdentifier("voice-call.outputs")
+        }
+    }
+
+    /// One output only: the line under the buttons for 4 s, and read out, as the iPhone's.
+    private func showAlone() {
+        let line = words.line("voice.call.only_output", ["output": voice.outputs.label ?? words.line("voice.call.audio")])
+        withAnimation { aloneShown = true }
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
+                             userInfo: [.announcement: line, .priority: NSAccessibilityPriorityLevel.high.rawValue])
+        aloneHide?.cancel()
+        aloneHide = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation { aloneShown = false }
         }
     }
 
@@ -352,14 +434,41 @@ struct VoiceCallScreen: View {
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("voice-call.about")
                         }
-                        // One End call: it hangs up and goes back to the chat, where the results are.
-                        Button { voice.hangUp(); voice.close() } label: {
-                            Text(words.line("voice.call.end_call")).font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
-                                .frame(maxWidth: 220, minHeight: 44)
-                                .background(Capsule().fill(Self.end))
+                        if !state.over {
+                            // Two buttons beside End (work#907's frame, as the iPhone's): Mute, End call, and Audio.
+                            HStack(alignment: .top, spacing: 28) {
+                                muteButton
+                                // One End call: it hangs up and goes back to the chat, where the results are.
+                                Button { voice.hangUp(); voice.close() } label: {
+                                    Self.control("xmark", words.line("voice.call.end_call"), fill: Self.end, ink: .white)
+                                }
+                                .buttonStyle(.plain)
+                                .keyboardShortcut(.cancelAction)
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel(words.line("voice.call.end_call"))
+                                .accessibilityAddTraits(.isButton)
+                                .accessibilityIdentifier("voice-call.end")
+                                audioButton
+                            }
+                            .padding(.top, 4)
+                            .onAppear { voice.readOutputs() }
+                            if aloneShown {
+                                Text(verbatim: words.line("voice.call.only_output", ["output": voice.outputs.label ?? words.line("voice.call.audio")]))
+                                    .font(.system(size: 13)).foregroundColor(Self.text)
+                                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                                    .transition(.opacity)
+                                    .accessibilityIdentifier("voice-call.only-output")
+                            }
+                        } else {
+                            // Over: End call closes the window and goes back to the chat, where the results are.
+                            Button { voice.hangUp(); voice.close() } label: {
+                                Text(words.line("voice.call.end_call")).font(.system(size: 15, weight: .semibold)).foregroundColor(.white)
+                                    .frame(maxWidth: 220, minHeight: 44)
+                                    .background(Capsule().fill(Self.end))
+                            }
+                            .buttonStyle(.plain)
+                            .keyboardShortcut(.cancelAction)
                         }
-                        .buttonStyle(.plain)
-                        .keyboardShortcut(.cancelAction)
                     }
                 }
                 .padding(.horizontal, 24).padding(.top, 28).padding(.bottom, 22)

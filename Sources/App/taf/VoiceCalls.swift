@@ -34,6 +34,8 @@ final class VoiceCalls: ObservableObject {
     @Published private(set) var muted = false
     /// When the call opened (its first state from the relay): the call bar's time counts from it.
     @Published private(set) var openedAt: Date?
+    /// The outputs the call may play on and the one it plays on: the call screen's Audio, read again as they change.
+    @Published private(set) var outputs = CallOutputs.none
     /// How many of this call's sends its chat was told about.
     private var sentTold = 0
 
@@ -270,6 +272,8 @@ final class VoiceCalls: ObservableObject {
         let wasOver = call?.state.over == true
         call?.state = state
         if openedAt == nil, state.phase == .open { openedAt = Date() }
+        // The speakers are up once the call opens: Audio reads them then, and again as they change.
+        if state.over { outputs = .none } else if outputs == .none { readOutputs() }
         if !state.over, state.sent.count > sentTold {
             sentTold = state.sent.count
             sent = CallLanding.Ended(cloudID: cloudID, count: (sent?.count ?? 0) + 1)
@@ -308,10 +312,23 @@ final class VoiceCalls: ObservableObject {
         muted = on
     }
 
+    /// Reads the call's outputs again (the call screen's Audio, as it shows and before its list opens).
+    func readOutputs() {
+        outputs = (call?.state.over ?? true) ? .none : (session?.outputs() ?? .none)
+    }
+
+    /// Plays the call on another output, from the call screen's Audio; the button follows the output the call is on.
+    func useOutput(_ id: UInt32) {
+        guard let call, !call.state.over else { return }
+        _ = session?.useOutput(id)
+        readOutputs()
+    }
+
     /// A call's bar state, gone with the call.
     private func cleared() {
         small = false
         muted = false
+        outputs = .none
         openedAt = nil
         sentTold = 0
     }
@@ -388,6 +405,7 @@ final class VoiceCalls: ObservableObject {
         hungUp = false
         cleared()
         session.onChange = { [weak self] state in self?.changed(state, cloudID: cloudID) }
+        session.outputsChanged = { [weak self] in self?.readOutputs() }
         session.open()
     }
 }
