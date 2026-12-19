@@ -51,6 +51,10 @@ extension AccountClient {
                 var kindFloor: String? { kindFloorText?.value }
                 var kindKnown: Bool { kindKnownFlag?.value == true }
                 var kindUnknown: Bool { kindUnknownFlag?.value == true }
+                /// The kinds KIFF lets the person sign this grant as (`kind_choices`, kiff/cloud `kindChoices`), least strict
+                /// first: KIFF's own list, never worked out here. Read leniently: anything but a list of words is none.
+                var kindChoicesList: LooseList?
+                var kindChoices: [String]? { kindChoicesList?.values }
                 /// What KIFF does with the grant's calls on its Card (`gate`), served by KIFF (kiff/cloud handlers/card_gate.go)
                 /// and never worked out here, as the iPhone's: with `gate_when` (the values an opening holds for, in KIFF's
                 /// words), `gate_why: access` and `gate_else` (what the tool's other calls get), `gate_limit: guard` (the only
@@ -70,7 +74,7 @@ extension AccountClient {
                 enum CodingKeys: String, CodingKey {
                     case action, title, perActionMax = "per_action_max", resources, entityStates = "entity_states", nextSteps = "next_steps"
                     case opens, purchase
-                    case kindText = "kind", toolClassText = "tool_class", kindFloorText = "kind_floor", kindKnownFlag = "kind_known", kindUnknownFlag = "kind_unknown"
+                    case kindText = "kind", toolClassText = "tool_class", kindFloorText = "kind_floor", kindKnownFlag = "kind_known", kindUnknownFlag = "kind_unknown", kindChoicesList = "kind_choices"
                     case gateText = "gate", gateWhyText = "gate_why", gateElseText = "gate_else", gateWhenText = "gate_when"
                     case gateLimitText = "gate_limit", gateFromText = "gate_from"
                 }

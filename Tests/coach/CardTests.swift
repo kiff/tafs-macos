@@ -70,11 +70,11 @@ let coachCardTests: [Test] = [
             return ToolKinds.rows(try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(json.utf8)).cards ?? [])
         }
         let r = try rows("""
-        {"action":"gmail.list","title":"Read your inbox","tool_class":"read","kind_floor":"read","gate":"none"},
-        {"action":"gmail.label","title":"Add a label","tool_class":"irreversible","kind_floor":"write","gate":"asks"},
-        {"action":"gmail.draft","title":"Save a draft","tool_class":"write","kind_floor":"write","gate":"none"},
-        {"action":"gmail.send","title":"Send","tool_class":"irreversible","kind_floor":"irreversible","kind_known":true,"gate":"asks"},
-        {"action":"shop.refund","title":"Refund","tool_class":"money","kind_floor":"money","gate":"asks"},
+        {"action":"gmail.list","title":"Read your inbox","tool_class":"read","kind_floor":"read","gate":"none","kind_choices":["read","irreversible","delete"]},
+        {"action":"gmail.label","title":"Add a label","tool_class":"irreversible","kind_floor":"write","gate":"asks","kind_choices":["write","irreversible","delete"]},
+        {"action":"gmail.draft","title":"Save a draft","tool_class":"write","kind_floor":"write","gate":"none","kind_choices":["write","irreversible","delete"]},
+        {"action":"gmail.send","title":"Send","tool_class":"irreversible","kind_floor":"irreversible","kind_known":true,"gate":"asks","kind_choices":["irreversible","delete"]},
+        {"action":"shop.refund","title":"Refund","tool_class":"money","kind_floor":"money","gate":"asks","kind_choices":["money"]},
         {"action":"old.tool"}
         """)
         try expectEqual(r.map(\.action), ["gmail.list", "gmail.label", "gmail.draft", "gmail.send", "shop.refund"])
@@ -83,7 +83,7 @@ let coachCardTests: [Test] = [
         try expectEqual(r[4].choices, [.money])
         try expectEqual(ToolKinds.groups(r).map(\.kind), [.read, .write, .irreversible, .money])
         // A value of another shape is none, never the draft with it.
-        let odd = try rows(#"{"action":"a.b","tool_class":7},{"action":"a.c","tool_class":"write","kind":["x"],"kind_known":"yes","gate":"none"}"#)
+        let odd = try rows(#"{"action":"a.b","tool_class":7},{"action":"a.c","tool_class":"write","kind":["x"],"kind_known":"yes","gate":"none","kind_choices":["write","irreversible","delete"]}"#)
         try expectEqual(odd.map(\.action), ["a.c"])
         try expectEqual(odd.first?.sureness, .unmarked)
         // A click on a mark says why: KIFF guessed it, or KIFF checked it for the app; an unmarked row says nothing, nor a
@@ -99,7 +99,7 @@ let coachCardTests: [Test] = [
             let json = #"{"id":"d1","agent_id":"a","status":"pending","version":"1","cards":[{"grants":["# + grants + #"]}]}"#
             return ToolKinds.rows(try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(json.utf8)).cards ?? [], picks: picks)
         }
-        let grants = #"{"action":"wiki.page","title":"Read a page","tool_class":"irreversible","kind_floor":"read","kind_unknown":true,"gate":"asks"},{"action":"gmail.label","title":"Add a label","tool_class":"irreversible","kind_floor":"write","gate":"asks"},{"action":"gmail.list","title":"Read your inbox","tool_class":"read","kind_floor":"read","kind_known":true,"gate":"none"}"#
+        let grants = #"{"action":"wiki.page","title":"Read a page","tool_class":"irreversible","kind_floor":"read","kind_unknown":true,"gate":"asks","kind_choices":["read","irreversible","delete"]},{"action":"gmail.label","title":"Add a label","tool_class":"irreversible","kind_floor":"write","gate":"asks","kind_choices":["write","irreversible","delete"]},{"action":"gmail.list","title":"Read your inbox","tool_class":"read","kind_floor":"read","kind_known":true,"gate":"none","kind_choices":["read","irreversible","delete"]}"#
         let r = try rows(grants)
         try expectEqual(r[0].sureness, .unknown)
         try expectEqual(r[0].choices, [.read, .irreversible, .delete])
@@ -116,24 +116,39 @@ let coachCardTests: [Test] = [
         try expectEqual(said[1].kind, .irreversible)
         try expectEqual(ToolKinds.groups(said).first { $0.rows.contains { $0.action == "wiki.page" } }?.kind, .irreversible)
         // A read class on a read floor isn't "not known": nothing is stricter to say, so it stays unmarked.
-        let reads = try rows(#"{"action":"wiki.list","title":"List pages","tool_class":"read","kind_floor":"read","gate":"none"}"#)
+        let reads = try rows(#"{"action":"wiki.list","title":"List pages","tool_class":"read","kind_floor":"read","gate":"none","kind_choices":["read","irreversible","delete"]}"#)
         try expectEqual(reads[0].sureness, .unmarked)
         try expectEqual(ToolKinds.unknownCount(reads), 0)
         // KIFF's word, on any floor: one unknown tool on a read floor and one on its class are two, and the second
         // offers no "It only reads"; a `"true"` string isn't KIFF's word.
-        let two = try rows(#"{"action":"wiki.page","title":"Read a page","tool_class":"irreversible","kind_floor":"read","kind_unknown":true,"gate":"asks"},{"action":"wiki.edit","title":"Edit a page","tool_class":"write","kind_floor":"write","kind_unknown":true,"gate":"asks"},{"action":"wiki.tag","title":"Tag","tool_class":"write","kind_floor":"write","kind_unknown":"true","gate":"none"}"#)
+        let two = try rows(#"{"action":"wiki.page","title":"Read a page","tool_class":"irreversible","kind_floor":"read","kind_unknown":true,"gate":"asks","kind_choices":["read","irreversible","delete"]},{"action":"wiki.edit","title":"Edit a page","tool_class":"write","kind_floor":"write","kind_unknown":true,"gate":"asks","kind_choices":["write","irreversible","delete"]},{"action":"wiki.tag","title":"Tag","tool_class":"write","kind_floor":"write","kind_unknown":"true","gate":"none","kind_choices":["write","irreversible","delete"]}"#)
         try expectEqual(two.map(\.sureness), [.unknown, .unknown, .unmarked])
         try expectEqual(ToolKinds.unknownCount(two), 2)
         try expectEqual(words.count("may_do.kind.unknown_count", ToolKinds.unknownCount(two)), "2 tools KIFF doesn't know")
         try expect(!two[1].choices.contains(.read), "no It only reads off a read floor")
         try expectEqual(ToolKinds.why(two[1], app: "Wiki", words), words("may_do.kind.unknown_why_write"))
         // A read class on a read floor that KIFF doesn't know: not known, but nothing stricter to say, so no It only reads.
-        let readClass = try rows(#"{"action":"wiki.count","title":"Count pages","tool_class":"read","kind_floor":"read","kind_unknown":true,"gate":"asks"}"#)
+        let readClass = try rows(#"{"action":"wiki.count","title":"Count pages","tool_class":"read","kind_floor":"read","kind_unknown":true,"gate":"asks","kind_choices":["read","irreversible","delete"]}"#)
         try expectEqual(readClass[0].sureness, .unknown)
         try expect(!readClass[0].mayBeSaidToRead, "a read class: nothing to say")
         try expectEqual(ToolKinds.why(readClass[0], app: "Wiki", words), words("may_do.kind.unknown_why_write"))
         let section = try String(contentsOfFile: "Sources/App/coach/ToolKindsSection.swift", encoding: .utf8)
         try expect(section.contains("} else if row.mayBeSaidToRead {"), "the button is drawn only where it may be said")
+    },
+    Test("a tool's choices are KIFF's kind_choices as served: never write on a read floor, none served offers nothing, as the iPhone's") {
+        func rows(_ grants: String, picks: [String: ToolKind] = [:]) throws -> [ToolKindRow] {
+            let json = #"{"id":"d1","agent_id":"a","status":"pending","version":"1","cards":[{"grants":["# + grants + #"]}]}"#
+            return ToolKinds.rows(try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(json.utf8)).cards ?? [], picks: picks)
+        }
+        let r = try rows(#"{"action":"desk.reply","title":"Reply","tool_class":"write","kind_floor":"read","kind_choices":["read","irreversible","delete"]},{"action":"desk.read","title":"Read","tool_class":"read","kind_floor":"read"},{"action":"desk.tag","title":"Tag","tool_class":"write","kind_floor":"write","kind_choices":["write","shiny","delete"]},{"action":"desk.note","title":"Note","tool_class":"write","kind_floor":"write","kind_choices":"write"}"#)
+        try expectEqual(r.first { $0.action == "desk.reply" }?.choices, [.read, .irreversible, .delete])
+        try expect(r.first { $0.action == "desk.reply" }?.choices.contains(.write) == false, "never write on a read floor")
+        try expectEqual(r.first { $0.action == "desk.read" }?.choices, [])
+        try expectEqual(r.first { $0.action == "desk.tag" }?.choices, [.write, .delete])
+        try expectEqual(r.first { $0.action == "desk.note" }?.choices, [])
+        // A pick is kept only where KIFF offers it.
+        let picked = try rows(#"{"action":"desk.read","title":"Read","tool_class":"write","kind_floor":"read"}"#, picks: ["desk.read": .read])
+        try expect(picked.first?.picked == false, "no read offered by KIFF: the pick isn't kept")
     },
     Test("the setup's confirm carries the person's kinds beside its version, in the bytes the key signs, and is as before with none") {
         let picks = KindPicks(kinds: ["wiki.page": "read", "a.b": "irreversible"], kindsSaid: ["c1": "sha256:ab"])
@@ -262,22 +277,22 @@ let coachCardTests: [Test] = [
             return ToolKinds.rows(try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(json.utf8)).cards ?? [], picks: picks)
         }
         let words = try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))
-        let r = try rows(#"{"action":"marked","tool_class":"irreversible","kind_floor":"read","kind":"read","kind_unknown":true,"gate":"limits","gate_from":"person_read"},{"action":"asks","tool_class":"irreversible","kind_floor":"read","kind":"read","gate":"asks","gate_from":"person_read"},{"action":"access","tool_class":"irreversible","kind_floor":"read","kind":"read","gate":"limits","gate_why":"access","gate_from":"person_read"},{"action":"other","tool_class":"irreversible","kind_floor":"read","kind":"read","gate":"limits","gate_from":"person_reads"}"#)
+        let r = try rows(#"{"action":"marked","tool_class":"irreversible","kind_floor":"read","kind":"read","kind_unknown":true,"gate":"limits","gate_from":"person_read","kind_choices":["read","irreversible","delete"]},{"action":"asks","tool_class":"irreversible","kind_floor":"read","kind":"read","gate":"asks","gate_from":"person_read","kind_choices":["read","irreversible","delete"]},{"action":"access","tool_class":"irreversible","kind_floor":"read","kind":"read","gate":"limits","gate_why":"access","gate_from":"person_read","kind_choices":["read","irreversible","delete"]},{"action":"other","tool_class":"irreversible","kind_floor":"read","kind":"read","gate":"limits","gate_from":"person_reads","kind_choices":["read","irreversible","delete"]}"#)
         try expectEqual(r.filter(\.markedRead).map(\.action), ["marked"])
         try expectEqual(ToolKinds.why(r[0], app: "Stripe", words), nil)
         try expectEqual(ToolKinds.rule(r[0], words), words("may_do.kind.opened_limits"))
         try expectEqual(ToolKinds.groups([r[0]]).map(\.kind), [.irreversible])
         try expect(!r[1].mayBeSaidToRead, "a Card already signed a read: nothing more to say")
-        let picked = try rows(#"{"action":"t","tool_class":"irreversible","kind_floor":"read","kind":"read","gate":"none"}"#, picks: ["t": .irreversible])
+        let picked = try rows(#"{"action":"t","tool_class":"irreversible","kind_floor":"read","kind":"read","gate":"none","kind_choices":["read","irreversible","delete"]}"#, picks: ["t": .irreversible])
         try expectEqual(ToolKinds.rule(picked[0], words), words("may_do.kind.read_rule"))
         // An access gate KIFF can't say yet names no access line; a gate_why of another value reads "not known".
-        let gaps = try rows(#"{"action":"a","tool_class":"irreversible","gate":"unknown","gate_why":"access","gate_else":"limits"},{"action":"b","tool_class":"irreversible","kind_floor":"read","kind":"read","gate":"limits","gate_why":"spend","gate_from":"person_read"},{"action":"c","tool_class":"irreversible","gate":"unknown","gate_why":"access"}"#)
+        let gaps = try rows(#"{"action":"a","tool_class":"irreversible","gate":"unknown","gate_why":"access","gate_else":"limits","kind_choices":["irreversible","delete"]},{"action":"b","tool_class":"irreversible","kind_floor":"read","kind":"read","gate":"limits","gate_why":"spend","gate_from":"person_read","kind_choices":["read","irreversible","delete"]},{"action":"c","tool_class":"irreversible","gate":"unknown","gate_why":"access","kind_choices":["irreversible","delete"]}"#)
         try expectEqual(ToolKinds.accessLines(gaps[0], words), [words("may_do.kind.access_else", ["rule": words("may_do.kind.opened_limits")])])
         try expect(gaps[1].gateNotKnown && !gaps[1].markedRead, "an unknown gate_why: not known, no mark")
         try expectEqual(ToolKinds.rule(gaps[1], words), words("may_do.kind.unknown"))
         try expectEqual(ToolKinds.accessLines(gaps[2], words), [])
         // Two served gates in one kind are two headings.
-        let money = try rows(#"{"action":"lookup","tool_class":"money","gate":"closed"},{"action":"refund","tool_class":"money","gate":"asks"}"#)
+        let money = try rows(#"{"action":"lookup","tool_class":"money","gate":"closed","kind_choices":["money"]},{"action":"refund","tool_class":"money","gate":"asks","kind_choices":["money"]}"#)
         try expectEqual(ToolKinds.groups(money).map(\.kind), [.money, .money])
     },
     Test("with the picks' preview read, a row's gate is the preview's grant for its action; the kind, floor and offer stay the draft's") {
@@ -285,8 +300,8 @@ let coachCardTests: [Test] = [
             let json = #"{"id":"d1","agent_id":"a","status":"pending","version":"1","cards":[{"grants":["# + grants + #"]}]}"#
             return try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(json.utf8)).cards ?? []
         }
-        let draft = try cards(#"{"action":"t","title":"Refund","tool_class":"irreversible","kind_floor":"read","kind":"irreversible","gate":"asks"},{"action":"u","tool_class":"money","gate":"closed"}"#)
-        let preview = try cards(#"{"action":"t","tool_class":"write","kind_floor":"write","kind":"read","gate":"unknown","gate_when":"later","gate_from":"person_read"}"#)
+        let draft = try cards(#"{"action":"t","title":"Refund","tool_class":"irreversible","kind_floor":"read","kind":"irreversible","gate":"asks","kind_choices":["read","irreversible","delete"]},{"action":"u","tool_class":"money","gate":"closed","kind_choices":["money"]}"#)
+        let preview = try cards(#"{"action":"t","tool_class":"write","kind_floor":"write","kind":"read","gate":"unknown","gate_when":"later","gate_from":"person_read","kind_choices":["write","irreversible","delete"]}"#)
         let r = ToolKinds.rows(draft, picks: ["t": .read], preview: preview)
         try expectEqual(r.map(\.action), ["t", "u"])
         try expectEqual(r[0].gate, .unknown)
@@ -304,8 +319,8 @@ let coachCardTests: [Test] = [
         // A preview marks the pick `person_read` before anything is signed: the row isn't marked, so its why, and with it
         // the pick's Cancel, can still be reached.
         let words = try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))
-        let unknown = try cards(#"{"action":"t","tool_class":"irreversible","kind_floor":"read","kind":"irreversible","kind_unknown":true,"gate":"asks"}"#)
-        let said = try cards(#"{"action":"t","tool_class":"irreversible","kind_floor":"read","kind":"read","kind_from":"person","gate":"limits","gate_from":"person_read"}"#)
+        let unknown = try cards(#"{"action":"t","tool_class":"irreversible","kind_floor":"read","kind":"irreversible","kind_unknown":true,"gate":"asks","kind_choices":["read","irreversible","delete"]}"#)
+        let said = try cards(#"{"action":"t","tool_class":"irreversible","kind_floor":"read","kind":"read","kind_from":"person","gate":"limits","gate_from":"person_read","kind_choices":["read","irreversible","delete"]}"#)
         let picked = ToolKinds.rows(unknown, picks: ["t": .read], preview: said)
         try expectEqual(picked[0].gate, .limits)
         try expect(!picked[0].markedRead, "the mark is the draft's: nothing is signed yet")
@@ -315,7 +330,7 @@ let coachCardTests: [Test] = [
         try expectEqual(picked[0].sureness, .unknown)
         // A pick that isn't a read keeps the preview's why: picked as a change, the preview closes it, and the why says so,
         // never the draft's "it asks each time… you can say it only reads".
-        let closed = try cards(#"{"action":"t","tool_class":"irreversible","kind_floor":"read","kind":"irreversible","kind_from":"person","gate":"closed"}"#)
+        let closed = try cards(#"{"action":"t","tool_class":"irreversible","kind_floor":"read","kind":"irreversible","kind_from":"person","gate":"closed","kind_choices":["read","irreversible","delete"]}"#)
         let pw = ToolKinds.rows(unknown, picks: ["t": .irreversible], preview: closed)
         try expectEqual(pw[0].gate, .closed)
         try expect(!pw[0].saidReads, "a change is no said read")

@@ -365,7 +365,8 @@ re-picked row's rule is the drafted kind's. Every case of the shared `vectors/ca
 **A tool KIFF doesn't know, said to only read** (kiff/cloud k4 › the setup's one approval, as the iPhone's): a row is "not
 known" exactly where KIFF serves `kind_unknown: true` (a JSON `true` only), on any floor, and the section counts every such row,
 as KIFF and the other apps do. Only where KIFF also serves `kind_floor: read` above the class (its app marks it read-only and the
-Card counts its calls) are its choices `read`, or its class and stricter, never `write`: a click there says `unknown_why` and
+Card counts its calls) are its choices `read`, or its class's stricter kinds, never `write`. The choices are KIFF's own `kind_choices`
+for the grant, as served (`ToolKinds.choices(served:)`): never worked out here, and none served offers nothing. A click there says `unknown_why` and
 offers "It only reads", whose line (`you_say_reads`) shows before OK keeps the pick. On any other floor a click says
 `unknown_why_write`, with no button. The row then reads
 "you said it only reads", with no ✓ (KIFF's mark), and stays under its class. A pick reads KIFF's preview of the draft with it
