@@ -86,6 +86,13 @@ let coachShapeMacTests: [Test] = [
         try expect(model.kindPicks["d1@v2"] == nil && model.kindPreviews["d1@v2"] == nil, "the picks and their preview go")
         model.pickKinds(["wiki.page": .read], draft: drawn)
         try expect(model.dropsUnservedPicks("d1", version: "v2", drawn: nil), "no draft read: dropped, never signed")
+        // Some dropped: two picks, one still served. Never a subset signed under the full set's preview: both go.
+        let two = try draft(#"{"id":"d1","agent_id":"a","status":"draft","version":"v2","cards":[{"id":"c1","lines":["Read a page"],"grants":[{"action":"wiki.page","tool_class":"irreversible","kind_floor":"read","kind_choices":["read","irreversible","delete"]},{"action":"wiki.edit","tool_class":"delete","kind_floor":"irreversible","kind_choices":["irreversible","delete"]}]}]}"#)
+        model.pickKinds(["wiki.page": .read, "wiki.edit": .irreversible], draft: two)
+        try expectEqual(model.kindPicks["d1@v2"], ["wiki.page": .read, "wiki.edit": .irreversible])
+        let one = try draft(#"{"id":"d1","agent_id":"a","status":"draft","version":"v2","cards":[{"id":"c1","lines":["Read a page"],"grants":[{"action":"wiki.page","tool_class":"irreversible","kind_floor":"read","kind_choices":["read","irreversible","delete"]},{"action":"wiki.edit","tool_class":"delete","kind_floor":"delete","kind_choices":["delete"]}]}]}"#)
+        try expect(model.dropsUnservedPicks("d1", version: "v2", drawn: one), "one of two no longer served: dropped")
+        try expect(model.kindPicks["d1@v2"] == nil && model.kindsToSign("d1", version: "v2", drawn: one) == nil, "neither pick signed")
         model.pickKinds(["wiki.page": .read], draft: drawn)
         model.signedOut()
         try expect(model.kindPicks.isEmpty && model.kindPreviews.isEmpty, "gone at sign-out")
