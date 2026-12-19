@@ -75,10 +75,14 @@ enum AppConnections {
         /// signed sites.
         var ownChrome = false
         /// Whether the grant's browser lets tafs cloud's built Cards be offered over it (`SetupApproval.canSign`), as
-        /// Windows' `GrantBrowser.None or Hosted`. It's an allow-list: no `request.browser` (absent or null), or a browser
-        /// object whose `driver` is absent, null or exactly `"hosted"`. Anything else is never offered: the owner's own
-        /// Chrome, a driver this Mac doesn't know (`"Extension"` too), or a browser it can't read.
+        /// Windows' `GrantBrowser.None or Hosted`. It's an allow-list: no `request.browser` (absent or null), or planque's
+        /// hosted browser, a browser object with no `driver` (absent or null: planque writes only `"extension"` there).
+        /// Anything else is never offered: the owner's own Chrome, any other driver (`"Extension"`, `"hosted"` too), or a
+        /// browser this Mac can't read.
         var browserOffersBuilt = true
+        /// Whether planque sent `setup_reads_ask` at all (present and not null), read or not: a grant with one is never
+        /// offered the built set, even where the ask itself didn't read.
+        var setupReadsAskSent = false
         /// `api_key` for a vendor reached with a key.
         let kind: String?
         /// The vendor's name as planque gives it, else its server.
@@ -209,8 +213,7 @@ enum AppConnections {
                 // A request with no browser at all (or one KIFF sent as null) is a grant with no browser.
                 guard let request, request.contains(.browser), ((try? request.decodeNil(forKey: .browser)) ?? false) == false else { return true }
                 guard let browser else { return false }
-                guard browser.contains(.driver), ((try? browser.decodeNil(forKey: .driver)) ?? false) == false else { return true }
-                return (try? browser.decode(String.self, forKey: .driver)) == "hosted"
+                return !browser.contains(.driver) || ((try? browser.decodeNil(forKey: .driver)) ?? false)
             }()
             vendor = text(.vendorName) ?? server
             struct Lenient: Decodable {
@@ -223,6 +226,7 @@ enum AppConnections {
             terms = ((try? c.decodeIfPresent([String].self, forKey: .terms)) ?? nil).flatMap { $0.isEmpty ? nil : $0 }
             digest = text(.digest)
             setupReadsAsk = (try? c.decodeIfPresent(SetupReadsAsk.self, forKey: .setupReadsAsk)) ?? nil
+            setupReadsAskSent = c.contains(.setupReadsAsk) && ((try? c.decodeNil(forKey: .setupReadsAsk)) ?? false) == false
             // Each picked file by its id and title; one without an id is left out, never the grant. A list of another
             // shape is none.
             struct File: Decodable {

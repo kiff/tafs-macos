@@ -764,11 +764,13 @@ tafs cloud may build the Cards from what the owner agreed and ask for them as on
 
 1. **Approve says it can** (`can: ["built_cards"]`, `SetupApproval.canSign`) only where the card drew Coach's draft at the
    version shown, over a grant read here, with the security key at hand, as Windows' `offerBuilt`:
-   - **only over a browser on the allow-list** (`Grant.browserOffersBuilt`): no `request.browser`, or one whose `driver` is
-     absent or exactly `"hosted"`. The owner's own Chrome (`"extension"`), a driver this Mac doesn't know (`"Extension"`
-     too) and a browser it can't read are never offered;
+   - **only over a browser on the allow-list** (`Grant.browserOffersBuilt`): no `request.browser`, or planque's hosted
+     browser, whose `driver` is absent or null (planque writes only `"extension"` there). The owner's own Chrome, any other
+     driver (`"Extension"`, `"hosted"` too) and a browser this Mac can't read are never offered;
    - **only where planque's digest matched** what the grant covers (`digestMatches == true`);
-   - **never on a re-ask** (`reask`), which the phone answers.
+   - **never where planque sent a `setup_reads_ask`** at all, read or not (`setupReadsAskSent`): the phone answers it.
+
+   The Mac signs no grant here and sends no shown digest: the grant is drawn as read, digest-checked, at the tap.
 
    tafs cloud never asks a step a device didn't say it can sign, and
    an ask for one this tap didn't say is never signed (`stepWasOffered`).

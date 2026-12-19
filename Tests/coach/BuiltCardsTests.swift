@@ -74,17 +74,18 @@ let coachBuiltCardsTests: [Test] = [
         }
         let grants = try read(BuiltCardsFixture.grant())
         let chrome = try read(BuiltCardsFixture.grant(driver: "extension"))
-        let hosted = try read(BuiltCardsFixture.grant(driver: "hosted"))
+        let hosted = try read(BuiltCardsFixture.grant(browserJSON: #","browser":{"sites":["shop.example"]}"#))
         try expect(chrome[0].ownChrome && !grants[0].ownChrome && !hosted[0].ownChrome, "the owner's own Chrome, by its driver")
         let drawn = try draft(BuiltCardsFixture.drawnDraft)
         try expectEqual(SetupApproval.canSign(grant: grants[0], drawn: drawn, shownDraft: "v3"), ["built_cards"])
         try expectEqual(SetupApproval.canSign(grant: hosted[0], drawn: drawn, shownDraft: "v3"), ["built_cards"])
         try expect(SetupApproval.canSign(grant: chrome[0], drawn: drawn, shownDraft: "v3") == nil, "never on the owner's own Chrome")
-        // An allow-list, as Windows' GrantBrowser.None or Hosted: a null browser or driver is none; anything else isn't offered.
+        // An allow-list, as Windows' GrantBrowser.None or Hosted: planque's hosted browser has no driver (it writes only
+        // "extension" there), and a null browser or driver is none; any other driver, "hosted" too, isn't offered.
         for ok in [#","browser":null"#, #","browser":{}"#, #","browser":{"driver":null}"#] {
             try expectEqual(SetupApproval.canSign(grant: try read(BuiltCardsFixture.grant(browserJSON: ok))[0], drawn: drawn, shownDraft: "v3"), ["built_cards"])
         }
-        for refused in [#","browser":{"driver":"Extension"}"#, #","browser":{"driver":"remote"}"#, #","browser":{"driver":""}"#,
+        for refused in [#","browser":{"driver":"hosted"}"#, #","browser":{"driver":"Extension"}"#, #","browser":{"driver":"remote"}"#, #","browser":{"driver":""}"#,
                         #","browser":{"driver":7}"#, #","browser":"extension""#, #","browser":["hosted"]"#] {
             let g = try read(BuiltCardsFixture.grant(browserJSON: refused))[0]
             try expect(!g.browserOffersBuilt && SetupApproval.canSign(grant: g, drawn: drawn, shownDraft: "v3") == nil, "not offered: \(refused)")
@@ -98,6 +99,13 @@ let coachBuiltCardsTests: [Test] = [
         let reasked = try read(BuiltCardsFixture.grant(browserJSON: "", extra: #","setup_reads_ask":{"tools":["list"],"digest":"sha256:ab"}"#))[0]
         try expect(reasked.reask != nil, "the fixture is a re-ask")
         try expect(SetupApproval.canSign(grant: reasked, drawn: drawn, shownDraft: "v3") == nil, "never on a re-ask")
+        // Any setup_reads_ask planque sent, even one that doesn't read (so no re-ask is drawn), is never offered.
+        for sent in [#","setup_reads_ask":"tools""#, #","setup_reads_ask":{"tools":["list"]}"#, #","setup_reads_ask":{}"#] {
+            let g = try read(BuiltCardsFixture.grant(browserJSON: "", extra: sent))[0]
+            try expect(g.setupReadsAskSent && SetupApproval.canSign(grant: g, drawn: drawn, shownDraft: "v3") == nil, "not offered: \(sent)")
+        }
+        let none = try read(BuiltCardsFixture.grant(browserJSON: "", extra: #","setup_reads_ask":null"#))[0]
+        try expectEqual(SetupApproval.canSign(grant: none, drawn: drawn, shownDraft: "v3"), ["built_cards"])
         try expect(SetupApproval.canSign(grant: nil, drawn: drawn, shownDraft: "v3") == nil, "a taf with no app, or a grant not read")
         try expect(SetupApproval.canSign(grant: grants[0], drawn: drawn, shownDraft: "v2") == nil, "another version than drawn")
         try expect(SetupApproval.canSign(grant: grants[0], drawn: nil, shownDraft: "v3") == nil, "no draft read")

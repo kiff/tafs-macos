@@ -115,13 +115,13 @@ enum SetupApproval {
     /// What this Mac says it can sign beyond connect and cards (`AskBody.can`), as the iPhone's `canSign`: tafs cloud's built
     /// Cards, only where the card drew Coach's draft at the version shown, over a grant (never a taf with no app), as
     /// Windows' `offerBuilt`:
-    /// - only over a browser the allow-list takes (`browserOffersBuilt`: none, or hosted), never the owner's own Chrome,
-    ///   whose approve needs the Chrome's own signed sites, nor a driver this Mac doesn't know or can't read;
+    /// - only over a browser the allow-list takes (`browserOffersBuilt`: none, or the hosted one, with no driver), never
+    ///   the owner's own Chrome, whose approve needs the Chrome's own signed sites, nor any other driver or one unread;
     /// - only where planque's digest matched what the grant covers (`digestMatches == true`, nil or false never);
-    /// - never on a re-ask (`reask`), which the phone answers.
+    /// - never where planque sent a `setup_reads_ask` at all (`setupReadsAskSent`), which the phone answers.
     /// Else nil, and nothing is said: tafs cloud asks the `cards` step as before.
     static func canSign(grant: AppConnections.Grant?, drawn: AccountClient.Draft?, shownDraft: String?) -> [String]? {
-        guard let grant, grant.browserOffersBuilt, grant.digestMatches == true, grant.reask == nil,
+        guard let grant, grant.browserOffersBuilt, grant.digestMatches == true, !grant.setupReadsAskSent, grant.reask == nil,
               cardDrawn(drawn, shownDraft: shownDraft) else { return nil }
         return [builtCards]
     }
