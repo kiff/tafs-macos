@@ -23,6 +23,8 @@ enum HeldAsk {
         case notTaken
         /// This Mac's Cancel: the reply stays held, with no line, and Send asks again.
         case cancelled
+        /// The phone closed it as changed while it waited (KIFF's `stale`): nothing was signed; Ask again shows the new one.
+        case changed
     }
 
     /// Whether this card offers Approve once by asking the phone: KIFF allows Approve once for the call, this session
@@ -49,6 +51,7 @@ enum HeldAsk {
         case .expired: return .noAnswer
         case .ended: return .noPhone
         case .cancelled: return .cancelled
+        case .stale: return .changed
         case .open, .notKnown:
             // Read on for `grace` past the end, as Windows and Linux do, so a late answer from the phone still shows.
             guard let end = Self.end(asked), end.addingTimeInterval(grace) > now else { return .noAnswer }
@@ -72,7 +75,7 @@ enum HeldAsk {
     /// approved, or while paused.
     static func asksAgain(_ shown: Shown) -> Bool {
         switch shown {
-        case .declined, .noAnswer, .notTaken, .cancelled: return true
+        case .declined, .noAnswer, .notTaken, .cancelled, .changed: return true
         case .waiting, .approved, .paused, .noPhone: return false
         }
     }
@@ -92,6 +95,7 @@ enum HeldAsk {
         case .noPhone: return ("approval.device_can_not_approve_approve", [:])
         case .notTaken: return ("common.didnt_go_through", ["why": ""])
         case .cancelled: return nil
+        case .changed: return named("approval.ask_stale", device)
         }
     }
 

@@ -71,6 +71,9 @@ enum AppConnections {
         let agent: String
         /// A managed provider's connection.
         let throughProvider: Bool
+        /// The request uses the owner's own Chrome (`request.browser.driver` is `extension`, as the iPhone's): its approve
+        /// carries the phone's signature over its sites, so it's never asked of the phone from here (3.1).
+        var usesOwnChrome = false
         /// A grant on the owner's own Chrome (`request.browser.driver == "extension"`): its approve needs the Chrome's own
         /// signed sites.
         var ownChrome = false
@@ -208,6 +211,7 @@ enum AppConnections {
             throughProvider = request?.contains(.connector) == true && ((try? request?.decodeNil(forKey: .connector)) ?? true) == false
             kind = (try? request?.decodeIfPresent(String.self, forKey: .kind)) ?? nil
             let browser = try? request?.nestedContainer(keyedBy: BrowserKeys.self, forKey: .browser)
+            usesOwnChrome = ((try? browser?.decodeIfPresent(String.self, forKey: .driver)) ?? nil) == "extension"
             ownChrome = ((try? browser?.decodeIfPresent(String.self, forKey: .driver)) ?? nil) == "extension"
             browserOffersBuilt = {
                 // A request this Mac couldn't read (absent, or not an object) is never offered: its browser is unknown.
