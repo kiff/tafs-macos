@@ -118,6 +118,28 @@ let overviewScreenTests: [Test] = [
         await ending.load()
         try expectEqual(RememberedHome.shown(tenant: session.tenant, in: defaults), nil)
     }),
+    Test("page 8: a waiting row is whole, and below 720 pt each taf is labeled rows with every column's heading", awaiting: { @MainActor in
+        let src = try String(contentsOfFile: "Sources/App/overview/OverviewView.swift", encoding: .utf8)
+        // The waiting row wraps: no one-line limit on its title, so an amount or a payee is never trimmed.
+        try expect(src.contains("Text(verbatim: title).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink)\n                    .fixedSize(horizontal: false, vertical: true)"), "the waiting row wraps")
+        try expect(!src.contains("Text(verbatim: title).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink).lineLimit(1)"), "no one-line row")
+        try expectEqual(OverviewView.labeledBelow, 720)
+        try expect(src.contains("if narrow { labeledRows(tafs) } else { columns(tafs) }"), "the switch")
+        // Narrow, no column is dropped: each value sits under its column's own heading word.
+        for heading in ["home.overview.column_now", "home.overview.column_card", "home.overview.column_last_result"] {
+            try expect(src.contains("labeled(\"\(heading)\")"), heading)
+        }
+        // Both widths drawn, for the eye: the four columns, and the labeled rows.
+        let loaded = model([(200, homePage)])
+        await loaded.load()
+        let words = Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["en"])
+        try FileManager.default.createDirectory(at: URL(fileURLWithPath: "build/screenshots"), withIntermediateDirectories: true)
+        for (name, width) in [("overview-wide-en", 980.0), ("overview-narrow-en", 600.0)] {
+            let view = OverviewView(model: loaded).environment(\.words, words)
+            guard let bitmap = Snapshot.bitmap(of: view, size: CGSize(width: width, height: 700)), let png = Snapshot.png(bitmap) else { throw Failure(description: "no PNG") }
+            try png.write(to: URL(fileURLWithPath: "build/screenshots/\(name).png"))
+        }
+    }),
     Test("the screenshot: the Overview's rows, each cell centred on the row", awaiting: { @MainActor in
         let loaded = model([(200, homePage)])
         await loaded.load()

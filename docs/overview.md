@@ -34,6 +34,13 @@ columns' headings in plain 11 bold; and plain rows with no panel behind them.
   asks" and "answer by {time}", on the raised ground. When tafs cloud counts more than the held
   calls (Coach's chats, steps), a last row has its `needs_you.words` and a chevron. Every row
   opens Needs you.
+  Each row's "Taf · what it asks" is drawn whole, wrapped as tafs cloud serves it, never cut to
+  one line, so an amount or a payee is never trimmed (the design book's page 8, with page 3's rule).
+- **Narrow windows** (the design book's page 8): below 720 pt of content width
+  (`OverviewView.labeledBelow`, read by a width preference, since macOS 12 has no `ViewThatFits`), the
+  four columns become labeled rows. Each taf shows its name, then Now, Card and Last result, each value
+  under its column's own heading word, so none is dropped or clipped. `OverviewScreenTests` draws both
+  widths (`overview-wide-en`, `overview-narrow-en`).
 - **The order** is the iPad's `listedTafs` (`AppModel.swift:546-557, 615-641`, `ListOrder`): a
   taf waiting on the person first (a call held, as tafs cloud counts it), then the one at work
   most recently, then tafs cloud's order. It is settled when the list's tafs change, not on
