@@ -79,6 +79,13 @@ let coachShapeMacTests: [Test] = [
         let reread = try draft(#"{"id":"d1","agent_id":"a","status":"draft","version":"v2","cards":[{"id":"c1","lines":["Read a page"],"grants":[{"action":"wiki.page","tool_class":"irreversible","kind_floor":"irreversible","kind_choices":["irreversible","delete"]}]}]}"#)
         try expect(model.kindsToSign("d1", version: "v2", drawn: reread) == nil, "no longer served: not signed")
         try expect(model.kindsToSign("d1", version: "v2", drawn: nil) == nil, "no draft read: nothing signed")
+        // At the confirm, any pick the draft read now doesn't serve drops them all with their preview: nothing is signed,
+        // neither the rest nor the plain draft, since neither was shown.
+        try expect(!model.dropsUnservedPicks("d1", version: "v2", drawn: drawn), "all still served: nothing dropped")
+        try expect(model.dropsUnservedPicks("d1", version: "v2", drawn: reread), "one no longer served: dropped")
+        try expect(model.kindPicks["d1@v2"] == nil && model.kindPreviews["d1@v2"] == nil, "the picks and their preview go")
+        model.pickKinds(["wiki.page": .read], draft: drawn)
+        try expect(model.dropsUnservedPicks("d1", version: "v2", drawn: nil), "no draft read: dropped, never signed")
         model.pickKinds(["wiki.page": .read], draft: drawn)
         model.signedOut()
         try expect(model.kindPicks.isEmpty && model.kindPreviews.isEmpty, "gone at sign-out")
@@ -88,6 +95,7 @@ let coachShapeMacTests: [Test] = [
         let coach = try String(contentsOfFile: "Sources/App/coach/CoachView.swift", encoding: .utf8)
         try expect(coach.contains("if kindsWaiting(draft, version: shown) {"), "no key before KIFF's lines")
         try expect(coach.contains("let kinds = kindsToSign(draft, version: shown, drawn: read)"), "the confirm signs only what the draft read now serves")
+        try expect(coach.contains("if dropsUnservedPicks(draft, version: shown, drawn: read) {"), "a pick no longer served refuses before anything is asked")
         try expect(coach.contains("kinds.map { .confirmDraftKinds(id: draft, version: shown, kinds: $0) } ?? .confirmDraft(id: draft, version: shown)"),
                    "the pick goes in the confirm the key signs")
         try expect(coach.contains("if kinds != nil { await readKindsAgain(draft, version: shown) }"), "a confirm that didn't go through reads the preview again")

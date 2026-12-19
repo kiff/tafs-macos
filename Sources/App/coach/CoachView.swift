@@ -242,6 +242,16 @@ final class CoachModel: ObservableObject {
         return KindPicks(kinds: picks.mapValues(\.rawValue), kindsSaid: said)
     }
 
+    /// Whether the draft read now (`drawn`) no longer serves every pick kept for this version: then the picks and their
+    /// preview are dropped, so the owner picks again over what's served, and the confirm signs nothing meanwhile.
+    func dropsUnservedPicks(_ id: String, version: String, drawn: AccountClient.Draft?) -> Bool {
+        let key = Self.kindPicksKey(id, version: version)
+        guard let stored = kindPicks[key], ToolKinds.servedPicks(stored, in: drawn) != stored else { return false }
+        kindPicks[key] = nil
+        kindPreviews[key] = nil
+        return true
+    }
+
     /// A pick whose KIFF preview hasn't come: the card's confirm waits, signed by nothing (as the iPhone's and Android's).
     func kindsWaiting(_ id: String, version: String) -> Bool {
         let key = Self.kindPicksKey(id, version: version)
@@ -1104,6 +1114,12 @@ final class CoachModel: ObservableObject {
         // A pick whose KIFF lines haven't come yet: nothing is signed (KIFF would refuse it), and the key isn't asked.
         if kindsWaiting(draft, version: shown) {
             notAnswered[card.key] = Words.app("connect.reading_request")
+            return
+        }
+        // A pick the draft read now no longer serves: nothing is asked or signed (neither the picks left nor the plain draft,
+        // as neither was the preview shown). The picks and their preview go, and the card says it changed, as Android's.
+        if dropsUnservedPicks(draft, version: shown, drawn: read) {
+            notAnswered[card.key] = Words.app("version.out_of_date_card")
             return
         }
         answering = card.key
