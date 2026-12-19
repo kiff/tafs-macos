@@ -49,7 +49,9 @@ enum SignCheck {
             guard let id = text(card["id"]), let said = worded[id] else { return .refuse(why: "unworded") }
             var words: [String] = []
             if case .array(let each)? = said["lines"] {
-                for case .string(let line) in each where !line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { words.append(line) }
+                // A line that shows nothing (blank, or only direction marks and characters that draw nothing:
+                // `HeldCall.showsNothing`) is none, so a Card worded only by such lines is unworded and never signed.
+                for case .string(let line) in each where !HeldCall.showsNothing(line) { words.append(line) }
             }
             guard !words.isEmpty else { return .refuse(why: "unworded") }
             lines.append(words)
