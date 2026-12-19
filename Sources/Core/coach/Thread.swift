@@ -162,13 +162,15 @@ enum Thread {
         var agreeable: Bool?
 
         /// Served words as this Mac draws them: direction marks and every character that draws nothing (`DoorCase.hidden`)
-        /// out, a control a space, trimmed; nil when nothing is left. As the iPhone's `TafsCloud.Handling.shown`.
+        /// out, a control a space, trimmed; nil when nothing is left, or only B2i's characters and spaces
+        /// (`DoorCase.blankAlone`), so a Card line or rule title of only those is no row and no heading. As the iPhone's
+        /// `TafsCloud.Handling.shown`.
         static func served(_ text: String?) -> String? {
             guard let text else { return nil }
             var kept = String.UnicodeScalarView()
             for scalar in CallNames.visible(text).unicodeScalars where !DoorCase.hidden(scalar.value) { kept.append(scalar) }
             let shown = String(kept).trimmingCharacters(in: .whitespacesAndNewlines)
-            return shown.isEmpty ? nil : shown
+            return DoorCase.blankAlone(shown) ? nil : shown
         }
         /// Whether tafs cloud served KIFF's rows at all (`cards` or `lines_error`): until it does, today's check stands.
         var servesRows = false

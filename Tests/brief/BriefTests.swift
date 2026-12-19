@@ -110,6 +110,12 @@ let briefTests: [Test] = [
         // The entry is read from tafs cloud's `ref`.
         let read: Brief = try decoded(#"{"decisions":[{"id":"connection:t:Outlook","question":"Outlook needs you to sign in again","answers":[{"words":"Sign in again","answer":"sign_in"}],"urgent":true,"ref":{"kind":"connection","id":"Outlook","taf":"t","entry":"microsoft-outlook"}}],"done":[],"words":{"title":"Your brief"}}"#)
         try expectEqual(Brief.destination(of: read.decisions[0]), .signInAgain(SignInAgain(entry: "microsoft-outlook", app: "Outlook", taf: "t")))
+        // This taf's own signed-out grant (`ref.grant`), when tafs cloud names it: Sign in again starts exactly that one, never
+        // another taf's on the same app. Blank is none.
+        let named: Brief = try decoded(#"{"decisions":[{"id":"connection:t:Outlook","question":"Outlook needs you to sign in again","answers":[{"words":"Sign in again","answer":"sign_in"}],"urgent":true,"ref":{"kind":"connection","id":"Outlook","taf":"t","entry":"microsoft-outlook","grant":"gr_inbox"}}]}"#)
+        try expectEqual(named.decisions.first.map(Brief.destination(of:)), .signInAgain(SignInAgain(entry: "microsoft-outlook", app: "Outlook", taf: "t", grant: "gr_inbox")))
+        let blank: Brief = try decoded(#"{"decisions":[{"id":"connection:t:Outlook","question":"Outlook needs you to sign in again","answers":[{"words":"Sign in again","answer":"sign_in"}],"urgent":true,"ref":{"kind":"connection","id":"Outlook","taf":"t","grant":" "}}]}"#)
+        try expectEqual(blank.decisions.first.map(Brief.destination(of:)), .signInAgain(SignInAgain(app: "Outlook", taf: "t")))
         let view = try String(contentsOfFile: "Sources/App/brief/BriefView.swift", encoding: .utf8)
         try expect(view.contains("} else if case .signInAgain(let connection) = destination, let openSignInAgain {"), "the brief's card opens it")
         let window = try String(contentsOfFile: "Sources/App/shell/SignedInView.swift", encoding: .utf8)
