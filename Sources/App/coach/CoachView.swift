@@ -976,8 +976,10 @@ final class CoachModel: ObservableObject {
         guard case .loaded(let coach, let page) = state, answering == nil, card.waitsForPerson else { return }
         answering = card.key
         defer { answering = nil }
-        // An Agree over KIFF's rows names them and carries a fresh signed planque read, so tafs cloud rebuilds them.
+        // An Agree over KIFF's rows names them and carries a fresh signed planque read, so tafs cloud rebuilds them. It's
+        // judged on the page it's sent from: a chat read again since the tap that no longer offers Agree sends nothing.
         let agree = option.value == "agree"
+        if agree && !page.mayAgree(card) { return }
         let rowsDigest = agree ? page.agreedRowsDigest(card) : nil
         // The planque read goes only with a rows digest, as on the iPhone and Android.
         let proof = rowsDigest != nil ? await proof?() : nil

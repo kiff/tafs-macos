@@ -39,6 +39,17 @@ let rulesNoticeTests: [Test] = [
         try expect(!ruleless.contains(#""rules""#), "the rules list is gone")
         try expectEqual(try must(cards(try page(ruleless)).first, "the notice").noticeRows, nil)
         try expectEqual(try drawn(ruleless + "," + confirm), ["change"])
+        // No digest: Coach's own words never sit where KIFF's rows go. A lines_error of any kind (empty, or not text)
+        // holds them back too.
+        let undigested = hidden.replacingOccurrences(of: #","rows_digest":"d1""#, with: "")
+        try expect(!undigested.contains("rows_digest"), "the digest is gone")
+        try expectEqual(try must(cards(try page(undigested)).first, "the notice").noticeRows, nil)
+        for error in [#""""#, #"" ""#, "true", "{}"] {
+            let held = hidden.replacingOccurrences(of: #""rows_digest":"d1""#, with: #""rows_digest":"d1","lines_error":"# + error)
+            try expectEqual(try must(cards(try page(held)).first, "the notice").noticeRows, nil)
+        }
+        let nullError = hidden.replacingOccurrences(of: #""rows_digest":"d1""#, with: #""rows_digest":"d1","lines_error":null"#)
+        try expect(try must(cards(try page(nullError)).first, "the notice").noticeRows != nil, "a null lines_error is none")
     },
     Test("tafs cloud's agreeable is a lock of its own: a no, or a value that isn't a Boolean, or none at all offers no Agree") {
         let served = #"{"type":"card","card":{"key":"s1:rules-1","session":"s1","component":{"id":"rules-1","type":"notice","title":"Its rules","text":"Its rules are below.","rules":[{"tool":"browse_pay","title":"Buys"}],"cards":[{"id":"c1","rule":0,"lines":["Buys: asks you each time"]}],"rows_digest":"d1"}}}"#

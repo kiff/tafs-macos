@@ -738,8 +738,10 @@ enum Thread {
                         made.cardTitle = text(.cardTitle)
                         made.servesRows = shown.contains(.cards) || shown.contains(.linesError)
                         made.rowsDigest = text(.rowsDigest)
-                        // Rows stand only over a rules list (tafs cloud serves them only over one), as on the iPhone.
-                        if text(.linesError) == nil, made.ruleCount != nil, let cards = try? shown.decode([NoticeCard].self, forKey: .cards), !cards.isEmpty {
+                        // Rows stand only over a rules list (tafs cloud serves them only over one), with their digest, and
+                        // with no `lines_error` of any kind (an empty or non-text one holds them back too), as on the iPhone.
+                        let linesErrorSent = shown.contains(.linesError) && (try? shown.decodeNil(forKey: .linesError)) != true
+                        if !linesErrorSent, made.rowsDigest != nil, made.ruleCount != nil, let cards = try? shown.decode([NoticeCard].self, forKey: .cards), !cards.isEmpty {
                             // KIFF's lines as served words are drawn (`Card.served`): a line left with nothing is dropped; a
                             // Card with none holds Agree back.
                             func shownLines(_ card: NoticeCard) -> [String] { (card.lines ?? []).compactMap(Card.served) }
