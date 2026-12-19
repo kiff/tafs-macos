@@ -26,7 +26,7 @@ struct SignInAgain: Equatable {
 
     /// Needs you's reconnect: its app, taf and entry.
     init(_ reconnect: Reconnect) {
-        self.init(entry: reconnect.entry, app: reconnect.vendor, taf: reconnect.tafID)
+        self.init(entry: reconnect.entry, app: reconnect.vendor, taf: reconnect.tafID, grant: reconnect.grant)
     }
 
     /// Where it opens in Connect apps, always on its Apps tab.
@@ -40,26 +40,20 @@ struct SignInAgain: Equatable {
         case apps
     }
 
-    /// The app by its entry (any of its routes'), else by its name; the account's own row first. Then its connection: the one
-    /// named, else the one for this taf that needs signing in again (by tafs cloud's placing or the taf's KIFF agent), else,
-    /// with no taf named, the only one that does.
+    /// The app by its entry (any of its routes'), else by its name; the account's own row first. Then its connection: only
+    /// the one tafs cloud names (`grant`), while it still needs signing in again. Nothing is guessed: with none named, or
+    /// one this Mac doesn't hold or that's connected by now, the app's connections open with nothing started. `tafs` is
+    /// no longer read; its callers still pass it.
     static func opens(_ s: SignInAgain, apps: [Apps.App], grants: [AppConnections.Grant], tafs: [Home.Taf]) -> Opens {
         let ordered = apps.filter(\.isYours) + apps.filter { !$0.isYours }
         let byEntry = s.entry.flatMap { entry in ordered.first { $0.entries.contains(entry) } }
         let name = s.app.lowercased()
         guard let app = byEntry ?? (name.isEmpty ? nil : ordered.first { $0.name.lowercased() == name }) else { return .apps }
         let all = AppConnections.connections(of: app, in: grants)
-        let ended = all.filter(\.needsReconnect)
-        let agent = s.taf.isEmpty ? nil : tafs.first { $0.tafID == s.taf }?.kiffAgent
-        let placed = Set(app.connections.filter { !s.taf.isEmpty && $0.taf.id == s.taf }.map(\.grant))
-        let grant: AppConnections.Grant?
-        if let named = s.grant {
-            grant = all.first { $0.id == named }
-        } else {
-            grant = ended.first { placed.contains($0.id) || (agent != nil && $0.agent == agent) }
-                ?? (s.taf.isEmpty && ended.count == 1 ? ended.first : nil)
-        }
-        guard let grant else { return .app(app) }
+        // Only the signed-out connection tafs cloud names for this taf (`grant`): with none named, or one this Mac's read
+        // doesn't hold, the app's connections open with no Sign in again started, and the person picks the row, as on the
+        // iPhone and Android. Sign in again never starts a guessed connection, nor another taf's on the same app.
+        guard let named = s.grant, let grant = all.first(where: { $0.id == named }), grant.needsReconnect else { return .app(app) }
         if grant.rowFromPlanque {
             // planque's own row draws its actions on its page, each by its place in planque's list.
             let place = grant.knownActions.firstIndex { $0.id == AppConnections.Grant.Action.signInAgain }
