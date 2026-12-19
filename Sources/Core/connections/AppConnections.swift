@@ -75,8 +75,17 @@ enum AppConnections {
         /// carries the phone's signature over its sites, so it's never asked of the phone from here (3.1).
         var usesOwnChrome = false
         /// A grant on the owner's own Chrome (`request.browser.driver == "extension"`): its approve needs the Chrome's own
-        /// signed sites, so tafs cloud's built Cards are never offered over it (`SetupApproval.canSign`).
+        /// signed sites.
         var ownChrome = false
+        /// Whether the grant's browser lets tafs cloud's built Cards be offered over it (`SetupApproval.canSign`), as
+        /// Windows' `GrantBrowser.None or Hosted`. It's an allow-list: no `request.browser` (absent or null), or planque's
+        /// hosted browser, a browser object with no `driver` (absent or null: planque writes only `"extension"` there).
+        /// Anything else is never offered: the owner's own Chrome, any other driver (`"Extension"`, `"hosted"` too), a
+        /// browser this Mac can't read, or a `request` it can't read at all.
+        var browserOffersBuilt = true
+        /// Whether planque sent `setup_reads_ask` at all (present and not null), read or not: a grant with one is never
+        /// offered the built set, even where the ask itself didn't read.
+        var setupReadsAskSent = false
         /// `api_key` for a vendor reached with a key.
         let kind: String?
         /// The vendor's name as planque gives it, else its server.
@@ -204,6 +213,14 @@ enum AppConnections {
             let browser = try? request?.nestedContainer(keyedBy: BrowserKeys.self, forKey: .browser)
             usesOwnChrome = ((try? browser?.decodeIfPresent(String.self, forKey: .driver)) ?? nil) == "extension"
             ownChrome = ((try? browser?.decodeIfPresent(String.self, forKey: .driver)) ?? nil) == "extension"
+            browserOffersBuilt = {
+                // A request this Mac couldn't read (absent, or not an object) is never offered: its browser is unknown.
+                guard let request else { return false }
+                // A request with no browser at all (or one sent as null) is a grant with no browser.
+                guard request.contains(.browser), ((try? request.decodeNil(forKey: .browser)) ?? false) == false else { return true }
+                guard let browser else { return false }
+                return !browser.contains(.driver) || ((try? browser.decodeNil(forKey: .driver)) ?? false)
+            }()
             vendor = text(.vendorName) ?? server
             struct Lenient: Decodable {
                 let tool: Tool?
@@ -215,6 +232,7 @@ enum AppConnections {
             terms = ((try? c.decodeIfPresent([String].self, forKey: .terms)) ?? nil).flatMap { $0.isEmpty ? nil : $0 }
             digest = text(.digest)
             setupReadsAsk = (try? c.decodeIfPresent(SetupReadsAsk.self, forKey: .setupReadsAsk)) ?? nil
+            setupReadsAskSent = c.contains(.setupReadsAsk) && ((try? c.decodeNil(forKey: .setupReadsAsk)) ?? false) == false
             // Each picked file by its id and title; one without an id is left out, never the grant. A list of another
             // shape is none.
             struct File: Decodable {
