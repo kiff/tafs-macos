@@ -106,10 +106,12 @@ struct HeldCall: Decodable, Identifiable, Equatable {
             .split(separator: "\n", omittingEmptySubsequences: false).map { CallNames.visible(String($0)) }.joined(separator: "\n")
     }
 
-    /// Words that show nothing once drawn: blank, or only direction marks, controls, line separators and the invisible
-    /// U+200B, U+2060 and U+FEFF. They are no words (table B's B2 rows, B2g). One of those inside real words is drawn as sent.
+    /// Words that show nothing once drawn: blank, or only direction marks, controls, line separators and the characters
+    /// that draw nothing (`DoorCase.hidden`: U+00AD, U+180E, U+200B–U+200D, U+2060–U+2064, U+FEFF, U+206A–U+206F, tags,
+    /// the iPhone's `TafsCloud.Handling.hidden`). They are no words (table B's B2 rows, B2g). One of those inside real
+    /// words is drawn as sent (B1h).
     static func showsNothing(_ text: String) -> Bool {
-        oneLine(text).unicodeScalars.allSatisfy { [0x200B, 0x2060, 0xFEFF].contains($0.value) || $0.properties.isWhitespace }
+        oneLine(text).unicodeScalars.allSatisfy { DoorCase.hidden($0.value) || $0.properties.isWhitespace }
     }
 
     /// Whether KIFF's side lets it be approved once, before what this device can sign: KIFF says it can

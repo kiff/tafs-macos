@@ -591,7 +591,7 @@ let approvalsHeldTests: [Test] = [
         try expectEqual(HeldCall.asDrawn("Sends to:\r\nshop A\rshop B"), "Sends to:\nshop A\nshop B")
         // B2g: words made only of U+200B, U+2060 or U+FEFF (with spaces, marks or controls) are no words; inside real words
         // they're drawn as sent. B1g: U+2028 and U+2029 are a break on the card and a space on one line.
-        for none in ["\u{200B}", "\u{2060}\u{FEFF}", " \u{200B}\u{200E}\u{0007} "] { try expect(HeldCall.showsNothing(none), "no words: \(none.unicodeScalars.map { String($0.value, radix: 16) })") }
+        for none in ["\u{200B}", "\u{2060}\u{FEFF}", " \u{200B}\u{200E}\u{0007} ", "\u{00AD}", "\u{180E}\u{200D}", "\u{2064}\u{206A}\u{206F}", "\u{E0001}\u{E007F}"] { try expect(HeldCall.showsNothing(none), "no words: \(none.unicodeScalars.map { String($0.value, radix: 16) })") }
         try expect(!HeldCall.showsNothing("Over\u{200B}the limit"), "a zero-width space inside words")
         try expectEqual(HeldCall.oneLine("Over\u{200B}the limit"), "Over\u{200B}the limit")
         let invisible = try AccountClient.decoder.decode(HeldCall.self, from: Data(#"{"id":"e","subject":"a","action":"refund","created_at":"2026-11-14T18:00:00Z","reason_text":"\u200b\ufeff","breaches":[{"outcome":"limit_reached"}]}"#.utf8))
