@@ -118,10 +118,12 @@ enum SetupApproval {
     /// - only over a browser the allow-list takes (`browserOffersBuilt`: none, or the hosted one, with no driver), never
     ///   the owner's own Chrome, whose approve needs the Chrome's own signed sites, nor any other driver or one unread;
     /// - only where planque's digest matched what the grant covers (`digestMatches == true`, nil or false never);
-    /// - never where planque sent a `setup_reads_ask` at all (`setupReadsAskSent`), which the phone answers.
+    /// - never where planque sent a `setup_reads_ask` at all (`setupReadsAskSent`), which the phone answers;
+    /// - only for the grant the card drew: its digest at the tap is the one shown (`shownDigest`), as the other apps'.
     /// Else nil, and nothing is said: tafs cloud asks the `cards` step as before.
-    static func canSign(grant: AppConnections.Grant?, drawn: AccountClient.Draft?, shownDraft: String?) -> [String]? {
+    static func canSign(grant: AppConnections.Grant?, drawn: AccountClient.Draft?, shownDraft: String?, shownDigest: String?) -> [String]? {
         guard let grant, grant.browserOffersBuilt, grant.digestMatches == true, !grant.setupReadsAskSent, grant.reask == nil,
+              let shownDigest, !shownDigest.isEmpty, grant.digest == shownDigest,
               cardDrawn(drawn, shownDraft: shownDraft) else { return nil }
         return [builtCards]
     }

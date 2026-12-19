@@ -1096,7 +1096,8 @@ final class CoachModel: ObservableObject {
     /// `cards`: tafs cloud is asked with this Mac's planque read proof; an ask is signed only when it's the Card's, for
     /// the draft and version drawn, with exactly the message this Mac builds; then KIFF's draft confirm on the security
     /// key, and what came of it reported, signed by the device key. The connection's step is never signed here.
-    func approveCard(_ card: Thread.Card) async {
+    /// `shown`: the grant's digest as the card drew it; the built set is offered only while the grant at the tap has it.
+    func approveCard(_ card: Thread.Card, shown shownDigest: String?) async {
         guard case .loaded(let coach, _) = state, answering == nil, cardStepOffered(card),
               let draft = card.draft, let read = drafts[draft]?.draft, !read.wordsMissing, let shown = Optional(read.version),
               let approve = approveWithKey,
@@ -1113,7 +1114,7 @@ final class CoachModel: ObservableObject {
         let gen = accountGeneration
         // tafs cloud's built Cards (`built_cards`) are said only where this card drew its Card over a grant read here, never
         // on the owner's own Chrome, and only with the security key's assertion and KIFF's own API at hand.
-        let can = signWithKey != nil && kiff != nil ? SetupApproval.canSign(grant: grant(for: card), drawn: read, shownDraft: shown) : nil
+        let can = signWithKey != nil && kiff != nil ? SetupApproval.canSign(grant: grant(for: card), drawn: read, shownDraft: shown, shownDigest: shownDigest) : nil
         do {
             let decision = try await cloud.approval(taf: coach.id, component: card.id,
                                                     body: .init(grant: card.grant, draft: draft, shownDraft: shown, session: card.session, can: can),

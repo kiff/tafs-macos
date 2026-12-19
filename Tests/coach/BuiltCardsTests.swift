@@ -50,7 +50,7 @@ enum BuiltCardsFixture {
 
     /// A grant whose request carries `browserJSON` as written (`,"browser":…`, or nothing).
     static func grant(browserJSON: String, extra: String = "") -> String {
-        #"[{"id":"g1","status":"connected","vendor":"Stripe"\#(extra),"request":{"server":"mcp.stripe.example","agent":"refunds-acme","tools":[]\#(browserJSON)}}]"#
+        #"[{"id":"g1","status":"connected","vendor":"Stripe","digest":"sha256:g1"\#(extra),"request":{"server":"mcp.stripe.example","agent":"refunds-acme","tools":[]\#(browserJSON)}}]"#
     }
 }
 
@@ -77,50 +77,54 @@ let coachBuiltCardsTests: [Test] = [
         let hosted = try read(BuiltCardsFixture.grant(browserJSON: #","browser":{"sites":["shop.example"]}"#))
         try expect(chrome[0].ownChrome && !grants[0].ownChrome && !hosted[0].ownChrome, "the owner's own Chrome, by its driver")
         let drawn = try draft(BuiltCardsFixture.drawnDraft)
-        try expectEqual(SetupApproval.canSign(grant: grants[0], drawn: drawn, shownDraft: "v3"), ["built_cards"])
-        try expectEqual(SetupApproval.canSign(grant: hosted[0], drawn: drawn, shownDraft: "v3"), ["built_cards"])
-        try expect(SetupApproval.canSign(grant: chrome[0], drawn: drawn, shownDraft: "v3") == nil, "never on the owner's own Chrome")
+        try expectEqual(SetupApproval.canSign(grant: grants[0], drawn: drawn, shownDraft: "v3", shownDigest: "sha256:g1"), ["built_cards"])
+        try expectEqual(SetupApproval.canSign(grant: hosted[0], drawn: drawn, shownDraft: "v3", shownDigest: "sha256:g1"), ["built_cards"])
+        try expect(SetupApproval.canSign(grant: chrome[0], drawn: drawn, shownDraft: "v3", shownDigest: "sha256:g1") == nil, "never on the owner's own Chrome")
         // An allow-list, as Windows' GrantBrowser.None or Hosted: planque's hosted browser has no driver (it writes only
         // "extension" there), and a null browser or driver is none; any other driver, "hosted" too, isn't offered.
         for ok in [#","browser":null"#, #","browser":{}"#, #","browser":{"driver":null}"#] {
-            try expectEqual(SetupApproval.canSign(grant: try read(BuiltCardsFixture.grant(browserJSON: ok))[0], drawn: drawn, shownDraft: "v3"), ["built_cards"])
+            try expectEqual(SetupApproval.canSign(grant: try read(BuiltCardsFixture.grant(browserJSON: ok))[0], drawn: drawn, shownDraft: "v3", shownDigest: "sha256:g1"), ["built_cards"])
         }
         for refused in [#","browser":{"driver":"hosted"}"#, #","browser":{"driver":"Extension"}"#, #","browser":{"driver":"remote"}"#, #","browser":{"driver":""}"#,
                         #","browser":{"driver":7}"#, #","browser":"extension""#, #","browser":["hosted"]"#] {
             let g = try read(BuiltCardsFixture.grant(browserJSON: refused))[0]
-            try expect(!g.browserOffersBuilt && SetupApproval.canSign(grant: g, drawn: drawn, shownDraft: "v3") == nil, "not offered: \(refused)")
+            try expect(!g.browserOffersBuilt && SetupApproval.canSign(grant: g, drawn: drawn, shownDraft: "v3", shownDigest: "sha256:g1") == nil, "not offered: \(refused)")
         }
         // Only where planque's digest matched: unchecked (nil) or failed (false) is never offered.
         var unchecked = grants[0]; unchecked.digestMatches = nil
         var failed = grants[0]; failed.digestMatches = false
-        try expect(SetupApproval.canSign(grant: unchecked, drawn: drawn, shownDraft: "v3") == nil, "a digest not checked")
-        try expect(SetupApproval.canSign(grant: failed, drawn: drawn, shownDraft: "v3") == nil, "a digest that didn't match")
+        try expect(SetupApproval.canSign(grant: unchecked, drawn: drawn, shownDraft: "v3", shownDigest: "sha256:g1") == nil, "a digest not checked")
+        try expect(SetupApproval.canSign(grant: failed, drawn: drawn, shownDraft: "v3", shownDigest: "sha256:g1") == nil, "a digest that didn't match")
+        // Only for the grant the card drew: its digest at the tap is the one shown, never another or none.
+        try expect(SetupApproval.canSign(grant: grants[0], drawn: drawn, shownDraft: "v3", shownDigest: "sha256:other") == nil, "another digest than shown")
+        try expect(SetupApproval.canSign(grant: grants[0], drawn: drawn, shownDraft: "v3", shownDigest: nil) == nil, "no digest shown")
+        try expect(SetupApproval.canSign(grant: grants[0], drawn: drawn, shownDraft: "v3", shownDigest: "") == nil, "an empty digest shown")
         // Never on a re-ask, which the phone answers.
         let reasked = try read(BuiltCardsFixture.grant(browserJSON: "", extra: #","setup_reads_ask":{"tools":["list"],"digest":"sha256:ab"}"#))[0]
         try expect(reasked.reask != nil, "the fixture is a re-ask")
-        try expect(SetupApproval.canSign(grant: reasked, drawn: drawn, shownDraft: "v3") == nil, "never on a re-ask")
+        try expect(SetupApproval.canSign(grant: reasked, drawn: drawn, shownDraft: "v3", shownDigest: "sha256:g1") == nil, "never on a re-ask")
         // Any setup_reads_ask planque sent, even one that doesn't read (so no re-ask is drawn), is never offered.
         for sent in [#","setup_reads_ask":"tools""#, #","setup_reads_ask":{"tools":["list"]}"#, #","setup_reads_ask":{}"#] {
             let g = try read(BuiltCardsFixture.grant(browserJSON: "", extra: sent))[0]
-            try expect(g.setupReadsAskSent && SetupApproval.canSign(grant: g, drawn: drawn, shownDraft: "v3") == nil, "not offered: \(sent)")
+            try expect(g.setupReadsAskSent && SetupApproval.canSign(grant: g, drawn: drawn, shownDraft: "v3", shownDigest: "sha256:g1") == nil, "not offered: \(sent)")
         }
         // A request that isn't an object: its browser is unknown, so nothing built is offered, whatever the digest says.
         for request in [#""x""#, "[]", "null"] {
             let json = #"[{"id":"g1","status":"connected","vendor":"Stripe","request":"# + request + "}]"
             let g = try read(json)[0]
-            try expect(!g.browserOffersBuilt && SetupApproval.canSign(grant: g, drawn: drawn, shownDraft: "v3") == nil, "not offered: request \(request)")
+            try expect(!g.browserOffersBuilt && SetupApproval.canSign(grant: g, drawn: drawn, shownDraft: "v3", shownDigest: "sha256:g1") == nil, "not offered: request \(request)")
         }
         let none = try read(BuiltCardsFixture.grant(browserJSON: "", extra: #","setup_reads_ask":null"#))[0]
-        try expectEqual(SetupApproval.canSign(grant: none, drawn: drawn, shownDraft: "v3"), ["built_cards"])
-        try expect(SetupApproval.canSign(grant: nil, drawn: drawn, shownDraft: "v3") == nil, "a taf with no app, or a grant not read")
-        try expect(SetupApproval.canSign(grant: grants[0], drawn: drawn, shownDraft: "v2") == nil, "another version than drawn")
-        try expect(SetupApproval.canSign(grant: grants[0], drawn: nil, shownDraft: "v3") == nil, "no draft read")
+        try expectEqual(SetupApproval.canSign(grant: none, drawn: drawn, shownDraft: "v3", shownDigest: "sha256:g1"), ["built_cards"])
+        try expect(SetupApproval.canSign(grant: nil, drawn: drawn, shownDraft: "v3", shownDigest: "sha256:g1") == nil, "a taf with no app, or a grant not read")
+        try expect(SetupApproval.canSign(grant: grants[0], drawn: drawn, shownDraft: "v2", shownDigest: "sha256:g1") == nil, "another version than drawn")
+        try expect(SetupApproval.canSign(grant: grants[0], drawn: nil, shownDraft: "v3", shownDigest: "sha256:g1") == nil, "no draft read")
         let setup = try draft(#"{"id":"d","agent_id":"setup","status":"draft","version":"v3","no_tools":true,"cards":[{"lines":["Read"]}]}"#)
-        try expect(SetupApproval.canSign(grant: grants[0], drawn: setup, shownDraft: "v3") == nil, "a draft that holds no tools")
+        try expect(SetupApproval.canSign(grant: grants[0], drawn: setup, shownDraft: "v3", shownDigest: "sha256:g1") == nil, "a draft that holds no tools")
         let blank = try draft(#"{"id":"d","agent_id":"a","status":"draft","version":"v3","cards":[{"lines":[" "]}]}"#)
-        try expect(SetupApproval.canSign(grant: grants[0], drawn: blank, shownDraft: "v3") == nil, "nothing drawn")
+        try expect(SetupApproval.canSign(grant: grants[0], drawn: blank, shownDraft: "v3", shownDigest: "sha256:g1") == nil, "nothing drawn")
         let unworded = try draft(#"{"id":"d","agent_id":"a","status":"draft","version":"v3","cards":[{"lines":["x"],"grants":[{"action":"pay"}]},{"grants":[{"action":"pay"}]}]}"#)
-        try expect(SetupApproval.canSign(grant: grants[0], drawn: unworded, shownDraft: "v3") == nil, "a Card KIFF didn't word")
+        try expect(SetupApproval.canSign(grant: grants[0], drawn: unworded, shownDraft: "v3", shownDigest: "sha256:g1") == nil, "a Card KIFF didn't word")
         try expect(SetupApproval.stepWasOffered("built_cards", can: ["built_cards"]), "said, signed")
         try expect(!SetupApproval.stepWasOffered("built_cards", can: nil), "not said")
         try expect(!SetupApproval.stepWasOffered("built_cards", can: ["signs"]), "said otherwise")

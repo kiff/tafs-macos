@@ -770,7 +770,8 @@ tafs cloud may build the Cards from what the owner agreed and ask for them as on
    - **only where planque's digest matched** what the grant covers (`digestMatches == true`);
    - **never where planque sent a `setup_reads_ask`** at all, read or not (`setupReadsAskSent`): the phone answers it.
 
-   The Mac signs no grant here and sends no shown digest: the grant is drawn as read, digest-checked, at the tap.
+   - **only for the grant the card drew:** Approve passes the digest of the grant it drew (`approveCard(_:shown:)`), and the
+     grant at the tap must carry that same digest, as on the other apps. None shown, or another, is never offered.
 
    tafs cloud never asks a step a device didn't say it can sign, and
    an ask for one this tap didn't say is never signed (`stepWasOffered`).

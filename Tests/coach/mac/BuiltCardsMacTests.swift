@@ -29,7 +29,9 @@ private struct Made {
 @MainActor
 private func make(driver: String? = nil, held: Bool = true, decision: String = BuiltCardsFixture.decision(), kiff answers: [(Int, String)],
                   sign: ((KeyAct) throws -> String)? = nil) async throws -> Made {
+    // As read here: planque's digest checked, and it matched (`GrantDigest.check`).
     let all = try AccountClient.decoder.decode([AppConnections.Grant].self, from: Data(BuiltCardsFixture.grant(driver: driver).utf8))
+        .map { g in var g = g; g.digestMatches = true; return g }
     // Not held: the card's grant isn't in this Mac's list.
     let grants = held ? all : []
     let drawn = try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(BuiltCardsFixture.drawnDraft.utf8))
@@ -65,7 +67,7 @@ private func json(_ data: Data) throws -> [String: Any] {
 /// Approve, with the preview's sheet answered `answer` once it shows. Throws if it never shows.
 @MainActor
 private func approve(_ m: Made, answer: Bool?) async throws {
-    let running = Task { await m.model.approveCard(m.card) }
+    let running = Task { await m.model.approveCard(m.card, shown: "sha256:g1") }
     if let answer {
         var tries = 0
         while m.model.builtCards == nil, tries < 2000 { await Task.yield(); tries += 1 }
@@ -79,7 +81,7 @@ let coachBuiltCardsMacTests: [Test] = [
     Test("Approve says it can sign built_cards; KIFF's preview is on its own sheet before any prompt; one prompt over the exact bytes; KIFF's draft reported", awaiting: { @MainActor in
         let m = try await make(kiff: [(200, BuiltCardsFixture.kiffPreview()), (201, #"{"id":"dr_new","status":"confirmed"}"#)])
         try expect(m.model.cardStepOffered(m.card), "the Card step is offered")
-        let running = Task { await m.model.approveCard(m.card) }
+        let running = Task { await m.model.approveCard(m.card, shown: "sha256:g1") }
         var tries = 0
         while m.model.builtCards == nil, tries < 2000 { await Task.yield(); tries += 1 }
         // The sheet: KIFF's own title and lines, from this Mac's own preview; nothing asked of the key, nothing sent to KIFF but it.
@@ -186,7 +188,7 @@ let coachBuiltCardsMacTests: [Test] = [
     }),
     Test("a sign-out while KIFF's sheet is open answers it Cancel: nothing is signed or sent", awaiting: { @MainActor in
         let m = try await make(kiff: [(200, BuiltCardsFixture.kiffPreview())])
-        let running = Task { await m.model.approveCard(m.card) }
+        let running = Task { await m.model.approveCard(m.card, shown: "sha256:g1") }
         var tries = 0
         while m.model.builtCards == nil, tries < 2000 { await Task.yield(); tries += 1 }
         try expect(m.model.builtCards != nil, "the sheet")
