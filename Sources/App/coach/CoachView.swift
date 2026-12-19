@@ -989,15 +989,23 @@ final class CoachModel: ObservableObject {
     /// Answers a card with one of its options. A card that no longer waits is read again as
     /// it is; any other refusal stays on the card with why.
     func answer(_ card: Thread.Card, with option: Thread.Card.Option) async {
-        guard case .loaded(let coach, _) = state, answering == nil, card.waitsForPerson else { return }
+        guard case .loaded(let coach, let page) = state, answering == nil, card.waitsForPerson else { return }
         answering = card.key
         defer { answering = nil }
+        // An Agree over KIFF's rows names them and carries a fresh signed planque read, so tafs cloud rebuilds them. It's
+        // judged on the page it's sent from: a chat read again since the tap that no longer offers Agree sends nothing.
+        let agree = option.value == "agree"
+        if agree && !page.mayAgree(card) { return }
+        let rowsDigest = agree ? page.agreedRowsDigest(card) : nil
+        // The planque read goes only with a rows digest, as on the iPhone and Android.
+        let proof = rowsDigest != nil ? await proof?() : nil
         do {
-            try await cloud.answer(card, with: option, in: coach.id)
+            try await cloud.answer(card, with: option, in: coach.id, rowsDigest: rowsDigest, proof: proof)
             notAnswered[card.key] = nil
             await follow(coach)
         } catch let refusal as CloudRefusal where refusal.status == 409 {
-            notAnswered[card.key] = nil
+            // KIFF's rows changed, or there are none to agree to: tafs cloud's words say so, over the card read again.
+            notAnswered[card.key] = refusal.code == "rows_changed" || refusal.code == "rows_none" ? Thread.Card.served(refusal.words) : nil
             await reload(coach)
         } catch {
             notAnswered[card.key] = Self.why(error)
@@ -3117,6 +3125,22 @@ struct CoachView: View {
         return VStack(alignment: .leading, spacing: 4) {
             if let title = card.title { Text(verbatim: title).font(.system(size: 14, weight: .semibold)).foregroundColor(titleColor) }
             if let text = card.text { Text(verbatim: text).font(.system(size: 14)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true) }
+            // A rules notice: KIFF's own rows for each Card its rules make, the rows an Agree under it stands on.
+            if let groups = card.noticeRows {
+                if let cardTitle = Thread.Card.served(card.cardTitle) {
+                    Text(verbatim: cardTitle).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.ink).padding(.top, 6)
+                }
+                ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let title = group.title {
+                            Text(verbatim: title).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.ink)
+                        }
+                        ForEach(Array(group.lines.enumerated()), id: \.offset) { _, line in
+                            Text(verbatim: line).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)

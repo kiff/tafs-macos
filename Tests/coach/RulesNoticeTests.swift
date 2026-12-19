@@ -19,7 +19,7 @@ private func drawn(_ items: String) throws -> [String] {
     return p.drawnOptions(try must(cards(p).last, "the confirm")).map(\.value)
 }
 private let notice = #"{"type":"card","card":{"key":"s1:rules-1","session":"s1","component":{"id":"rules-1","type":"notice","title":"Its rules","text":"Buys: asks you each time\nAt most 3 purchases a day (in its instructions)","lines":[{"text":"Buys: asks you each time","kept":"card"}],"rules":[{"tool":"browse_pay","over":"ask"}]}}}"#
-private let confirm = #"{"type":"card","card":{"key":"s1:agree-1","session":"s1","component":{"id":"agree-1","type":"confirm","title":"Do you agree to these rules?","agrees":"rules-1","options":[{"label":"Agree","value":"agree"},{"label":"Change something","value":"change"}],"waits":"owner"}}}"#
+private let confirm = #"{"type":"card","card":{"key":"s1:agree-1","session":"s1","component":{"id":"agree-1","type":"confirm","title":"Do you agree to these rules?","agreeable":true,"agrees":"rules-1","options":[{"label":"Agree","value":"agree"},{"label":"Change something","value":"change"}],"waits":"owner"}}}"#
 private let emptyAgain = #"{"type":"card","card":{"key":"s1:rules-1b","session":"s1","component":{"id":"rules-1","type":"notice","title":"Its rules"}}}"#
 
 let rulesNoticeTests: [Test] = [
@@ -28,6 +28,48 @@ let rulesNoticeTests: [Test] = [
         try expect(unseen != confirm, "the fixture has the label")
         let card = try must(cards(try page(unseen)).first { $0.id == "agree-1" }, "the confirm")
         try expectEqual(card.options.map(\.value), ["agree"])
+    },
+    Test("KIFF's rows go under each rule's heading, in the rules' order, then the Cards under no rule; every line drawn without direction marks") {
+        let served = #"{"type":"card","card":{"key":"s1:rules-1","session":"s1","component":{"id":"rules-1","type":"notice","title":"Its rules","text":"Its rules are below.","rules":[{"tool":"create_refund","title":"Refunds\u202e"},{"tool":"door_send","title":"Mail"},{"tool":"unused","title":"Nothing"}],"cards":[{"id":"c2","rule":1,"lines":["Sends mail: asks you each time"]},{"id":"c1","rule":0,"lines":["Refunds: up to \u2066€5\u2069 each"]},{"id":"c3","lines":["Looks up payments: asks you each time"]},{"id":"c4","rule":7,"lines":["Fills a page: asks you each time"]}],"rows_digest":"d1"}}}"#
+        let notice = try must(cards(try page(served)).first, "the notice")
+        try expectEqual(notice.noticeRows, [
+            Thread.Card.RuleRows(title: "Refunds", lines: ["Refunds: up to €5 each"]),
+            Thread.Card.RuleRows(title: "Mail", lines: ["Sends mail: asks you each time"]),
+            Thread.Card.RuleRows(title: nil, lines: ["Looks up payments: asks you each time", "Fills a page: asks you each time"]),
+        ])
+        // Characters that draw nothing go too (U+200B, U+2060, U+FEFF), and a line made only of them is dropped.
+        let hidden = #"{"type":"card","card":{"key":"s1:rules-1","session":"s1","component":{"id":"rules-1","type":"notice","title":"Its rules","text":"Its rules are below.","rules":[{"tool":"create_refund","title":"Re\u200bfunds"}],"cards":[{"id":"c1","rule":0,"lines":["Refunds:\u2060 up to\ufeff €5 each","\u200b\u2060"]}],"rows_digest":"d1"}}}"#
+        try expectEqual(try must(cards(try page(hidden)).first, "the notice").noticeRows, [Thread.Card.RuleRows(title: "Refunds", lines: ["Refunds: up to €5 each"])])
+        // Rows with no rules list aren't a rules notice's: none drawn, and no Agree under it.
+        let ruleless = hidden.replacingOccurrences(of: #""rules":[{"tool":"create_refund","title":"Re\u200bfunds"}],"#, with: "")
+        try expect(!ruleless.contains(#""rules""#), "the rules list is gone")
+        try expectEqual(try must(cards(try page(ruleless)).first, "the notice").noticeRows, nil)
+        try expectEqual(try drawn(ruleless + "," + confirm), ["change"])
+        // No digest: Coach's own words never sit where KIFF's rows go. A lines_error of any kind (empty, or not text)
+        // holds them back too.
+        let undigested = hidden.replacingOccurrences(of: #","rows_digest":"d1""#, with: "")
+        try expect(!undigested.contains("rows_digest"), "the digest is gone")
+        try expectEqual(try must(cards(try page(undigested)).first, "the notice").noticeRows, nil)
+        for error in [#""""#, #"" ""#, "true", "{}"] {
+            let held = hidden.replacingOccurrences(of: #""rows_digest":"d1""#, with: #""rows_digest":"d1","lines_error":"# + error)
+            try expectEqual(try must(cards(try page(held)).first, "the notice").noticeRows, nil)
+        }
+        let nullError = hidden.replacingOccurrences(of: #""rows_digest":"d1""#, with: #""rows_digest":"d1","lines_error":null"#)
+        try expect(try must(cards(try page(nullError)).first, "the notice").noticeRows != nil, "a null lines_error is none")
+    },
+    Test("tafs cloud's agreeable is a lock of its own: a no, or a value that isn't a Boolean, or none at all offers no Agree") {
+        let served = #"{"type":"card","card":{"key":"s1:rules-1","session":"s1","component":{"id":"rules-1","type":"notice","title":"Its rules","text":"Its rules are below.","rules":[{"tool":"browse_pay","title":"Buys"}],"cards":[{"id":"c1","rule":0,"lines":["Buys: asks you each time"]}],"rows_digest":"d1"}}}"#
+        let bare = confirm.replacingOccurrences(of: #""agreeable":true,"#, with: "")
+        func withVerdict(_ verdict: String) -> String { bare.replacingOccurrences(of: #""agrees":"rules-1","#, with: #""agrees":"rules-1","# + verdict) }
+        try expect(bare.contains(#""agrees":"rules-1","#) && !bare.contains("agreeable"), "the fixture names its notice, with no verdict")
+        try expectEqual(try drawn(served + "," + withVerdict(#""agreeable":true,"#)), ["agree", "change"])
+        try expectEqual(try drawn(served + "," + withVerdict(#""agreeable":false,"#)), ["change"])
+        try expectEqual(try drawn(served + "," + withVerdict(#""agreeable":"yes","#)), ["change"])
+        try expectEqual(try drawn(served + "," + bare), ["change"])
+        try expectEqual(try drawn(served + "," + withVerdict(#""agreeable":null,"#)), ["change"])
+        // tafs cloud's yes never stands over rows this Mac couldn't draw.
+        let unworded = served.replacingOccurrences(of: #","rows_digest":"d1""#, with: #","lines_error":"preview""#)
+        try expectEqual(try drawn(unworded + "," + withVerdict(#""agreeable":true,"#)), ["change"])
     },
     Test("Agree stands only when the notice has a row for each of its rules, as tafs cloud checks at Agree") {
         func with(text: String, rules: String?) -> String {
@@ -46,6 +88,8 @@ let rulesNoticeTests: [Test] = [
         try expectEqual(try drawn(with(text: #""Buys: asks you each time\r\nSends mail: asks you each time""#, rules: two) + "," + confirm), ["agree", "change"])
         // Blank rows don't count as rules.
         try expectEqual(try drawn(with(text: #""Buys: asks you each time\n \n\n""#, rules: two) + "," + confirm), ["change"])
+        // A row that draws nothing isn't a rule either.
+        try expectEqual(try drawn(with(text: #""Buys: asks you each time\n\u200b""#, rules: two) + "," + confirm), ["change"])
         // A taf with no tools (`rules: []`): one row that reads is enough; none isn't.
         try expectEqual(try drawn(with(text: #""It uses no tools.""#, rules: "[]") + "," + confirm), ["agree", "change"])
         try expectEqual(try drawn(with(text: #"" \n""#, rules: "[]") + "," + confirm), ["change"])
@@ -69,7 +113,7 @@ let rulesNoticeTests: [Test] = [
         // (iv) the proper pair.
         try expectEqual(try drawn(notice + "," + confirm), ["agree", "change"])
         // (i) an Agree with no agrees, even under a notice with words.
-        try expectEqual(try drawn(notice + "," + confirm.replacingOccurrences(of: #""agrees":"rules-1","#, with: "")), ["change"])
+        try expectEqual(try drawn(notice + "," + confirm.replacingOccurrences(of: #""agreeable":true,"agrees":"rules-1","#, with: "")), ["change"])
         // (ii) agrees naming a notice that isn't there, or is below the card, or isn't a notice.
         try expectEqual(try drawn(confirm), ["change"])
         let below = try page(confirm + "," + notice)
@@ -92,6 +136,28 @@ let rulesNoticeTests: [Test] = [
         // A card with no Agree is drawn as it is.
         try expectEqual(try drawn(confirm.replacingOccurrences(of: #"{"label":"Agree","value":"agree"},"#, with: "")), ["change"])
     },
+    Test("under KIFF's rows, Agree stands only on every Card worded and named, and the Agree names those rows") {
+        func served(_ rest: String) -> String {
+            #"{"type":"card","card":{"key":"s1:rules-1","session":"s1","component":{"id":"rules-1","type":"notice","title":"Its rules","text":"Its rules are below.","rules":[{"tool":"browse_pay"},{"tool":"door_send"}]"# + rest + "}}}"
+        }
+        let worded = #","cards":[{"id":"c1","lines":["Buys: asks you each time"]},{"id":"c2","lines":["Sends mail: asks you each time"]}],"rows_digest":"d1""#
+        func digest(_ items: String) throws -> String? {
+            let p = try page(items)
+            return p.agreedRowsDigest(try must(cards(p).last, "the confirm"))
+        }
+        try expectEqual(try drawn(served(worded) + "," + confirm), ["agree", "change"])
+        try expectEqual(try digest(served(worded) + "," + confirm), "d1")
+        // No digest, a Card left blank, or KIFF couldn't word them: no Agree, and nothing to name.
+        let undigested = worded.replacingOccurrences(of: #","rows_digest":"d1""#, with: "")
+        try expectEqual(try drawn(served(undigested) + "," + confirm), ["change"])
+        let blank = worded.replacingOccurrences(of: #""lines":["Sends mail: asks you each time"]"#, with: #""lines":[" "]"#)
+        try expectEqual(try drawn(served(blank) + "," + confirm), ["change"])
+        try expectEqual(try digest(served(blank) + "," + confirm), nil)
+        try expectEqual(try drawn(served(worded + #","lines_error":"kiff_unavailable""#) + "," + confirm), ["change"])
+        // A notice served as before keeps today's check, and its Agree names no rows.
+        try expectEqual(try drawn(notice + "," + confirm), ["agree", "change"])
+        try expectEqual(try digest(notice + "," + confirm), nil)
+    },
     Test("the rules-didn't-come-through line is said only where an offered Agree is held back") {
         func holds(_ items: String) throws -> Bool {
             let p = try page(items)
@@ -100,7 +166,7 @@ let rulesNoticeTests: [Test] = [
         // Held back: no notice, a notice without its words, or an Agree with no agrees.
         try expect(try holds(confirm))
         try expect(try holds(emptyAgain + "," + confirm))
-        try expect(try holds(notice + "," + confirm.replacingOccurrences(of: #""agrees":"rules-1","#, with: "")))
+        try expect(try holds(notice + "," + confirm.replacingOccurrences(of: #""agreeable":true,"agrees":"rules-1","#, with: "")))
         // Under its notice with words: the Agree works, so nothing is said.
         try expect(!(try holds(notice + "," + confirm)))
         // A confirm that offers no Agree: nothing is held back, so nothing is said.

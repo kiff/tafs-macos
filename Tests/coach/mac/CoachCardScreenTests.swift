@@ -27,7 +27,7 @@ let coachCardMacTests: [Test] = [
     Test("answering a choice sends it once, and the thread then shows what was answered", awaiting: { @MainActor in
         let (model, transport) = await make([(200, "{}"), (200, answeredThread)])
         let card = cards(model)[0]
-        await model.answer(card, with: card.options[0])
+        await model.answer(card, with: card.options[1])
         try expectEqual(posts(transport).map(\.path), ["/v1/tafs/taf-coach/components/plan-1/answer"])
         try expectEqual(cards(model)[0].answered, "Agree")
         try expectEqual(model.answering, nil)
@@ -43,9 +43,18 @@ let coachCardMacTests: [Test] = [
     Test("an answer tafs cloud refuses stays on the card with its reason, and the card still waits", awaiting: { @MainActor in
         let (model, _) = await make([(400, #"{"error":"bad_answer","words":"That isn't one of this card's answers."}"#)])
         let card = cards(model)[0]
-        await model.answer(card, with: card.options[0])
+        await model.answer(card, with: card.options[1])
         try expectEqual(model.notAnswered[card.key], "That isn't one of this card's answers.")
         try expectEqual(cards(model)[0].waitsForPerson, true)
+    }),
+    Test("an Agree the screen doesn't offer (no agreeable from tafs cloud) sends nothing and shows no error", awaiting: { @MainActor in
+        let (model, transport) = await make([(200, "{}")])
+        let card = cards(model)[0]
+        try expectEqual(card.options[0].value, "agree")
+        await model.answer(card, with: card.options[0])
+        try expectEqual(posts(transport).count, 0)
+        try expectEqual(model.notAnswered[card.key], nil)
+        try expectEqual(model.answering, nil)
     }),
     Test("an approval, a sign-in and a card already answered are never answered from here", awaiting: { @MainActor in
         let (model, transport) = await make([(200, "{}"), (200, "{}"), (200, "{}")])
