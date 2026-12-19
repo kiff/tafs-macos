@@ -56,11 +56,23 @@ struct CallOutputs: Equatable {
     /// The button's icon: the output in use's, else a speaker's.
     var symbol: String { inUse?.symbol ?? "speaker.wave.2.fill" }
 
-    /// The output a call goes on when the one it was put on is gone (unplugged, switched off): the system's default,
-    /// nil while the one picked is still there or nothing was picked. A read that lists nothing is a read that failed,
-    /// never every output gone: the call stays where it is, so a headset call never moves to the speakers on a bad read.
-    static func fallback(picked: UInt32?, listed: [UInt32], systemDefault: UInt32?) -> UInt32? {
-        guard let picked, !listed.isEmpty, !listed.contains(picked) else { return nil }
+    /// Whether the output the call was put on reads as gone from one raw read of the system's devices: every device id,
+    /// with no per-device filter, so a device whose own properties fail to read still counts as there. A read that failed
+    /// (nil) or lists nothing is no evidence, never every output gone.
+    static func gone(picked: UInt32?, present: [UInt32]?) -> Bool {
+        guard let picked, let present, !present.isEmpty else { return false }
+        return !present.contains(picked)
+    }
+
+    /// The output a call goes on when the one it was put on is gone (unplugged, switched off): the system's default, only
+    /// when two raw reads, the second a moment after the first, both say so. A blip (a Bluetooth headset changing profile,
+    /// a device back within the wait) or a failed read leaves the call where it is, so a headset call never moves to the
+    /// speakers on a bad read.
+    static func fallback(picked: UInt32?, first: [UInt32]?, confirmed: [UInt32]?, systemDefault: UInt32?) -> UInt32? {
+        guard gone(picked: picked, present: first), gone(picked: picked, present: confirmed) else { return nil }
         return systemDefault
     }
+
+    /// How long a picked output must stay gone before the call moves off it.
+    static let goneFor: UInt64 = 1_500_000_000
 }

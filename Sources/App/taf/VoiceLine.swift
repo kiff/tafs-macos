@@ -177,7 +177,18 @@ final class MacVoiceAudio: VoiceAudio {
         if !taken, let was { _ = MacOutputs.use(was, on: unit) }
         engine.prepare()
         do { try engine.start() } catch {
-            stop()
+            // The new device took the unit but won't start: back to the one the call was on, so the call goes on there.
+            // Only if that won't start either does the audio stop.
+            guard taken, let was, MacOutputs.use(was, on: unit) else {
+                stop()
+                return false
+            }
+            engine.prepare()
+            do { try engine.start() } catch {
+                stop()
+                return false
+            }
+            player.play()
             return false
         }
         player.play()
@@ -192,15 +203,29 @@ final class MacVoiceAudio: VoiceAudio {
         }
     }
 
-    /// The outputs changed: a picked one that's gone gives way to the system's default, and Audio reads them again.
+    /// A check that a picked output is really gone, waiting `CallOutputs.goneFor` before a second read.
+    private var confirming: Task<Void, Never>?
+
+    /// The outputs changed: Audio reads them again. A picked one that reads as gone (a raw read, no per-device filter)
+    /// is read again a moment later, and only if it's still gone does the call go to the system's default.
     private func outputsMoved() {
         guard running else { return }
-        if let back = CallOutputs.fallback(picked: picked, listed: MacOutputs.list().map(\.id), systemDefault: MacOutputs.systemDefault()) {
-            picked = nil
-            _ = useOutput(back)
-            picked = nil
-        }
         outputsChanged?()
+        let first = MacOutputs.present()
+        guard CallOutputs.gone(picked: picked, present: first) else { return }
+        confirming?.cancel()
+        let me = WeakBox(self)
+        confirming = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: CallOutputs.goneFor)
+            guard !Task.isCancelled, let audio = me.object, audio.running else { return }
+            if let back = CallOutputs.fallback(picked: audio.picked, first: first, confirmed: MacOutputs.present(),
+                                               systemDefault: MacOutputs.systemDefault()) {
+                audio.picked = nil
+                _ = audio.useOutput(back)
+                audio.picked = nil
+            }
+            audio.outputsChanged?()
+        }
     }
 
     func startMic(_ onPCM: @escaping @Sendable (Data) -> Void) -> Bool {
@@ -289,6 +314,8 @@ final class MacVoiceAudio: VoiceAudio {
         watch = nil
         if let watching { MacOutputs.stopWatching(watching) }
         watching = nil
+        confirming?.cancel()
+        confirming = nil
         picked = nil
         if running { engine.inputNode.removeTap(onBus: 0) }
         running = false

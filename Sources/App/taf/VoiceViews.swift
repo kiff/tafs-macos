@@ -288,8 +288,9 @@ struct VoiceCallScreen: View {
     /// The status under the mascot; muted from the bar, it says so, with Unmute under it.
     @ViewBuilder private func statusLine(_ state: VoiceCallState) -> some View {
         let muted = voice.muted && !state.over
-        // Muted, the line says so; the Mute button beside End call is Unmute until then.
-        Text(verbatim: muted ? words.line("voice.call.muted") : state.stateWords(words))
+        // Muted, the line says the taf can't hear you, as the iPhone's, until the call is over; the Mute button beside End
+        // call is Unmute until then. The call bar keeps its own "Muted".
+        Text(verbatim: muted ? words.line("voice.call.muted_cant_hear") : state.stateWords(words))
             .font(.system(size: 15, weight: .semibold)).foregroundColor(Self.status)
             .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
     }

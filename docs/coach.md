@@ -822,15 +822,17 @@ a drive's card never a question (`ApprovalTests`); a drive's card and its end, r
   `{"type":"mute","on":true|false}`, never before the hello (a mute made while connecting is sent right after it), and
   sends silence of the same length while muted, so the line keeps its pace. In the window, Mute sits beside End call
   and Audio (the owner's design, as the iPhone's): muted, its name under it is "Muted", a screen reader hears Unmute,
-  and the status says "Muted". One state with the bar's. `VoiceSessionTests` and `VoiceCallsMacTests` hold it;
+  and the status says the taf can't hear you (`voice.call.muted_cant_hear`) until the call is over; the bar keeps its
+  own "Muted". One state with the bar's. `VoiceSessionTests` and `VoiceCallsMacTests` hold it;
   `BatchScreenTests` writes `batch15-chat-small` and `batch15-chat-muted`, light and dark.
 - **Audio** (`voice.call.audio`, `voice.call.only_output`): the window's third button, named and drawn as the output the
   call plays on (its system name, direction characters dropped; "Audio" when it has none). With more than one output a
   click lists them, the one in use ticked, and a pick plays the call there (`MacVoiceAudio.useOutput`: only the call's
   own output unit moves, never the system's setting; a device that doesn't take it leaves the call where it was). With
-  one, a click says it's the only one for now, under the buttons for 4 s, read out. A picked output that goes away
-  gives way to the system's default; a read that lists nothing is a failed read and moves nothing (`CallOutputs`,
-  `CallOutputsTests`).
+  one, a click says it's the only one for now, under the buttons for 4 s, read out. A picked output gives way to the
+  system's default only when two raw reads of the system's devices, 1.5 s apart, both lack it: a read with no
+  per-device filter, so a headset whose own properties fail to read still counts as there, and a failed read is no
+  evidence. A headset call never moves to the speakers on a blip or a bad read (`CallOutputs`, `CallOutputsTests`).
 - **End** (End call, or leaving the call): the app tells the relay `{"type":"hangup"}`, and tafs cloud too, with
   `POST /v1/me/voice/end {call}` naming the call its start answered (`VoiceStart.call`), once, as the phones do (kiff/tafs
   docs/voice.md › The end): the relay's socket may already be gone, and this frees the account's one call whatever the relay

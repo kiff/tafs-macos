@@ -63,16 +63,19 @@ enum MacOutputs {
         return status == noErr && current(of: unit) == id
     }
 
-    private static func devices() -> [AudioDeviceID] {
+    /// Every device id the system has, with no per-device filter (`CallOutputs.gone`'s evidence); nil when the read fails.
+    static func present() -> [UInt32]? {
         var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices, mScope: kAudioObjectPropertyScopeGlobal,
                                                  mElement: kAudioObjectPropertyElementMain)
         var size = UInt32(0)
         let system = AudioObjectID(kAudioObjectSystemObject)
-        guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr, size > 0 else { return [] }
+        guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr, size > 0 else { return nil }
         var ids = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
-        guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &ids) == noErr else { return [] }
+        guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &ids) == noErr else { return nil }
         return ids
     }
+
+    private static func devices() -> [AudioDeviceID] { present() ?? [] }
 
     /// Whether the device has any output stream.
     private static func playsSound(_ id: AudioDeviceID) -> Bool {

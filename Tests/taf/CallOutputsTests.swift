@@ -23,11 +23,21 @@ let tafCallOutputsTests: [Test] = [
         try expectEqual(b.symbol, "tv")
         try expectEqual(CallOutput(id: 3, name: "Living room", kind: .airPlay).symbol, "airplayaudio")
     },
-    Test("a picked output that's gone gives way to the system's default; one still there, or none picked, stays") {
-        try expectEqual(CallOutputs.fallback(picked: 80, listed: [55, 75], systemDefault: 55), 55)
-        try expectEqual(CallOutputs.fallback(picked: 80, listed: [55, 80], systemDefault: 55), nil)
-        try expectEqual(CallOutputs.fallback(picked: nil, listed: [55], systemDefault: 55), nil)
-        // A read that lists nothing failed: the call stays on the headset, never moved to the speakers.
-        try expectEqual(CallOutputs.fallback(picked: 80, listed: [], systemDefault: 55), nil)
+    Test("a picked output gives way to the default only when two raw reads both say it's gone; a blip or a failed read keeps it") {
+        // Gone in both reads: the system's default.
+        try expectEqual(CallOutputs.fallback(picked: 80, first: [55, 75], confirmed: [55, 75], systemDefault: 55), 55)
+        // Gone, then back within the wait (a headset changing profile): the call stays on it.
+        try expectEqual(CallOutputs.fallback(picked: 80, first: [55, 75], confirmed: [55, 75, 80], systemDefault: 55), nil)
+        // Still there, or nothing picked: nothing moves.
+        try expectEqual(CallOutputs.fallback(picked: 80, first: [55, 80], confirmed: [55, 80], systemDefault: 55), nil)
+        try expectEqual(CallOutputs.fallback(picked: nil, first: [55], confirmed: [55], systemDefault: 55), nil)
+        // A failed read (nil) or one listing nothing is no evidence: the headset call never moves to the speakers.
+        try expectEqual(CallOutputs.fallback(picked: 80, first: nil, confirmed: [55], systemDefault: 55), nil)
+        try expectEqual(CallOutputs.fallback(picked: 80, first: [55], confirmed: nil, systemDefault: 55), nil)
+        try expectEqual(CallOutputs.fallback(picked: 80, first: [], confirmed: [], systemDefault: 55), nil)
+        // The raw read has no per-device filter: a headset whose own properties fail to read is still listed, so not gone.
+        try expect(!CallOutputs.gone(picked: 80, present: [55, 80]))
+        try expect(CallOutputs.gone(picked: 80, present: [55]))
+        try expect(!CallOutputs.gone(picked: 80, present: nil))
     },
 ]
