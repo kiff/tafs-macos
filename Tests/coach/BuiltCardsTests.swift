@@ -281,7 +281,7 @@ let coachSignCheckVectorTests: [Test] = [
             }
         }
         let said = Set(rows.compactMap { ($0["out"] as? [String: Any])?["refuse"] as? String })
-        try expectEqual(said, Set(["canonical", "preview", "keys", "agent", "digest", "unworded"]))
+        try expectEqual(said, Set(["canonical", "preview", "keys", "agent", "replaces", "digest", "unworded"]))
         try expect(rows.contains { ($0["out"] as? [String: Any])?["sign"] != nil }, "it signs too")
     },
     Test("a Setup step's Card whose preview lines all draw nothing is unworded, and never signed; one inside a line keeps it") {
