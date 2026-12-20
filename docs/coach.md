@@ -782,9 +782,11 @@ tafs cloud may build the Cards from what the owner agreed and ask for them as on
 3. **Shown = signed.** The body is written as this Mac's own canonical JSON (RFC 8785), KIFF previews exactly those bytes
    with this Mac's session (`POST /v1/me/agent-drafts/preview`), and `SignCheck.draft` holds them to it: a draft's keys
    only, the card's own draft's agent at the top and as every Card's `subject`, KIFF's digests, every Card worded, then
-   KIFF's `card_title`. tafs cloud's relayed preview is never read. `SignCheck` gives the shared refusal names
-   (`canonical`, `preview`, `keys`, `agent`, `digest`, `unworded`) and reads kiff/tafs `vectors/sign-check.json` once the
-   pin carries it.
+   KIFF's `card_title`. A body that takes the place of the card's draft (`replaces`) must be exactly `{draft, version}`,
+   both strings, naming the card's own draft at the version this Mac showed; KIFF decides whether the replace counts.
+   tafs cloud's relayed preview is never read. `SignCheck` gives the shared refusal names (`canonical`, `preview`,
+   `keys`, `agent`, `replaces`, `digest`, `unworded`) and reads kiff/tafs `vectors/sign-check.json` once the pin carries
+   it.
 4. **KIFF's words on a sheet of their own** (`BuiltCardsSheet`): its title and each Card's lines, Cancel and Approve.
    Only that Approve asks the security key, in its own PIN sheet, over `kiff.request.v1` and exactly those bytes
    (`KeyAct.submitBuiltCards`), sent to KIFF with the assertion alone.
