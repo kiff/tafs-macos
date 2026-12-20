@@ -196,7 +196,8 @@ enum ApprovalLines {
     static func cardNowWords(_ card: Thread.Card) -> String? {
         guard card.draft != nil, card.signs?.cardNext != true, let words = card.signs?.words,
               !HeldCall.showsNothing(words) else { return nil }
-        return String(words.prefix(cardNowWordsCap))
+        _ = words
+        return nil
     }
 
     /// The most of tafs cloud's words drawn above a Card: past it they're cut, never wrapped into the Card.
