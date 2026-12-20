@@ -150,15 +150,16 @@ enum SetupApproval {
 
     /// Shown = signed for built Cards, as the iPhone's `builtCardsCheck`: `bytes` (the body's canonical JSON) held to `preview`,
     /// KIFF's answer to this Mac's own preview of them (nil: it failed), for `agent`, the agent of the draft the card shows as
-    /// this Mac read it (nil: unread, so nothing is). `SignCheck.draft` holds a draft's keys, the agent at the top and as every
+    /// this Mac read it (nil: unread, so nothing is), and `draft` and `version`, that draft's id and the version the card showed,
+    /// which a `replaces` in the body must name. `SignCheck.draft` holds a draft's keys, the agent at the top and as every
     /// Card's `subject`, KIFF's digests and every Card worded. KIFF's `card_title` must be there too. Words missing are said
     /// in "can't be approved" words; anything else is not this card's, so this device can't approve it.
-    static func builtCardsCheck(_ bytes: Data, preview: Data?, agent: String?) -> BuiltCardsCheck {
+    static func builtCardsCheck(_ bytes: Data, preview: Data?, agent: String?, draft: String? = nil, version: String? = nil) -> BuiltCardsCheck {
         let notThis = BuiltCardsCheck.refused(why: "approval.device_can_not_approve_approve")
         let missing = BuiltCardsCheck.refused(why: "approval.card_words_missing")
         guard let agent, !agent.isEmpty else { return notThis }
         let said: [[String]]
-        switch SignCheck.draft(bytes, preview: preview, expected: .init(agent: agent)) {
+        switch SignCheck.draft(bytes, preview: preview, expected: .init(agent: agent, draft: draft, version: version)) {
         case .refuse(let why): return why == "unworded" ? missing : notThis
         case .sign(let lines): said = lines
         }

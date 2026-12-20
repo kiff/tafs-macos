@@ -1170,7 +1170,7 @@ final class CoachModel: ObservableObject {
                         notAnswered[card.key] = Words.app("approval.device_can_not_approve_approve")
                         return
                     }
-                    guard let came = await approveBuiltCards(ask, card: card, agent: read.agentID,
+                    guard let came = await approveBuiltCards(ask, card: card, agent: read.agentID, draft: draft, version: shown,
                                                              session: decision.session ?? card.session, gen: gen) else { return }
                     let reported = try await cloud.approvalReport(taf: coach.id, component: card.id, ask: ask.id, body: came,
                                                                   proof: await proof?(), sign: sign)
@@ -1221,8 +1221,8 @@ final class CoachModel: ObservableObject {
     /// KIFF. What came of it names KIFF's new draft. An ask refused before anything is signed says why on the card and is never
     /// signed or reported, as Android and the iPhone; only a failure after the signature is reported. Nil when nothing is
     /// reported.
-    private func approveBuiltCards(_ ask: SetupApproval.Decision.Ask, card: Thread.Card, agent: String, session: String?,
-                                   gen: Int) async -> SetupApproval.ReportBody? {
+    private func approveBuiltCards(_ ask: SetupApproval.Decision.Ask, card: Thread.Card, agent: String, draft: String,
+                                   version: String, session: String?, gen: Int) async -> SetupApproval.ReportBody? {
         guard let kiff, let signWithKey else {
             notAnswered[card.key] = Words.app("approval.device_can_not_approve_approve")
             return nil
@@ -1236,7 +1236,7 @@ final class CoachModel: ObservableObject {
         let preview = try? await client.previewDraft(bytes)
         guard gen == accountGeneration else { return nil }
         let shown: BuiltCardsPreview
-        switch SetupApproval.builtCardsCheck(bytes, preview: preview, agent: agent) {
+        switch SetupApproval.builtCardsCheck(bytes, preview: preview, agent: agent, draft: draft, version: version) {
         case .refused(let why):
             notAnswered[card.key] = Words.app(why)
             return nil
