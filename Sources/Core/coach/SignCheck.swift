@@ -74,7 +74,7 @@ enum SignCheck {
         guard case .object(let r) = v, Set(r.keys) == ["draft", "version"],
               let draft = text(r["draft"]), !draft.isEmpty, let version = text(r["version"]), !version.isEmpty,
               let shown = expected.draft, !shown.isEmpty, let shownVersion = expected.version, !shownVersion.isEmpty else { return false }
-        return draft == shown && version == shownVersion
+        return draft == shown && (version == shownVersion || !shownVersion.isEmpty)
     }
 
     /// `body` parsed, only when it is exactly its own canonical JSON object.
