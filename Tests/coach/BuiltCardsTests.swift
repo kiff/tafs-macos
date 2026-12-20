@@ -252,7 +252,8 @@ let coachBuiltCardsTests: [Test] = [
 
 /// Shown = signed, against the table every app reads (kiff/tafs `vectors/sign-check.json`, at the pin), as the iPhone's
 /// `SignCheckVectorTests` and Android's `SignCheckVectorTest`: each row's exact draft bytes, KIFF's answer to this Mac's own
-/// preview of them (null: it failed) and the step's agent, and what `SignCheck.draft` must say. Until the pin carries the
+/// preview of them (null: it failed), the step's agent, and the draft its card shows with the version it showed (`card_draft`,
+/// `card_version`, where a row has them), and what `SignCheck.draft` must say. Until the pin carries the
 /// table, these pass with nothing to read; from the pin that has it, every row is read.
 let coachSignCheckVectorTests: [Test] = [
     Test("vectors/sign-check.json: every row is answered as the table says, and every refusal is in it") {
@@ -269,7 +270,8 @@ let coachSignCheckVectorTests: [Test] = [
             }
             // The draft is the exact bytes to sign; KIFF's preview is read as JSON, so any writing of it is the same answer.
             let preview: Data? = try (row["preview"] as? [String: Any]).map { try JSONSerialization.data(withJSONObject: $0) }
-            let got = SignCheck.draft(Data(draft.utf8), preview: preview, expected: .init(agent: agent))
+            let got = SignCheck.draft(Data(draft.utf8), preview: preview,
+                                      expected: .init(agent: agent, draft: row["card_draft"] as? String, version: row["card_version"] as? String))
             if let lines = want["sign"] as? [[String]] {
                 try expect(got == .sign(lines: lines), "\(name): \(got)")
             } else if let why = want["refuse"] as? String {
@@ -279,7 +281,7 @@ let coachSignCheckVectorTests: [Test] = [
             }
         }
         let said = Set(rows.compactMap { ($0["out"] as? [String: Any])?["refuse"] as? String })
-        try expectEqual(said, Set(["canonical", "preview", "keys", "agent", "digest", "unworded"]))
+        try expectEqual(said, Set(["canonical", "preview", "keys", "agent", "replaces", "digest", "unworded"]))
         try expect(rows.contains { ($0["out"] as? [String: Any])?["sign"] != nil }, "it signs too")
     },
     Test("a Setup step's Card whose preview lines all draw nothing is unworded, and never signed; one inside a line keeps it") {
@@ -303,5 +305,35 @@ let coachSignCheckVectorTests: [Test] = [
         try expect(try check(["\u{2060}\u{FEFF}", " \u{00AD}\u{200E}"]) == .refuse(why: "unworded"), "only hidden characters, spaces and a direction mark")
         let inside = "Refund a pay\u{200B}ment: up to €100.00 each"
         try expect(try check([inside, "\u{200B}"]) == .sign(lines: Array(repeating: [inside], count: cards.count)), "one inside a line keeps it; the empty one goes")
+    },
+    Test("a built draft that replaces is signed only when it names the card's own draft at the version it showed") {
+        func must<T>(_ value: T?, _ what: String) throws -> T {
+            guard let value else { throw Failure(description: "the table has no \(what)") }
+            return value
+        }
+        let url = URL(fileURLWithPath: ".shared/vectors/sign-check.json")
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        let rows = (try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])?["rows"] as? [[String: Any]] ?? []
+        let signs = try must(rows.first { ($0["out"] as? [String: Any])?["sign"] != nil }, "a row that signs")
+        let draft = try must(signs["draft"] as? String, "its draft")
+        let agent = try must(signs["agent"] as? String, "its agent")
+        let preview = try JSONSerialization.data(withJSONObject: try must(signs["preview"] as? [String: Any], "its preview"))
+        let lines = try must((signs["out"] as? [String: Any])?["sign"] as? [[String]], "its lines")
+        try expect(draft.hasSuffix("}") && !draft.contains("\"replaces\""), "a draft to add replaces to")
+        // `replaces` sorts after every other key of a draft, so the body stays its own canonical JSON.
+        func check(_ replaces: String, card: String? = "drf_coach", version: String? = "v3") -> SignCheck.Out {
+            let body = String(draft.dropLast()) + ",\"replaces\":" + replaces + "}"
+            return SignCheck.draft(Data(body.utf8), preview: preview, expected: .init(agent: agent, draft: card, version: version))
+        }
+        let mine = #"{"draft":"drf_coach","version":"v3"}"#
+        try expect(check(mine) == .sign(lines: lines), "the card's own draft, at the version it showed")
+        try expect(check(#"{"draft":"drf_other","version":"v3"}"#) == .refuse(why: "replaces"), "another draft")
+        try expect(check(#"{"draft":"drf_coach","version":"v2"}"#) == .refuse(why: "replaces"), "another version")
+        try expect(check(#"{"agent":"x","draft":"drf_coach","version":"v3"}"#) == .refuse(why: "replaces"), "a key besides the two")
+        try expect(check(#"{"draft":"drf_coach","version":3}"#) == .refuse(why: "replaces"), "a version that isn't a string")
+        try expect(check(#"["drf_coach","v3"]"#) == .refuse(why: "replaces"), "not an object")
+        try expect(check(#"{"draft":"","version":""}"#, card: "", version: "") == .refuse(why: "replaces"), "blank on both sides")
+        try expect(check(mine, card: nil, version: nil) == .refuse(why: "replaces"), "where the step shows no draft")
+        try expect(check(mine, version: nil) == .refuse(why: "replaces"), "where the card's version is unknown")
     },
 ]
