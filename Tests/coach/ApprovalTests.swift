@@ -214,6 +214,33 @@ let coachApprovalTests: [Test] = [
         let gone = try? await client.draft(id: "drf_gone")
         try expect(gone == nil, "a draft KIFF doesn't give is not read")
     }),
+    Test("tafs cloud's words for the Card signed now are drawn above it and apart; none served, none drawn", awaiting: {
+        let billing = "Hands its result to Billing"
+        try expectEqual(ApprovalLines.cardNowWords(try card(approval("a", #","draft":"d","signs":{"card":true,"words":"Hands its result to Billing"}"#))), billing)
+        try expectEqual(ApprovalLines.cardNowWords(try card(approval("a", #","draft":"d","signs":{"words":"Hands its result to Billing"}"#))), billing)
+        try expectEqual(ApprovalLines.cardNowWords(try card(approval("a", #","draft":"d","signs":{"card":true}"#))), nil)
+        try expectEqual(ApprovalLines.cardNowWords(try card(approval("a", #","draft":"d""#))), nil)
+        try expectEqual(ApprovalLines.cardNowWords(try card(approval("a", #","draft":"d","signs":{"card":true,"words":"\u200B "}"#))), nil)
+        try expectEqual(ApprovalLines.cardNowWords(try card(approval("a", #","draft":"d","signs":{"card":false,"words":"Its Card: you approve it next"}"#))), nil)
+        try expectEqual(ApprovalLines.cardNowWords(try card(approval("a", #","signs":{"card":true,"words":"Hands its result to Billing"}"#))), nil)
+        let long = String(repeating: "x", count: ApprovalLines.cardNowWordsCap + 40)
+        try expectEqual(ApprovalLines.cardNowWords(try card(approval("a", #","draft":"d","signs":{"card":true,"words":"\#(long)"}"#)))?.count, ApprovalLines.cardNowWordsCap)
+        // Above the Card and outside its box: drawn before `drawn(draft)`, plain text; nothing signed reads it.
+        let view = try String(contentsOfFile: "Sources/App/coach/SetupApprovalCard.swift", encoding: .utf8)
+        guard let words = view.range(of: "if let said = ApprovalLines.cardNowWords(card) {"),
+              let box = view.range(of: "drawn(draft)", range: words.upperBound..<view.endIndex) else {
+            throw Failure(description: "the words aren't drawn before the Card")
+        }
+        let between = view[words.upperBound..<box.lowerBound]
+        // On every approval card: before the card's branches (a taf with no app's, and one whose draft isn't read yet).
+        guard let branches = view.range(of: "Group {", range: words.upperBound..<view.endIndex), branches.lowerBound < box.lowerBound else {
+            throw Failure(description: "the words are drawn inside one branch, not above them all")
+        }
+        try expect(between.contains("Text(verbatim: said)") && between.contains("\"approval.card-words\""), "plain text, with its id")
+        for signer in ["Sources/Core/coach/SignCheck.swift", "Sources/Core/coach/SetupApproval.swift"] {
+            try expect(!(try String(contentsOfFile: signer, encoding: .utf8)).contains("signs?.words"), "\(signer) never reads the words")
+        }
+    }),
     Test("an approval's Card is drawn where it's read; a Card next is said only where it comes next", awaiting: {
         let d = try draft(approvalDraftAnswer)
         let signsNow = try card(approval("a", #","draft":"drf_s1","signs":{"card":true}"#))

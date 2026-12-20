@@ -189,6 +189,19 @@ enum ApprovalLines {
         return card.signs?.words
     }
 
+    /// tafs cloud's words for the Card this approval signs now (what the taf hands its result to, say), drawn above the Card
+    /// and outside it, as the iPhone's `cardNowWords`, so they're read before signing and never taken for one of KIFF's lines:
+    /// only on a card with a draft not marked next (that one's words stand in for its title), none that draws nothing, cut
+    /// at `cardNowWordsCap` characters. Plain text; nothing signed reads it.
+    static func cardNowWords(_ card: Thread.Card) -> String? {
+        guard card.draft != nil, card.signs?.cardNext != true, let words = card.signs?.words,
+              !HeldCall.showsNothing(words) else { return nil }
+        return String(words.prefix(cardNowWordsCap))
+    }
+
+    /// The most of tafs cloud's words drawn above a Card: past it they're cut, never wrapped into the Card.
+    static let cardNowWordsCap = 160
+
     /// Whether the Card KIFF drafted is drawn: read, with Cards, and not marked next with no words.
     static func drawsDraft(_ card: Thread.Card, _ draft: AccountClient.Draft?) -> Bool {
         guard let draft, draft.cards != nil, !draft.wordsMissing else { return false }
