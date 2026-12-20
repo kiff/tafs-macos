@@ -141,37 +141,46 @@ struct ApprovalDraft: View {
     var body: some View {
         let read = card.draft.flatMap { model.drafts[$0] }
         let draft = read?.draft
-        return Group {
-            if let ask = model.reask(for: card), let grant, !replaced, card.answerState == nil {
-                // planque asks again for Setup's reads on a connection already made: its read Card as KIFF previews it,
-                // by kind, as the iPhone draws it. It's approved on the phone or the iPad with the approval key, so
-                // nothing here approves it or picks a kind (`onPhone`), and Approve's place says so (`answers`).
-                reaskDrawn(model.reaskDraft(for: card), grant: grant)
-                    .task(id: ask.digest) { await model.loadReask(grant) }
-            } else if let draft, ApprovalLines.drawsDraft(card, draft) {
-                drawn(draft)
-            } else if let draft, draft.wordsMissing {
-                // A Card with terms and no KIFF lines would read as less than it allows: not drawn, and
-                // its Approve isn't offered (`cardStepOffered`).
-                Text(words.line("coach.card_draft_not_read", ["why": words("approval.card_words_missing")]))
-                    .font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
-            } else if let id = card.draft, draft == nil, !replaced, card.answerState == nil {
-                // The Card isn't read yet: said, never a blank. KIFF's why, with Try again.
-                if case .failed(let why)? = read {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(words.line("coach.card_draft_not_read", ["why": why])).font(.system(size: 13)).foregroundColor(Theme.no)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Button(words.line("common.try_again")) { Task { await model.read(draft: id) } }
-                            .font(.system(size: 13, weight: .semibold))
-                            .accessibilityIdentifier("approval.draft-try-again")
-                    }
-                } else {
-                    Text(words.line("coach.reading_kiff_words")).font(.system(size: 13)).foregroundColor(Theme.dim)
-                }
-            } else if let next = ApprovalLines.cardNextWords(card, grant: grant) {
-                Text(verbatim: next).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.soft)
+        return VStack(alignment: .leading, spacing: 8) {
+            // tafs cloud's words for the Card signed now: above it and outside its box, read before Approve, on every approval
+            // card it serves them on (a taf with no app's too), and whether or not its draft is read yet.
+            if let said = ApprovalLines.cardNowWords(card) {
+                Text(verbatim: said).font(.system(size: 13)).foregroundColor(Theme.soft)
                     .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("approval.card-next")
+                    .accessibilityIdentifier("approval.card-words")
+            }
+            Group {
+                if let ask = model.reask(for: card), let grant, !replaced, card.answerState == nil {
+                    // planque asks again for Setup's reads on a connection already made: its read Card as KIFF previews it,
+                    // by kind, as the iPhone draws it. It's approved on the phone or the iPad with the approval key, so
+                    // nothing here approves it or picks a kind (`onPhone`), and Approve's place says so (`answers`).
+                    reaskDrawn(model.reaskDraft(for: card), grant: grant)
+                        .task(id: ask.digest) { await model.loadReask(grant) }
+                } else if let draft, ApprovalLines.drawsDraft(card, draft) {
+                    drawn(draft)
+                } else if let draft, draft.wordsMissing {
+                    // A Card with terms and no KIFF lines would read as less than it allows: not drawn, and
+                    // its Approve isn't offered (`cardStepOffered`).
+                    Text(words.line("coach.card_draft_not_read", ["why": words("approval.card_words_missing")]))
+                        .font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
+                } else if let id = card.draft, draft == nil, !replaced, card.answerState == nil {
+                    // The Card isn't read yet: said, never a blank. KIFF's why, with Try again.
+                    if case .failed(let why)? = read {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(words.line("coach.card_draft_not_read", ["why": why])).font(.system(size: 13)).foregroundColor(Theme.no)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Button(words.line("common.try_again")) { Task { await model.read(draft: id) } }
+                                .font(.system(size: 13, weight: .semibold))
+                                .accessibilityIdentifier("approval.draft-try-again")
+                        }
+                    } else {
+                        Text(words.line("coach.reading_kiff_words")).font(.system(size: 13)).foregroundColor(Theme.dim)
+                    }
+                } else if let next = ApprovalLines.cardNextWords(card, grant: grant) {
+                    Text(verbatim: next).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.soft)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("approval.card-next")
+                }
             }
         }
     }
