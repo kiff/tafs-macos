@@ -89,6 +89,17 @@ let coachSetupApprovalTests: [Test] = [
             if want { approved += 1 }
         }
         try expectEqual(approved, 1)
+        // Only a draft that's still a draft, as tafs cloud takes it (qa-kiff's should): the table's approving row with its
+        // draft discarded, confirming, failed or of a status this Mac doesn't know offers nothing.
+        let one = try XCTUnwrapRow(rows.first { $0["no_app_approve"] as? Bool == true })
+        for status in ["discarded", "confirming", "failed", "rolling_back", "something_new"] {
+            var d = one["draft"] as? [String: Any] ?? [:]; d["status"] = status
+            let item: [String: Any] = ["type": "card", "card": ["key": "s1#ap1", "session": "s1", "component": one["card"] ?? [:]]]
+            let page = try JSONDecoder().decode(Thread.Page.self, from: JSONSerialization.data(withJSONObject: ["items": [item]]))
+            guard let card = page.cards.first else { throw Failure(description: "no card read") }
+            let draft = try AccountClient.decoder.decode(AccountClient.Draft.self, from: JSONSerialization.data(withJSONObject: d))
+            try expect(!SetupApproval.noAppApprovable(card, draft: draft), "a \(status) draft")
+        }
     },
 ]
 
@@ -127,3 +138,9 @@ let coachApprovalFlowTests: [Test] = [
         try expect(cards.contains { ($0["given"] as? [String: Any])?["step"] as? String != "cards" }, "and steps that stay the phone's")
     },
 ]
+
+/// The row a test needs from the table, or a failure naming it.
+private func XCTUnwrapRow(_ row: [String: Any]?) throws -> [String: Any] {
+    guard let row else { throw Failure(description: "the table has no approving row") }
+    return row
+}
