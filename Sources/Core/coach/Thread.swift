@@ -210,6 +210,9 @@ enum Thread {
         /// KIFF's draft of the taf's Cards an approval signs (`draft`), as the iPad's
         /// `SetupComponent.draft`: read from KIFF by this id (`AccountClient.draft(id:)`).
         var draft: String? = nil
+        /// The draft's version tafs cloud read when it gave a no-app approval its words (`draft_version`), as the iPad's
+        /// `SetupComponent.draftVersion`: such a card is approved only at that version (`SetupApproval.noAppApprovable`).
+        var draftVersion: String? = nil
         /// A door card's taf and its draft (Coach's `taf_door_api`: `taf_id`, `draft_id`), as the iPad's
         /// `SetupComponent.tafID` and `draftID`: the draft is read from tafs cloud by them, since the card carries no
         /// words of Coach's.
@@ -582,7 +585,7 @@ enum Thread {
         /// A card item is `{key, session, answer?, component: {…}}`: what the agent showed is
         /// under `component`, what tafs cloud keeps about it beside it.
         enum CardKeys: String, CodingKey { case key, session, answer, component, at }
-        enum ComponentKeys: String, CodingKey { case id, type, title, text, options, waits, steps, line, tone, taf, tools, connection, service, note, yes, no, questions, wider, grant, draft, signs, agrees, rules, version, trigger, expires, route, words, cards, tafID = "taf_id", draftID = "draft_id",
+        enum ComponentKeys: String, CodingKey { case id, type, title, text, options, waits, steps, line, tone, taf, tools, connection, service, note, yes, no, questions, wider, grant, draft, signs, agrees, rules, version, trigger, expires, route, words, cards, tafID = "taf_id", draftID = "draft_id", draftVersion = "draft_version",
                                                       cardTitle = "card_title", linesError = "lines_error", rowsDigest = "rows_digest", agreeable }
         private struct NoticeCard: Decodable { var lines: [String]?; var rule: Int? }
         /// A rule read only for its heading: one that doesn't read, or has none, is a rule with no heading.
@@ -794,6 +797,7 @@ enum Thread {
                     }
                     made.grant = text(.grant)
                     made.draft = text(.draft)
+                    made.draftVersion = text(.draftVersion)
                     made.doorTaf = text(.tafID)
                     made.doorDraftID = text(.draftID)
                     made.eventVersion = (try? shown.decodeIfPresent(Int.self, forKey: .version)) ?? nil
