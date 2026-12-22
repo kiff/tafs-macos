@@ -89,7 +89,7 @@ let coachSetupApprovalTests: [Test] = [
             if want { approved += 1 }
         }
         try expectEqual(approved, 1)
-        // Only a draft that's still a draft, as tafs cloud takes it (qa-kiff's should): the table's approving row with its
+        // Only a draft that's still a draft, as tafs cloud takes it (status "draft"): the table's approving row with its
         // draft discarded, confirming, failed or of a status this Mac doesn't know offers nothing.
         let one = try XCTUnwrapRow(rows.first { $0["no_app_approve"] as? Bool == true })
         for status in ["discarded", "confirming", "failed", "rolling_back", "something_new"] {
