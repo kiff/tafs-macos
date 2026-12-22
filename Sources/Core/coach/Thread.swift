@@ -1122,9 +1122,11 @@ extension CloudClient {
 
     /// Sends the person's message to a taf's chat: its live one unless `target` names one or
     /// asks for a new one. It starts a run: only ever called for what the person typed and sent.
-    func send(_ text: String, to taf: String, target: ChatTarget = .live, files: [AttachmentRef] = []) async throws -> Outgoing.Sent {
+    func send(_ text: String, to taf: String, target: ChatTarget = .live, files: [AttachmentRef] = [],
+              clientMessageID: String? = nil) async throws -> Outgoing.Sent {
         guard let text = Outgoing.text(text, files: files) else { throw CloudRefusal(status: 0, body: Data(#"{"error":"not_a_message"}"#.utf8)) }
-        let body = try await post("/v1/tafs/\(Self.escaped(taf))/messages", body: ChatTarget.Message(text, target, files: files))
+        let body = try await post("/v1/tafs/\(Self.escaped(taf))/messages",
+                                  body: ChatTarget.Message(text, target, files: files, id: clientMessageID))
         guard let sent = try? JSONDecoder().decode(Outgoing.Sent.self, from: body) else { throw KIFFError.unreadable }
         return sent
     }
