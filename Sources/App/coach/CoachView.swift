@@ -1651,7 +1651,8 @@ final class CoachModel: ObservableObject {
                 pending = nil
                 planNeeded = needed
                 if !sent.isEmpty { return false }
-                if draft.isEmpty { draft = text }
+                // Back in the box, before anything typed since: nothing written is dropped.
+                giveBack(text, to: boxKey)
                 return true
             }
             if !sent.isEmpty {

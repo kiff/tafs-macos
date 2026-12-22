@@ -294,6 +294,23 @@ let coachSendMacTests: [Test] = [
         // the next new conversation opens with its words
         try expectEqual(model.draft, "Chase my overdue invoices")
     }),
+    Test("a message refused for want of a plan comes back to its box before anything typed since", awaiting: { @MainActor in
+        let noPlan = #"{"error":"no_plan","words":"Choose a plan to start your tafs."}"#
+        let transport = SigningOutTransport([(200, setupAnswer), (200, noChats), (200, before), (402, noPlan)])
+        let model = CoachModel(cloud: CloudClient(transport: transport, session: session), sleep: { _ in }, now: { sendTime })
+        await model.load()
+        model.draft = "Connect Qonto"
+        var typed = false
+        transport.whileSending = { path in
+            guard !typed, path.hasSuffix("/messages") else { return }
+            typed = true
+            model.draft = "and Gmail"
+        }
+        await model.send()
+        try expectEqual(model.planNeeded, "Choose a plan to start your tafs.")
+        // the words sent first, then what was typed since: nothing dropped
+        try expectEqual(model.draft, "Connect Qonto\nand Gmail")
+    }),
     Test("Coach opens on its newest chat, as the iPad's loadSetupThread", awaiting: { @MainActor in
         let chats = #"{"chats":[{"session":"s1","started":"2026-11-13T09:00:00Z","updated":"2026-11-13T10:00:00Z","title":"Old"},{"session":"s2","started":"2026-11-14T09:00:00Z","updated":"2026-11-14T10:00:00Z","title":"New"}]}"#
         let transport = CannedTransport([(200, setupAnswer), (200, chats), (200, before)])
