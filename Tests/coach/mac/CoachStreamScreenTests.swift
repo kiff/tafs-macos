@@ -190,7 +190,10 @@ let coachStreamMacTests: [Test] = [
         try expectEqual(model.pending?.text, "And Gmail")
         try expectEqual(model.pending?.failed, nil)
         try expectEqual(transport.sent.count, read)
-        let body = try JSONSerialization.jsonObject(with: stream.asked[1].body) as? NSDictionary
+        let sent = try JSONSerialization.jsonObject(with: stream.asked[1].body) as? [String: Any]
+        // Its own id (client_message_id), so tafs cloud takes it once; the rest names the new chat.
+        try expect(UUID(uuidString: sent?["client_message_id"] as? String ?? "") != nil, "it carries its own id")
+        let body = sent.map { NSDictionary(dictionary: $0.filter { $0.key != "client_message_id" }) }
         try expectEqual(body, ["text": "And Gmail", "new_chat": true, "new_chat_after_handover": true])
         stream.open[1].finish()
         await second.value

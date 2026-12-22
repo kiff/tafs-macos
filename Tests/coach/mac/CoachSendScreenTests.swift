@@ -215,7 +215,10 @@ let coachSendMacTests: [Test] = [
         try expectEqual(model.draft, "Connect Qonto")
         try expectEqual(transport.sent.count, 3)
         await model.send()
-        let body = try JSONSerialization.jsonObject(with: transport.sent[3].body) as? NSDictionary
+        let sent = try JSONSerialization.jsonObject(with: transport.sent[3].body) as? [String: Any]
+        // Its own id (client_message_id), so tafs cloud takes it once; the rest names the new chat.
+        try expect(UUID(uuidString: sent?["client_message_id"] as? String ?? "") != nil, "it carries its own id")
+        let body = sent.map { NSDictionary(dictionary: $0.filter { $0.key != "client_message_id" }) }
         try expectEqual(body, ["text": "Connect Qonto", "new_chat": true, "new_chat_after_handover": true])
         try expectEqual(model.chat, "s1")
         try expectEqual(model.fresh, false)
