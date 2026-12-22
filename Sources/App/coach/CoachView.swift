@@ -24,6 +24,10 @@ final class CoachModel: ObservableObject {
         var files: [AttachmentRef] = []
     }
 
+    /// The app's own id for the message in `pending` (`client_message_id`): the same on its stream, its plain send and
+    /// its Retry, so tafs cloud takes it once. Apart from `Pending`, which tests compare whole.
+    private var pendingMessageID: String?
+
     @Published private(set) var state: State = .loading {
         // A thread read, or a new conversation, puts right a reopen that failed, as the
         // iPad's `setupError = nil` on each read.
@@ -1359,14 +1363,18 @@ final class CoachModel: ObservableObject {
     /// (its answer was lost), the thread already has it: then nothing is sent a second time.
     func retry() async {
         guard case .loaded(let coach, _) = state, let tried = pending, tried.failed != nil else { return }
+        // Its conversation and id are taken before the wait: another conversation opened meanwhile gets nothing of it.
+        let mine = conversation, id = pendingMessageID
         if let page = try? await read(coach), page.hasPersonsLast(tried.text, since: tried.at) {
+            guard mine == conversation else { return }
             pending = Pending(text: tried.text, at: tried.at)
             show(coach, page)
             pending = nil
             if page.working { await follow(coach) }
             return
         }
-        await deliver(tried.text, to: coach, firstTried: tried.at)
+        guard mine == conversation else { return }
+        await deliver(tried.text, to: coach, firstTried: tried.at, messageID: id)
     }
 
     /// The person read the consent's words and allows AI use: then their message goes.
@@ -1381,10 +1389,15 @@ final class CoachModel: ObservableObject {
             return
         }
         consent = nil
+        // The message's conversation and id are taken before the wait. Opened another meanwhile: AI use is allowed all the
+        // same, and only the message waits; it never goes to the conversation on screen.
+        let mine = conversation, id = pendingMessageID, at = pending?.at
         do {
             try await cloud.allowAI(version: asked.version)
-            await deliver(text, to: coach, firstTried: pending?.at)
+            guard mine == conversation else { return }
+            await deliver(text, to: coach, firstTried: at, messageID: id)
         } catch {
+            guard mine == conversation else { return }
             pending?.failed = Self.why(error)
         }
     }
@@ -1401,8 +1414,12 @@ final class CoachModel: ObservableObject {
     /// wasn't taken: it goes back to the composer, files and all, with why, as the iPad's
     /// `deliverSetupOnce` (AppModel.swift:7781-7790); one without files stays as not sent.
     @discardableResult
-    private func deliver(_ text: String, to coach: Coach, firstTried: Date? = nil, files sent: [AttachmentRef] = []) async -> Bool {
+    private func deliver(_ text: String, to coach: Coach, firstTried: Date? = nil, files sent: [AttachmentRef] = [],
+                         messageID: String? = nil) async -> Bool {
         pending = Pending(text: text, at: firstTried ?? now(), files: sent)
+        // One id for this message, kept from its first try: what tafs cloud has already it takes once, not twice.
+        let messageID = messageID ?? UUID().uuidString
+        pendingMessageID = messageID
         stopped = nil
         planNeeded = nil
         var mine = conversation
@@ -1428,7 +1445,7 @@ final class CoachModel: ObservableObject {
                 await follow(coach)
                 return true
             }
-            if let streamer, let request = cloud.streamRequest(text, to: coach.id, target: target, files: sent) {
+            if let streamer, let request = cloud.streamRequest(text, to: coach.id, target: target, files: sent, clientMessageID: messageID) {
                 var opened: AsyncThrowingStream<String, Error>?
                 do {
                     opened = try await streamer.lines(request)
@@ -1455,7 +1472,7 @@ final class CoachModel: ObservableObject {
                     return true
                 }
             }
-            let answer = try await cloud.send(text, to: coach.id, target: target, files: sent)
+            let answer = try await cloud.send(text, to: coach.id, target: target, files: sent, clientMessageID: messageID)
             guard mine == conversation else { return true }
             settle(answer.session)
             if followNew(answer.session, newSession: answer.newSession, coach) { mine = conversation }

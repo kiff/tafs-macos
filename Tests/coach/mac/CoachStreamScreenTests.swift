@@ -102,6 +102,16 @@ let coachStreamMacTests: [Test] = [
         // Sent where it was written, not to s5.
         try expectEqual(body?["session"] as? String, written.session)
     }),
+    Test("a message tried on the stream and then plainly carries one id both times, so tafs cloud takes it once", awaiting: { @MainActor in
+        let (model, transport, stream) = await make(.cannotOpen, [(200, before), (200, sentAnswer), (200, after)])
+        await model.send()
+        let id = { (body: Data) in (try? JSONSerialization.jsonObject(with: body) as? [String: Any])?["client_message_id"] as? String }
+        guard let streamed = id(stream.asked[0].body) else { throw Failure(description: "the stream carries no client_message_id") }
+        let posted = transport.sent.filter { $0.method == "POST" }
+        try expectEqual(posted.count, 1)
+        try expectEqual(id(posted[0].body), streamed)
+        try expect(UUID(uuidString: streamed) != nil, "a UUID, as tafs cloud asks")
+    }),
     Test("a stream that can't open sends the message plainly, once", awaiting: { @MainActor in
         let (model, transport, _) = await make(.cannotOpen, [(200, before), (200, sentAnswer), (200, after)])
         await model.send()

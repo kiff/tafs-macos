@@ -28,10 +28,17 @@ struct ChatTarget: Equatable {
         let newChatAfterHandover: Bool?
         /// The files attached to it, by the ids their uploads gave; none, and it's left out.
         let attachments: [String]?
-        enum CodingKeys: String, CodingKey { case text, session, attachments, newChat = "new_chat", newChatAfterHandover = "new_chat_after_handover" }
+        /// The app's own id for this message, the same on its stream, its plain send and its Retry, so tafs cloud takes it
+        /// once whatever the app could read (docs/api.md, `client_message_id`); none, and it's left out.
+        let clientMessageID: String?
+        enum CodingKeys: String, CodingKey {
+            case text, session, attachments, newChat = "new_chat", newChatAfterHandover = "new_chat_after_handover"
+            case clientMessageID = "client_message_id"
+        }
 
-        init(_ text: String, _ target: ChatTarget, files: [AttachmentRef] = []) {
+        init(_ text: String, _ target: ChatTarget, files: [AttachmentRef] = [], id: String? = nil) {
             self.text = text
+            clientMessageID = id
             session = target.session
             newChat = target.newChat ? true : nil
             newChatAfterHandover = target.newChatAfterHandover ? true : nil
