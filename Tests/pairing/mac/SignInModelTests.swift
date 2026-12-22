@@ -237,6 +237,26 @@ let pairingFreshKeyTests: [Test] = [
         try expectEqual(ended()[0].0, "old")
         try expectEqual(ended()[0].1, oldKey.publicKeyDER)
     }),
+    Test("a session that ends while a signed-in Mac's pairing waits ends that pairing: nothing kept from its claim", awaiting: { @MainActor in
+        let store = MemoryStore()
+        let oldKey = try DeviceKey.load(from: store, enclave: false)
+        try SessionStore(store: store).save(viewOnly)
+        let held = HeldTerms(CannedTransport([]), path: "/v1/pair/claim", answer: sessionAnswer)
+        var ended: [String] = []
+        let model = SignInModel(client: KIFFClient(transport: held), key: oldKey, approval: .passkey, sessions: SessionStore(store: store),
+                                deviceName: "A Mac", sleep: { _ in }, now: { Date(timeIntervalSince1970: 1_794_679_200) },
+                                enclave: false, endSession: { session, _ in ended.append(session.accessToken) })
+        let pairing = Task { await model.pair() }
+        for _ in 0..<1000 where !held.asked { await Task.yield() }
+        try expect(held.asked, "the claim was sent")
+        model.signedOut()
+        held.letGo()
+        await pairing.value
+        try expectEqual(model.session, nil)
+        try expectEqual(SessionStore(store: store).load(), nil)
+        try expectEqual(ended, ["tok"])
+        try expectEqual(store.load(DeviceKey.nextAccount), nil)
+    }),
     Test("if the pairing doesn't happen, the old session and its key stay, and nothing is signed out", awaiting: { @MainActor in
         for answer in [(400, #"{"error":"expired_token"}"#), (403, #"{"error":"invalid_proof"}"#), (500, "")] {
             let (model, _, store, oldKey, ended) = try signedIn([answer])

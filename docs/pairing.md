@@ -8,7 +8,7 @@ contract is KIFF's `docs/desktop-client.md` (§1.1 and §5). The keys are in
 
 | | When | What the Mac gets |
 |---|---|---|
-| **Sign in in the browser** | The account's first device, or to look without approving | A session. On an account that already has a device that approves, it is **view-only**. |
+| **Continue** (KIFF's sign-in in the app, after the Terms tick) | The account's first device, or to look without approving | A session. On an account that already has a device that approves, it is **view-only**. |
 | **Add this Mac with a phone** | The account already has a device that approves | A session that may ask for approvals, once that phone has signed this Mac's keys. |
 
 A code typed from an authenticator app only ever signs in. It never adds a Mac for approvals
