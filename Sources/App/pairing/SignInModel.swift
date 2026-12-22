@@ -117,20 +117,20 @@ final class SignInModel: ObservableObject {
     /// out by this Mac only after the pairing is claimed; if the pairing doesn't happen, the
     /// new key is forgotten and the session it had stays as it was.
     func pair() async {
-        // A first sign-in claims only with the welcome's ticked version: no tick, no claim.
+        // A first sign-in claims only with the version the person agrees to now: no tick, no claim.
+        if session == nil, !tick.canContinue { problem = Words.app("sign_in.didnt_work"); return }
+        // The attempt is taken before any wait, so a box unticked meanwhile (`toggleTick`) ends it.
+        attempt += 1
+        let mine = attempt
         let consent: KIFFClient.PairingConsent
         if session != nil {
             consent = .alreadySignedIn
         } else {
-            guard tick.canContinue else { problem = Words.app("sign_in.didnt_work"); return }
-            // The version is read here, where a claim without it is refused, so no caller can leave it unread: the
-            // phone's Continue with a security key reaches this without the welcome's own read.
-            if termsVersion == nil { termsVersion = try? await client.appTerms() }
-            guard let version = termsVersion else { problem = Words.app("sign_in.didnt_work"); return }
+            let agreed = await agreedVersion()
+            guard mine == attempt else { return }
+            guard let version = agreed else { problem = Words.app("sign_in.didnt_work"); return }
             consent = .ticked(version: version)
         }
-        attempt += 1
-        let mine = attempt
         let replaced = session
         let store = sessions.store
         do {
@@ -221,11 +221,24 @@ final class SignInModel: ObservableObject {
         termsVersion = try? await client.appTerms()
     }
 
-    /// Ticks or unticks the box. Unticked, the phone's code waits again; ticked, it's shown.
+    /// The version the person agrees to now: the Terms read if they couldn't be yet, then the tick read after that
+    /// wait, so a box unticked meanwhile gives none. A first pairing's claim takes its version from here, where a claim
+    /// without one is refused: the phone's Continue with a security key reaches it without the welcome's own read.
+    func agreedVersion() async -> String? {
+        if termsVersion == nil { termsVersion = try? await client.appTerms() }
+        guard tick.canContinue else { return nil }
+        return termsVersion
+    }
+
+    /// Ticks or unticks the box. Unticked, every way in ends, one still waiting for the Terms or KIFF's sheet
+    /// included, and the phone's code waits again; ticked, it's shown.
     func toggleTick() async {
         tick.toggle()
         if tick.canContinue { termsChanged = false }
-        if !tick.canContinue, isPairing { cancel() }
+        if !tick.canContinue {
+            cancel()
+            cancelInApp()
+        }
         await showPhoneCode()
     }
 
@@ -242,6 +255,8 @@ final class SignInModel: ObservableObject {
         var pending: (code: String, verifier: String, at: Date)?
         do {
             if termsVersion == nil { termsVersion = try await client.appTerms() }
+            // Unticked while the Terms were read: `toggleTick` has ended this attempt.
+            guard mine == attempt else { return }
             guard let version = termsVersion else { throw KIFFError.unreadable }
             if let kept = keptCode, now().timeIntervalSince(kept.at) < AppSignIn.codeLifetime {
                 pending = kept

@@ -143,6 +143,25 @@ let pairingModelTests: [Test] = [
         try expectEqual(try JSONDecoder().decode([String: String].self, from: claim.body)["terms_version"], "2026-11-20")
         try expectEqual(model.session?.deviceID, "dev_1")
     }),
+    Test("a box unticked while the Terms are read ends the pairing: no code and no claim", awaiting: { @MainActor in
+        let inner = CannedTransport([pending, (200, sessionAnswer)])
+        let held = HeldTerms(inner)
+        let store = MemoryStore()
+        let model = SignInModel(client: KIFFClient(transport: held), key: try DeviceKey.load(from: store, enclave: false), approval: .passkey,
+                                sessions: SessionStore(store: store), deviceName: "A Mac", sleep: { _ in },
+                                now: { Date(timeIntervalSince1970: 1_794_679_200) }, sheet: CodeSheet())
+        model.show(.welcome)
+        model.tick.toggle()
+        let pairing = Task { await model.pair() }
+        for _ in 0..<1000 where !held.asked { await Task.yield() }
+        try expect(held.asked, "the Terms were asked for")
+        await model.toggleTick()
+        held.letGo()
+        await pairing.value
+        try expectEqual(inner.sent.filter { $0.path == "/v1/pair/claim" }.count, 0)
+        if case .pairing = model.step { throw Failure(description: "a code was shown after the box was unticked") }
+        try expectEqual(model.session, nil)
+    }),
     Test("a session kept from the last launch is there at the next, and signing out forgets it", awaiting: { @MainActor in
         let store = MemoryStore()
         let (first, _) = try model([terms, (200, sessionAnswer)], store: store)
@@ -226,3 +245,27 @@ let pairingFreshKeyTests: [Test] = [
         try expectEqual(store.load(DeviceKey.nextAccount), nil)
     }),
 ]
+
+/// The Terms read held until the test lets it go, then answered as KIFF does; every other request goes to `inner`.
+private final class HeldTerms: Transport, @unchecked Sendable {
+    let inner: CannedTransport
+    private var waiting: CheckedContinuation<Void, Never>?
+    private(set) var asked = false
+    init(_ inner: CannedTransport) { self.inner = inner }
+
+    func send(_ request: HTTPRequest) async throws -> (status: Int, body: Data) {
+        if request.path == "/v1/auth/app/terms" {
+            await withCheckedContinuation { (go: CheckedContinuation<Void, Never>) in
+                waiting = go
+                asked = true
+            }
+            return (200, Data(#"{"terms_version":"2026-11-20"}"#.utf8))
+        }
+        return try await inner.send(request)
+    }
+
+    func letGo() {
+        waiting?.resume()
+        waiting = nil
+    }
+}
