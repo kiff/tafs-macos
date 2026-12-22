@@ -237,10 +237,7 @@ final class SignInModel: ObservableObject {
     func toggleTick() async {
         tick.toggle()
         if tick.canContinue { termsChanged = false }
-        if !tick.canContinue {
-            cancel()
-            cancelInApp()
-        }
+        if !tick.canContinue, isPairing { cancel() }
         await showPhoneCode()
     }
 
