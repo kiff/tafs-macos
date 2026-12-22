@@ -105,7 +105,6 @@ struct TafsApp: App {
         let store = KeychainStore()
         return SignInModel(client: KIFFClient(transport: NetworkTransport()), key: key, approval: .passkey,
                            sessions: SessionStore(store: store), deviceName: words("pair.device_name", ["device": words("device.mac")]),
-                           open: { NSWorkspace.shared.open($0) },
                            // The security key that goes with this Mac, registered by its pairing.
                            securityKey: PairingSecurityKey(words: words, authenticator: FidoKey(), readTries: { try await FidoKey().triesLeft() }),
                            // KIFF's sign-in page for the welcome's Continue: the system's private sheet.

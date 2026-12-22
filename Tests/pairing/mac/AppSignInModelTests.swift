@@ -48,7 +48,7 @@ private func model(_ answers: [(Int, String)], sheet: StandInSheet, clock: Clock
     let transport = CannedTransport(answers)
     let key = try DeviceKey.load(from: store, enclave: false)
     let model = SignInModel(client: KIFFClient(transport: transport), key: key, approval: .passkey, sessions: SessionStore(store: store),
-                            deviceName: "A Mac", sleep: { _ in }, open: { _ in }, now: { clock.now }, sheet: sheet)
+                            deviceName: "A Mac", sleep: { _ in }, now: { clock.now }, sheet: sheet)
     Words.app = (try? Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))) ?? Words.app
     // Continue's tests hold the phone's half still: ticking the box would show its code, and claim, by itself.
     if !phone { model.show(.welcome) }

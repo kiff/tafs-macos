@@ -1113,11 +1113,11 @@ final class CoachModel: ObservableObject {
     /// Whether this card offers the Card step's Approve here (`SetupApproval.offered`), with the version the card drew.
     func cardStepOffered(_ card: Thread.Card) -> Bool {
         guard approveWithKey != nil, signRequest != nil, card.type == "approval" else { return false }
+        // A taf with no app: tafs cloud's checked words and this Mac's own read of KIFF's draft must agree, as every app's
+        // rule (vectors/approve-offered.json). A draft whose Cards weren't read is never taken as holding none.
+        if card.grant == nil { return SetupApproval.noAppApprovable(card, draft: card.draft.flatMap { drafts[$0]?.draft }) }
         return SetupApproval.offered(connected: card.connected, cardNext: card.signs?.cardNext == true, draft: card.draft,
-                                     shownDraft: card.draft.flatMap { drafts[$0]?.draft }.flatMap { $0.wordsMissing ? nil : $0.version },
-                                     noApp: card.grant == nil,
-                                     signsCard: card.signs?.card == true,
-                                     draftHasNoCards: card.draft.flatMap { drafts[$0]?.draft }.map { ($0.cards ?? []).isEmpty } ?? false)
+                                     shownDraft: card.draft.flatMap { drafts[$0]?.draft }.flatMap { $0.wordsMissing ? nil : $0.version })
     }
 
     /// Approve on an approval card's Card step (`SetupApproval`), as the iPad's `approve(_:shown:shownDraft:)` for

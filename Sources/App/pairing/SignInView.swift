@@ -16,8 +16,8 @@ struct SignInView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            if let kiff = halves.kiff {
-                half { kiffHalf(kiff) }
+            if halves.kiff {
+                half { kiffHalf }
                 Divider()
             }
             half { phoneHalf(halves.phone) }.background(Theme.raised)
@@ -44,38 +44,24 @@ struct SignInView: View {
 
     // MARK: Sign in with KIFF
 
-    @ViewBuilder private func kiffHalf(_ shown: SignInPlan.KIFFHalf) -> some View {
-        switch (shown, model.step) {
-        case (.code, .browser(let start)):
-            title(words("sign_in.with_kiff"), size: 24)
-            note(words("sign_in.lead", ["device": device]))
-            codePanel([.eyebrow(words("sign_in.your_code")), .code(start.userCode)])
-            note(words("sign_in.check_code"), color: Theme.ink)
+    /// The left half: the welcome's tick and **Continue**, the one way to sign in with KIFF (`signInInApp`).
+    @ViewBuilder private var kiffHalf: some View {
+        firstRun
+        title(words("sign_in.with_kiff"))
+        OnboardingConsent(model: model, region: region, ages: ages)
+        if let problem = model.problem { note(problem, color: Theme.no) }
+        if model.signingInApp {
             waiting(words("sign_in.waiting"))
-            agreement
-            back
-        case (.failed, .failed(let why, _, let line)):
-            firstRun
-            note(line ?? words("sign_in.could_not_start", ["why": why]), color: Theme.no)
-            primary(words("common.try_again")) { await model.signIn() }
-        default:
-            firstRun
-            title(words("sign_in.with_kiff"))
-            OnboardingConsent(model: model, region: region, ages: ages)
-            if let problem = model.problem { note(problem, color: Theme.no) }
-            if model.signingInApp {
-                waiting(words("sign_in.waiting"))
-                Button(words.line("common.cancel")) { model.cancelInApp() }
-                    .buttonStyle(.plain).font(.system(size: 14)).foregroundColor(Theme.soft)
-                    .keyboardShortcut(.cancelAction)
-                    .accessibilityIdentifier("welcome.cancel_sign_in")
-            } else {
-                primary(words("common.continue"), enabled: model.tick.canContinue) { await model.signInInApp(language: words.language) }
-            }
-            if let trySample, model.session == nil {
-                Button(words.line("sample.try_it"), action: trySample).buttonStyle(OutlineButtonStyle())
-                    .accessibilityIdentifier("welcome.try_sample")
-            }
+            Button(words.line("common.cancel")) { model.cancelInApp() }
+                .buttonStyle(.plain).font(.system(size: 14)).foregroundColor(Theme.soft)
+                .keyboardShortcut(.cancelAction)
+                .accessibilityIdentifier("welcome.cancel_sign_in")
+        } else {
+            primary(words("common.continue"), enabled: model.tick.canContinue) { await model.signInInApp(language: words.language) }
+        }
+        if let trySample, model.session == nil {
+            Button(words.line("sample.try_it"), action: trySample).buttonStyle(OutlineButtonStyle())
+                .accessibilityIdentifier("welcome.try_sample")
         }
     }
 
@@ -92,21 +78,6 @@ struct SignInView: View {
     /// draws it, before Sign in with KIFF.
     private var firstRun: some View { Illustration.firstRun.frame(maxWidth: .infinity) }
 
-    /// "By signing in, you agree to KIFF's Terms … and its Privacy policy", each a link to its page
-    /// in the app's language where kiff.dev has it.
-    private var agreement: some View {
-        func link(_ key: String, _ url: String) -> String {
-            let label = words(key)
-            return "[\(LegalPages.saysEnglish(words.language) ? words("settings.legal_in_english", ["label": label]) : label)](\(url))"
-        }
-        let line = words("sign_in.agree", ["terms": link("settings.terms", LegalPages.terms(words.language)),
-                                           "privacy": link("settings.privacy_policy", LegalPages.privacy(words.language))])
-        return Text((try? AttributedString(markdown: line)) ?? AttributedString(line))
-            .font(.system(size: 12)).foregroundColor(Theme.dim).multilineTextAlignment(.center)
-            .tint(Theme.amberText)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
     // MARK: Sign in with your phone
 
     /// Whether the phone's way waits for the welcome's tick: on a Mac with no session yet.
@@ -121,14 +92,14 @@ struct SignInView: View {
         switch (shown, model.step) {
         case (.code, .pairing(let code)):
             pairing(code)
-        case (.failed, .failed(let why, _, let line)):
+        case (.failed, .failed(let why, let line)):
             SignInArt.phone()
             note(line ?? words("pair.failed", ["device": device, "why": why]), color: Theme.no)
-            primary(words("common.try_again"), isDefault: halves.kiff == nil) { await model.pair() }
+            primary(words("common.try_again"), isDefault: !halves.kiff) { await model.pair() }
         case (.offer, _):
             SignInArt.phone()
             title(phoneTitle)
-            primary(words("common.continue"), isDefault: halves.kiff == nil, enabled: waitsOnTick == false) { await model.pair() }
+            primary(words("common.continue"), isDefault: !halves.kiff, enabled: waitsOnTick == false) { await model.pair() }
         case (.starting, _) where waitsOnTick:
             // The welcome: the phone's code waits on the tick, as the iPad's "Sign in with your phone".
             SignInArt.phone()

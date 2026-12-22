@@ -3,17 +3,8 @@
 enum SignInPlan {
     /// The window's step, as `SignInModel` has it, without its data.
     enum Now: Equatable {
-        case welcome, browser, pairing, codeExpired
-        case failed(pairing: Bool)
-    }
-
-    /// The left half: **Sign in with KIFF**.
-    enum KIFFHalf: Equatable {
-        /// The title and **Continue**.
-        case start
-        /// The browser's code, and that this Mac is waiting.
-        case code
-        /// Why it didn't work, and **Try again**.
+        case welcome, pairing, codeExpired
+        /// The pairing didn't work: the phone's half says why.
         case failed
     }
 
@@ -30,33 +21,24 @@ enum SignInPlan {
     }
 
     struct Halves: Equatable {
-        /// None for a Mac that is signed in and adding itself: only the phone adds it.
-        let kiff: KIFFHalf?
+        /// The left half, **Sign in with KIFF**: its title and **Continue**. Not shown for a Mac that is signed in
+        /// and adding itself: only the phone adds it.
+        let kiff: Bool
         let phone: PhoneHalf
     }
 
     static func halves(_ now: Now, signedIn: Bool, asksKey: Bool) -> Halves {
-        let kiff: KIFFHalf?
-        switch now {
-        case _ where signedIn: kiff = nil
-        case .browser: kiff = .code
-        case .failed(pairing: false): kiff = .failed
-        default: kiff = .start
-        }
         let phone: PhoneHalf
         switch now {
         case .pairing: phone = .code
-        case .failed(pairing: true): phone = .failed
-        // A sign-in in the browser waits alone: one sign-in at a time.
-        case .browser, .failed(pairing: false): phone = .offer
+        case .failed: phone = .failed
         case .welcome, .codeExpired: phone = showsCode(now, signedIn: signedIn, asksKey: asksKey) || signedIn ? .starting : .offer
         }
-        return Halves(kiff: kiff, phone: phone)
+        return Halves(kiff: !signedIn, phone: phone)
     }
 
     /// Whether the phone's code is shown by itself: when the window opens with no session, and
-    /// again, silently, each time a code runs out. Never while the browser's sign-in waits, never
-    /// again after a failure (the person tries again), and never when showing it would ask this
+    /// again, silently, each time a code runs out. Never again after a failure (the person tries again), and never when showing it would ask this
     /// Mac's security key first: its PIN sheet is a prompt, so the person asks for the code.
     static func showsCode(_ now: Now, signedIn: Bool, asksKey: Bool) -> Bool {
         guard !asksKey else { return false }

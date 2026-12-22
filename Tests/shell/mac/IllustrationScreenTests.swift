@@ -55,7 +55,7 @@ let shellIllustrationMacTests: [Test] = [
         // 1. The sign-in window, KIFF's half.
         let signIn = SignInModel(client: KIFFClient(transport: CannedTransport([])), key: SoftwareKey(key: P256.Signing.PrivateKey()), approval: .passkey,
                                  sessions: SessionStore(store: MemoryStore()), deviceName: "tafs on this Mac", sleep: { _ in throw CancellationError() },
-                                 open: { _ in }, enclave: false)
+                                 enclave: false)
         signIn.show(.welcome)
         try shoot(.firstRun, "sign-in", SignInView(model: signIn), CGSize(width: 1280, height: 800))
         // 2. The Overview with no taf and no job listed (the first Home); 10. with a taf.

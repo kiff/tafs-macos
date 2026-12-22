@@ -21,15 +21,13 @@ final class SignInModel: ObservableObject {
 
     enum Step: Equatable {
         case welcome
-        /// Waiting for the person to approve in their browser, with the code to check.
-        case browser(DeviceStart)
         /// Waiting for the phone to scan and approve.
         case pairing(Code)
         /// The pairing's code ran out before the phone approved.
         case codeExpired
-        /// It didn't work: KIFF's code or the network's own words, and whether it was a pairing. `line`, when set, is the
-        /// whole sentence to show instead (the Keychain's refusal, `pair.keychain_refused`).
-        case failed(why: String, pairing: Bool, line: String? = nil)
+        /// The pairing didn't work: KIFF's code or the network's own words. `line`, when set, is the whole sentence to
+        /// show instead (the Keychain's refusal, `pair.keychain_refused`).
+        case failed(why: String, line: String? = nil)
     }
 
     @Published private(set) var step: Step = .welcome
@@ -71,7 +69,6 @@ final class SignInModel: ObservableObject {
     /// The name this Mac gives itself in the QR: the phone shows it as this Mac's own claim.
     let deviceName: String
     private let sleep: (TimeInterval) async throws -> Void
-    private let open: (URL) -> Void
     private let now: () -> Date
     private var attempt = 0
     /// The screen is a still picture (`show`): nothing starts by itself.
@@ -99,7 +96,7 @@ final class SignInModel: ObservableObject {
 
     init(client: KIFFClient, key: SigningKey, approval: ApprovalMeans, sessions: SessionStore, deviceName: String,
          sleep: @escaping (TimeInterval) async throws -> Void = { try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) },
-         open: @escaping (URL) -> Void, now: @escaping () -> Date = Date.init, enclave: Bool? = nil,
+         now: @escaping () -> Date = Date.init, enclave: Bool? = nil,
          securityKey: PairingSecurityKey? = nil, sheet: KIFFSheet? = nil,
          endingKey: EndingKeyHook = .none,
          endSession: @escaping (Session, SigningKey) async -> Void = { _, _ in }) {
@@ -109,28 +106,8 @@ final class SignInModel: ObservableObject {
         self.enclave = enclave
         self.securityKey = securityKey
         self.client = client; self.key = key; self.approval = approval; self.sessions = sessions
-        self.deviceName = deviceName; self.sleep = sleep; self.open = open; self.now = now
+        self.deviceName = deviceName; self.sleep = sleep; self.now = now
         session = sessions.load()
-    }
-
-    /// Signs in through the browser: the account's first device, or a view-only session.
-    func signIn() async {
-        attempt += 1
-        let mine = attempt
-        do {
-            let start = try await client.startSignIn(publicKey: key.publicKeyDER, keyStore: key.keyStore, name: deviceName, approval: approval)
-            guard mine == attempt else { return }
-            step = .browser(start)
-            // Only KIFF's own page is ever opened, over HTTPS.
-            if let url = URL(string: start.verificationURIComplete), url.scheme == "https", url.host?.hasSuffix("kiff.dev") == true { open(url) }
-            let got = try await Waiting.until(interval: TimeInterval(start.interval), expiresIn: TimeInterval(start.expiresIn), sleep: sleep) {
-                guard self.attempt == mine else { throw CancellationError() }
-                return try await self.client.token(deviceCode: start.deviceCode)
-            }
-            try finish(got, mine)
-        } catch {
-            fail(error, mine, pairing: false)
-        }
     }
 
     /// Shows a pairing code and waits for a phone that can approve to sign this Mac's keys.
@@ -140,8 +117,20 @@ final class SignInModel: ObservableObject {
     /// out by this Mac only after the pairing is claimed; if the pairing doesn't happen, the
     /// new key is forgotten and the session it had stays as it was.
     func pair() async {
+        // A first sign-in claims only with the version the person agrees to now: no tick, no claim.
+        if session == nil, !tick.canContinue { problem = Words.app("sign_in.didnt_work"); return }
+        // The attempt is taken before any wait, so a box unticked meanwhile (`toggleTick`) ends it.
         attempt += 1
         let mine = attempt
+        let consent: KIFFClient.PairingConsent
+        if session != nil {
+            consent = .alreadySignedIn
+        } else {
+            let agreed = await agreedVersion()
+            guard mine == attempt else { return }
+            guard let version = agreed else { problem = Words.app("sign_in.didnt_work"); return }
+            consent = .ticked(version: version)
+        }
         let replaced = session
         let store = sessions.store
         do {
@@ -173,10 +162,12 @@ final class SignInModel: ObservableObject {
                 guard self.attempt == mine else { throw CancellationError() }
                 return try await self.client.claimPairing(nonce: nonce, publicKey: payload.pub, proof: proof,
                                                           credentialProof: offer?.claimProof,
-                                                          termsVersion: self.termsVersion)
+                                                          consent: consent)
             }
             guard mine == attempt else {
                 if replaced != nil { DeviceKey.discardNext(in: store) }
+                // A session KIFF gave after this attempt was stopped isn't kept here, so it's ended at KIFF too.
+                await endSession(got, pairingKey)
                 return
             }
             if let replaced {
@@ -208,7 +199,7 @@ final class SignInModel: ObservableObject {
                 await termsChangedSinceTick()
                 step = .welcome
             } else {
-                fail(error, mine, pairing: true)
+                fail(error, mine)
             }
         }
     }
@@ -232,11 +223,24 @@ final class SignInModel: ObservableObject {
         termsVersion = try? await client.appTerms()
     }
 
-    /// Ticks or unticks the box. Unticked, the phone's code waits again; ticked, it's shown.
+    /// The version the person agrees to now: the Terms read if they couldn't be yet, then the tick read after that
+    /// wait, so a box unticked meanwhile gives none. A first pairing's claim takes its version from here, where a claim
+    /// without one is refused: the phone's Continue with a security key reaches it without the welcome's own read.
+    func agreedVersion() async -> String? {
+        if termsVersion == nil { termsVersion = try? await client.appTerms() }
+        guard tick.canContinue else { return nil }
+        return termsVersion
+    }
+
+    /// Ticks or unticks the box. Unticked, every way in ends, one still waiting for the Terms or KIFF's sheet
+    /// included, and the phone's code waits again; ticked, it's shown.
     func toggleTick() async {
         tick.toggle()
         if tick.canContinue { termsChanged = false }
-        if !tick.canContinue, isPairing { cancel() }
+        if !tick.canContinue {
+            cancel()
+            cancelInApp()
+        }
         await showPhoneCode()
     }
 
@@ -253,6 +257,8 @@ final class SignInModel: ObservableObject {
         var pending: (code: String, verifier: String, at: Date)?
         do {
             if termsVersion == nil { termsVersion = try await client.appTerms() }
+            // Unticked while the Terms were read: `toggleTick` has ended this attempt.
+            guard mine == attempt else { return }
             guard let version = termsVersion else { throw KIFFError.unreadable }
             if let kept = keptCode, now().timeIntervalSince(kept.at) < AppSignIn.codeLifetime {
                 pending = kept
@@ -267,6 +273,9 @@ final class SignInModel: ObservableObject {
             guard mine == attempt, let pending else { return }
             let got = try await client.appToken(code: pending.code, verifier: pending.verifier, termsVersion: version,
                                                 publicKey: key.publicKeyDER, keyStore: key.keyStore, name: deviceName, approval: approval)
+            // A session KIFF gave after this attempt was stopped (the box unticked, Cancel) isn't kept here, so it's
+            // ended at KIFF too.
+            guard mine == attempt else { await endSession(got, key); return }
             try finish(got, mine)
         } catch {
             guard mine == attempt else { return }
@@ -306,10 +315,9 @@ final class SignInModel: ObservableObject {
     var phase: SignInPlan.Now {
         switch step {
         case .welcome: return .welcome
-        case .browser: return .browser
         case .pairing: return .pairing
         case .codeExpired: return .codeExpired
-        case .failed(_, let pairing, _): return .failed(pairing: pairing)
+        case .failed: return .failed
         }
     }
 
@@ -318,12 +326,10 @@ final class SignInModel: ObservableObject {
     /// key, which asks for nothing (`Signing.claimProof`).
     func showPhoneCode() async {
         guard !still, pinSheet == nil, SignInPlan.showsCode(phase, signedIn: session != nil, asksKey: asksKey) else { return }
-        // The welcome: the phone's code waits on the tick, and carries the version it agreed to, read now if it
-        // couldn't be when the welcome showed. Without one, nothing is shown and the welcome says signing in didn't work.
+        // The welcome: the phone's code waits on the tick. The version it agreed to is read by `pair()`, where the
+        // claim needs it.
         if session == nil {
             guard tick.canContinue else { return }
-            if termsVersion == nil { termsVersion = try? await client.appTerms() }
-            guard termsVersion != nil else { problem = Words.app("sign_in.didnt_work"); return }
         }
         await pair()
     }
@@ -333,7 +339,7 @@ final class SignInModel: ObservableObject {
     var isPairing: Bool {
         if pinSheet != nil { return true }
         switch step {
-        case .pairing, .codeExpired, .failed(why: _, pairing: true, line: _): return true
+        case .pairing, .codeExpired, .failed: return true
         default: return false
         }
     }
@@ -449,6 +455,10 @@ final class SignInModel: ObservableObject {
         termsChanged = false
         problem = nil
         keptCode = nil
+        // Whatever was started on the session ends with it: a pairing still waiting would claim as signed in, with
+        // no Terms version, and Continue's sheet is closed.
+        cancel()
+        cancelInApp()
         step = .welcome
     }
 
@@ -466,7 +476,7 @@ final class SignInModel: ObservableObject {
         justConnected = true
     }
 
-    private func fail(_ error: Error, _ mine: Int, pairing: Bool) {
+    private func fail(_ error: Error, _ mine: Int) {
         guard mine == attempt, !(error is CancellationError) else { return }
         let why: String
         var line: String?
@@ -480,6 +490,6 @@ final class SignInModel: ObservableObject {
             line = Words.app("pair.keychain_refused", ["code": why])
         default: why = error.localizedDescription
         }
-        step = .failed(why: why, pairing: pairing, line: line)
+        step = .failed(why: why, line: line)
     }
 }

@@ -195,6 +195,26 @@ enum SetupApproval {
         if noApp { return signsCard && draftHasNoCards && draft != nil && shownDraft != nil }
         return cardNext && connected && draft != nil && shownDraft != nil
     }
+
+    /// Whether a taf with no app's approval offers Approve here, as the iPad's `noAppApprovable`, Windows' `NoAppApprovable`
+    /// and Android's, row for row (kiff/tafs `vectors/approve-offered.json`, at the pin). Such a card names KIFF's draft and
+    /// no grant, so nothing of planque's says what it approves. Two sources must agree:
+    /// - tafs cloud's checked words: a title and a text that draw something, and the draft's version they were read at
+    ///   (`draft_version`), only under its mark that this approval signs the Card (`signs.card == true`);
+    /// - this Mac's own read of KIFF's draft: the card's own, still a draft (`status == "draft"`, as tafs cloud takes it, so
+    ///   neither a signed one nor a discarded or confirming one), at that very version, its Cards read and none.
+    /// A draft whose Cards weren't read (`cards` null or absent) is never taken as holding none, and one holding any Card
+    /// offers nothing: tafs cloud's item Cards, which the phones approve here, aren't drawn on this Mac yet.
+    static func noAppApprovable(_ card: Thread.Card, draft: AccountClient.Draft?) -> Bool {
+        func blank(_ s: String?) -> Bool { (s ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        guard card.type == "approval", blank(card.grant), let id = card.draft, !blank(id), card.signs?.card == true,
+              let title = card.title, Offering.visible(title).map(blank) == false,
+              let text = card.text, Offering.visible(text).map(blank) == false,
+              let version = card.draftVersion, !blank(version),
+              let draft, draft.id == id, draft.status == "draft", draft.version == version,
+              let cards = draft.cards, cards.isEmpty else { return false }
+        return true
+    }
 }
 
 extension CloudClient {

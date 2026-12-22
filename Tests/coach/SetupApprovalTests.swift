@@ -64,6 +64,43 @@ let coachSetupApprovalTests: [Test] = [
         try expectEqual(signed?.body, sent[1].body)
         try expectEqual(String(decoding: sent[1].body, as: UTF8.self), #"{"result":"confirmed","session":"s1"}"#)
     }),
+    // A taf with no app, against the table every app reads (kiff/tafs `vectors/approve-offered.json`, at the pin), as the
+    // iPhone's `ApproveOfferedVectorTests`: each row's approval card as tafs cloud sends it (read as this Mac's thread reads
+    // it), KIFF's draft as this Mac read it (null: not read), and whether `SetupApproval.noAppApprovable` offers Approve. A
+    // false row offered here would sign what no one drew.
+    Test("vectors/approve-offered.json: a no-app card offers Approve only on the row the table approves") {
+        let url = URL(fileURLWithPath: ".shared/vectors/approve-offered.json")
+        let vector = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
+        let rows = vector?["rows"] as? [[String: Any]] ?? []
+        try expect(rows.count >= 16, "the table has its rows: \(rows.count)")
+        var approved = 0
+        for row in rows {
+            let name = row["name"] as? String ?? "?"
+            guard let component = row["card"] as? [String: Any], let want = row["no_app_approve"] as? Bool else {
+                throw Failure(description: "\(name): a row this reader can't read")
+            }
+            let item: [String: Any] = ["type": "card", "card": ["key": "s1#ap1", "session": "s1", "component": component]]
+            let page = try JSONDecoder().decode(Thread.Page.self, from: JSONSerialization.data(withJSONObject: ["items": [item]]))
+            guard let card = page.cards.first else { throw Failure(description: "\(name): no card read") }
+            let draft = try (row["draft"] as? [String: Any]).map {
+                try AccountClient.decoder.decode(AccountClient.Draft.self, from: JSONSerialization.data(withJSONObject: $0))
+            }
+            try expect(SetupApproval.noAppApprovable(card, draft: draft) == want, name)
+            if want { approved += 1 }
+        }
+        try expectEqual(approved, 1)
+        // Only a draft that's still a draft, as tafs cloud takes it (status "draft"): the table's approving row with its
+        // draft discarded, confirming, failed or of a status this Mac doesn't know offers nothing.
+        let one = try XCTUnwrapRow(rows.first { $0["no_app_approve"] as? Bool == true })
+        for status in ["discarded", "confirming", "failed", "rolling_back", "something_new"] {
+            var d = one["draft"] as? [String: Any] ?? [:]; d["status"] = status
+            let item: [String: Any] = ["type": "card", "card": ["key": "s1#ap1", "session": "s1", "component": one["card"] ?? [:]]]
+            let page = try JSONDecoder().decode(Thread.Page.self, from: JSONSerialization.data(withJSONObject: ["items": [item]]))
+            guard let card = page.cards.first else { throw Failure(description: "no card read") }
+            let draft = try AccountClient.decoder.decode(AccountClient.Draft.self, from: JSONSerialization.data(withJSONObject: d))
+            try expect(!SetupApproval.noAppApprovable(card, draft: draft), "a \(status) draft")
+        }
+    },
 ]
 
 /// The shared approval flow (kiff/tafs contracts/flows/approval.json, at the pin), as a computer runs it: this Mac never
@@ -101,3 +138,9 @@ let coachApprovalFlowTests: [Test] = [
         try expect(cards.contains { ($0["given"] as? [String: Any])?["step"] as? String != "cards" }, "and steps that stay the phone's")
     },
 ]
+
+/// The row a test needs from the table, or a failure naming it.
+private func XCTUnwrapRow(_ row: [String: Any]?) throws -> [String: Any] {
+    guard let row else { throw Failure(description: "the table has no approving row") }
+    return row
+}

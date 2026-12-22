@@ -103,12 +103,15 @@ let connectionEndingMacTests: [Test] = [
                                            create: { made += 1; return Data([9]) },
                                            save: { try store.save($0, for: EndingKey.account) }, remove: { store.delete(EndingKey.account) })
         }, forgotten: { store.delete(EndingKey.account) })
-        let start = #"{"device_code":"dc","user_code":"ABCD-EFGH","verification_uri":"https://app.kiff.dev/device","verification_uri_complete":"https://app.kiff.dev/device?code=ABCD-EFGH","expires_in":600,"interval":5}"#
         let granted = #"{"access_token":"tok2","token_type":"Bearer","expires_in":60,"tenant":"t1","subject":"u1","device_id":"dev_1"}"#
-        let model = SignInModel(client: KIFFClient(transport: CannedTransport([(200, start), (200, granted)])), key: EnclaveLike(),
-                                approval: .passkey, sessions: SessionStore(store: store), deviceName: "A Mac", sleep: { _ in }, open: { _ in },
-                                endingKey: hook)
-        await model.signIn()
+        let model = SignInModel(client: KIFFClient(transport: CannedTransport([(200, #"{"terms_version":"2026-11-20"}"#), (200, granted)])), key: EnclaveLike(),
+                                approval: .passkey, sessions: SessionStore(store: store), deviceName: "A Mac", sleep: { _ in },
+                                sheet: CodeSheet(), endingKey: hook)
+        // The Mac's one sign-in: the Terms read, the box ticked, then Continue.
+        model.show(.welcome)
+        await model.readTerms()
+        await model.toggleTick()
+        await model.signInInApp(language: "en")
         guard let got = model.session else { throw Failure(description: "no session") }
         try expectEqual(made, 1)
         try expectEqual(ConnectionEnding.endingKeyHandle(recorded: store.load(EndingKey.account), session: EndingKey.binding(got)), Data([9]))
@@ -137,3 +140,13 @@ let connectionEndingMacTests: [Test] = [
         try expectEqual(model.notes["g1|end"], nil)
     }),
 ]
+
+/// KIFF's sign-in sheet, answering with KIFF's redirect and a code for the state it was opened with.
+@MainActor
+private final class CodeSheet: KIFFSheet {
+    func cancel() {}
+    func open(_ url: URL, callbackScheme: String) async throws -> URL {
+        let state = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "state" }?.value ?? ""
+        return URL(string: "\(callbackScheme):/oauth?code=c_1&state=\(state)")!
+    }
+}

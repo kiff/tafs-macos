@@ -217,13 +217,13 @@ let pairingSecurityKeyTests: [Test] = [
         let paired = #"{"access_token":"tok","token_type":"Bearer","expires_in":1,"tenant":"t1","subject":"u1","device_id":"dev_1"}"#
         let transport = CannedTransport([(200, paired), (200, paired)])
         let proof = CredentialProof(clientDataJSON: Data("{}".utf8), attestationObject: Data([0xa3, 0xff]))
-        _ = try await KIFFClient(transport: transport).claimPairing(nonce: "n", publicKey: "PUB", proof: "PROOF", credentialProof: proof)
+        _ = try await KIFFClient(transport: transport).claimPairing(nonce: "n", publicKey: "PUB", proof: "PROOF", credentialProof: proof, consent: .ticked(version: "2026-11-20"))
         let sent = try object(transport.sent[0].body)
         try expectEqual(sent["nonce"] as? String, "n")
         try expectEqual(sent["pub"] as? String, "PUB")
         try expectEqual(sent["proof"] as? String, "PROOF")
         try expectEqual(sent["credential_proof"] as? [String: String], ["client_data_json": "e30", "attestation_object": "o_8"])
-        _ = try await KIFFClient(transport: transport).claimPairing(nonce: "n", publicKey: "PUB", proof: "PROOF")
+        _ = try await KIFFClient(transport: transport).claimPairing(nonce: "n", publicKey: "PUB", proof: "PROOF", consent: .alreadySignedIn)
         try expectEqual(String(decoding: transport.sent[1].body, as: UTF8.self), #"{"nonce":"n","proof":"PROOF","pub":"PUB"}"#)
     }),
 
@@ -271,7 +271,7 @@ let pairingSecurityKeyTests: [Test] = [
         let offer = try await SecurityKeyPairing.offer(deviceKeyDER: deviceKey, keyStore: "enclave", name: "M", nonce: "N", exp: "E", make: { try await make(NewKey(), challenge: $0) }, sha256: testSHA256)
         let paired = #"{"access_token":"tok","token_type":"Bearer","expires_in":1,"tenant":"t1","subject":"u1","device_id":"dev_1"}"#
         let transport = CannedTransport([(200, paired)])
-        _ = try await KIFFClient(transport: transport).claimPairing(nonce: "N", publicKey: offer.payload.pub, proof: "PROOF", credentialProof: offer.claimProof)
+        _ = try await KIFFClient(transport: transport).claimPairing(nonce: "N", publicKey: offer.payload.pub, proof: "PROOF", credentialProof: offer.claimProof, consent: .ticked(version: "2026-11-20"))
         let sent = try object(transport.sent[0].body)
         guard let fields = sent["credential_proof"] as? [String: String], fields.count == 2,
               let clientData = fields["client_data_json"].flatMap(Encoding.fromBase64URL),

@@ -10,7 +10,7 @@ private let strings = URL(fileURLWithPath: ".shared/app/strings")
 @MainActor
 private func welcomeModel() -> SignInModel {
     let model = SignInModel(client: KIFFClient(transport: CannedTransport([])), key: SoftwareKey(key: .init()), approval: .passkey,
-                            sessions: SessionStore(store: MemoryStore()), deviceName: "tafs on this Mac", sleep: { _ in }, open: { _ in },
+                            sessions: SessionStore(store: MemoryStore()), deviceName: "tafs on this Mac", sleep: { _ in },
                             enclave: false)
     // A still picture: the phone's code isn't started by itself.
     model.show(.welcome)
