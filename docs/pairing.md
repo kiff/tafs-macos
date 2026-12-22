@@ -41,8 +41,9 @@ The contract is kiff/cloud's `api/internal/appsignin/README.md`.
    only `https://api.kiff.dev` here; the same sheet, made for tafs cloud's host alone, runs
    WhatsApp's door signup (docs/taf.md, Add a door). The code goes to
    `POST /v1/auth/app/token` with its verifier, the ticked version, and this Mac's device fields
-   exactly as `/v1/auth/device/start` sends them (`KIFFClient.device`): the same session as the
-   device flow's, then the same celebration.
+   (`KIFFClient.device`: its key, where that key is kept, and how it approves), then the
+   celebration. It is the Mac's one way to sign in with KIFF: no sign-in starts without the ticked
+   version.
 3. **How it ends otherwise:** the sheet closed or KIFF's page declined (`access_denied`) says
    nothing; signing in inside the app being off says so, in KIFF's `words` when it sends them;
    **Terms that changed** since the tick (409 `terms_outdated`) untick the box and say so, and the
@@ -179,7 +180,7 @@ when the phone's code starts by itself, is `SignInPlan` (Core).
 
 | Half | What it shows |
 |---|---|
-| **Left: Sign in with KIFF** | An illustration, **Sign in with KIFF** and **Continue**. After Continue: what signing in does, the browser's code to check, that the Mac is waiting, the agreement with its Terms and Privacy policy links, and **Cancel**. KIFF's page opens by itself. |
+| **Left: Sign in with KIFF** | An illustration, **Sign in with KIFF**, the welcome's tick and **Continue**. After Continue: KIFF's sign-in in the system's sheet, that the Mac is waiting, and **Cancel**. |
 | **Right: Sign in with your phone** (on `raised`) | An illustration with the title, the QR, **Scan with tafs**, where to scan it on the phone (Account → Devices → Add a device), and a panel: **Your code**, the 6-character check code, then this Mac's name, and that it's waiting for the phone. |
 
 - **The QR is shown as the window opens**, with nothing to press (`SignInModel.showPhoneCode`).
