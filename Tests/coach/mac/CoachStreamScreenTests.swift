@@ -37,6 +37,18 @@ private final class HeldStream: LineStream, @unchecked Sendable {
     }
 }
 
+/// Can't open, but only after the person did something else in the app: a slow network's wait.
+private final class SwitchingStream: LineStream, @unchecked Sendable {
+    var during: (@MainActor () async -> Void)?
+    func lines(_ request: HTTPRequest) async throws -> AsyncThrowingStream<String, Error> {
+        if let during {
+            self.during = nil
+            await during()
+        }
+        throw URLError(.cannotConnectToHost)
+    }
+}
+
 /// A wait that lasts until the test lets it go, as a follow's pause does.
 private final class HeldSleep: @unchecked Sendable {
     private(set) var waiting: [CheckedContinuation<Void, Never>] = []
@@ -71,6 +83,24 @@ let coachStreamMacTests: [Test] = [
         try expectEqual(model.pending, nil)
         guard case .loaded(_, let page) = model.state else { throw Failure(description: "not loaded") }
         try expectEqual(page.items.count, 3)
+    }),
+    Test("a message whose stream can't open goes plainly to the conversation it was written in, never to one opened meanwhile", awaiting: { @MainActor in
+        // Loaded, then: the read of the conversation opened meanwhile, the fallback's read, the plain send.
+        let transport = CannedTransport([(200, setupAnswer), (200, noChats), (200, before), (200, before), (200, before), (200, sentAnswer)])
+        let stream = SwitchingStream()
+        let model = CoachModel(cloud: CloudClient(transport: transport, session: session), streamer: stream, sleep: { _ in }, now: { sendTime })
+        await model.load()
+        model.draft = "Connect Qonto"
+        let written = model.target
+        try expect(written.session != "s5", "written in another conversation than the one opened meanwhile")
+        stream.during = { await model.open(chat: "s5") }
+        await model.send()
+        let posted = transport.sent.filter { $0.method == "POST" }
+        try expectEqual(posted.count, 1)
+        let body = try JSONSerialization.jsonObject(with: posted[0].body) as? [String: Any]
+        try expectEqual(body?["text"] as? String, "Connect Qonto")
+        // Sent where it was written, not to s5.
+        try expectEqual(body?["session"] as? String, written.session)
     }),
     Test("a stream that can't open sends the message plainly, once", awaiting: { @MainActor in
         let (model, transport, _) = await make(.cannotOpen, [(200, before), (200, sentAnswer), (200, after)])

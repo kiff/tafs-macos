@@ -1406,6 +1406,9 @@ final class CoachModel: ObservableObject {
         stopped = nil
         planNeeded = nil
         var mine = conversation
+        // Where it goes is taken now, before any wait: a stream that can't open sends it plainly to the same
+        // conversation, never to one opened meanwhile (`target` reads the screen).
+        let target = self.target
         do {
             // An improvement's first message goes through tafs cloud, which adds the taf's
             // context; the conversation goes on as any other (the iPad's `deliverSetup`).
