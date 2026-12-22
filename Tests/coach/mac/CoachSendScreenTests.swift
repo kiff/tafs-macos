@@ -53,6 +53,9 @@ let coachSendMacTests: [Test] = [
         try expect(transport.canned.sent.contains { $0.path.hasSuffix("/steer") }, "it steered")
         try expectEqual(model.draft, "")
         try expectEqual(model.steerNotice, nil)
+        // the words wait for the next new conversation: the one they were written in, before any chat, can't be opened again
+        model.newChat()
+        try expectEqual(model.draft, "Under 200 euros")
     }),
     Test("a Retry goes only to the conversation it was written in: one opened while it reads the thread gets nothing", awaiting: { @MainActor in
         // Loaded; the send that fails; then the conversation opened meanwhile, and Retry's own read.
@@ -71,6 +74,11 @@ let coachSendMacTests: [Test] = [
         }
         await model.retry()
         try expectEqual(transport.canned.sent.filter { $0.method == "POST" }.count, 1)
+        // nothing in the box of the conversation opened
+        try expectEqual(model.draft, "")
+        // the words wait for the next new conversation: the one they were written in, before any chat, can't be opened again
+        model.newChat()
+        try expectEqual(model.draft, "Connect Qonto")
     }),
     Test("Allow sends the message only to the conversation it was written in: one opened while AI use is allowed gets nothing", awaiting: { @MainActor in
         // Loaded; the send refused for the consent; then the conversation opened meanwhile, and the consent's own answer.
@@ -90,6 +98,9 @@ let coachSendMacTests: [Test] = [
         await model.allowAI()
         let posts = transport.canned.sent.filter { $0.method == "POST" }.map(\.path)
         try expectEqual(posts, ["/v1/tafs/taf-coach/messages", "/v1/me/ai-consent"])
+        // the words wait for the next new conversation: the one they were written in, before any chat, can't be opened again
+        model.newChat()
+        try expectEqual(model.draft, "Connect Qonto")
     }),
     Test("a sent message stays in view until the thread has it, and the thread is followed until Coach is done", awaiting: { @MainActor in
         let (model, transport, slept) = await make([(200, sentAnswer), (200, working), (200, answered)])
@@ -197,6 +208,108 @@ let coachSendMacTests: [Test] = [
         try expectEqual(model.pending?.failed, "")
         try expectEqual(transport.sent.filter { $0.method == "POST" }.count, 1)
         try expect(!transport.sent.contains { $0.path == "/v1/me/ai-consent" }, "no consent was sent")
+    }),
+    Test("Coach's box is kept for each conversation: another opens with its own, and going back finds its words", awaiting: { @MainActor in
+        let chats = #"{"chats":[{"session":"s1","started":"2026-11-13T09:00:00Z","updated":"2026-11-13T10:00:00Z","title":"Old"},{"session":"s2","started":"2026-11-14T09:00:00Z","updated":"2026-11-14T10:00:00Z","title":"New"}]}"#
+        let transport = CannedTransport([(200, setupAnswer), (200, chats), (200, before), (200, before), (200, before)])
+        let model = CoachModel(cloud: CloudClient(transport: transport, session: session), sleep: { _ in }, now: { sendTime })
+        await model.load()
+        try expectEqual(model.chat, "s2")
+        model.draft = "for s2"
+        await model.open(chat: "s1")
+        // another conversation opens with its own box
+        try expectEqual(model.draft, "")
+        model.draft = "for s1"
+        model.newChat()
+        // a new one too
+        try expectEqual(model.draft, "")
+        model.draft = "for a new one"
+        await model.open(chat: "s2")
+        // back to s2: its words are there
+        try expectEqual(model.draft, "for s2")
+        await model.open(chat: "s1")
+        try expectEqual(model.draft, "for s1")
+        model.newChat()
+        try expectEqual(model.draft, "for a new one")
+        model.signedOut()
+        // a sign-out leaves no one's words
+        try expectEqual(model.boxes, [:])
+    }),
+    Test("words typed while a new conversation's first message is on its way follow it once tafs cloud names it", awaiting: { @MainActor in
+        let transport = SigningOutTransport([(200, setupAnswer), (200, noChats), (200, before), (200, sentAnswer), (200, answered)])
+        let model = CoachModel(cloud: CloudClient(transport: transport, session: session), sleep: { _ in }, now: { sendTime })
+        await model.load()
+        model.newChat()
+        model.draft = "Connect Qonto"
+        var typed = false
+        transport.whileSending = { path in
+            guard !typed, path.hasSuffix("/messages") else { return }
+            typed = true
+            model.draft = "and Gmail"
+        }
+        await model.send()
+        try expectEqual(model.chat, "s1")
+        try expectEqual(model.draft, "and Gmail")
+    }),
+    Test("a new conversation left before its first message is answered keeps its own box: the next new one opens empty", awaiting: { @MainActor in
+        let transport = SigningOutTransport([(200, setupAnswer), (200, noChats), (200, before), (200, sentAnswer)])
+        let model = CoachModel(cloud: CloudClient(transport: transport, session: session), sleep: { _ in }, now: { sendTime })
+        await model.load()
+        model.newChat()
+        model.draft = "Connect Qonto"
+        var left = false
+        transport.whileSending = { path in
+            guard !left, path.hasSuffix("/messages") else { return }
+            left = true
+            model.draft = "and Gmail"
+            model.newChat()
+        }
+        await model.send()
+        try expectEqual(model.fresh, true)
+        // the second new conversation opens empty
+        try expectEqual(model.draft, "")
+        // the first, once named, has what was typed after Send
+        try expectEqual(model.boxes["chat:s1"], "and Gmail")
+    }),
+    Test("Improve on a taf keeps its own box, and never another taf's", awaiting: { @MainActor in
+        let (model, _, _) = await make([])
+        model.improve(CoachModel.Improving(id: "taf-1", name: "Refunds"))
+        model.draft = "refund up to 500"
+        model.improve(CoachModel.Improving(id: "taf-2", name: "Invoices"))
+        // another taf's Improve opens empty
+        try expectEqual(model.draft, "")
+        model.newChat()
+        // a plain new conversation too
+        try expectEqual(model.draft, "")
+        model.improve(CoachModel.Improving(id: "taf-1", name: "Refunds"))
+        try expectEqual(model.draft, "refund up to 500")
+    }),
+    Test("a first message that didn't go keeps its words once its new conversation is left", awaiting: { @MainActor in
+        let (model, _, _) = await make([(500, #"{"error":"down"}"#)])
+        model.newChat()
+        model.draft = "Chase my overdue invoices"
+        await model.send()
+        try expect(model.pending?.failed != nil, "not sent")
+        model.newChat()
+        // the next new conversation opens with its words
+        try expectEqual(model.draft, "Chase my overdue invoices")
+    }),
+    Test("a message refused for want of a plan comes back to its box before anything typed since", awaiting: { @MainActor in
+        let noPlan = #"{"error":"no_plan","words":"Choose a plan to start your tafs."}"#
+        let transport = SigningOutTransport([(200, setupAnswer), (200, noChats), (200, before), (402, noPlan)])
+        let model = CoachModel(cloud: CloudClient(transport: transport, session: session), sleep: { _ in }, now: { sendTime })
+        await model.load()
+        model.draft = "Connect Qonto"
+        var typed = false
+        transport.whileSending = { path in
+            guard !typed, path.hasSuffix("/messages") else { return }
+            typed = true
+            model.draft = "and Gmail"
+        }
+        await model.send()
+        try expectEqual(model.planNeeded, "Choose a plan to start your tafs.")
+        // the words sent first, then what was typed since: nothing dropped
+        try expectEqual(model.draft, "Connect Qonto\nand Gmail")
     }),
     Test("Coach opens on its newest chat, as the iPad's loadSetupThread", awaiting: { @MainActor in
         let chats = #"{"chats":[{"session":"s1","started":"2026-11-13T09:00:00Z","updated":"2026-11-13T10:00:00Z","title":"Old"},{"session":"s2","started":"2026-11-14T09:00:00Z","updated":"2026-11-14T10:00:00Z","title":"New"}]}"#

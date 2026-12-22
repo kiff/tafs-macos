@@ -102,6 +102,13 @@ The app draws the list as it comes. It places and folds nothing itself.
   being written, or tafs cloud's `working`), the box asks for "Write the next message".
   Not on the Mac yet: the iPad's Stop in Send's place, which needs tafs cloud's route to stop
   a run, and its mic, which needs dictation.
+- **One box for each conversation,** as the iPhone's and Android's (kiff/tafs docs/coach.md): what's typed and the files
+  picked wait in their own conversation's box and tray, and another conversation opens with its own (`CoachModel.boxes`,
+  `trays`, by `boxKey`). A new conversation's box is the taf it improves, so another taf's never shows its words. Once
+  its first message goes, it has a box of its own (`takeBox`) until tafs cloud names the chat, and the box follows the
+  name. Words that don't go come back to the box they were written in, before what's there: a "not sent" row in its
+  own conversation, or its words in that conversation's box once it was left. The box before any chat goes to the next
+  new conversation. Sign-out clears every box.
 - **The person's words** are on the brand's gradient, radius 18, keeping 48 free on the
   left, sent or still going.
 
