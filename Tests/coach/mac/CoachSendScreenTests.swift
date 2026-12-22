@@ -35,6 +35,25 @@ private func make(_ answers: [(Int, String)]) async -> (CoachModel, CannedTransp
 }
 
 let coachSendMacTests: [Test] = [
+    Test("words steered while Coach works come back only to the conversation they were written in", awaiting: { @MainActor in
+        let atWork = #"{"working":{"session":"s1","run":"run-7"},"items":[{"type":"message","message":{"id":"m1","from":"owner","kind":"message","text":"Find a blue chair","session":"s1"}}]}"#
+        // Loaded at work; then the conversation opened meanwhile, and the steer that fails.
+        let transport = SigningOutTransport([(200, setupAnswer), (200, noChats), (200, atWork), (200, before), (500, "{}")])
+        let model = CoachModel(cloud: CloudClient(transport: transport, session: session), sleep: { _ in }, now: { sendTime })
+        await model.load()
+        try expectEqual(model.steerableRun, "run-7")
+        model.draft = "Under 200 euros"
+        var opened = false
+        transport.whileSending = { path in
+            guard !opened, path.hasSuffix("/steer") else { return }
+            opened = true
+            await model.open(chat: "s5")
+        }
+        await model.send()
+        try expect(transport.canned.sent.contains { $0.path.hasSuffix("/steer") }, "it steered")
+        try expectEqual(model.draft, "")
+        try expectEqual(model.steerNotice, nil)
+    }),
     Test("a Retry goes only to the conversation it was written in: one opened while it reads the thread gets nothing", awaiting: { @MainActor in
         // Loaded; the send that fails; then the conversation opened meanwhile, and Retry's own read.
         let transport = SigningOutTransport([(200, setupAnswer), (200, noChats), (200, before), (500, #"{"error":"down"}"#),

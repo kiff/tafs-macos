@@ -811,14 +811,20 @@ final class CoachModel: ObservableObject {
         // before the answer was lost is never taken twice.
         let id = steerTry?.text == text ? steerTry?.id ?? UUID().uuidString : UUID().uuidString
         steerTry = (text, id)
+        // Its conversation is taken before the wait: words that don't go come back only while it's still the one shown,
+        // never into another opened meanwhile.
+        let mine = conversation
         do {
             _ = try await cloud.steer(coach.id, run: run, text: text, id: id)
             steerTry = nil
+            guard mine == conversation else { return }
             await reload(coach)
         } catch let refusal as CloudRefusal where refusal.status == 409 && refusal.code == "held_full" {
+            guard mine == conversation else { return }
             steerNotice = refusal.error ?? refusal.words ?? Self.why(refusal)
             if draft.isEmpty { draft = text }
         } catch {
+            guard mine == conversation else { return }
             steerNotice = Self.why(error)
             if draft.isEmpty { draft = text }
         }
