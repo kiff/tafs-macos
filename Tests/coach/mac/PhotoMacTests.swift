@@ -93,6 +93,38 @@ let photoMacTests: [Test] = [
         try expect(viewer.contains(".updating($pinching) { value, pinch, _ in pinch = value }"), "the pinch hangs on what holds both, and ends")
         try expect(!viewer.contains(".gesture(pinch)") && !viewer.contains("simultaneousGesture(pinch)"), "never on one branch")
     },
+    Test("Download over a file that's there keeps it until the photo is written, and a failure says so and keeps it") {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("photo-download-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let mine = dir.appendingPathComponent("kitchen.jpg")
+        try Data("the person's own".utf8).write(to: mine)
+        let gone = dir.appendingPathComponent("cleared-at-sign-out.jpg")
+        let why = PhotoActions.save(gone, to: mine)
+        try expect(why != nil, "a copy that can't be read is said")
+        try expectEqual(try Data(contentsOf: mine), Data("the person's own".utf8))
+        let photo = dir.appendingPathComponent("photo.jpg")
+        try Data([0xFF, 0xD8, 0xFF, 0xD9]).write(to: photo)
+        try expectEqual(PhotoActions.save(photo, to: mine), nil)
+        try expectEqual(try Data(contentsOf: mine), Data([0xFF, 0xD8, 0xFF, 0xD9]))
+        let source = try source("Sources/App/coach/PhotoViews.swift")
+        try expect(!source.contains("removeItem(at: to)"), "never deleted before the copy is made")
+    },
+    Test("a photo opened before its message's others were read takes each as it comes", awaiting: { @MainActor in
+        let viewing = PhotoViewing()
+        let unread = [ViewedPhoto(id: "a", name: "a.jpg", sentAt: nil, file: URL(fileURLWithPath: "/tmp/a.jpg")),
+                      ViewedPhoto(id: "b", name: "b.jpg", sentAt: nil, file: nil)]
+        viewing.show(unread, at: 0)
+        var read = unread
+        read[1].file = URL(fileURLWithPath: "/tmp/b.jpg")
+        viewing.refresh(read)
+        try expectEqual(viewing.shown?.photos, read)
+        try expectEqual(viewing.shown?.index, 0)
+        viewing.refresh([ViewedPhoto(id: "c", name: "c.jpg", sentAt: nil)])
+        try expectEqual(viewing.shown?.photos, read)
+        let viewer = try source("Sources/App/coach/PhotoViews.swift")
+        try expect(viewer.contains(".task(id: photo) {"), "the viewer decodes a photo once its copy comes")
+    }),
     Test("Remove takes the photo on screen: two in the tray, the first opened, the arrow, Remove: the second goes") {
         let photos = [ViewedPhoto(id: "first", name: "a.jpg", sentAt: nil, bytes: Data([1])),
                       ViewedPhoto(id: "second", name: "b.jpg", sentAt: nil, bytes: Data([2]))]

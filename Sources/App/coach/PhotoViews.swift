@@ -142,6 +142,12 @@ final class PhotoViewing: ObservableObject {
     func show(_ photos: [ViewedPhoto], at index: Int, remove: ((String) -> Void)? = nil) {
         shown = Shown(photos: photos, index: index, remove: remove)
     }
+
+    /// A message's photos as they're read: one opened before the others were takes each copy as it comes.
+    func refresh(_ photos: [ViewedPhoto]) {
+        guard let now = shown, now.photos.map(\.id) == photos.map(\.id), now.photos != photos else { return }
+        shown = Shown(photos: photos, index: now.index, remove: now.remove)
+    }
 }
 
 private struct PhotoViewingKey: EnvironmentKey {
@@ -182,6 +188,9 @@ struct MessagePhotos: View {
         }
         .frame(maxWidth: files.count == 1 ? ChatPhotos.aloneWidth : nil)
         .quickLookPreview($previewing)
+        .onChange(of: copies) { now in
+            viewing?.refresh(files.map { ViewedPhoto(id: $0.id, name: $0.name, sentAt: sentAt, file: now[$0.id]) })
+        }
     }
 
     /// Opens a photo that was read; one that wasn't is read again, and its failure said, before it opens.
@@ -283,14 +292,28 @@ struct PhotoActions: View {
         NSSharingServicePicker(items: [file]).show(relativeTo: view.bounds, of: view, preferredEdge: .minY)
     }
 
-    /// Download: where to, as the person picks, named as the photo is; then its bytes, copied there.
+    /// Download: where to, as the person picks, named as the photo is; then its bytes, written there whole, and a file
+    /// already there is replaced only once they're written. A failure is said, and leaves what was there as it was.
     static func download(_ file: URL) {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = file.lastPathComponent
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let to = panel.url else { return }
-        try? FileManager.default.removeItem(at: to)
-        try? FileManager.default.copyItem(at: file, to: to)
+        if let why = save(file, to: to) {
+            let alert = NSAlert()
+            alert.messageText = why
+            alert.runModal()
+        }
+    }
+
+    /// Writes `file`'s bytes to `to` atomically; the words of a failure, or nil when it's there.
+    static func save(_ file: URL, to: URL, words: Words = Words.app) -> String? {
+        do {
+            try Data(contentsOf: file).write(to: to, options: .atomic)
+            return nil
+        } catch {
+            return words("export.device_not_saved", ["device": words("device.mac")])
+        }
     }
 }
 
@@ -400,8 +423,9 @@ struct PhotoViewer: View {
         }
         .overlay(alignment: .topTrailing) { bar.padding(14) }
         .onChange(of: index) { _ in scale = 1 }
-        .task(id: index) {
-            guard let photo, decoded[photo.id] == nil else { return }
+        // Keyed on the photo, its copy with it: one still being read is decoded once its copy comes, never marked for good.
+        .task(id: photo) {
+            guard let photo, decoded[photo.id] == nil, photo.file != nil || photo.bytes != nil else { return }
             if let read = await DecodedPhoto.read(photo, longest: DecodedPhoto.opened) { decoded[photo.id] = read }
             else { undecoded.insert(photo.id) }
         }
