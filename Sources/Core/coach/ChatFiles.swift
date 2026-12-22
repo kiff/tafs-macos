@@ -35,6 +35,11 @@ struct PendingFile: Identifiable, Equatable {
     /// A small JPEG for the tray: a photo's, else nil.
     let thumbnail: Data?
     var state: State
+    /// Its bytes, kept until it's up, sent or taken away, so one that didn't go up can go again: at a tap, or by itself
+    /// once the network is back, as the iPad's (kiff/tafs#3967). Sign-out empties the trays, and them with it.
+    var data: Data? = nil
+    /// It failed for want of a network, so it goes up again by itself once the network is back.
+    var waitsForNetwork = false
 
     var ref: AttachmentRef? {
         if case .ready(let ref) = state { return ref }
@@ -119,6 +124,14 @@ struct ChatFiles: Equatable {
     /// Whether any is still going up: a message waits for the ones still going.
     var uploading: Bool { files.contains { $0.state == .uploading } }
     var hasReady: Bool { files.contains { $0.ref != nil } }
+    /// Whether a file didn't go up: Send waits until it's tried again and up, or taken out (the owner, on 1.3.7: a photo
+    /// left out of the message, and nothing said).
+    var failed: Bool { failedWhy != nil }
+    /// Why the first file that didn't go up didn't, in the tray's words; nil when none failed.
+    var failedWhy: String? {
+        for file in files { if case .failed(let why) = file.state { return why } }
+        return nil
+    }
 
     mutating func add(_ file: PendingFile) { files.append(file) }
 
@@ -129,10 +142,27 @@ struct ChatFiles: Equatable {
 
     mutating func remove(_ id: UUID) { files.removeAll { $0.id == id } }
 
-    /// Whether Send waits, as the iPad's `holdsSend`: while any file is still going up, words or
-    /// not, so a message never goes without a file just attached; and while files are ready but
-    /// the chat is at work, since files go with a message of their own, never into a run.
-    func holdsSend(working: Bool) -> Bool { uploading || (working && hasReady) }
+    /// How a file's upload went: up, its bytes go; failed, they stay for another try, and `offline` says the network
+    /// kept it back, so it goes again by itself once the network is back.
+    mutating func settle(_ id: UUID, _ state: PendingFile.State, offline: Bool) {
+        guard let i = files.firstIndex(where: { $0.id == id }) else { return }
+        files[i].state = state
+        files[i].waitsForNetwork = offline
+        if case .ready = state { files[i].data = nil }
+    }
+
+    /// A file that didn't go up, marked going up again, with its bytes; nil when it can't go again.
+    mutating func retrying(_ id: UUID) -> PendingFile? {
+        guard let i = files.firstIndex(where: { $0.id == id }), case .failed = files[i].state, files[i].data != nil else { return nil }
+        files[i].state = .uploading
+        files[i].waitsForNetwork = false
+        return files[i]
+    }
+
+    /// Whether Send waits, as the iPad's `holdsSend`: while any file is still going up or didn't go up, words or not,
+    /// so a message never goes without a file the person sees in its tray; and while files are ready but the chat is at
+    /// work, since files go with a message of their own, never into a run.
+    func holdsSend(working: Bool) -> Bool { uploading || failed || (working && hasReady) }
 
     /// Whether an improvement holds these files back, as the iPad's `improvementHoldsFiles`: its
     /// first message carries none, so the words go alone and the files wait for the next one.

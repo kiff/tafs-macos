@@ -111,6 +111,10 @@ The app draws the list as it comes. It places and folds nothing itself.
   new conversation. Sign-out clears every box.
 - **A taf's chat keeps its box too:** each taf's page opens the same chat for the whole session (`SignedInView`'s
   `tafChats`), so what's typed and the files picked are there again when its page comes back. Signing out ends them.
+- **A file that didn't go up holds Send,** in Coach's chat and a taf's, as the iPhone's (kiff/tafs#3967): it says why in
+  the tray, whole ("No connection. Try again." when the network kept it back), keeps its bytes, goes again at a click on
+  Try again or by itself once the network is back (`retryFile`, `retryFilesWaitingForNetwork`), and the message waits
+  for it. Taken out with its x, the message goes without it: the person's choice.
 - **The person's words** are on the brand's gradient, radius 18, keeping 48 free on the
   left, sent or still going.
 

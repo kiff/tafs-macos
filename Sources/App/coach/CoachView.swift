@@ -1,4 +1,5 @@
 import Combine
+import Network
 import SwiftUI
 
 @MainActor
@@ -1064,26 +1065,71 @@ final class CoachModel: ObservableObject {
             fileNotice = Words.app("chat.message_carries_most_files", ["per_message": String(FilePrep.perMessage)])
             return
         }
-        let pending = PendingFile(id: UUID(), name: file.name, mediaType: file.mediaType, thumbnail: file.thumbnail, state: .uploading)
+        let pending = PendingFile(id: UUID(), name: file.name, mediaType: file.mediaType, thumbnail: file.thumbnail, state: .uploading,
+                                  data: file.data)
         // The tray it's picked in: the upload may end after another conversation is shown, or this one was named.
         let tray = boxKey
         files.add(pending)
+        await upload(pending.id, file.data, name: file.name, mediaType: file.mediaType, target: target, tray: tray)
+    }
+
+    /// Sends one tray file's bytes up and says how it went, wherever its tray is by then. One the network kept from going
+    /// says so in our own short words, keeps its bytes, and goes again by itself once the network is back.
+    private func upload(_ id: UUID, _ data: Data, name: String, mediaType: String, target: String, tray: String) async {
         let gen = accountGeneration
         let state: PendingFile.State
+        var offline = false
         do {
-            let (ref, upload) = try await cloud.attach(target, mediaType: file.mediaType, name: file.name, size: file.data.count,
-                                                       sha256: FilePrep.sha256(file.data))
+            let (ref, upload) = try await cloud.attach(target, mediaType: mediaType, name: name, size: data.count, sha256: FilePrep.sha256(data))
             // A session that ended while it was declared puts no bytes up, as the iPad's check
             // after each wait (AppModel.swift:4766).
             guard gen == accountGeneration else { return }
-            try await store.put(file.data, to: upload)
+            try await store.put(data, to: upload)
             state = .ready(ref)
         } catch {
-            state = .failed(Self.fileWhy(error))
+            offline = Self.isOffline(error)
+            state = .failed(offline ? Words.app("sign_in.relink.no_connection") : Self.fileWhy(error))
         }
         guard gen == accountGeneration else { return }
-        let at = trays.first(where: { $0.value.files.contains { $0.id == pending.id } })?.key ?? tray
-        trays[at]?.set(pending.id, state)
+        let at = trays.first(where: { $0.value.files.contains { $0.id == id } })?.key ?? tray
+        trays[at]?.settle(id, state, offline: offline)
+        if offline { watchNetworkForFiles() }
+    }
+
+    /// A failure for want of a network, not an answer from tafs cloud or storage, as the iPad's.
+    nonisolated static func isOffline(_ error: Error) -> Bool {
+        let network: Set<URLError.Code> = [.networkConnectionLost, .notConnectedToInternet, .timedOut, .cannotConnectToHost,
+                                           .cannotFindHost, .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff]
+        return (error as? URLError).map { network.contains($0.code) } ?? false
+    }
+
+    /// A tray file that didn't go up goes again, at once: the person clicked Try again, or the network is back.
+    func retryFile(_ id: UUID) async {
+        guard !trial, case .loaded(let coach, _) = state,
+              let tray = trays.first(where: { $0.value.files.contains { $0.id == id } })?.key,
+              let file = trays[tray]?.retrying(id), let data = file.data else { return }
+        await upload(id, data, name: file.name, mediaType: file.mediaType, target: coach.id, tray: tray)
+    }
+
+    /// Every tray file the network kept from going goes again: the network is back.
+    func retryFilesWaitingForNetwork() async {
+        let waiting = trays.values.flatMap { $0.files.filter(\.waitsForNetwork).map(\.id) }
+        for id in waiting { await retryFile(id) }
+    }
+
+    /// Watches for the network to come back once a file failed for want of it; one watch for this chat.
+    private var filesNetwork: NWPathMonitor?
+    /// Off in the tests, which call `retryFilesWaitingForNetwork` themselves.
+    static var watchesNetworkForFiles = true
+    private func watchNetworkForFiles() {
+        guard Self.watchesNetworkForFiles, filesNetwork == nil else { return }
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { [weak self] path in
+            guard path.status == .satisfied else { return }
+            Task { @MainActor in await self?.retryFilesWaitingForNetwork() }
+        }
+        monitor.start(queue: .global(qos: .utility))
+        filesNetwork = monitor
     }
 
     /// A file picked that can't be attached: said in the tray, never uploaded.
@@ -2815,7 +2861,8 @@ struct CoachView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(!model.canSend)
-                    .accessibilityLabel(words.line(model.files.sendKey(working: model.working, improving: model.improving != nil)))
+                    .accessibilityLabel(model.improving == nil ? (model.files.failedWhy ?? words.line(model.files.sendKey(working: model.working, improving: false)))
+                                        : words.line(model.files.sendKey(working: model.working, improving: true)))
                 }
                 .padding(.horizontal, 8).padding(.bottom, 8)
             }

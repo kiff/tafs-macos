@@ -508,4 +508,10 @@ let coachSendMacTests: [Test] = [
         try expect(window.components(separatedBy: "for chat in tafChats.values { chat.signedOut() }").count - 1 == 2,
                    "both ways out of the session end every taf's chat")
     },
+    Test("a file the network kept back is told apart from a refusal: only the network's goes again by itself") {
+        try expect(CoachModel.isOffline(URLError(.notConnectedToInternet)), "no network")
+        try expect(CoachModel.isOffline(URLError(.networkConnectionLost)), "the network went")
+        try expect(!CoachModel.isOffline(URLError(.badServerResponse)), "an answer that doesn't read isn't the network")
+        try expect(!CoachModel.isOffline(FileProblem(message: "No.")), "a refusal is no network failure")
+    },
 ]
