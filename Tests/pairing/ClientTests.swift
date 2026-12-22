@@ -1,28 +1,26 @@
 import Foundation
 
 private let session = #"{"access_token":"tok","token_type":"Bearer","expires_in":7776000,"tenant":"t1","subject":"u1"}"#
-private let start = #"{"device_code":"dc","user_code":"ABCD-EFGH","verification_uri":"https://app.kiff.dev/device","verification_uri_complete":"https://app.kiff.dev/device?code=ABCD-EFGH","expires_in":600,"interval":5}"#
 
 private func fields(_ request: HTTPRequest) throws -> [String: String] {
     try JSONDecoder().decode([String: String].self, from: request.body)
 }
 
 let pairingClientTests: [Test] = [
-    Test("a Mac with no approval key starts a sign-in as passkey-only, and never sends an approval key", awaiting: {
-        let transport = CannedTransport([(200, start)])
-        let answer = try await KIFFClient(transport: transport).startSignIn(
+    Test("a Mac with no approval key signs in as passkey-only, and never sends an approval key", awaiting: {
+        let transport = CannedTransport([(200, session)])
+        _ = try await KIFFClient(transport: transport).appToken(code: "c", verifier: "v", termsVersion: "2026-11-20",
             publicKey: Data([1, 2, 3]), keyStore: "software", name: "A Mac", approval: .passkey)
-        try expectEqual(answer.userCode, "ABCD-EFGH")
-        try expectEqual(answer.interval, 5)
         let sent = transport.sent[0]
-        try expectEqual(sent.method + " " + sent.path, "POST /v1/auth/device/start")
+        try expectEqual(sent.method + " " + sent.path, "POST /v1/auth/app/token")
         try expectEqual(sent.headers["Authorization"], nil)
-        try expectEqual(try fields(sent), ["public_key": "AQID", "key_store": "software", "device_name": "A Mac",
-                                           "platform": "macos", "kind": "other", "approval": "passkey"])
+        let device = try fields(sent).filter { ["public_key", "key_store", "device_name", "platform", "kind", "approval", "approval_public_key"].contains($0.key) }
+        try expectEqual(device, ["public_key": "AQID", "key_store": "software", "device_name": "A Mac",
+                                 "platform": "macos", "kind": "other", "approval": "passkey"])
     }),
     Test("a Mac with an approval key sends it, and no passkey flag", awaiting: {
-        let transport = CannedTransport([(200, start)])
-        _ = try await KIFFClient(transport: transport).startSignIn(
+        let transport = CannedTransport([(200, session)])
+        _ = try await KIFFClient(transport: transport).appToken(code: "c", verifier: "v", termsVersion: "2026-11-20",
             publicKey: Data([1]), keyStore: "enclave", name: "A Mac", approval: .key(Data([9, 9])))
         let sent = try fields(transport.sent[0])
         try expectEqual(sent["approval_public_key"], "CQk=")
@@ -30,15 +28,15 @@ let pairingClientTests: [Test] = [
         try expectEqual(sent["key_store"], nil)
     }),
     Test("a software device key is always passkey-only, even if an approval key is passed with it", awaiting: {
-        let transport = CannedTransport([(200, start)])
-        _ = try await KIFFClient(transport: transport).startSignIn(
+        let transport = CannedTransport([(200, session)])
+        _ = try await KIFFClient(transport: transport).appToken(code: "c", verifier: "v", termsVersion: "2026-11-20",
             publicKey: Data([1]), keyStore: "software", name: "A Mac", approval: .key(Data([9, 9])))
         let sent = try fields(transport.sent[0])
         try expectEqual(sent["key_store"], "software")
         try expectEqual(sent["approval"], "passkey")
         try expectEqual(sent["approval_public_key"], nil)
     }),
-    Test("the token's answers are read as the contract names them", awaiting: {
+    Test("KIFF's refusals are read as the contract names them") {
         let cases: [(Int, String, KIFFError)] = [
             (400, #"{"error":"authorization_pending"}"#, .authorizationPending),
             (400, #"{"error":"slow_down"}"#, .slowDown),
@@ -46,23 +44,15 @@ let pairingClientTests: [Test] = [
             (403, #"{"error":"invalid_proof"}"#, .invalidProof),
             (403, #"{"error":"phone_session_forbidden"}"#, .refused(status: 403, code: "phone_session_forbidden")),
             (502, "<html>", .refused(status: 502, code: "")),
-            (200, #"{"access_token":"tok"}"#, .unreadable),
         ]
         for (status, body, want) in cases {
-            do {
-                _ = try await KIFFClient(transport: CannedTransport([(status, body)])).token(deviceCode: "dc")
-                throw Failure(description: "\(status) \(body) was taken as a session")
-            } catch let error as KIFFError {
-                try expectEqual(error, want)
-            }
+            try expectEqual(KIFFError(status: status, body: Data(body.utf8)), want)
         }
-        let got = try await KIFFClient(transport: CannedTransport([(200, session)])).token(deviceCode: "dc")
-        try expectEqual(got, Session(accessToken: "tok", expiresIn: 7_776_000, tenant: "t1", subject: "u1", deviceID: nil))
-    }),
+    },
     Test("a claim sends the nonce, the key and the proof, with no session", awaiting: {
         let paired = #"{"access_token":"tok","token_type":"Bearer","expires_in":1,"tenant":"t1","subject":"u1","device_id":"dev_1"}"#
         let transport = CannedTransport([(200, paired)])
-        let got = try await KIFFClient(transport: transport).claimPairing(nonce: "n", publicKey: "PUB", proof: "PROOF")
+        let got = try await KIFFClient(transport: transport).claimPairing(nonce: "n", publicKey: "PUB", proof: "PROOF", consent: .alreadySignedIn)
         try expectEqual(got.deviceID, "dev_1")
         try expectEqual(transport.sent[0].path, "/v1/pair/claim")
         try expectEqual(transport.sent[0].headers["Authorization"], nil)

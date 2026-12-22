@@ -23,7 +23,7 @@ private final class RefusingStore: SecretStore {
 private func pairing(_ store: SecretStore, key: SigningKey, answers: [(Int, String)]) -> (SignInModel, CannedTransport) {
     let transport = CannedTransport(answers)
     let model = SignInModel(client: KIFFClient(transport: transport), key: key, approval: .passkey, sessions: SessionStore(store: store),
-                            deviceName: "A Mac", sleep: { _ in }, open: { _ in }, enclave: false)
+                            deviceName: "A Mac", sleep: { _ in }, enclave: false)
     return (model, transport)
 }
 
@@ -80,7 +80,7 @@ let pairingKeychainTests: [Test] = [
                 watching.cancel()
                 try expect(!shown, "no code is shown for \(account)")
                 try expectEqual(transport.sent.count, 0)
-                try expectEqual(model.step, .failed(why: String(errSecDuplicateItem), pairing: true,
+                try expectEqual(model.step, .failed(why: String(errSecDuplicateItem),
                                                     line: Words.app("pair.keychain_refused", ["code": String(errSecDuplicateItem)])))
                 try expectEqual(model.session, signedIn ? viewOnly : nil)
                 try expectEqual(model.key.publicKeyDER, key.publicKeyDER)

@@ -1,25 +1,47 @@
 import Foundation
 
-private let startAnswer = #"{"device_code":"dc","user_code":"ABCD-EFGH","verification_uri":"https://app.kiff.dev/device","verification_uri_complete":"https://app.kiff.dev/device?code=ABCD-EFGH","expires_in":600,"interval":5}"#
 private let sessionAnswer = #"{"access_token":"tok","token_type":"Bearer","expires_in":60,"tenant":"t1","subject":"u1","device_id":"dev_1"}"#
 private let pending = (400, #"{"error":"authorization_pending"}"#)
 
+private let terms = (200, #"{"terms_version":"2026-11-20"}"#)
+
+/// KIFF's sign-in sheet, answering with KIFF's redirect and a code for the state it was opened with.
 @MainActor
-private func model(_ answers: [(Int, String)], store: MemoryStore = MemoryStore(), opened: @escaping (URL) -> Void = { _ in }) throws -> (SignInModel, CannedTransport) {
+private final class CodeSheet: KIFFSheet {
+    func cancel() {}
+    func open(_ url: URL, callbackScheme: String) async throws -> URL {
+        let state = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "state" }?.value ?? ""
+        return URL(string: "\(callbackScheme):/oauth?code=c_1&state=\(state)")!
+    }
+}
+
+@MainActor
+private func model(_ answers: [(Int, String)], store: MemoryStore = MemoryStore()) throws -> (SignInModel, CannedTransport) {
     let transport = CannedTransport(answers)
     let key = try DeviceKey.load(from: store, enclave: false)
     let model = SignInModel(client: KIFFClient(transport: transport), key: key, approval: .passkey, sessions: SessionStore(store: store),
-                            deviceName: "A Mac", sleep: { _ in }, open: opened, now: { Date(timeIntervalSince1970: 1_794_679_200) })
+                            deviceName: "A Mac", sleep: { _ in }, now: { Date(timeIntervalSince1970: 1_794_679_200) }, sheet: CodeSheet())
+    Words.app = (try? Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))) ?? Words.app
+    // The phone's half held still: ticking the box would show its code, and claim, by itself.
+    model.show(.welcome)
     return (model, transport)
+}
+
+/// A session the Mac's one way: the Terms read, the box ticked, then Continue (`signInInApp`).
+@MainActor
+private func continueIn(_ model: SignInModel) async {
+    await model.readTerms()
+    await model.toggleTick()
+    await model.signInInApp(language: "en")
 }
 
 let pairingModelTests: [Test] = [
     Test("a new session and a sign-out each leave no exported chats on this Mac", awaiting: { @MainActor in
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("export-signin-\(UUID().uuidString)", isDirectory: true)
-        let (model, _) = try model([(200, startAnswer), (200, sessionAnswer)])
+        let (model, _) = try model([terms, (200, sessionAnswer)])
         model.exportFolder = folder
         _ = try ChatsExport.write((json: Data("{}".utf8), text: "chats"), in: folder)
-        await model.signIn()
+        await continueIn(model)
         try expectEqual(model.session?.tenant, "t1")
         try expectEqual(FileManager.default.fileExists(atPath: folder.path), false)
         _ = try ChatsExport.write((json: Data("{}".utf8), text: "chats"), in: folder)
@@ -29,10 +51,10 @@ let pairingModelTests: [Test] = [
     Test("a new session and a sign-out each take away tafs's alerts, shown and waiting: the last account's never stay", awaiting: { @MainActor in
         final class Count { var removed = 0 }
         let count = Count()
-        let (model, _) = try model([(200, startAnswer), (200, sessionAnswer)])
+        let (model, _) = try model([terms, (200, sessionAnswer)])
         model.exportFolder = FileManager.default.temporaryDirectory.appendingPathComponent("export-alerts-\(UUID().uuidString)", isDirectory: true)
         model.removeAlerts = { count.removed += 1 }
-        await model.signIn()
+        await continueIn(model)
         try expectEqual(model.session?.tenant, "t1")
         try expect(count.removed == 1, "a new session shows only its own")
         model.signedOut()
@@ -40,8 +62,8 @@ let pairingModelTests: [Test] = [
     }),
     Test("a read KIFF refuses with 401 forgets the session once, and sign-in opens; a newer session stays", awaiting: { @MainActor in
         let store = MemoryStore()
-        let (signIn, _) = try model([(200, startAnswer), (200, sessionAnswer)], store: store)
-        await signIn.signIn()
+        let (signIn, _) = try model([terms, (200, sessionAnswer)], store: store)
+        await continueIn(signIn)
         guard let session = signIn.session else { throw Failure(description: "no session") }
         let watch = signIn.sessionWatch(session)
         try expect(signIn.sessionWatch(session) === watch, "one watch for the session, however often the window is made")
@@ -56,36 +78,10 @@ let pairingModelTests: [Test] = [
         try expectEqual(signIn.step, .welcome)
 
         // A refusal for a session this Mac has since replaced changes nothing.
-        let (other, _) = try model([(200, startAnswer), (200, sessionAnswer)])
-        await other.signIn()
+        let (other, _) = try model([terms, (200, sessionAnswer)])
+        await continueIn(other)
         other.sessionRefused("an older token")
         try expect(other.session != nil)
-    }),
-    Test("signing in opens KIFF's page, waits, and keeps the session", awaiting: { @MainActor in
-        var opened: [URL] = []
-        let store = MemoryStore()
-        let (model, transport) = try model([(200, startAnswer), pending, (200, sessionAnswer)], store: store) { opened.append($0) }
-        await model.signIn()
-        try expectEqual(opened.map(\.absoluteString), ["https://app.kiff.dev/device?code=ABCD-EFGH"])
-        try expectEqual(transport.sent.map(\.path), ["/v1/auth/device/start", "/v1/auth/device/token", "/v1/auth/device/token"])
-        try expectEqual(model.session?.tenant, "t1")
-        try expectEqual(SessionStore(store: store).load()?.accessToken, "tok")
-        try expectEqual(model.step, .welcome)
-    }),
-    Test("a page that isn't KIFF's over HTTPS is never opened", awaiting: { @MainActor in
-        for page in ["http://app.kiff.dev/device", "https://kiff.dev.example.com/device", "file:///etc/passwd"] {
-            var opened = 0
-            let start = startAnswer.replacingOccurrences(of: "https://app.kiff.dev/device?code=ABCD-EFGH", with: page)
-            let (model, _) = try model([(200, start), (200, sessionAnswer)]) { _ in opened += 1 }
-            await model.signIn()
-            try expectEqual(opened, 0)
-        }
-    }),
-    Test("a sign-in that can't start says why, and keeps no session", awaiting: { @MainActor in
-        let (model, _) = try model([(403, #"{"error":"platform_not_allowed"}"#)])
-        await model.signIn()
-        try expectEqual(model.step, .failed(why: "platform_not_allowed", pairing: false))
-        try expectEqual(model.session, nil)
     }),
     Test("pairing shows this Mac's keys and check code, and claims with a proof by the device key", awaiting: { @MainActor in
         let store = MemoryStore()
@@ -118,7 +114,7 @@ let pairingModelTests: [Test] = [
         try expectEqual(expired.step, .codeExpired)
         let (refused, _) = try model([(403, #"{"error":"invalid_proof"}"#)])
         await refused.pair()
-        try expectEqual(refused.step, .failed(why: "invalidProof", pairing: true))
+        try expectEqual(refused.step, .failed(why: "invalidProof"))
         try expectEqual(expired.session ?? refused.session, nil)
     }),
     Test("each pairing code has a new nonce", awaiting: { @MainActor in
@@ -129,10 +125,17 @@ let pairingModelTests: [Test] = [
         try expectEqual(nonces.count, 2)
         try expect(nonces[0] != nonces[1], "two nonces")
     }),
+    Test("a first sign-in claims only with the welcome's ticked version: no tick, no claim", awaiting: { @MainActor in
+        let (model, transport) = try model([terms])
+        await model.pair()
+        try expectEqual(transport.sent.count, 0)
+        try expect(model.problem != nil, "the welcome says signing in didn't work")
+        try expectEqual(model.session, nil)
+    }),
     Test("a session kept from the last launch is there at the next, and signing out forgets it", awaiting: { @MainActor in
         let store = MemoryStore()
-        let (first, _) = try model([(200, startAnswer), (200, sessionAnswer)], store: store)
-        await first.signIn()
+        let (first, _) = try model([terms, (200, sessionAnswer)], store: store)
+        await continueIn(first)
         let (second, _) = try model([], store: store)
         try expectEqual(second.session?.accessToken, "tok")
         second.signedOut()
@@ -152,7 +155,7 @@ private func signedIn(_ answers: [(Int, String)]) throws -> (SignInModel, Canned
     let transport = CannedTransport(answers)
     var ended: [(String, Data)] = []
     let model = SignInModel(client: KIFFClient(transport: transport), key: oldKey, approval: .passkey, sessions: SessionStore(store: store),
-                            deviceName: "A Mac", sleep: { _ in }, open: { _ in }, now: { Date(timeIntervalSince1970: 1_794_679_200) },
+                            deviceName: "A Mac", sleep: { _ in }, now: { Date(timeIntervalSince1970: 1_794_679_200) },
                             enclave: false, endSession: { session, key in ended.append((session.accessToken, key.publicKeyDER)) })
     return (model, transport, store, oldKey, { ended })
 }

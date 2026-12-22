@@ -75,21 +75,6 @@ enum KIFFError: Error, Equatable {
     }
 }
 
-/// What a new sign-in shows the person: the code to check, and where they approve it.
-struct DeviceStart: Decodable, Equatable {
-    let deviceCode: String
-    let userCode: String
-    let verificationURI: String
-    let verificationURIComplete: String
-    let expiresIn: Int
-    let interval: Int
-
-    enum CodingKeys: String, CodingKey {
-        case deviceCode = "device_code", userCode = "user_code", verificationURI = "verification_uri"
-        case verificationURIComplete = "verification_uri_complete", expiresIn = "expires_in", interval
-    }
-}
-
 /// A session, handed over once. Its token is kept in the Keychain and never written elsewhere.
 struct Session: Codable, Equatable {
     let accessToken: String
@@ -120,12 +105,6 @@ enum ApprovalMeans: Equatable {
 struct KIFFClient {
     let transport: Transport
 
-    /// Starts a sign-in as a new device. `publicKey` is the device key (SPKI DER), and
-    /// `keyStore` says where its private half is.
-    func startSignIn(publicKey: Data, keyStore: String, name: String, approval: ApprovalMeans) async throws -> DeviceStart {
-        try await post("/v1/auth/device/start", Self.device(publicKey: publicKey, keyStore: keyStore, name: name, approval: approval))
-    }
-
     /// This Mac as a sign-in names it: its device key, name, platform and how it approves. The device flow and the
     /// in-app sign-in send the same fields, with the same meaning and checks.
     static func device(publicKey: Data, keyStore: String, name: String, approval: ApprovalMeans) -> [String: String] {
@@ -142,19 +121,13 @@ struct KIFFClient {
         return body
     }
 
-    /// One ask for the sign-in's session. Throws `.authorizationPending` until the person approves.
-    func token(deviceCode: String) async throws -> Session {
-        try await post("/v1/auth/device/token", ["device_code": deviceCode])
-    }
-
     /// One ask for a pairing's session, with the proof that this Mac holds the device key.
     /// `publicKey` is as the QR code wrote it (base64url). With `credentialProof`, the claim proves
     /// the QR's credential was made for this pairing (`credential_proof`, as Windows'
-    /// `PairingClaim.BodyAsync`). `termsVersion`: the version the welcome's tick agreed to (`Onboarding`), which
-    /// KIFF records for this Mac with the session, as the iPad's `claimPairing(termsVersion:)`; KIFF answers
-    /// `terms_outdated` before claiming anything when it's an old one.
+    /// `PairingClaim.BodyAsync`). `consent` is required, so no claim is made without saying whose consent it carries
+    /// (`PairingConsent`). KIFF answers `terms_outdated` before claiming anything when the version is an old one.
     func claimPairing(nonce: String, publicKey: String, proof: String, credentialProof: CredentialProof? = nil,
-                      termsVersion: String? = nil) async throws -> Session {
+                      consent: PairingConsent) async throws -> Session {
         struct Claim: Encodable {
             let nonce: String, pub: String, proof: String
             let credentialProof: [String: String]?
@@ -162,7 +135,20 @@ struct KIFFClient {
             enum CodingKeys: String, CodingKey { case nonce, pub, proof, credentialProof = "credential_proof", termsVersion = "terms_version" }
         }
         return try await post("/v1/pair/claim", Claim(nonce: nonce, pub: publicKey, proof: proof, credentialProof: credentialProof?.fields,
-                                                      termsVersion: termsVersion))
+                                                      termsVersion: consent.version))
+    }
+
+    /// The consent a pairing's claim carries. A first sign-in claims with the version the welcome's tick agreed to,
+    /// which KIFF records for this Mac with the session. A Mac already signed in, adding itself, shows no tick: its
+    /// consent is on record with the session it has, so it sends none.
+    enum PairingConsent: Equatable {
+        case ticked(version: String)
+        case alreadySignedIn
+
+        var version: String? {
+            if case .ticked(let version) = self { return version }
+            return nil
+        }
     }
 
     /// KIFF's code for "signing in inside the app is off".
@@ -181,7 +167,7 @@ struct KIFFClient {
 
     /// Trades the in-app sign-in's code (`AppSignIn`) for the device flow's own session (`POST /v1/auth/app/token`,
     /// kiff/cloud `api/internal/appsignin/README.md`), with its verifier and the ticked terms version. This Mac's
-    /// device goes with it exactly as `startSignIn` sends it, so the session is the same as the device flow's.
+    /// device goes with it (`device`): its key, where that key is kept, and how it approves.
     func appToken(code: String, verifier: String, termsVersion: String, publicKey: Data, keyStore: String, name: String,
                   approval: ApprovalMeans) async throws -> Session {
         var body = ["client_id": AppSignIn.clientID, "code": code, "code_verifier": verifier,
@@ -204,7 +190,7 @@ struct KIFFClient {
 
 /// Asks again and again until KIFF hands over the session, as the contract paces it.
 enum Waiting {
-    /// The longest a sign-in or a pairing is waited for, whatever the server says.
+    /// The longest a pairing is waited for, whatever the server says.
     static let longest: TimeInterval = 10 * 60
 
     /// Runs `ask` every `interval` seconds until it answers. "Not yet" asks again; "slow down"

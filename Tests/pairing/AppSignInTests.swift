@@ -116,11 +116,11 @@ let pairingAppSignInTests: [Test] = [
         do { _ = try await KIFFClient(transport: off).appTerms(); throw Failure(description: "taken") }
         catch KIFFError.signInNotOn(let words) { try expectEqual(words, "Pas encore.") }
     }),
-    Test("a pairing's claim carries the ticked terms version, and none when the welcome has no tick", awaiting: {
+    Test("a first sign-in's claim carries the ticked terms version, and a signed-in Mac adding itself sends none", awaiting: {
         let transport = CannedTransport([(200, session), (200, session)])
         let client = KIFFClient(transport: transport)
-        _ = try await client.claimPairing(nonce: "n", publicKey: "p", proof: "x", termsVersion: "2026-11-20")
-        _ = try await client.claimPairing(nonce: "n", publicKey: "p", proof: "x")
+        _ = try await client.claimPairing(nonce: "n", publicKey: "p", proof: "x", consent: .ticked(version: "2026-11-20"))
+        _ = try await client.claimPairing(nonce: "n", publicKey: "p", proof: "x", consent: .alreadySignedIn)
         try expectEqual(try fields(transport.sent[0])["terms_version"], "2026-11-20")
         try expectEqual(try fields(transport.sent[1])["terms_version"], nil)
     }),

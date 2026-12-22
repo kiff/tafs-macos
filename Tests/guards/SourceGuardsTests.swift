@@ -404,5 +404,14 @@ let guardsNameTests: [Test] = [
         try expectEqual(topLevelTypes("@available(macOS 12, *) open class Asked {}\nnonisolated final class Line {}"), ["Asked", "Line"])
         try expectEqual(topLevelTypes("struct A {\n    struct Asked {}\n}\n// class Offering"), ["A"])
     },
+    Test("no sign-in starts without the ticked Terms version: no source has KIFF's device-code sign-in, and Continue sends the version") {
+        // The welcome's tick and Continue are the Mac's one way to sign in with KIFF (`signInInApp`, then `appToken`
+        // with the ticked version). The device-code sign-in sent no version; it went with its screen, and this goes red
+        // if its route comes back.
+        // Sign-out (`/v1/auth/device/logout`) stays: it ends a session, it starts none.
+        let old = try sources().filter { $0.text.contains("/v1/auth/device/start") || $0.text.contains("/v1/auth/device/token") }.map(\.path)
+        try expectEqual(old, [])
+        let client = try String(contentsOfFile: "Sources/Core/pairing/Client.swift", encoding: .utf8)
+        try expect(client.contains(#""terms_version": termsVersion"#), "appToken sends the ticked Terms version")
+    },
 ]
-

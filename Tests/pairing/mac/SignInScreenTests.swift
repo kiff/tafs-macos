@@ -29,7 +29,7 @@ private func model(_ answers: [(Int, String)], key: SigningKey, store: MemorySto
                    ticked: Bool = false) -> (SignInModel, CannedTransport) {
     let transport = CannedTransport(answers, fixed: terms)
     let model = SignInModel(client: KIFFClient(transport: transport), key: key, approval: .passkey, sessions: SessionStore(store: store),
-                            deviceName: "tafs on this Mac", sleep: { _ in }, open: { _ in }, now: { Date(timeIntervalSince1970: 1_794_679_200) },
+                            deviceName: "tafs on this Mac", sleep: { _ in }, now: { Date(timeIntervalSince1970: 1_794_679_200) },
                             enclave: false)
     if ticked { model.tick.toggle() }
     return (model, transport)
@@ -118,7 +118,7 @@ let pairingSignInScreenTests: [Test] = [
 
         let (failed, failedSent) = model([(403, #"{"error":"invalid_proof"}"#)], key: CountingKey(), ticked: true)
         await failed.showPhoneCode()
-        try expectEqual(failed.step, .failed(why: "invalidProof", pairing: true))
+        try expectEqual(failed.step, .failed(why: "invalidProof"))
         await failed.showPhoneCode()
         try expectEqual(failedSent.sent.count, 1)
     }),
@@ -177,10 +177,9 @@ func signInScreenshots() throws {
     Mascot.file = URL(fileURLWithPath: ".shared/ios/Shared/Mascot.xcassets/Mascot.imageset/mascot.png")
     let folder = URL(fileURLWithPath: "build/screenshots")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    let start = DeviceStart(deviceCode: "dc", userCode: "ABCD-EFGH", verificationURI: "", verificationURIComplete: "", expiresIn: 600, interval: 5)
     let store = MemoryStore()
     try SessionStore(store: store).save(Session(accessToken: "old", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: "dev_view"))
-    let shots: [(String, SignInModel.Step, MemoryStore)] = [("", .pairing(try sampleCode()), MemoryStore()), ("-browser", .browser(start), MemoryStore()),
+    let shots: [(String, SignInModel.Step, MemoryStore)] = [("", .pairing(try sampleCode()), MemoryStore()),
                                                             ("-adding", .pairing(try sampleCode()), store)]
     func write<V: View>(_ view: V, _ name: String) throws {
         guard let bitmap = Snapshot.settled(of: view, size: CGSize(width: 1280, height: 800), tries: 6, until: { _ in false }),
