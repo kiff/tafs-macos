@@ -135,7 +135,8 @@ struct FileTray: View {
         let photos = model.files.files.filter { $0.preview != nil }
         let shown = photos.map { ViewedPhoto(id: $0.id.uuidString, name: $0.name, sentAt: nil, bytes: $0.preview) }
         viewing?.show(shown, at: photos.firstIndex { $0.id == id } ?? 0, remove: { id in
-            if let photo = UUID(uuidString: id) { model.removeFile(photo) }
+            // From the tray it waits in, whichever conversation is shown when Remove is pressed.
+            if let photo = UUID(uuidString: id) { model.removePicked(photo) }
         })
     }
 }

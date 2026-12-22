@@ -1143,6 +1143,17 @@ final class CoachModel: ObservableObject {
         files.remove(id)
     }
 
+    /// A file taken out wherever it waits: the tray it was picked in, even when another conversation is shown now or
+    /// its tray moved to a new key (`mergeBox`). A photo opened from the tray is removed this way, never from the tray
+    /// on screen when Remove is pressed.
+    func removePicked(_ id: UUID) {
+        for key in trays.keys where trays[key]?.files.contains(where: { $0.id == id }) == true {
+            var tray = trays[key] ?? ChatFiles()
+            tray.remove(id)
+            trays[key] = tray.isEmpty ? nil : tray
+        }
+    }
+
     /// A file the person attached, downloaded to open full size, as the iPad's `openFile`: a
     /// temporary copy under its own name, removed at sign-out. Nil when it couldn't be read; the
     /// notice says why.

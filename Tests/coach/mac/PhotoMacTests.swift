@@ -42,6 +42,12 @@ private func jpeg(width: Int, height: Int) -> Data {
     return data as Data
 }
 
+/// The id, or a failure that says there was none.
+private func expectNotNilID(_ id: UUID?) throws -> UUID {
+    try expect(id != nil, "a file is in the tray")
+    return id ?? UUID()
+}
+
 private func source(_ path: String) throws -> String {
     try String(contentsOfFile: path, encoding: .utf8)
 }
@@ -146,6 +152,21 @@ let photoMacTests: [Test] = [
         try expectEqual(pdfChat.files.files.first?.preview, nil)
         photoChat.signedOut()
         pdfChat.signedOut()
+    }),
+    Test("Remove takes a tray photo from the conversation it was opened from, even when another is shown now", awaiting: { @MainActor in
+        let (photoChat, _, _) = await chat([(201, photoDeclared), (200, before)])
+        await photoChat.attach(PreparedFile(name: "kitchen.jpg", mediaType: "image/jpeg", data: Data([0xFF, 0xD8, 0xFF, 0xD9]), thumbnail: nil))
+        let picked = try expectNotNilID(photoChat.files.files.first?.id)
+        let from = photoChat.boxKey
+        await photoChat.open(chat: "s2")
+        try expect(photoChat.boxKey != from, "another conversation is shown")
+        // Wherever its tray is now, by the key it had or the one it moved to, it's found by its id.
+        try expect(photoChat.trays.values.contains { $0.files.contains { $0.id == picked } }, "the photo still waits in a tray")
+        photoChat.removePicked(picked)
+        try expectEqual(photoChat.trays.values.flatMap { $0.files.map(\.id) }.contains(picked), false)
+        photoChat.signedOut()
+        let tray = try source("Sources/App/coach/ChatFilesViews.swift")
+        try expect(tray.contains("if let photo = UUID(uuidString: id) { model.removePicked(photo) }"), "the viewer's Remove finds its tray")
     }),
     Test("a photo the thread can't read says nothing until it's clicked, which says why", awaiting: { @MainActor in
         let (opener, _, _) = await chat([(503, #"{"error":"unavailable"}"#), (503, #"{"error":"unavailable"}"#)])
