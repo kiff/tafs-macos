@@ -514,4 +514,26 @@ let coachSendMacTests: [Test] = [
         try expect(!CoachModel.isOffline(URLError(.badServerResponse)), "an answer that doesn't read isn't the network")
         try expect(!CoachModel.isOffline(FileProblem(message: "No.")), "a refusal is no network failure")
     },
+    Test("a refused card answer shows tafs cloud's own words, for every refusal it words: a Start with no plan, then on a device that only views", awaiting: { @MainActor in
+        // With no plan, a tap on Start read the card again and said nothing (only KIFF's rows refusals were shown).
+        let start = #"""
+        {"working":false,"items":[
+          {"type":"card","card":{"key":"s1#go","session":"s1","at":"2026-12-22T18:00:00Z","component":{"id":"go","type":"confirm","title":"Start Bo?","text":"Version 1. Once you start it, its work is real.","options":[{"value":"start:abc","label":"Start"},{"value":"later","label":"Not now"}],"waits":"owner"}}}
+        ]}
+        """#
+        let transport = CannedTransport([(200, setupAnswer), (200, noChats), (200, start),
+                                          (409, #"{"error":"no_plan","code":"no_plan","words":"Choose a plan to start it."}"#), (200, start),
+                                          (403, #"{"error":"view_only","code":"view_only","words":"This device can only view. Start it on your phone."}"#),
+                                          (200, start), (200, start)])
+        let model = CoachModel(cloud: CloudClient(transport: transport, session: Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: nil)),
+                               sleep: { _ in })
+        await model.load()
+        guard case .loaded(_, let page) = model.state,
+              let card = page.items.compactMap({ if case .card(let card, _) = $0 { return card } else { return nil } }).first,
+              let go = card.options.first else { throw Failure(description: "no Start card") }
+        await model.answer(card, with: go)
+        try expectEqual(model.notAnswered[card.key], "Choose a plan to start it.")
+        await model.answer(card, with: go)
+        try expectEqual(model.notAnswered[card.key], "This device can only view. Start it on your phone.")
+    }),
 ]

@@ -1201,8 +1201,9 @@ final class CoachModel: ObservableObject {
             notAnswered[card.key] = nil
             await follow(coach)
         } catch let refusal as CloudRefusal where refusal.status == 409 {
-            // KIFF's rows changed, or there are none to agree to: tafs cloud's words say so, over the card read again.
-            notAnswered[card.key] = refusal.code == "rows_changed" || refusal.code == "rows_none" ? Thread.Card.served(refusal.words) : nil
+            // Refused for a reason tafs cloud words: KIFF's rows changed or there are none, the taf changed since its Start
+            // card, or there's no plan. Its own words say so, over the card read again, for every refusal it words.
+            notAnswered[card.key] = Thread.Card.served(refusal.words)
             await reload(coach)
         } catch {
             notAnswered[card.key] = Self.why(error)
