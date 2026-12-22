@@ -162,6 +162,29 @@ let pairingModelTests: [Test] = [
         if case .pairing = model.step { throw Failure(description: "a code was shown after the box was unticked") }
         try expectEqual(model.session, nil)
     }),
+    Test("a session KIFF gives after the box was unticked isn't kept, and is ended at KIFF", awaiting: { @MainActor in
+        final class Ended { var tokens: [String] = [] }
+        let ended = Ended()
+        let inner = CannedTransport([terms])
+        let held = HeldTerms(inner, path: "/v1/auth/app/token", answer: sessionAnswer)
+        let store = MemoryStore()
+        let model = SignInModel(client: KIFFClient(transport: held), key: try DeviceKey.load(from: store, enclave: false), approval: .passkey,
+                                sessions: SessionStore(store: store), deviceName: "A Mac", sleep: { _ in },
+                                now: { Date(timeIntervalSince1970: 1_794_679_200) }, sheet: CodeSheet(),
+                                endSession: { session, _ in ended.tokens.append(session.accessToken) })
+        model.show(.welcome)
+        await model.readTerms()
+        model.tick.toggle()
+        let signing = Task { await model.signInInApp(language: "en") }
+        for _ in 0..<1000 where !held.asked { await Task.yield() }
+        try expect(held.asked, "the code was traded")
+        await model.toggleTick()
+        held.letGo()
+        await signing.value
+        try expectEqual(model.session, nil)
+        try expectEqual(SessionStore(store: store).load(), nil)
+        try expectEqual(ended.tokens, ["tok"])
+    }),
     Test("a session kept from the last launch is there at the next, and signing out forgets it", awaiting: { @MainActor in
         let store = MemoryStore()
         let (first, _) = try model([terms, (200, sessionAnswer)], store: store)
@@ -246,20 +269,27 @@ let pairingFreshKeyTests: [Test] = [
     }),
 ]
 
-/// The Terms read held until the test lets it go, then answered as KIFF does; every other request goes to `inner`.
+/// One request held until the test lets it go, then answered as KIFF does: the Terms read by default. Every other
+/// request goes to `inner`.
 private final class HeldTerms: Transport, @unchecked Sendable {
     let inner: CannedTransport
+    private let path: String
+    private let answer: String
     private var waiting: CheckedContinuation<Void, Never>?
     private(set) var asked = false
-    init(_ inner: CannedTransport) { self.inner = inner }
+    init(_ inner: CannedTransport, path: String = "/v1/auth/app/terms", answer: String = #"{"terms_version":"2026-11-20"}"#) {
+        self.inner = inner
+        self.path = path
+        self.answer = answer
+    }
 
     func send(_ request: HTTPRequest) async throws -> (status: Int, body: Data) {
-        if request.path == "/v1/auth/app/terms" {
+        if request.path == path {
             await withCheckedContinuation { (go: CheckedContinuation<Void, Never>) in
                 waiting = go
                 asked = true
             }
-            return (200, Data(#"{"terms_version":"2026-11-20"}"#.utf8))
+            return (200, Data(answer.utf8))
         }
         return try await inner.send(request)
     }

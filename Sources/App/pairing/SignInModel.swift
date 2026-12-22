@@ -166,6 +166,8 @@ final class SignInModel: ObservableObject {
             }
             guard mine == attempt else {
                 if replaced != nil { DeviceKey.discardNext(in: store) }
+                // A session KIFF gave after this attempt was stopped isn't kept here, so it's ended at KIFF too.
+                await endSession(got, pairingKey)
                 return
             }
             if let replaced {
@@ -271,6 +273,9 @@ final class SignInModel: ObservableObject {
             guard mine == attempt, let pending else { return }
             let got = try await client.appToken(code: pending.code, verifier: pending.verifier, termsVersion: version,
                                                 publicKey: key.publicKeyDER, keyStore: key.keyStore, name: deviceName, approval: approval)
+            // A session KIFF gave after this attempt was stopped (the box unticked, Cancel) isn't kept here, so it's
+            // ended at KIFF too.
+            guard mine == attempt else { await endSession(got, key); return }
             try finish(got, mine)
         } catch {
             guard mine == attempt else { return }
