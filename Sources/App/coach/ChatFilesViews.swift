@@ -109,7 +109,9 @@ struct FileTray: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach(model.files.files) { file in
-                                FileChip(name: file.name, mediaType: file.mediaType, thumbnail: file.thumbnail, state: file.state) {
+                                // One that didn't go up and kept its bytes can go again at a click.
+                                FileChip(name: file.name, mediaType: file.mediaType, thumbnail: file.thumbnail, state: file.state,
+                                         retry: file.data == nil ? nil : { Task { await model.retryFile(file.id) } }) {
                                     model.removeFile(file.id)
                                 }
                             }
@@ -134,6 +136,8 @@ struct FileChip: View {
     let mediaType: String
     let thumbnail: Data?
     let state: PendingFile.State
+    /// Tries a file that didn't go up again; nil where it can't be.
+    var retry: (() -> Void)? = nil
     let remove: () -> Void
 
     var body: some View {
@@ -170,7 +174,15 @@ struct FileChip: View {
         case .ready:
             Text(words.line("chat.file.ready")).font(.system(size: 12)).foregroundColor(Theme.dim)
         case .failed(let why):
-            Text(verbatim: why).font(.system(size: 12)).foregroundColor(Theme.no).lineLimit(2)
+            // Whole, at any size: the reason is short words of ours or tafs cloud's, never cut.
+            Text(verbatim: why).font(.system(size: 12)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
+            if let retry {
+                Button(action: retry) {
+                    Text(words.line("common.try_again")).font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.ink)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("file-try-again")
+            }
         }
     }
 }

@@ -48,6 +48,9 @@ struct SignedInView: View {
     /// A discard tafs cloud refused while KIFF still held Cards in force: those Cards, by agent, revoked on the next try.
     @State private var discardCardsLeft: [String: [String]] = [:]
     @State private var tafChat: CoachModel?
+    /// Each taf's chat, kept for the session: its box and its tray stay when another conversation opens, and are there
+    /// again when its page comes back, as the iPad keeps them in its model (the owner, on 1.3.7). Signing out ends them.
+    @State private var tafChats: [String: CoachModel] = [:]
     /// After an approval went back to the chat that asked: how many more need you, once, at the chat's top (`MoreNeedYouPill`).
     @State private var moreNeedYou: Int?
     @State private var tafPages: TafPagesModel?
@@ -300,7 +303,8 @@ struct SignedInView: View {
         // every account change (AppModel.swift:887, :1472).
         .onDisappear {
             coach.signedOut()
-            tafChat?.signedOut()
+            for chat in tafChats.values { chat.signedOut() }
+            tafChats = [:]
             pinSheet?.cancel()
             brief.endSession()
             connect.endSession()
@@ -743,7 +747,9 @@ struct SignedInView: View {
     private func open(_ taf: Home.Taf, on tab: TafView.Tab) {
         guard let id = taf.tafID else { return }
         tafTab = tab
-        tafChat = CoachModel(cloud: cloud, taf: Coach(id: id, name: taf.name), streamer: streamer)
+        let chat = tafChats[id] ?? CoachModel(cloud: cloud, taf: Coach(id: id, name: taf.name), streamer: streamer)
+        tafChats[id] = chat
+        tafChat = chat
         let pages = installingPages(id)
         // Resume on this Mac's security key, when it has one (kiff/cloud#96), for this taf's KIFF agent.
         pages.halt.approveWithKey = approveWithKey
@@ -937,7 +943,8 @@ struct SignedInView: View {
         endSession()
         // What's still on its way in a chat is the session before's.
         coach.signedOut()
-        tafChat?.signedOut()
+        for chat in tafChats.values { chat.signedOut() }
+        tafChats = [:]
         signedOut()
     }
 

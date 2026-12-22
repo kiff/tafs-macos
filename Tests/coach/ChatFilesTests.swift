@@ -162,7 +162,8 @@ let coachFileTests: [Test] = [
         // A file still going up holds Send; ready files hold it while the chat works.
         try expectEqual(files.holdsSend(working: false), true)
         files.set(c.id, .failed("Gone."))
-        try expectEqual(files.holdsSend(working: false), false)
+        // A file that didn't go up holds Send too, until it's up or taken out (the owner, on 1.3.7: a photo left out).
+        try expectEqual(files.holdsSend(working: false), true)
         try expectEqual(files.holdsSend(working: true), true)
         let taken = files.take()
         try expectEqual(taken.map(\.name), ["a.pdf"])
@@ -186,5 +187,32 @@ let coachFileTests: [Test] = [
         try expectEqual(files.heldBy(improving: false), false)
         try expectEqual(files.sendKey(working: false, improving: true), "common.send")
         try expectEqual(files.sendKey(working: true, improving: true), "coach.send_when_answer_done")
+    },
+    Test("a file that didn't go up keeps its bytes and holds Send until it's up or taken out; up, its bytes go") {
+        var files = ChatFiles()
+        let bytes = Data("hello".utf8)
+        let a = PendingFile(id: UUID(), name: "a.jpg", mediaType: "image/jpeg", thumbnail: nil, state: .uploading, data: bytes)
+        files.add(a)
+        files.settle(a.id, .failed("No connection. Try again."), offline: true)
+        try expect(files.failed, "it didn't go up")
+        try expect(files.holdsSend(working: false), "a file that didn't go up holds Send")
+        try expectEqual(files.failedWhy, "No connection. Try again.")
+        try expectEqual(files.files.first?.waitsForNetwork, true)
+        try expectEqual(files.files.first?.data, bytes)
+        // Tried again: going up, with its bytes, and no longer waiting for the network.
+        let again = files.retrying(a.id)
+        try expectEqual(again?.data, bytes)
+        try expectEqual(files.files.first?.state, .uploading)
+        try expectEqual(files.files.first?.waitsForNetwork, false)
+        files.settle(a.id, .ready(attachedRef), offline: false)
+        try expectEqual(files.files.first?.data, nil)
+        try expect(!files.holdsSend(working: false), "up, Send goes")
+        try expect(files.retrying(a.id) == nil, "a file that's up isn't tried again")
+        let b = PendingFile(id: UUID(), name: "b.pdf", mediaType: "application/pdf", thumbnail: nil, state: .uploading, data: bytes)
+        files.add(b)
+        files.settle(b.id, .failed("No."), offline: false)
+        try expect(files.holdsSend(working: false), "another that didn't go up holds it again")
+        files.remove(b.id)
+        try expect(!files.holdsSend(working: false), "taken out, the message goes without it: the person's choice")
     },
 ]
