@@ -498,4 +498,14 @@ let coachSendMacTests: [Test] = [
         await model.loadChats()
         try expectEqual(model.chats.count, 2)
     }),
+    Test("a taf's chat is one model for the session: its box and tray stay when another conversation opens, and go at sign-out (sources)") {
+        // The owner, on 1.3.7's iPad: typed in a taf's chat, opened another, came back to an empty box. The Mac made a new
+        // model on each open, so its box went the same way.
+        let window = try String(contentsOf: URL(fileURLWithPath: "Sources/App/shell/SignedInView.swift"), encoding: .utf8)
+        try expect(window.contains("let chat = tafChats[id] ?? CoachModel(cloud: cloud, taf: Coach(id: id, name: taf.name), streamer: streamer)"),
+                   "a taf's page opens its own chat again, not a new one")
+        try expect(!window.contains("tafChat = CoachModel("), "never a new chat on each open")
+        try expect(window.components(separatedBy: "for chat in tafChats.values { chat.signedOut() }").count - 1 == 2,
+                   "both ways out of the session end every taf's chat")
+    },
 ]
