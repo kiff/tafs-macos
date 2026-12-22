@@ -16,14 +16,16 @@ private final class CodeSheet: KIFFSheet {
 }
 
 @MainActor
-private func model(_ answers: [(Int, String)], store: MemoryStore = MemoryStore()) throws -> (SignInModel, CannedTransport) {
-    let transport = CannedTransport(answers)
+/// `ticked`: a first sign-in's welcome with its box ticked, the Terms answer first (`pair()` reads them where it claims).
+private func model(_ answers: [(Int, String)], store: MemoryStore = MemoryStore(), ticked: Bool = false) throws -> (SignInModel, CannedTransport) {
+    let transport = CannedTransport(ticked ? [terms] + answers : answers)
     let key = try DeviceKey.load(from: store, enclave: false)
     let model = SignInModel(client: KIFFClient(transport: transport), key: key, approval: .passkey, sessions: SessionStore(store: store),
                             deviceName: "A Mac", sleep: { _ in }, now: { Date(timeIntervalSince1970: 1_794_679_200) }, sheet: CodeSheet())
     Words.app = (try? Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))) ?? Words.app
     // The phone's half held still: ticking the box would show its code, and claim, by itself.
     model.show(.welcome)
+    if ticked { model.tick.toggle() }
     return (model, transport)
 }
 
@@ -86,7 +88,7 @@ let pairingModelTests: [Test] = [
     Test("pairing shows this Mac's keys and check code, and claims with a proof by the device key", awaiting: { @MainActor in
         let store = MemoryStore()
         let key = try DeviceKey.load(from: store, enclave: false)
-        let (model, transport) = try model([pending, (200, sessionAnswer)], store: store)
+        let (model, transport) = try model([pending, (200, sessionAnswer)], store: store, ticked: true)
         var shown: SignInModel.Code?
         let watching = model.$step.sink { if case .pairing(let code) = $0 { shown = code } }
         await model.pair()
@@ -101,7 +103,7 @@ let pairingModelTests: [Test] = [
         try expectEqual(payload.name, "A Mac")
         try expectEqual(payload.exp, "2026-11-14T18:05:00Z")
         try expectEqual(shown.check, Signing.checkCode(deviceKey: key.publicKeyDER, approvalKey: nil))
-        let claim = try JSONDecoder().decode([String: String].self, from: transport.sent[1].body)
+        let claim = try JSONDecoder().decode([String: String].self, from: transport.sent.filter { $0.path == "/v1/pair/claim" }[1].body)
         try expectEqual(claim["nonce"], payload.nonce)
         try expectEqual(claim["pub"], payload.pub)
         let message = KIFFMessage.pairClaim(nonce: payload.nonce, keyHash: Signing.sha256Hex(key.publicKeyDER))
@@ -109,19 +111,19 @@ let pairingModelTests: [Test] = [
         try expectEqual(model.session?.deviceID, "dev_1")
     }),
     Test("a pairing code that runs out says so, and a refused proof is a failure, with no session either way", awaiting: { @MainActor in
-        let (expired, _) = try model([(400, #"{"error":"expired_token"}"#)])
+        let (expired, _) = try model([(400, #"{"error":"expired_token"}"#)], ticked: true)
         await expired.pair()
         try expectEqual(expired.step, .codeExpired)
-        let (refused, _) = try model([(403, #"{"error":"invalid_proof"}"#)])
+        let (refused, _) = try model([(403, #"{"error":"invalid_proof"}"#)], ticked: true)
         await refused.pair()
         try expectEqual(refused.step, .failed(why: "invalidProof"))
         try expectEqual(expired.session ?? refused.session, nil)
     }),
     Test("each pairing code has a new nonce", awaiting: { @MainActor in
-        let (model, transport) = try model([(400, #"{"error":"expired_token"}"#), (400, #"{"error":"expired_token"}"#)])
+        let (model, transport) = try model([(400, #"{"error":"expired_token"}"#), (400, #"{"error":"expired_token"}"#)], ticked: true)
         await model.pair()
         await model.pair()
-        let nonces = try transport.sent.map { try JSONDecoder().decode([String: String].self, from: $0.body)["nonce"] }
+        let nonces = try transport.sent.filter { $0.path == "/v1/pair/claim" }.map { try JSONDecoder().decode([String: String].self, from: $0.body)["nonce"] }
         try expectEqual(nonces.count, 2)
         try expect(nonces[0] != nonces[1], "two nonces")
     }),
@@ -131,6 +133,15 @@ let pairingModelTests: [Test] = [
         try expectEqual(transport.sent.count, 0)
         try expect(model.problem != nil, "the welcome says signing in didn't work")
         try expectEqual(model.session, nil)
+    }),
+    Test("a first pairing reads the Terms itself when the welcome couldn't, and claims with that version", awaiting: { @MainActor in
+        // As with a security key held: the phone's Continue reaches the claim without the welcome's own read.
+        let (model, transport) = try model([pending, (200, sessionAnswer)], ticked: true)
+        await model.pair()
+        try expectEqual(transport.sent.first?.path, "/v1/auth/app/terms")
+        guard let claim = transport.sent.last(where: { $0.path == "/v1/pair/claim" }) else { throw Failure(description: "no claim") }
+        try expectEqual(try JSONDecoder().decode([String: String].self, from: claim.body)["terms_version"], "2026-11-20")
+        try expectEqual(model.session?.deviceID, "dev_1")
     }),
     Test("a session kept from the last launch is there at the next, and signing out forgets it", awaiting: { @MainActor in
         let store = MemoryStore()

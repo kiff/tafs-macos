@@ -19,11 +19,15 @@ private final class RefusingStore: SecretStore {
     func delete(_ account: String) { kept.delete(account) }
 }
 
+private let termsRead = (200, #"{"terms_version":"2026-11-20"}"#)
+
+/// `ticked`: a first sign-in's welcome with its box ticked, the Terms answer first (`pair()` reads them where it claims).
 @MainActor
-private func pairing(_ store: SecretStore, key: SigningKey, answers: [(Int, String)]) -> (SignInModel, CannedTransport) {
-    let transport = CannedTransport(answers)
+private func pairing(_ store: SecretStore, key: SigningKey, answers: [(Int, String)], ticked: Bool = false) -> (SignInModel, CannedTransport) {
+    let transport = CannedTransport(ticked ? [termsRead] + answers : answers)
     let model = SignInModel(client: KIFFClient(transport: transport), key: key, approval: .passkey, sessions: SessionStore(store: store),
                             deviceName: "A Mac", sleep: { _ in }, enclave: false)
+    if ticked { model.tick.toggle() }
     return (model, transport)
 }
 
@@ -51,7 +55,7 @@ let pairingKeychainTests: [Test] = [
         let store = KeychainStore(service: "bot.tafs.macos.tests.\(UUID().uuidString)")
         defer { for account in [DeviceKey.account, DeviceKey.nextAccount, SessionStore.account] { store.delete(account) } }
         let key = try DeviceKey.load(from: store, enclave: false)
-        let (first, _) = pairing(store, key: key, answers: [(200, firstSession)])
+        let (first, _) = pairing(store, key: key, answers: [(200, firstSession)], ticked: true)
         await first.pair()
         try expectEqual(first.step, .welcome)
         try expectEqual(SessionStore(store: store).load()?.accessToken, "tok")
@@ -73,13 +77,13 @@ let pairingKeychainTests: [Test] = [
                 let store = RefusingStore(refusing: account)
                 let key = try DeviceKey.load(from: store.kept, enclave: false)
                 if signedIn { try SessionStore(store: store.kept).save(viewOnly) }
-                let (model, transport) = pairing(store, key: key, answers: [(200, firstSession)])
+                let (model, transport) = pairing(store, key: key, answers: [(200, firstSession)], ticked: true)
                 var shown = false
                 let watching = model.$step.sink { if case .pairing = $0 { shown = true } }
                 await model.pair()
                 watching.cancel()
                 try expect(!shown, "no code is shown for \(account)")
-                try expectEqual(transport.sent.count, 0)
+                try expectEqual(transport.sent.filter { $0.path == "/v1/pair/claim" }.count, 0)
                 try expectEqual(model.step, .failed(why: String(errSecDuplicateItem),
                                                     line: Words.app("pair.keychain_refused", ["code": String(errSecDuplicateItem)])))
                 try expectEqual(model.session, signedIn ? viewOnly : nil)

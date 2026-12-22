@@ -121,11 +121,13 @@ final class SignInModel: ObservableObject {
         let consent: KIFFClient.PairingConsent
         if session != nil {
             consent = .alreadySignedIn
-        } else if tick.canContinue, let version = termsVersion {
-            consent = .ticked(version: version)
         } else {
-            problem = Words.app("sign_in.didnt_work")
-            return
+            guard tick.canContinue else { problem = Words.app("sign_in.didnt_work"); return }
+            // The version is read here, where a claim without it is refused, so no caller can leave it unread: the
+            // phone's Continue with a security key reaches this without the welcome's own read.
+            if termsVersion == nil { termsVersion = try? await client.appTerms() }
+            guard let version = termsVersion else { problem = Words.app("sign_in.didnt_work"); return }
+            consent = .ticked(version: version)
         }
         attempt += 1
         let mine = attempt
@@ -304,12 +306,10 @@ final class SignInModel: ObservableObject {
     /// key, which asks for nothing (`Signing.claimProof`).
     func showPhoneCode() async {
         guard !still, pinSheet == nil, SignInPlan.showsCode(phase, signedIn: session != nil, asksKey: asksKey) else { return }
-        // The welcome: the phone's code waits on the tick, and carries the version it agreed to, read now if it
-        // couldn't be when the welcome showed. Without one, nothing is shown and the welcome says signing in didn't work.
+        // The welcome: the phone's code waits on the tick. The version it agreed to is read by `pair()`, where the
+        // claim needs it.
         if session == nil {
             guard tick.canContinue else { return }
-            if termsVersion == nil { termsVersion = try? await client.appTerms() }
-            guard termsVersion != nil else { problem = Words.app("sign_in.didnt_work"); return }
         }
         await pair()
     }
