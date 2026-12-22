@@ -457,7 +457,6 @@ final class SignInModel: ObservableObject {
         keptCode = nil
         // Whatever was started on the session ends with it: a pairing still waiting would claim as signed in, with
         // no Terms version, and Continue's sheet is closed.
-        cancel()
         cancelInApp()
         step = .welcome
     }
