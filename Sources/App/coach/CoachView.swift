@@ -1124,9 +1124,11 @@ final class CoachModel: ObservableObject {
     private func watchNetworkForFiles() {
         guard Self.watchesNetworkForFiles, filesNetwork == nil else { return }
         let monitor = NWPathMonitor()
-        monitor.pathUpdateHandler = { [weak self] path in
+        // A weak `self` read by a Task is refused by Swift 5.7: a box, a constant, read on the main actor.
+        let me = WeakBox(self)
+        monitor.pathUpdateHandler = { path in
             guard path.status == .satisfied else { return }
-            Task { @MainActor in await self?.retryFilesWaitingForNetwork() }
+            Task { @MainActor in await me.object?.retryFilesWaitingForNetwork() }
         }
         monitor.start(queue: .global(qos: .utility))
         filesNetwork = monitor
