@@ -40,6 +40,9 @@ struct PendingFile: Identifiable, Equatable {
     var data: Data? = nil
     /// It failed for want of a network, so it goes up again by itself once the network is back.
     var waitsForNetwork = false
+    /// A photo's own bytes, kept while it waits in the tray, so a click opens it large before it's sent. Nil for any
+    /// other file; gone with the tray.
+    var preview: Data? = nil
 
     var ref: AttachmentRef? {
         if case .ready(let ref) = state { return ref }

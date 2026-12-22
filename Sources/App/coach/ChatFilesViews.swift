@@ -100,6 +100,7 @@ struct AttachButton: View {
 /// The files waiting for the next message, above the box, as the iPad's `FileTray`
 /// (AttachViews.swift:125-151): each with Remove, going up, ready, or saying why it can't go.
 struct FileTray: View {
+    @Environment(\.photoViewing) private var viewing
     @ObservedObject var model: CoachModel
 
     var body: some View {
@@ -111,7 +112,8 @@ struct FileTray: View {
                             ForEach(model.files.files) { file in
                                 // One that didn't go up and kept its bytes can go again at a click.
                                 FileChip(name: file.name, mediaType: file.mediaType, thumbnail: file.thumbnail, state: file.state,
-                                         retry: file.data == nil ? nil : { Task { await model.retryFile(file.id) } }) {
+                                         retry: file.data == nil ? nil : { Task { await model.retryFile(file.id) } },
+                                         open: file.preview == nil || viewing == nil ? nil : { openTray(file.id) }) {
                                     model.removeFile(file.id)
                                 }
                             }
@@ -127,6 +129,15 @@ struct FileTray: View {
             .padding(.horizontal, 12).padding(.top, 8)
         }
     }
+
+    /// A photo not sent yet, opened large with Close and Remove; Remove takes the one on screen (`ChatPhotos.removing`).
+    private func openTray(_ id: UUID) {
+        let photos = model.files.files.filter { $0.preview != nil }
+        let shown = photos.map { ViewedPhoto(id: $0.id.uuidString, name: $0.name, sentAt: nil, bytes: $0.preview) }
+        viewing?.show(shown, at: photos.firstIndex { $0.id == id } ?? 0, remove: { id in
+            if let photo = UUID(uuidString: id) { model.removeFile(photo) }
+        })
+    }
 }
 
 /// One file in the tray, as the iPad's `FileChip` (AttachViews.swift:154-193).
@@ -138,11 +149,20 @@ struct FileChip: View {
     let state: PendingFile.State
     /// Tries a file that didn't go up again; nil where it can't be.
     var retry: (() -> Void)? = nil
+    /// Opens a photo large before it's sent; nil for any other file.
+    var open: (() -> Void)? = nil
     let remove: () -> Void
 
     var body: some View {
         HStack(spacing: 8) {
-            FileIcon(mediaType: mediaType, thumbnail: thumbnail)
+            if let open {
+                Button(action: open) { FileIcon(mediaType: mediaType, thumbnail: thumbnail) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(words.line("chat.file.open", ["name": name]))
+                    .accessibilityIdentifier("tray-photo")
+            } else {
+                FileIcon(mediaType: mediaType, thumbnail: thumbnail)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: name).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.ink).lineLimit(1)
                 status
@@ -161,7 +181,7 @@ struct FileChip: View {
         .padding(.leading, 6).padding(.trailing, 2).padding(.vertical, 6)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.panel))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line))
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 
     @ViewBuilder private var status: some View {
@@ -215,13 +235,18 @@ struct MessageFiles: View {
     @Environment(\.words) private var words
     @ObservedObject var model: CoachModel
     let files: [AttachmentRef]
+    /// When the message was sent, under an opened photo.
+    var sentAt: Date? = nil
     @State private var opening: String?
     /// The file shown in Quick Look, over the app.
     @State private var previewing: URL?
 
     var body: some View {
+        let photos = files.filter { ChatPhotos.isPhoto($0.mediaType) }
         VStack(alignment: .trailing, spacing: 6) {
-            ForEach(files) { file in
+            // Its photos as pictures (`MessagePhotos`), then any other file by its icon and name.
+            if !photos.isEmpty { MessagePhotos(model: model, files: photos, sentAt: sentAt) }
+            ForEach(files.filter { !ChatPhotos.isPhoto($0.mediaType) }) { file in
                 Button {
                     guard opening == nil else { return }
                     opening = file.id

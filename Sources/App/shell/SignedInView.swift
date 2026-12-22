@@ -9,6 +9,8 @@ struct SignedInView: View {
     /// The one dictation for the signed-in app, as the iPad's `AppModel.dictation`
     /// (AppModel.swift:260): Coach's and each taf's chat share it, so only one listens.
     @StateObject private var dictation = Dictation()
+    /// The photo opened over the window, from a chat or the tray (`PhotoLayer`).
+    @StateObject private var photoViewing = PhotoViewing()
     @StateObject private var needsYou: NeedsYouModel
     /// "Your brief", in Needs you's place once tafs cloud serves it.
     @StateObject private var brief: BriefModel
@@ -171,6 +173,9 @@ struct SignedInView: View {
     var body: some View {
         // Coach over the window's screen, as the iPad's Coach mode: the screen stays in view.
         CoachPanelHost(panel: panel, leading: ShellView.sidebarWidth) { shell } coach: { coachPanel }
+        // A photo opened from any chat or tray, over the whole window and never a window of its own.
+        .overlay { PhotoLayer(viewing: photoViewing, timeZone: accountModel.me?.timeZone) }
+        .environment(\.photoViewing, photoViewing)
         .frame(minWidth: ShellView.minimumSize.width, minHeight: ShellView.minimumSize.height)
         .sheet(item: $pinSheet) { model in
             PINSheet(model: model).environment(\.words, words)
