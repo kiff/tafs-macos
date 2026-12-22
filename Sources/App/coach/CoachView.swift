@@ -33,7 +33,117 @@ final class CoachModel: ObservableObject {
         // iPad's `setupError = nil` on each read.
         didSet { notReopened = nil }
     }
-    @Published var draft = ""
+    /// What the person is typing, not sent yet, for each conversation (`boxKey`), as the iPhone's `setupBoxes` and
+    /// Android's, Linux's and Windows' boxes: another conversation opens with its own, and going back finds its words.
+    /// Only Send or the person clears one; sign-out clears them all.
+    @Published private(set) var boxes: [String: String] = [:]
+    /// The box of the conversation shown.
+    var draft: String {
+        get { boxes[boxKey] ?? "" }
+        set { boxes[boxKey] = newValue.isEmpty ? nil : newValue }
+    }
+    /// The conversation shown, as its box's key, as the iPhone's `setupBoxKey`: a chat by its session; a new one, while
+    /// nothing went from it, by the taf it improves (`newKey`), so another taf's never opens with its words; a new one whose
+    /// first message went, its own "sending:<n>" until tafs cloud names it; before any is chosen, "latest". A taf's own
+    /// chat has one.
+    var boxKey: String {
+        guard isCoach else { return "live" }
+        if let chat { return "chat:" + chat }
+        if fresh { return freshSent == conversation ? "sending:\(conversation)" : newKey }
+        return "latest"
+    }
+    /// A new conversation's box before anything went from it: one for each taf it improves, and one for a plain new one.
+    private var newKey: String { "new:" + (improving?.id ?? "") }
+    /// The new conversation whose first message went, by its number: its box is its own from then on.
+    private var freshSent: Int?
+    /// The new-conversation box each "sending:<n>" box came from, so words that come back go to that taf's new one.
+    private var sendingFrom: [String: String] = [:]
+    /// Where each box went when its conversation was named or moved, so words given back to a box taken at Send follow it.
+    private var boxMoves: [String: String] = [:]
+    /// A box's key now, after the moves since it was taken.
+    private func currentBox(_ key: String) -> String {
+        var key = key
+        for _ in 0..<16 { guard let next = boxMoves[key] else { break }; key = next }
+        return key
+    }
+    /// The box a message goes from, taken at Send, as the iPhone's `takeSetupBox`: a new conversation's first message gives
+    /// it a box of its own, with its tray, so the next new one opens empty while this one's message is on its way.
+    @discardableResult
+    private func takeBox() -> String {
+        if isCoach, fresh, freshSent != conversation {
+            let sending = "sending:\(conversation)"
+            sendingFrom[sending] = newKey
+            mergeBox(from: newKey, into: sending)
+            freshSent = conversation
+        }
+        return boxKey
+    }
+    /// The same conversation got its name, or tafs cloud moved it: its box and its tray go with it, after what the new key
+    /// holds, and later give-backs to the old key follow. Opening another conversation never moves anything.
+    private func moveBox(from old: String, to new: String) {
+        guard old != new else { return }
+        mergeBox(from: old, into: new)
+        boxMoves[old] = new
+    }
+    /// Joins one box and tray into another, nothing dropped: the words first written come first.
+    private func mergeBox(from old: String, into new: String) {
+        guard old != new else { return }
+        if let words = boxes[old] {
+            boxes[new] = [words, boxes[new]].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+            boxes[old] = nil
+        }
+        if let tray = trays[old] {
+            var joined = trays[new] ?? ChatFiles()
+            joined.putBack(tray.files)
+            trays[new] = joined
+            trays[old] = nil
+        }
+    }
+    /// Words that didn't go, back in the box they were written in (`box`, taken at Send), never the one shown if it's
+    /// another conversation's: before what's there, since they were written first. A new conversation left with its first
+    /// message not taken can't be opened again: its words go to the new-conversation box of the same taf.
+    private func giveBack(_ words: String, to box: String) {
+        guard !words.isEmpty else { return }
+        var target = currentBox(box)
+        if target.hasPrefix("sending:"), target != boxKey { target = returnSending(target) }
+        boxes[target] = [words, boxes[target]].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+    /// A "sending:<n>" box whose conversation was left with nothing on its way and nothing named: back to the new box of
+    /// the taf it was for.
+    @discardableResult
+    private func returnSending(_ key: String) -> String {
+        let back = sendingFrom[key] ?? "new:"
+        moveBox(from: key, to: back)
+        sendingFrom[key] = nil
+        return back
+    }
+    /// Leaving a conversation: a message that didn't go (not sent, or waiting on the AI consent) goes back to its box, since
+    /// its row goes. The first box of all, before any chat, goes to the next new conversation's. A new one whose first
+    /// message went, with nothing on its way any more, gives its box back to its taf's new one, since nothing would name it.
+    private func leaving() {
+        if let left = pending, left.failed != nil || consent != nil { giveBack(left.text, to: boxKey) }
+        guard isCoach else { return }
+        if chat == nil, !fresh { moveBox(from: "latest", to: "new:"); return }
+        let onItsWay = pending != nil && pending?.failed == nil && consent == nil
+        if fresh, freshSent == conversation, !onItsWay { returnSending(boxKey) }
+    }
+    /// A new conversation left with its first message on its way, which tafs cloud took: its box goes to the chat named.
+    private func nameLeft(_ started: Int, _ session: String?) {
+        guard let session, !session.isEmpty else { return }
+        moveBox(from: currentBox("sending:\(started)"), to: "chat:" + session)
+    }
+    /// Whether a new conversation left while its first message went keeps a box apart, still to be named.
+    private func leftUnnamed(_ started: Int) -> Bool {
+        let box = currentBox("sending:\(started)")
+        return box.hasPrefix("sending:") && (boxes[box] != nil || trays[box] != nil)
+    }
+    /// Files a message didn't take, back in the tray of the conversation they were picked in.
+    private func putBack(_ taken: [PendingFile], to tray: String) {
+        guard !taken.isEmpty else { return }
+        var files = trays[tray] ?? ChatFiles()
+        files.putBack(taken)
+        trays[tray] = files
+    }
     /// tafs cloud's words for a message refused for want of a plan (`PlanPrompt`): drawn as a prompt above the box, with
     /// Solo's line, Choose a plan and Not now, until the person chooses, sends again or starts a new conversation.
     @Published private(set) var planNeeded: String?
@@ -59,7 +169,13 @@ final class CoachModel: ObservableObject {
     @Published private(set) var improving: Improving?
     /// The files picked for the next message, as they go up, as the iPad's `chatFiles[key]`
     /// (AppModel.swift:4727): sent with the message, and taken from here once it goes.
-    @Published private(set) var files = ChatFiles()
+    /// Each conversation's tray, by the same key as its box.
+    @Published private(set) var trays: [String: ChatFiles] = [:]
+    /// The tray of the conversation shown.
+    private(set) var files: ChatFiles {
+        get { trays[boxKey] ?? ChatFiles() }
+        set { trays[boxKey] = newValue.isEmpty ? nil : newValue }
+    }
     /// Why a file wasn't added, or a message with files didn't go, as the iPad's `fileNotices[key]`.
     @Published private(set) var fileNotice: String?
     /// Why a message written while the taf worked wasn't kept (tafs cloud's words, as `held_full` sends them, or why it
@@ -477,6 +593,7 @@ final class CoachModel: ObservableObject {
     /// What's typed stays in the box.
     func newChat() {
         guard isCoach, case .loaded(let coach, _) = state else { return }
+        leaving()
         conversation += 1
         following += 1
         streaming?.cancel()
@@ -564,6 +681,9 @@ final class CoachModel: ObservableObject {
             let shown = shownSession == session
             chats.removeAll { $0.session == session }
             archivedChats.removeAll { $0.session == session }
+            // Deleted for good: what was typed in it goes with it.
+            boxes["chat:" + session] = nil
+            trays["chat:" + session] = nil
             Self.removeOpenedFiles()
             if shown { newChat() }
             return nil
@@ -595,8 +715,11 @@ final class CoachModel: ObservableObject {
     func open(waiting session: String) async {
         guard isCoach, !session.isEmpty else { return }
         guard case .loaded = state else {
+            let before = boxKey
             chat = session
             fresh = false
+            // Before Coach is read, the box is the one it opens on: what was typed in it is this chat's.
+            moveBox(from: before, to: boxKey)
             improveWhenRead = nil
             newWhenRead = false
             return
@@ -670,6 +793,9 @@ final class CoachModel: ObservableObject {
     /// is dropped, and a read that fails keeps the page shown and says why.
     func open(chat session: String) async {
         guard isCoach, case .loaded(let coach, _) = state else { return }
+        leaving()
+        // Opened again: a move it once made (a message tafs cloud moved on after a hand-over) no longer sends words on.
+        boxMoves["chat:" + session] = nil
         conversation += 1
         following += 1
         streaming?.cancel()
@@ -737,8 +863,11 @@ final class CoachModel: ObservableObject {
     /// The new conversation's first message made its chat, as the iPad's `settleSetupChat`.
     private func settle(_ session: String) {
         guard fresh else { return }
+        let before = boxKey
         chat = session
         fresh = false
+        // The same conversation, now named: what's in its box follows it.
+        moveBox(from: before, to: boxKey)
     }
 
     /// tafs cloud started a new chat for the message just sent, as the iPad's
@@ -746,8 +875,11 @@ final class CoachModel: ObservableObject {
     /// one, with the message just sent; the old one stays tafs cloud's. True once it moved.
     private func followNew(_ session: String, newSession: Bool, _ coach: Coach) -> Bool {
         guard newSession, !session.isEmpty, let open = chat, open != session else { return false }
+        let before = boxKey
         conversation += 1
         chat = session
+        // The person opened nothing: tafs cloud moved their message to a new chat, and what they typed meanwhile goes too.
+        moveBox(from: before, to: boxKey)
         fresh = false
         state = .loaded(coach, .empty)
         return true
@@ -813,20 +945,21 @@ final class CoachModel: ObservableObject {
         steerTry = (text, id)
         // Its conversation is taken before the wait: words that don't go come back only while it's still the one shown,
         // never into another opened meanwhile.
-        let mine = conversation
+        let mine = conversation, box = boxKey
         do {
             _ = try await cloud.steer(coach.id, run: run, text: text, id: id)
             steerTry = nil
             guard mine == conversation else { return }
             await reload(coach)
         } catch let refusal as CloudRefusal where refusal.status == 409 && refusal.code == "held_full" {
+            // The words go back to their own box; why is said only while its conversation is shown.
+            giveBack(text, to: box)
             guard mine == conversation else { return }
             steerNotice = refusal.error ?? refusal.words ?? Self.why(refusal)
-            if draft.isEmpty { draft = text }
         } catch {
+            giveBack(text, to: box)
             guard mine == conversation else { return }
             steerNotice = Self.why(error)
-            if draft.isEmpty { draft = text }
         }
     }
 
@@ -848,10 +981,13 @@ final class CoachModel: ObservableObject {
         guard case .loaded(let coach, _) = state, canSend else { return }
         // An improvement's first message goes without them: they stay in the tray for the next
         // one, as the iPad's `send` (SetupChatView.swift:825-826).
+        // The conversation it's written in, taken now: words and files that don't go come back to its box and its tray,
+        // never another conversation's, even if that one is shown by then.
+        let box = takeBox()
         if improvementHoldsFiles {
             guard let text = Outgoing.text(draft) else { return }
             draft = ""
-            await deliver(text, to: coach)
+            if !(await deliver(text, to: coach)) { giveBack(text, to: box) }
             return
         }
         // Written while the taf works, words only: it goes to the run at work (Tafs Live).
@@ -869,14 +1005,14 @@ final class CoachModel: ObservableObject {
         }
         draft = ""
         if refs.isEmpty {
-            await deliver(text, to: coach)
+            if !(await deliver(text, to: coach)) { giveBack(text, to: box) }
             return
         }
         fileNotice = nil
-        // Not taken: left with the composer, files and all (SetupChatView.swift:790-795).
+        // Not taken: left with its own composer, files and all (SetupChatView.swift:790-795).
         if !(await deliver(text, to: coach, files: refs)) {
-            if draft.isEmpty { draft = text }
-            files.putBack(taken)
+            giveBack(text, to: box)
+            putBack(taken, to: box)
         }
     }
 
@@ -929,6 +1065,8 @@ final class CoachModel: ObservableObject {
             return
         }
         let pending = PendingFile(id: UUID(), name: file.name, mediaType: file.mediaType, thumbnail: file.thumbnail, state: .uploading)
+        // The tray it's picked in: the upload may end after another conversation is shown, or this one was named.
+        let tray = boxKey
         files.add(pending)
         let gen = accountGeneration
         let state: PendingFile.State
@@ -944,7 +1082,8 @@ final class CoachModel: ObservableObject {
             state = .failed(Self.fileWhy(error))
         }
         guard gen == accountGeneration else { return }
-        files.set(pending.id, state)
+        let at = trays.first(where: { $0.value.files.contains { $0.id == pending.id } })?.key ?? tray
+        trays[at]?.set(pending.id, state)
     }
 
     /// A file picked that can't be attached: said in the tray, never uploaded.
@@ -1370,7 +1509,7 @@ final class CoachModel: ObservableObject {
     func retry() async {
         guard case .loaded(let coach, _) = state, let tried = pending, tried.failed != nil else { return }
         // Its conversation and id are taken before the wait: another conversation opened meanwhile gets nothing of it.
-        let mine = conversation, id = pendingMessageID
+        let mine = conversation, id = pendingMessageID, box = boxKey
         if let page = try? await read(coach), page.hasPersonsLast(tried.text, since: tried.at) {
             guard mine == conversation else { return }
             pending = Pending(text: tried.text, at: tried.at)
@@ -1379,8 +1518,9 @@ final class CoachModel: ObservableObject {
             if page.working { await follow(coach) }
             return
         }
+        // Another conversation by now: nothing is sent. Leaving gave the words back to their own box, since the row went.
         guard mine == conversation else { return }
-        await deliver(tried.text, to: coach, firstTried: tried.at, messageID: id)
+        if !(await deliver(tried.text, to: coach, firstTried: tried.at, messageID: id)) { giveBack(tried.text, to: box) }
     }
 
     /// The person read the consent's words and allows AI use: then their message goes.
@@ -1397,13 +1537,13 @@ final class CoachModel: ObservableObject {
         consent = nil
         // The message's conversation and id are taken before the wait. Opened another meanwhile: AI use is allowed all the
         // same, and only the message waits; it never goes to the conversation on screen.
-        let mine = conversation, id = pendingMessageID, at = pending?.at
+        let mine = conversation, id = pendingMessageID, at = pending?.at, box = boxKey
         do {
             try await cloud.allowAI(version: asked.version)
-            guard mine == conversation else { return }
-            await deliver(text, to: coach, firstTried: at, messageID: id)
+            guard mine == conversation else { giveBack(text, to: box); return }
+            if !(await deliver(text, to: coach, firstTried: at, messageID: id)) { giveBack(text, to: box) }
         } catch {
-            guard mine == conversation else { return }
+            guard mine == conversation else { giveBack(text, to: box); return }
             pending?.failed = Self.why(error)
         }
     }
@@ -1418,7 +1558,8 @@ final class CoachModel: ObservableObject {
 
     /// Sends a message, with its files when it has some. False when a message with files
     /// wasn't taken: it goes back to the composer, files and all, with why, as the iPad's
-    /// `deliverSetupOnce` (AppModel.swift:7781-7790); one without files stays as not sent.
+    /// `deliverSetupOnce` (AppModel.swift:7781-7790); one without files stays as not sent. False too when it wasn't taken
+    /// once another conversation is shown: the caller gives the words back to the box they were written in.
     @discardableResult
     private func deliver(_ text: String, to coach: Coach, firstTried: Date? = nil, files sent: [AttachmentRef] = [],
                          messageID: String? = nil) async -> Bool {
@@ -1432,6 +1573,9 @@ final class CoachModel: ObservableObject {
         // Where it goes is taken now, before any wait: a stream that can't open sends it plainly to the same
         // conversation, never to one opened meanwhile (`target` reads the screen).
         let target = self.target
+        // A new conversation's first message: left before tafs cloud names it, its box waits under this send's key.
+        let wasFresh = fresh
+        takeBox()
         do {
             // An improvement's first message goes through tafs cloud, which adds the taf's
             // context; the conversation goes on as any other (the iPad's `deliverSetup`).
@@ -1444,7 +1588,10 @@ final class CoachModel: ObservableObject {
             }
             if isCoach, let taf = improving {
                 let sent = try await cloud.improve(taf.id, text: text)
-                guard mine == conversation else { return true }
+                guard mine == conversation else {
+                    if wasFresh { nameLeft(mine, sent.session) }
+                    return true
+                }
                 improving = nil
                 pending?.id = sent.message?.id
                 settle(sent.session)
@@ -1479,19 +1626,24 @@ final class CoachModel: ObservableObject {
                 }
             }
             let answer = try await cloud.send(text, to: coach.id, target: target, files: sent, clientMessageID: messageID)
-            guard mine == conversation else { return true }
+            guard mine == conversation else {
+                if wasFresh { nameLeft(mine, answer.session) }
+                return true
+            }
             settle(answer.session)
             if followNew(answer.session, newSession: answer.newSession, coach) { mine = conversation }
             pending?.id = answer.message?.id
             await follow(coach)
         } catch let refusal as CloudRefusal where refusal.needsConsent {
-            guard mine == conversation else { return true }
+            // Not taken, and another conversation shown by now: the caller gives the words back to their own box.
+            guard mine == conversation else { return false }
             live = nil
             consent = refusal.consent
             // With files, it goes back to the composer, to send once allowed.
             if !sent.isEmpty { pending = nil; return false }
         } catch {
-            guard mine == conversation else { return true }
+            // Not taken, and another conversation shown by now: the caller gives the words back to their own box.
+            guard mine == conversation else { return false }
             live = nil
             // Refused for want of a plan: tafs cloud's words become the prompt, and the person's words go back in the
             // box (with its files, back to the tray), never a Retry that would meet the same refusal (Android's #2193).
@@ -1526,8 +1678,13 @@ final class CoachModel: ObservableObject {
         live = answer
         do {
             for try await line in lines {
-                // A new conversation since: this answer is the one before's, and tafs cloud keeps it.
-                guard mine == conversation else { return }
+                // A new conversation since: this answer is the one before's, and tafs cloud keeps it. Only a new
+                // conversation left before it was named reads on, for its chat's name, so its box goes there.
+                if mine != conversation {
+                    guard ownsPending, leftUnnamed(started) else { return }
+                    if case .session(let session, _, _)? = reader.read(line) { nameLeft(started, session); return }
+                    continue
+                }
                 guard let event = reader.read(line) else { continue }
                 if case .session(let session, let newSession, let id) = event {
                     if followNew(session, newSession: newSession, coach) { mine = conversation } else { settle(session) }
@@ -1686,7 +1843,11 @@ final class CoachModel: ObservableObject {
         profileWords = [:]
         coachTools = nil
         talksFirst = nil
-        files = ChatFiles()
+        boxes = [:]
+        trays = [:]
+        boxMoves = [:]
+        sendingFrom = [:]
+        freshSent = nil
         fileNotice = nil
         Self.removeOpenedFiles()
     }
@@ -2052,16 +2213,27 @@ final class CoachModel: ObservableObject {
                let newest = chats.max(by: { $0.updated < $1.updated }) {
                 // A chat set aside here is never the one Coach goes on in: a new conversation
                 // instead, as the iPad's `loadSetupThread` (AppModel.swift:8036-8037).
-                if setAsideChats.contains(newest.session) { newWhenRead = true } else { chat = newest.session }
+                if setAsideChats.contains(newest.session) {
+                    newWhenRead = true
+                } else {
+                    chat = newest.session
+                    // What was typed before the newest was known is that chat's.
+                    moveBox(from: "latest", to: boxKey)
+                }
             }
             guard mine == conversation else { return }
             show(coach, try await read(coach) ?? .empty)
+            // Words handed over before Coach was read wait in the box it had then: they're the new conversation's.
+            let handed = boxKey
             if let taf = improveWhenRead {
                 improveWhenRead = nil
                 improve(taf)
+                // From wherever leaving the first box put them.
+                moveBox(from: currentBox(handed), to: boxKey)
             } else if newWhenRead {
                 newWhenRead = false
                 newChat()
+                moveBox(from: currentBox(handed), to: boxKey)
             }
         } catch {
             state = .unread(why: NeedsYouModel.why(error))

@@ -157,7 +157,7 @@ let coachFilesMacTests: [Test] = [
         let read = CGImageSourceCreateWithData(huge.data as CFData, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
         try expectEqual(read.map { max($0.width, $0.height) }, FilePrep.longEdge)
     },
-    Test("files never go into an improvement's first message: its words go alone, the files wait in the tray, and the box says so", awaiting: { @MainActor in
+    Test("files never go into an improvement's first message: the taf's conversation has its own tray, and the files wait in theirs", awaiting: { @MainActor in
         // tafs cloud's improve route answers no message id: the sent message is found by its words.
         let improved = #"{"setup":"taf-coach","session":"s1","new_session":true}"#
         let arrived = #"{"working":false,"items":[{"type":"message","message":{"id":"s1.in","at":"2026-11-14T18:00:02Z","from":"owner","text":"Make it faster"}}]}"#
@@ -165,13 +165,16 @@ let coachFilesMacTests: [Test] = [
         await chat.attach(pdf)
         chat.improve(CoachModel.Improving(id: "taf-9", name: "Refunds"))
         chat.draft = "Make it faster"
-        try expectEqual(chat.improvementHoldsFiles, true)
+        // The taf's conversation has its own tray, empty: nothing is held back from its first message.
+        try expectEqual(chat.files.files.isEmpty, true)
+        try expectEqual(chat.improvementHoldsFiles, false)
         try expectEqual(chat.canSend, true)
         await chat.send()
         let sent = transport.sent.first { $0.path == "/v1/tafs/taf-9/improve" }
         try expectEqual(sent.flatMap { try? JSONDecoder().decode([String: String].self, from: $0.body) }, ["text": "Make it faster"])
+        // A plain new conversation has the files picked before Improve.
+        chat.newChat()
         try expectEqual(chat.files.files.map(\.ref?.id), ["att_1"])
-        try expectEqual(chat.improvementHoldsFiles, false)
     }),
     Test("Allow after a refusal for the consent, with files: it allows, closes, and the words and files wait to send again", awaiting: { @MainActor in
         let (chat, transport, _) = await coach([(201, declared), (403, consentRefusal), (204, "")])
