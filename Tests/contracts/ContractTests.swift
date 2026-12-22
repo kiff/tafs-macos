@@ -30,6 +30,7 @@ private let read = ["taf-handling.json", "taf-handling-closed.json", "voice-call
                          // KIFF's can_buy.tiers as tafs cloud's balance.buy.tiers, read by the usage part's PlansTests.
                          "tafs-balance-buy-tiers.json"]
 private let notYet = [
+    "start-card.json": "Coach's Start card, a confirm whose first option's value goes back as it is: the Mac draws a confirm as a choice already, and reads this card here with its own Start, which on a Mac that can't sign is handed to the phone",
     "web-cloud-routes.json": "the routes and headers tafs cloud's CORS allows the web app (tafs on the web); the Mac calls tafs cloud natively, never from a browser origin, so it reads none of it",
     "app-words.json": "tafs cloud's served words (GET /v1/app/words): the Mac's served-words reader, after the iPhone's (it compiles the shared rule, ServedWords)",
     "voice-call-turns.json": "a call's turns in the chat (from: owner or voice, spoken): the Mac draws the voice's turns once the redrawn call mockup is in; until then a voice turn is left out (Thread.Message.senders)",
