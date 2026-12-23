@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// A card's yes on a Mac that can't sign, as the card on a computer is drawn for Windows, Mac and Linux alike
-/// (kiff/work `design/card-on-a-computer`, the owner's yes of 23 December): before the tap, **Approve**, with Decline beside it
+/// A card's yes on a Mac that can't sign, drawn as one card for every computer (Windows, Mac and Linux alike): before the
+/// tap, **Approve**, with Decline beside it
 /// at the same height; after it, one panel in the buttons' place, at their height, so nothing on the card moves: the phone,
 /// where the ask is, and one button (Cancel, Ask again, Check again, or adding this Mac with a phone). Coach's cards, its start
 /// and its tools step draw it alike, each naming its own act (`what`) and first button (`first`).

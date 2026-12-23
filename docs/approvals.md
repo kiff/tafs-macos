@@ -510,7 +510,7 @@ ask's own bytes (`Signing.header`, in the app).
   pause). Once over, its line: approved (the list is read again), declined or no answer with Ask again,
   `ended`, `403 no_phone_to_ask` or `400 not_askable` as "This device can't approve", with no Ask again; paused, naming the phone from the refusal's `phone_name`, with no Ask again; and nothing new after this
   Mac's own Cancel. An ask still read as open past its end is no answer, never done.
-- **How it's drawn: the card on a computer** (kiff/work `design/card-on-a-computer`, one look for Windows, Mac and Linux):
+- **How it's drawn: the card on a computer** (one look for Windows, Mac and Linux):
   before the tap, a plain **Approve**, and on Coach's cards Decline beside it at the same height (54), as on a Mac that
   signs with its key. After the tap, one panel takes the buttons' place at their height, so nothing moves (`PhoneAskPanel`,
   drawn by Coach's cards and Needs you's held calls alike): the phone, the sent line and the time left, then how it
