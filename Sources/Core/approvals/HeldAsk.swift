@@ -25,6 +25,10 @@ enum HeldAsk {
         case cancelled
         /// The phone closed it as changed while it waited (KIFF's `stale`): nothing was signed; Ask again shows the new one.
         case changed
+        /// Past its end, and its last read got no answer from KIFF: how it ended isn't known here, and the phone may have
+        /// approved it, so it's never said as no answer. Check again reads this same ask once more, never sends a second
+        /// (tafs-windows' `HeldAskScreen.Unread`).
+        case notRead
     }
 
     /// Whether this card offers Approve once by asking the phone: this session asks its phone, and KIFF says the call is
@@ -69,8 +73,19 @@ enum HeldAsk {
     /// approved, or while paused.
     static func asksAgain(_ shown: Shown) -> Bool {
         switch shown {
-        case .declined, .noAnswer, .notTaken, .cancelled, .changed: return true
+        case .declined, .noAnswer, .notTaken, .cancelled, .changed, .notRead: return true
         case .waiting, .approved, .paused, .noPhone: return false
+        }
+    }
+
+    /// The asking button's words once an ask was made: Check again where its end couldn't be read (it reads, and sends
+    /// nothing), Ask again otherwise; nil before any ask or after this Mac's own Cancel, where the screen's own first words
+    /// stand.
+    static func buttonKey(_ shown: Shown?) -> String? {
+        switch shown {
+        case nil, .cancelled?: return nil
+        case .notRead?: return "approval.check_again"
+        default: return "approval.ask_again"
         }
     }
 
@@ -90,6 +105,7 @@ enum HeldAsk {
         case .notTaken: return ("common.didnt_go_through", ["why": ""])
         case .cancelled: return nil
         case .changed: return named("approval.ask_stale", device)
+        case .notRead: return ("needs_you.request_not_read", ["why": ""])
         }
     }
 

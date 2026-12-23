@@ -36,6 +36,14 @@ let coachPhoneCardTests: [Test] = [
         // Signed already, and tafs cloud not told: the tap tells it first, and the phone is never asked for it again.
         try expect(asks(c, grant: g, draft: try draft(status: "confirmed")), "a Card signed already")
         try expect(!asks(c, grant: try grant(status: "pending"), draft: d), "an app not connected yet: its connection comes first")
+        // Approved on the phone after this Mac last read planque: the card says its connection is made, with a mark of what's
+        // signed, while the grant read here still waits. The Card is asked, and planque is read again (`named`).
+        let done = try card(["connection": ["done": true, "words": "Stripe is connected"], "signs": ["card": true, "takes": "fingerprint"]])
+        try expect(asks(done, grant: try grant(status: "pending"), draft: d), "connected by the card's own word, with its mark")
+        let unmarked = try card(["connection": ["done": true]])
+        try expect(!asks(unmarked, grant: try grant(status: "pending"), draft: d), "done, with no mark of what's signed: nothing")
+        let notDone = try card(["signs": ["card": true, "takes": "fingerprint"]])
+        try expect(!asks(notDone, grant: try grant(status: "pending"), draft: d), "a mark alone, the connection not said made: nothing")
         try expect(!asks(c, grant: try grant(reask: true), draft: d), "a grant asked again for Setup's reads")
         try expect(!asks(c, grant: try grant(id: "g2"), draft: d), "another connection's grant")
         try expect(!asks(c, grant: nil, draft: d), "its grant not read")
@@ -50,6 +58,53 @@ let coachPhoneCardTests: [Test] = [
         try expect(!asks(try card(["type": "sign_in"]), grant: g, draft: d), "not an approval")
         // The phone confirms the draft as it stands, so the person's own kinds would be lost: it isn't asked.
         try expect(!asks(c, grant: g, draft: d, picks: true), "the person picked kinds of tools")
+    },
+    Test("one card for the whole job is asked while its app isn't connected, only where KIFF's draft names that app at planque's checked digest, with a line for each app") {
+        // The shared table's J1 to J4: read from KIFF's draft, never from the card's marks. planque lists the request with
+        // its words in this reader's language (`digest_v` 2), so the listed digest differs by language; KIFF's draft names
+        // the connection by the request's own digest, which is the same in every language.
+        let request = #"{"server":"mcp.mail.example","agent":"mail-digest","tools":[]}"#
+        let digest = Encoding.hex(testSHA256(try JCS.canonical(try JCS.parse(Data(request.utf8)))))
+        func listed(_ lang: String, _ text: String) throws -> AppConnections.Grant {
+            let entry = #"{"id":"g1","status":"pending","vendor":"Mail","digest_v":2,"lang":"\#(lang)","text":"\#(text)","request":\#(request)}"#
+            guard let covers = GrantDigest.covers(try JCS.parse(Data(entry.utf8))) else { throw Failure(description: "no covers") }
+            let shown = Encoding.hex(testSHA256(try JCS.canonical(covers)))
+            let body = #"{"grants":["# + String(entry.dropLast()) + #","digest":"\#(shown)"}]}"#
+            var grants: [AppConnections.Grant?] = try AccountClient.decoder.decode([AppConnections.Grant].self,
+                from: Data(("[" + String(entry.dropLast()) + #","digest":"\#(shown)"}]"#).utf8)).map { $0 }
+            GrantDigest.check(&grants, answer: Data(body.utf8), sha256: testSHA256)
+            guard let grant = grants[0] else { throw Failure(description: "no grant") }
+            try expect(grant.digestMatches == true && grant.digest != digest, "listed in \(lang): its own digest checks, and isn't the request's")
+            return grant
+        }
+        let pending = try listed("fr", "Se connecter à Mail.")
+        let line = #"{"group":"goes_ahead","category":"connection","words":"Mail, as sam: read messages"}"#
+        func job(_ connections: String, status: String = "draft", lines: Int = 2) throws -> AccountClient.Draft {
+            let said = "[" + Array(repeating: line, count: lines).joined(separator: ",") + "]"
+            let json = #"{"id":"d1","agent_id":"mail-digest","status":"\#(status)","version":"v3","cards":[{"lines":["Read mail"],"grants":[{"action":"mail_list_messages"}]}],"connections":\#(connections),"category_lines":\#(said)}"#
+            return try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(json.utf8))
+        }
+        let c = try card()
+        func asks(_ d: AccountClient.Draft, grant: AppConnections.Grant? = nil) -> Bool {
+            SetupApproval.phoneCardAsk(c, state: .needsYou, replaced: false, grant: grant ?? pending, draft: d, picksKinds: false)
+        }
+        let both = #"[{"grant":"g1","digest":"\#(digest)"},{"grant":"g2","digest":"\#(String(repeating: "c", count: 64))"}]"#
+        try expect(asks(try job(both)), "J1: this card's app among the draft's connections, at its request's digest, listed in French")
+        try expect(asks(try job(both), grant: try listed("de", "Mit Mail verbinden.")), "J1 again, listed in German: the same yes")
+        try expect(!asks(try job(#"[{"grant":"g2","digest":"\#(digest)"}]"#)), "J2: other apps, not this card's")
+        try expect(!asks(try job(#"[{"grant":"g1","digest":"\#(String(repeating: "0", count: 64))"}]"#)), "J3: another digest than planque's now")
+        try expect(!asks(try job(both, status: "confirmed")), "J4: confirmed already")
+        try expect(!asks(try job("null")), "K3: a draft that names no connections")
+        try expect(!asks(try job(both, lines: 1)), "a connection with no line of KIFF's: what's signed wasn't all read")
+        var unchecked = pending
+        unchecked.digestMatches = false
+        try expect(!asks(try job(both), grant: unchecked), "planque's digest not what it covers")
+        unchecked.digestMatches = nil
+        try expect(!asks(try job(both), grant: unchecked), "planque's digest not checked yet")
+        // This card's own app connected already: the draft that names the others still decides, by its lines.
+        let connected = try grant()
+        try expect(asks(try job(both), grant: connected), "its app connected, a line for each app the draft connects")
+        try expect(!asks(try job(both, lines: 1), grant: connected), "its app connected, and another app with no line")
     },
     Test("a taf with no app's Card says to approve it on the phone, as the no-app rule offers it, and once signed is only told of") {
         let url = URL(fileURLWithPath: ".shared/vectors/approve-offered.json")

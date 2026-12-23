@@ -510,6 +510,9 @@ ask's own bytes (`Signing.header`, in the app).
   pause). Once over, its line: approved (the list is read again), declined or no answer with Ask again,
   `ended`, `403 no_phone_to_ask` or `400 not_askable` as "This device can't approve", with no Ask again; paused, naming the phone from the refusal's `phone_name`, with no Ask again; and nothing new after this
   Mac's own Cancel. An ask still read as open past its end is no answer, never done.
+  One whose last read got no answer from KIFF is never said as no answer, since the phone may have approved it: past its
+  end it says "That request couldn't be read." (`needs_you.request_not_read`) with Check again (`approval.check_again`),
+  which reads that same ask once more and sends nothing (`PhoneAsk.unread`), as tafs-windows' `HeldAskScreen.Unread`.
 - **One ask for every screen** (`PhoneAsk`, as tafs-windows' `PhoneAsk`): Coach's start, its tools step, a connection's
   approve, the taf's own Card and Needs you's Approve once all send, read and cancel through it, and nothing else makes an
   `AsksClient` (`PhoneAsk.Calls.session`; a test scans the sources). Sent once, read every 3 seconds until KIFF's status
@@ -523,7 +526,11 @@ ask's own bytes (`Signing.header`, in the app).
   cloud answers that the Card is to be signed, for the draft and version this card drew, the phone is asked for KIFF's
   confirm of that draft at that version (`KeyAct.confirmDraft`), the very request this Mac's key would sign. The phone
   reads the draft itself and signs it or nothing; signed, tafs cloud is told of the same tap again with a fresh proof, and
-  reads the Card at KIFF. A Card signed already is only told of, never asked again; a draft where the person picked their
+  reads the Card at KIFF. Its app counts as connected where planque, as last read here, says so, or where the card itself does
+  (`connection.done`) with a mark of what's signed: a connection approved on the phone after this Mac read planque leaves
+  the Card its button, and planque is read again (`CoachModel.named` carries that mark). **One card for a whole job** (the shared table's J1 to J4) is asked while its app isn't connected
+  yet, only where KIFF's draft, still a draft, names that app among its `connections` at the digest planque's request has
+  now: the one yes connects it too. Read from KIFF's draft, never from the card's marks. A Card signed already is only told of, never asked again; a draft where the person picked their
   own kinds of tools isn't asked (the phone's confirm of the draft as it stands would lose them) and keeps "This device
   can't approve". **A taf with no app isn't asked yet:** neither phone draws a computer's ask to confirm a draft whose
   Cards are read and none, so the card says "Approve it on your phone" (`approval.device_can_not_approve_phone`,

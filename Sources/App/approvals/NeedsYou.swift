@@ -1222,17 +1222,10 @@ struct NeedsYouView: View {
         return ask?.phoneName
     }
 
-    /// What an ask shows at `date`: cancelled stays cancelled; a taken ask by KIFF's end; a refused one as it was.
-    private static func shownNow(_ ask: PhoneAsk.State, at date: Date) -> HeldAsk.Shown {
-        guard let asked = ask.asked else { return ask.shown }
-        if ask.shown == .cancelled { return .cancelled }
-        return HeldAsk.shown(asked, now: date)
-    }
-
-    /// The button's words: Approve once with no ask or a cancelled one, else Ask again.
+    /// The button's words: Approve once with no ask or a cancelled one, Check again where its end couldn't be read, else
+    /// Ask again (`HeldAsk.buttonKey`, as every screen).
     private static func askKey(_ ask: PhoneAsk.State?) -> String {
-        guard let ask, ask.shown != .cancelled else { return "needs_you.approve_once" }
-        return "approval.ask_again"
+        HeldAsk.buttonKey(ask?.shown) ?? "needs_you.approve_once"
     }
 
     @ViewBuilder private func phoneAsk(_ call: HeldCall) -> some View {
@@ -1244,7 +1237,7 @@ struct NeedsYouView: View {
         let askKey: String = Self.askKey(ask)
         if let ask {
             TimelineView(.periodic(from: Date(), by: 1)) { context in
-                let shown: HeldAsk.Shown = Self.shownNow(ask, at: context.date)
+                let shown: HeldAsk.Shown = ask.shown(at: context.date)
                 VStack(alignment: .leading, spacing: 6) {
                     if case .waiting = shown {
                         Text(words.line("approval.sent_to_device", ["device": phone])).font(.system(size: 13)).foregroundColor(Theme.ink)

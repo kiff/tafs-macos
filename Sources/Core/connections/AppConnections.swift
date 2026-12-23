@@ -119,6 +119,10 @@ enum AppConnections {
         /// The connection's `kiff.profile.v1` in the request, as planque sent it: the digest covers it, and KIFF's words
         /// for it are read before it's shown (`ProfileWords`). Set by `GrantDigest.check`, never decoded.
         var profile: JCS.Value?
+        /// The digest of its request alone, rebuilt here from planque's entry (`GrantDigest.check`): `digest` covers the
+        /// words in this reader's language too (`digest_v` 2), so it differs by language, while KIFF's draft names a
+        /// connection by this one, the same in every language. Never decoded.
+        var requestDigest: String?
 
         /// planque asking again for Setup's reads on a connection already made (`setup_reads_ask`, kiff/planque#811): the
         /// tools it asks again for and its digest, as the iPhone's `PlanqueClient.Grant.SetupReadsAsk`. Read leniently:

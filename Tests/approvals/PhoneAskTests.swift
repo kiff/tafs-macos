@@ -58,9 +58,10 @@ let approvalsPhoneAskTests: [Test] = [
         }
     }),
     // Reads that never answer, or a word this app doesn't know, end the wait at the ask's end, never as approved.
-    Test("with no word from KIFF, the wait ends after the ask's end, as no answer", awaiting: { @MainActor in
+    Test("read as still open by KIFF, the wait ends after the ask's end, as no answer", awaiting: { @MainActor in
         let phone = Phone()
-        phone.reads = [.now(Phone.an(.notKnown))]
+        // KIFF answers every read, in a word this app doesn't know and then as open: no answer, never approved.
+        phone.reads = [.now(Phone.an(.notKnown))] + Array(repeating: .now(Phone.an(.open)), count: 200)
         let began = phone.now
         let ask = phone.ask(Phone.asked)
         let outcome = await ask.ask()
@@ -72,6 +73,7 @@ let approvalsPhoneAskTests: [Test] = [
     }),
     Test("an end far off is never waited on past the longest an ask lasts", awaiting: { @MainActor in
         let phone = Phone()
+        phone.reads = Array(repeating: .now(Asked(id: "ask_1", status: .open, expiresAt: "2026-12-23T20:00:00Z")), count: 200)
         let began = phone.now
         let ask = phone.ask(.asked(Asked(id: "ask_1", status: .open, expiresAt: "2026-12-23T20:00:00Z")))
         let outcome = await ask.ask()
@@ -141,6 +143,45 @@ let approvalsPhoneAskTests: [Test] = [
         let outcome = await ask.ask()
         try expectEqual(outcome, .stopped)
         try expect(ask.state == nil && !ask.waits, "as before")
+    }),
+    Test("an ask whose end couldn't be read is said so, never as no answer, and the next tap reads it again and sends nothing", awaiting: { @MainActor in
+        // tafs-windows' An_ask_whose_end_couldnt_be_read_is_read_again_and_never_sent_twice: no read gets through.
+        let phone = Phone()
+        let ask = phone.ask(Phone.asked)
+        let first = await ask.ask()
+        try expect(first == .unread, "past its end with every read unanswered")
+        try expect(ask.state?.shown == .notRead && ask.unread, "said as not read")
+        try expectEqual(HeldAsk.line(.notRead, device: "Pixel")?.key, "needs_you.request_not_read")
+        try expect(HeldAsk.asksAgain(.notRead), "Check again stands")
+        // Still nothing: it stays not read, and no second ask is sent.
+        let again = await ask.ask()
+        try expect(again == .unread && phone.sends == 1, "read again, never sent again")
+        // Then the phone's answer comes through: approved, with nothing sent twice.
+        phone.reads = [.now(Phone.an(.done, phone: "Pixel"))]
+        let last = await ask.ask()
+        try expect(last == .approved && phone.sends == 1, "approved on the one ask")
+    }),
+    Test("what every screen draws for an ask comes from one place: not read stays not read, with Check again") {
+        let end = Phone.an(.open, phone: "Pixel")
+        let past = Date(timeIntervalSince1970: 1_797_969_600 + 3600)
+        let unread = PhoneAsk.State(asked: end, shown: .notRead, lastReadFailed: true)
+        try expect(unread.shown(at: past) == .notRead, "never worked out again as no answer")
+        try expectEqual(HeldAsk.buttonKey(unread.shown(at: past)), "approval.check_again")
+        let cancelled = PhoneAsk.State(asked: end, shown: .cancelled)
+        try expect(cancelled.shown(at: past) == .cancelled && HeldAsk.buttonKey(.cancelled) == nil, "this Mac's Cancel: the first words again")
+        let open = PhoneAsk.State(asked: end, shown: .waiting(left: "5:00"))
+        try expect(open.shown(at: past) == .noAnswer, "read as open, past its end: no answer")
+        try expectEqual(HeldAsk.buttonKey(open.shown(at: past)), "approval.ask_again")
+        try expect(HeldAsk.buttonKey(nil) == nil, "no ask yet: the screen's own words")
+    },
+    Test("an ask read as still open past its end is no answer, and can be asked again", awaiting: { @MainActor in
+        let phone = Phone()
+        let ask = phone.ask(Phone.asked)
+        _ = await ask.ask()
+        phone.reads = [.now(Phone.an(.open, phone: "Pixel"))]
+        let read = await ask.ask()
+        try expect(read == .expired && !ask.unread, "KIFF still reads it open, past its end: no answer")
+        try expect(ask.state?.shown == .noAnswer && HeldAsk.asksAgain(.noAnswer), "Ask again")
     }),
     Test("a refused ask adds a phone, goes to it, or can be asked again, as Windows' table") {
         let table: [(AskRefused, SignDoor.Next)] = [
