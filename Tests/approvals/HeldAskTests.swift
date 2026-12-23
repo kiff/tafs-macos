@@ -14,51 +14,23 @@ private func asked(_ status: String, ends: String = "2026-12-15T15:04:12Z") -> A
     Asked(id: "ask_1", status: AskStatus(status), expiresAt: ends, phoneName: "Sam's iPhone")
 }
 
-/// A held call with the contract's readable purchase (`contracts/purchase.json`'s approval), as KIFF's held list serves it.
-private func heldPurchase() throws -> HeldCall {
-    let data = try Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/purchase.json"))
-    guard let contract = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-          let approval = (contract["approval"] as? [String: Any])?["value"] else { throw KIFFError.unreadable }
-    let one: [String: Any] = ["id": "ce_9", "subject": "support-1", "action": "buy", "created_at": "2026-12-15T15:02:00Z",
-                              "accounting_version": 3, "purchase": approval]
-    return try AccountClient.decoder.decode(HeldCall.self, from: JSONSerialization.data(withJSONObject: one))
-}
-
 let approvalsHeldAskTests: [Test] = [
-    Test("a Mac that asks its phone offers Approve once by asking, only where the phone can approve the call whole") {
-        let call = try heldCall()
-        try expect(HeldAsk.offers(call, mayAsk: true), "a held call, on a phone session")
+    Test("a Mac that asks its phone offers Approve once by asking where KIFF says the call is askable, and nowhere else") {
+        let call = try heldCall(extra: #","askable":true"#)
+        try expect(HeldAsk.offers(call, mayAsk: true), "askable, on a phone session")
         try expect(!HeldAsk.offers(call, mayAsk: false), "a session that may not ask")
-        try expect(!HeldAsk.offers(try heldCall(extra: #","can_approve_once":false"#), mayAsk: true), "over a total")
+        // KIFF's rule alone: an older KIFF that doesn't say is never asked.
+        try expect(!HeldAsk.offers(try heldCall(), mayAsk: true), "KIFF doesn't say")
         // An id the phone wouldn't read names no hold, so nothing is asked.
-        try expect(!HeldAsk.offers(try heldCall("a b"), mayAsk: true), "an id with a space")
-        // Each call the phone can't approve whole: no ask, as Android, Windows and Linux.
-        let refused: [(String, String)] = [
-            ("no accounting version", "no accounting version"),
-            (#","browser":{"site":"shop.example","fill":{"field_ref":"f1"}}"#, "a step that fills a field in Chrome"),
-            (#","purchase":"not a purchase""#, "a purchase that can't be read"),
-            (#","summary":7"#, "a card read in part"),
-            (#","action":"version_install""#, "an install"),
-        ]
-        for (extra, why) in refused {
-            // The no-version case leaves the key out, so no key is sent twice.
-            let version = extra == "no accounting version" ? "" : #","accounting_version":3"#
-            let json = #"{"id":"ce_9","subject":"support-1","title":"Send a reply","created_at":"2026-12-15T15:02:00Z""# + version
-                + (extra.contains("\"action\"") ? "" : #","action":"send_reply""#) + (version.isEmpty ? "" : extra) + "}"
-            let call = try AccountClient.decoder.decode(HeldCall.self, from: Data(json.utf8))
-            try expect(!HeldAsk.offers(call, mayAsk: true), why)
+        try expect(!HeldAsk.offers(try heldCall("a b", extra: #","askable":true"#), mayAsk: true), "an id with a space")
+        // Each of KIFF's reasons, as `heldAskable` serves it (the shared table's H2 and H3): no ask, and its reason kept.
+        for reason in ["install", "phone_only", "not_approvable_once", "expired", "not_held", "unchecked"] {
+            let refused = try heldCall(extra: #","askable":false,"askable_reason":""# + reason + #"""#)
+            try expect(!HeldAsk.offers(refused, mayAsk: true), reason)
+            try expectEqual(refused.askableReason, reason)
         }
-        // A readable purchase is answered on the phone alone, over what it drew: KIFF never takes it as an ask.
-        let purchase = try heldPurchase()
-        try expect(purchase.purchase != nil, "the contract's purchase reads")
-        try expect(!HeldAsk.offers(purchase, mayAsk: true), "a readable purchase")
-    },
-    Test("a purchase is never asked, each clause on its own: a purchase read, a case read alone, one that didn't read") {
-        try expect(HeldAsk.noPurchase(read: false, binding: false, unreadable: false), "no purchase: askable")
-        try expect(!HeldAsk.noPurchase(read: true, binding: false, unreadable: false), "a purchase read, alone")
-        try expect(!HeldAsk.noPurchase(read: false, binding: true, unreadable: false), "its case alone")
-        try expect(!HeldAsk.noPurchase(read: false, binding: false, unreadable: true), "one that didn't read, alone")
-        try expect(!HeldAsk.noPurchase(read: true, binding: true, unreadable: false), "as KIFF serves a readable one")
+        // A hold this Mac reads only in part is refused, never asked, whatever KIFF says of it.
+        try expect(!HeldAsk.offers(try heldCall(extra: #","askable":true,"summary":7"#), mayAsk: true), "a card read in part")
     },
     Test("one clock for every countdown: m:ss, then h:mm:ss from an hour") {
         try expectEqual(HeldAsk.clock(0), "0:00")

@@ -47,6 +47,10 @@ let coachApprovalTests: [Test] = [
         try expectEqual(ApprovalLines.approvePlaceKey(reask: true, canApprove: true), "approval.ask_cant_approve_here")
         try expectEqual(ApprovalLines.approvePlaceKey(reask: false, canApprove: false), "approval.device_can_not_approve_approve")
         try expectEqual(ApprovalLines.approvePlaceKey(reask: false, canApprove: true), nil)
+        // A taf with no app says to approve it on the phone, whose own Coach offers Approve; never where this Mac approves.
+        try expectEqual(ApprovalLines.approvePlaceKey(reask: false, canApprove: false, onPhone: true), "approval.device_can_not_approve_phone")
+        try expectEqual(ApprovalLines.approvePlaceKey(reask: false, canApprove: true, onPhone: true), nil)
+        try expectEqual(ApprovalLines.approvePlaceKey(reask: true, canApprove: false, onPhone: true), "approval.ask_cant_approve_here")
         // Both lines are the app's words, in English and in every language the app speaks.
         let words = try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))
         try expectEqual(words("approval.ask_cant_approve_here"), "This request can't be approved here. You can decline it.")
@@ -248,6 +252,9 @@ let coachApprovalTests: [Test] = [
         try expectEqual(ApprovalLines.drawsDraft(signsNow, nil), false)
         let nextNoWords = try card(approval("a", #","draft":"drf_s1","signs":{"card":false}"#))
         try expectEqual(ApprovalLines.drawsDraft(nextNoWords, d), false)
+        // A taf with no Card (the look on the Mac, 23 Dec: "it has no Card"): no empty "…'s Card" box under that line.
+        let none = try draft(#"{"id":"drf_n","agent_id":"dinner","status":"draft","version":"1","cards":[]}"#)
+        try expectEqual(ApprovalLines.drawsDraft(signsNow, none), false)
         // An app's first sign-in has no draft: tafs cloud's words for the Card next, and only then.
         let first = try card(approval("a", #","signs":{"card":false,"words":"Its Card: you approve it next"}"#))
         let read = try grant(#"{"id":"g_stripe","status":"pending","request":{"server":"mcp.stripe.com","agent":"a"}}"#)

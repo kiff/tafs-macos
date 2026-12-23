@@ -224,8 +224,7 @@ final class CoachModel: ObservableObject {
          grants: (() async throws -> [AppConnections.Grant])? = nil, drafts: ((String) async throws -> AccountClient.Draft)? = nil,
          profileWords: ((JCS.Value) async throws -> ProfileWords)? = nil,
          previews: ((String, [String: String]) async throws -> AccountClient.Draft)? = nil,
-         reaskPreviews: ((String, AppConnections.Grant.SetupReadsAsk) async throws -> AccountClient.Draft)? = nil,
-         kiffAPI: Transport? = nil) {
+         reaskPreviews: ((String, AppConnections.Grant.SetupReadsAsk) async throws -> AccountClient.Draft)? = nil) {
         self.cloud = cloud
         self.fixed = taf
         self.proof = proof
@@ -256,14 +255,12 @@ final class CoachModel: ObservableObject {
             self.readProfileWords = profileWords ?? words
             self.readPreview = previews ?? preview
             self.readReask = reaskPreviews ?? reask
-            self.kiff = kiffAPI ?? NetworkTransport()
         } else {
             self.readGrants = taf == nil ? grants : nil
             self.readDraft = taf == nil ? drafts : nil
             self.readProfileWords = taf == nil ? profileWords : nil
             self.readPreview = taf == nil ? previews : nil
             self.readReask = taf == nil ? reaskPreviews : nil
-            self.kiff = taf == nil ? kiffAPI : nil
         }
     }
 
@@ -291,24 +288,24 @@ final class CoachModel: ObservableObject {
     /// asks its phone for. Nil otherwise.
     @Published private(set) var toolsAsk: CoachStart.FirstStart?
     /// This Mac's ask of its phone for Coach's start, and where it stands, as a held call's card shows one (`HeldAsk`).
-    @Published private(set) var startAsk: NeedsYouModel.PhoneAsk?
+    @Published private(set) var startAsk: PhoneAsk.State?
     @Published private(set) var askingPhone = false
-    private var startAskWatch: Task<Void, Never>?
     /// The ask for Coach's tools step once Coach exists (3.1), as Windows' and Linux's: its state, and while it's sent.
-    @Published private(set) var toolsPhoneAsk: NeedsYouModel.PhoneAsk?
+    @Published private(set) var toolsPhoneAsk: PhoneAsk.State?
     @Published private(set) var askingPhoneTools = false
-    /// A Coach connection's approve asked of the phone (3.1, planque's grant), by card: the ask as last read.
-    @Published private(set) var grantPhoneAsks: [String: NeedsYouModel.PhoneAsk] = [:]
-    /// The card whose connection's ask is being sent.
+    /// An approval card's approve asked of the phone (3.1), by card: a connection's (planque's grant), or the taf's own Card
+    /// (`approveCardOnPhone`). The ask as last read.
+    @Published private(set) var grantPhoneAsks: [String: PhoneAsk.State] = [:]
+    /// The card whose ask is being sent.
     @Published private(set) var askingPhoneGrant: String?
-    private var toolsAskWatch: Task<Void, Never>?
+    /// The one ask of the phone each of these screens waits on (`PhoneAsk`): Coach's start, its tools step, and each card's.
+    private var startAsker: PhoneAsk?
+    private var toolsAsker: PhoneAsk?
+    private var cardAskers: [String: PhoneAsk] = [:]
     private let readGrants: (() async throws -> [AppConnections.Grant])?
     private let readDraft: ((String) async throws -> AccountClient.Draft)?
     private let readPreview: ((String, [String: String]) async throws -> AccountClient.Draft)?
     private let readReask: ((String, AppConnections.Grant.SetupReadsAsk) async throws -> AccountClient.Draft)?
-    /// KIFF's own API, for tafs cloud's built Cards (`built_cards`): KIFF's preview of their exact bytes, read with the
-    /// session, and the draft sent with the security key's assertion. Only Coach's own chat has it.
-    private let kiff: Transport?
 
     // MARK: planque's re-ask of Setup's reads, drawn here and approved on the phone or the iPad
 
@@ -1342,8 +1339,7 @@ final class CoachModel: ObservableObject {
     /// `cards`: tafs cloud is asked with this Mac's planque read proof; an ask is signed only when it's the Card's, for
     /// the draft and version drawn, with exactly the message this Mac builds; then KIFF's draft confirm on the security
     /// key, and what came of it reported, signed by the device key. The connection's step is never signed here.
-    /// `shown`: the grant's digest as the card drew it; the built set is offered only while the grant at the tap has it.
-    func approveCard(_ card: Thread.Card, shown shownDigest: String?) async {
+    func approveCard(_ card: Thread.Card) async {
         guard case .loaded(let coach, _) = state, answering == nil, cardStepOffered(card),
               let draft = card.draft, let read = drafts[draft]?.draft, !read.wordsMissing, let shown = Optional(read.version),
               let approve = approveWithKey,
@@ -1364,12 +1360,9 @@ final class CoachModel: ObservableObject {
         notAnswered[card.key] = nil
         let tenant = cloud.session.tenant
         let gen = accountGeneration
-        // tafs cloud's built Cards (`built_cards`) are said only where this card drew its Card over a grant read here, never
-        // on the owner's own Chrome, and only with the security key's assertion and KIFF's own API at hand.
-        let can = signWithKey != nil && kiff != nil ? SetupApproval.canSign(grant: grant(for: card), drawn: read, shownDraft: shown, shownDigest: shownDigest) : nil
         do {
             let decision = try await cloud.approval(taf: coach.id, component: card.id,
-                                                    body: .init(grant: card.grant, draft: draft, shownDraft: shown, session: card.session, can: can),
+                                                    body: .init(grant: card.grant, draft: draft, shownDraft: shown, session: card.session),
                                                     proof: await proof?())
             guard gen == accountGeneration else { return }
             switch decision.outcome {
@@ -1382,20 +1375,6 @@ final class CoachModel: ObservableObject {
                 drafts[draft] = nil
                 await reload(coach)
             case "sign":
-                // A step this Mac didn't say it can sign on this tap (`can`) is never signed, whatever tafs cloud asks.
-                if let ask = decision.ask, ask.step == SetupApproval.builtCards {
-                    guard SetupApproval.stepWasOffered(ask.step, can: can) else {
-                        notAnswered[card.key] = Words.app("approval.device_can_not_approve_approve")
-                        return
-                    }
-                    guard let came = await approveBuiltCards(ask, card: card, agent: read.agentID, draft: draft, version: shown,
-                                                             session: decision.session ?? card.session, gen: gen) else { return }
-                    let reported = try await cloud.approvalReport(taf: coach.id, component: card.id, ask: ask.id, body: came,
-                                                                  proof: await proof?(), sign: sign)
-                    notAnswered[card.key] = came.result == "confirmed" ? nil : (reported.note ?? came.why)
-                    await follow(coach)
-                    return
-                }
                 guard let ask = decision.ask, SetupApproval.signsHere(ask, draft: draft, shownDraft: shown, tenant: tenant) else {
                     // Not the Card's step (the connection's is the phone's), or not what this card shows: nothing signed.
                     notAnswered[card.key] = Words.app("approval.device_can_not_approve_approve")
@@ -1429,124 +1408,110 @@ final class CoachModel: ObservableObject {
         }
     }
 
-    /// tafs cloud's Cards built from what the owner agreed, as one request (`built_cards`, kiff/tafs docs/secure-connection.md,
-    /// 3.2 step 4), as the iPhone's `approveBuiltCards`. This Mac is the last check: the ask must be KIFF's draft route
-    /// (`SetupApproval.builtCardsRequest`); it writes the body as its own canonical JSON, asks KIFF itself for its words for
-    /// exactly those bytes with this Mac's session, and holds them to it (`builtCardsCheck`: `SignCheck.draft`, the card's own
-    /// draft's agent on it and on every Card, KIFF's digests, every Card worded, KIFF's title). tafs cloud's relayed preview is
-    /// never drawn. KIFF's words go on their own sheet (`builtCards`), and only that sheet's Approve asks the security key, in
-    /// its PIN sheet of its own, over `kiff.request.v1` and exactly those bytes (`KeyAct.submitBuiltCards`), then sends them to
-    /// KIFF. What came of it names KIFF's new draft. An ask refused before anything is signed says why on the card and is never
-    /// signed or reported, as Android and the iPhone; only a failure after the signature is reported. Nil when nothing is
-    /// reported.
-    private func approveBuiltCards(_ ask: SetupApproval.Decision.Ask, card: Thread.Card, agent: String, draft: String,
-                                   version: String, session: String?, gen: Int) async -> SetupApproval.ReportBody? {
-        guard let kiff, let signWithKey else {
-            notAnswered[card.key] = Words.app("approval.device_can_not_approve_approve")
-            return nil
-        }
-        guard let request = SetupApproval.builtCardsRequest(ask), let bytes = try? JCS.canonical(request.body) else {
-            notAnswered[card.key] = Words.app("approval.device_can_not_approve_approve")
-            return nil
-        }
-        let client = AccountClient(transport: kiff, session: cloud.session, language: cloud.language)
-        // KIFF's own words for exactly the bytes to be signed, read with this Mac's session: nothing of tafs cloud's is drawn.
-        let preview = try? await client.previewDraft(bytes)
-        guard gen == accountGeneration else { return nil }
-        let shown: BuiltCardsPreview
-        switch SetupApproval.builtCardsCheck(bytes, preview: preview, agent: agent, draft: draft, version: version) {
-        case .refused(let why):
-            notAnswered[card.key] = Words.app(why)
-            return nil
-        case .sign(let title, let lines):
-            shown = BuiltCardsPreview(card: card.key, cardTitle: title, lines: lines)
-        }
-        // KIFF's words on their own sheet: nothing is signed or sent before its Approve.
-        let approved = await askBuiltCards(shown)
-        guard gen == accountGeneration else { return nil }
-        guard approved else {
-            notAnswered[card.key] = Words.app("approval.cancelled")
-            return nil
-        }
-        try? await sleep(Self.sheetGap)
-        guard gen == accountGeneration else { return nil }
-        let assertion: String
-        do {
-            assertion = try await signWithKey(.submitBuiltCards(body: bytes), ask.reason)
-        } catch is CancellationError {
-            notAnswered[card.key] = Words.app("approval.cancelled")
-            return nil
-        } catch is ApproveOnPhone {
-            notAnswered[card.key] = Words.app("approval.device_can_not_approve_approve")
-            return nil
-        } catch {
-            // Not signed: the card's note, no report.
-            notAnswered[card.key] = Self.why(error)
-            return nil
-        }
-        guard gen == accountGeneration else { return nil }
-        let made: String
-        do {
-            made = try await client.submitBuiltCards(bytes, assertion: assertion)
-        } catch {
-            return SetupApproval.ReportBody(result: "failed", why: Self.why(error), session: session)
-        }
-        // tafs cloud approves it only on KIFF's record of the draft named: none named, nothing to check.
-        guard !made.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return SetupApproval.ReportBody(result: "failed", why: Words.app("coach.no_draft_named"), session: session)
-        }
-        return SetupApproval.ReportBody(result: "confirmed", session: session, draft: made)
+    /// Whether this card's Card is asked of the phone, where this Mac can't sign it (`SetupApproval.phoneCardAsk`): never where
+    /// the Card step's own Approve is offered here, and never with the person's kinds picked.
+    func cardPhoneAskable(_ card: Thread.Card) -> Bool {
+        guard !cardStepOffered(card), let id = card.draft else { return false }
+        let draft = drafts[id]?.draft
+        let picks = draft.map { kindPicks[Self.kindPicksKey(id, version: $0.version)]?.isEmpty == false } ?? false
+        return SetupApproval.phoneCardAsk(card, state: ApprovalLines.state(card, grant: grant(for: card)), replaced: replaced(card),
+                                          grant: grant(for: card), draft: draft, picksKinds: picks)
     }
 
-    /// KIFF's preview of tafs cloud's built Cards, waiting on the person's second Approve: its own sheet, drawn after the
-    /// card's Approve and before the security key is asked. Answered once; a new one answers the one before it with Cancel.
-    struct BuiltCardsPreview: Identifiable {
-        let id = UUID()
-        /// The card whose Approve asked for it.
-        let card: String
-        /// KIFF's title for the Cards, and each Card's lines, from this Mac's own preview.
-        let cardTitle: String
-        let lines: [[String]]
-        fileprivate var answer: (Bool) -> Void = { _ in }
-
-        init(card: String, cardTitle: String, lines: [[String]]) {
-            self.card = card; self.cardTitle = cardTitle; self.lines = lines
-        }
+    /// Whether this card is a taf with no app whose Card the phone's own Coach approves (`SetupApproval.noAppOnPhone`).
+    func noAppOnPhone(_ card: Thread.Card) -> Bool {
+        guard let id = card.draft else { return false }
+        return SetupApproval.noAppOnPhone(card, draft: drafts[id]?.draft)
     }
 
-    @Published private(set) var builtCards: BuiltCardsPreview?
-
-    /// Shows KIFF's preview and waits for its Approve (true) or Cancel (false), as `askTapInstall`.
-    func askBuiltCards(_ preview: BuiltCardsPreview) async -> Bool {
-        answerBuiltCards(false)
-        return await withCheckedContinuation { continuation in
-            var answered = false
-            var shown = preview
-            shown.answer = { ok in
-                guard !answered else { return }
-                answered = true
-                continuation.resume(returning: ok)
+    /// Approve on an approval card's Card step, on a Mac that can't sign it (tafs-windows' `OnPhoneAsync`): tafs cloud is asked
+    /// first, as `approveCard` asks it, with this Mac's planque read proof; an ask is taken only when it's the Card's, for the
+    /// draft and version drawn (`SetupApproval.signsHere`). Then KIFF's confirm of the draft, at the version drawn, the very
+    /// request this Mac's key would sign (`KeyAct.confirmDraft`), is asked of the phone (`PhoneAsk`): the phone reads the draft
+    /// itself and signs that version or nothing. Signed there, tafs cloud is told of the same tap again, with a fresh proof:
+    /// it reads the Card at KIFF and answers Coach, so this Mac never says it's approved. A Card signed already is only told
+    /// of, and never asked again.
+    func approveCardOnPhone(_ card: Thread.Card, account: AccountClient) async {
+        let key = card.key
+        guard case .loaded(let coach, _) = state, answering == nil, askingPhoneGrant == nil, cardAskers[key]?.waits != true,
+              cardPhoneAskable(card), let draft = card.draft, let read = drafts[draft]?.draft else { return }
+        let shown = read.version
+        let tenant = cloud.session.tenant
+        let gen = accountGeneration
+        let tapped = SetupApproval.AskBody(grant: card.grant, draft: draft, shownDraft: shown, session: card.session)
+        notAnswered[key] = nil
+        askingPhoneGrant = key
+        let decision: SetupApproval.Decision
+        do {
+            decision = try await cloud.approval(taf: coach.id, component: card.id, body: tapped, proof: await proof?())
+        } catch let refusal as CloudRefusal where refusal.status == 409 {
+            guard gen == accountGeneration else { return }
+            askingPhoneGrant = nil
+            await reload(coach)
+            return
+        } catch {
+            guard gen == accountGeneration else { return }
+            askingPhoneGrant = nil
+            notAnswered[key] = Self.why(error)
+            return
+        }
+        guard gen == accountGeneration else { return }
+        askingPhoneGrant = nil
+        switch decision.outcome {
+        case "answered":
+            notAnswered[key] = nil
+            await follow(coach)
+            return
+        case "read_again":
+            // What the card showed is out of date: the draft is read again, and nothing is asked.
+            notAnswered[key] = decision.note ?? Words.app("version.out_of_date_card")
+            drafts[draft] = nil
+            await reload(coach)
+            return
+        case "sign":
+            break
+        default:
+            notAnswered[key] = Words.app("coach.unknown_answer")
+            return
+        }
+        // Signed already: this tap only told tafs cloud, and nothing is asked or signed twice.
+        if read.signed {
+            notAnswered[key] = decision.note ?? Words.app("version.out_of_date_card")
+            drafts[draft] = nil
+            await reload(coach)
+            return
+        }
+        // Not the Card's step (the connection's is its own ask), or not what this card shows; or the person's kinds, which
+        // the phone's confirm of the draft as it stands would lose: nothing is asked.
+        guard let ask = decision.ask, SetupApproval.signsHere(ask, draft: draft, shownDraft: shown, tenant: tenant),
+              kindsToSign(draft, version: shown, drawn: read) == nil,
+              let confirm = Ask.of(.confirmDraft(id: draft, version: shown)) else {
+            notAnswered[key] = Words.app("approval.device_can_not_approve_approve")
+            return
+        }
+        // Declined, cancelled, refused or no answer: the ask's own line says which.
+        guard await askOnCard(key, account: account, { confirm }) == .approved, gen == accountGeneration else { return }
+        do {
+            let again = try await cloud.approval(taf: coach.id, component: card.id, body: tapped, proof: await proof?())
+            guard gen == accountGeneration else { return }
+            if again.outcome == "answered" {
+                notAnswered[key] = nil
+                await follow(coach)
+            } else {
+                notAnswered[key] = again.note ?? (again.outcome == "read_again" ? Words.app("version.out_of_date_card") : nil)
+                drafts[draft] = nil
+                await reload(coach)
             }
-            builtCards = shown
+        } catch let refusal as CloudRefusal where refusal.status == 409 {
+            guard gen == accountGeneration else { return }
+            await reload(coach)
+        } catch {
+            guard gen == accountGeneration else { return }
+            notAnswered[key] = Self.why(error)
         }
+        guard gen == accountGeneration else { return }
+        settleCardAsk(key)
     }
-
-    /// The person's answer on the preview's sheet; nothing when none is on screen.
-    func answerBuiltCards(_ ok: Bool) {
-        guard let asked = builtCards else { return }
-        builtCards = nil
-        asked.answer(ok)
-    }
-
-    /// The sheet for `id` closed without an answer: Cancel, for that preview only (a newer one on screen stays).
-    func closeBuiltCards(_ id: UUID) {
-        guard builtCards?.id == id else { return }
-        answerBuiltCards(false)
-    }
-
-    /// How long the preview's sheet takes to close before the security key's PIN sheet opens on the same window: a Mac
-    /// window draws one sheet at a time.
-    static let sheetGap: TimeInterval = 0.4
 
     func decline(_ card: Thread.Card) async {
         guard case .loaded(let coach, _) = state, answering == nil, card.grants || card.appEvent != nil else { return }
@@ -1894,13 +1859,14 @@ final class CoachModel: ObservableObject {
     /// with it go, as the iPad's sign-out (`chatFiles = [:]`, `removeOpenedFiles`).
     func signedOut() {
         accountGeneration += 1
-        // The phone asks this account made: their watches stop and their states go, so another account never sees them.
-        toolsAskWatch?.cancel()
-        toolsAskWatch = nil
+        // The phone asks this account made: their waits stop and their states go, so another account never sees them.
+        startAsker = nil
+        startAsk = nil
+        askingPhone = false
+        toolsAsker = nil
         toolsPhoneAsk = nil
         askingPhoneTools = false
-        grantAskWatches.values.forEach { $0.cancel() }
-        grantAskWatches = [:]
+        cardAskers = [:]
         grantPhoneAsks = [:]
         askingPhoneGrant = nil
         grants = []
@@ -1909,7 +1875,6 @@ final class CoachModel: ObservableObject {
         kindPicks = [:]
         kindPreviews = [:]
         kindPickWhy = [:]
-        answerBuiltCards(false)
         profileWords = [:]
         coachTools = nil
         talksFirst = nil
@@ -1994,98 +1959,68 @@ final class CoachModel: ObservableObject {
 
     /// Asks the phone for Coach's start (3.1), on a Mac that can't approve: the first start's batch as tafs cloud wrote it,
     /// signed by this Mac's device key with nothing asked of the person. The phone draws it from its own read of the same start,
-    /// adds the draft and signs the pair; this Mac only reads the ask, and Coach's thread once the phone has started it.
+    /// adds the draft and signs the pair; this Mac only reads the ask (`PhoneAsk`), and Coach's thread once the phone has
+    /// started it.
     func askPhoneToStart(account: AccountClient) async {
-        guard toolsAsk != nil, account.sign != nil, !askingPhone, startAsk.map({ HeldAsk.asksAgain($0.shown) }) ?? true else { return }
-        askingPhone = true
-        defer { askingPhone = false }
+        guard toolsAsk != nil, startAsker?.waits != true, startAsk.map({ HeldAsk.asksAgain($0.shown) }) ?? true else { return }
         let gen = accountGeneration
         // tafs cloud's start is read again first, so the phone is asked for the batch it holds now; with Coach started
         // meanwhile, or no pair to ask for, nothing is asked.
-        await load()
-        guard gen == accountGeneration, state == .notStarted, let start = toolsAsk, let ask = Ask.coachTools(start),
-              let sign = account.sign else { return }
-        let client = AsksClient(transport: account.transport, session: account.session)
-        let sent = try? await client.send(ask, hasDeviceKey: true) { body in
-            try sign(HTTPRequest(method: "POST", path: Asks.path, body: body))
-        }
-        guard gen == accountGeneration else { return }
-        switch sent {
-        case .asked(let asked)?:
-            startAsk = NeedsYouModel.PhoneAsk(asked: asked, shown: HeldAsk.shown(asked, now: Date()))
-            watchStartAsk(account: account)
-        case .refused(let why, let phone)?:
-            startAsk = NeedsYouModel.PhoneAsk(asked: nil, shown: HeldAsk.shown(why), phoneName: phone)
-        default:
-            startAsk = NeedsYouModel.PhoneAsk(asked: nil, shown: .notTaken)
-        }
+        guard let calls = PhoneAsk.Calls.session(account, ask: { [weak self] in
+            guard let self else { return nil }
+            await self.load()
+            guard gen == self.accountGeneration, self.state == .notStarted, let start = self.toolsAsk else { return nil }
+            return Ask.coachTools(start)
+        }) else { return }
+        weak var made: PhoneAsk?
+        let asker = PhoneAsk(calls: calls, still: { [weak self] in made != nil && self?.accountGeneration == gen && self?.startAsker === made },
+                             changed: { [weak self] in
+                                 guard let self, let made, self.startAsker === made else { return }
+                                 self.startAsk = made.state
+                                 self.askingPhone = made.sending
+                             }, state: startAsk)
+        made = asker
+        startAsker = asker
+        // Approved on the phone: Coach is read again, its thread then shown here.
+        if await asker.ask() == .approved { await load() }
     }
 
     /// Withdraws the open ask for Coach's start (Cancel): nothing was sent, and Start asks again.
     func cancelStartAsk(account: AccountClient) async {
-        guard let asked = startAsk?.asked, let path = asked.path, let sign = account.sign else { return }
-        let client = AsksClient(transport: account.transport, session: account.session)
-        if case .now(let now)? = try? await client.cancel(asked, sign: { body in try sign(HTTPRequest(method: "POST", path: "\(path)/cancel", body: body)) }) {
-            settleStartAsk(now)
-        } else if case .now(let now)? = try? await client.check(asked) {
-            settleStartAsk(now)
-        }
-    }
-
-    /// Reads the ask for Coach's start again every few seconds until it's over or past its end.
-    private func watchStartAsk(account: AccountClient) {
-        startAskWatch?.cancel()
-        startAskWatch = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: NeedsYouModel.askReadEvery)
-                guard let self, let asked = self.startAsk?.asked else { return }
-                let client = AsksClient(transport: account.transport, session: account.session)
-                if case .now(let now)? = try? await client.check(asked) { self.settleStartAsk(now) }
-                guard let current = self.startAsk?.asked else { return }
-                let shown = HeldAsk.shown(current, now: Date())
-                self.startAsk?.shown = shown
-                if case .waiting = shown { continue }
-                return
-            }
-        }
-    }
-
-    /// The ask as KIFF reads it now; once the phone approved it, Coach is read again, its thread then shown here.
-    private func settleStartAsk(_ now: Asked) {
-        guard startAsk?.asked?.id == now.id else { return }
-        let shown = HeldAsk.shown(now, now: Date())
-        startAsk = NeedsYouModel.PhoneAsk(asked: now, shown: shown)
-        if now.status.isOver { startAskWatch?.cancel(); startAskWatch = nil }
-        if shown == .approved { Task { await load() } }
+        await startAsker?.cancel()
     }
 
     /// Asks the phone for Coach's tools step once Coach exists (3.1), on a Mac that can't give them: the step's batch as tafs
     /// cloud wrote it (`CoachTools.phoneAsk`: the pair's, or a lone batch with no Cards' draft), signed by this Mac's device key
     /// with nothing asked of the person. The phone draws it from its own read of the same step and gives it through its own
-    /// Give; this Mac reads the ask, then the step again once the phone has given them.
+    /// Give; this Mac reads the ask (`PhoneAsk`), then the step again once the phone has given them.
     func askPhoneForTools(account: AccountClient) async {
-        guard account.sign != nil, !askingPhoneTools, toolsPhoneAsk.map({ HeldAsk.asksAgain($0.shown) }) ?? true else { return }
-        askingPhoneTools = true
-        defer { askingPhoneTools = false }
+        guard toolsAsker?.waits != true, toolsPhoneAsk.map({ HeldAsk.asksAgain($0.shown) }) ?? true else { return }
         let gen = accountGeneration
         // The step is read again first, so the phone is asked for the batch tafs cloud holds now; with the tools given
         // meanwhile, or nothing this Mac may ask for, nothing is asked.
-        await load()
-        guard gen == accountGeneration, case .loaded = state, let ask = coachTools?.phoneAsk, let sign = account.sign else { return }
-        let client = AsksClient(transport: account.transport, session: account.session)
-        let sent = try? await client.send(ask, hasDeviceKey: true) { body in
-            try sign(HTTPRequest(method: "POST", path: Asks.path, body: body))
-        }
-        guard gen == accountGeneration else { return }
-        switch sent {
-        case .asked(let asked)?:
-            toolsPhoneAsk = NeedsYouModel.PhoneAsk(asked: asked, shown: HeldAsk.shown(asked, now: Date()))
-            watchToolsAsk(account: account)
-        case .refused(let why, let phone)?:
-            toolsPhoneAsk = NeedsYouModel.PhoneAsk(asked: nil, shown: HeldAsk.shown(why), phoneName: phone)
-        default:
-            toolsPhoneAsk = NeedsYouModel.PhoneAsk(asked: nil, shown: .notTaken)
-        }
+        guard let calls = PhoneAsk.Calls.session(account, ask: { [weak self] in
+            guard let self else { return nil }
+            await self.load()
+            guard gen == self.accountGeneration, case .loaded = self.state else { return nil }
+            return self.coachTools?.phoneAsk
+        }) else { return }
+        weak var made: PhoneAsk?
+        let asker = PhoneAsk(calls: calls, still: { [weak self] in made != nil && self?.accountGeneration == gen && self?.toolsAsker === made },
+                             changed: { [weak self] in
+                                 guard let self, let made, self.toolsAsker === made else { return }
+                                 self.toolsPhoneAsk = made.state
+                                 self.askingPhoneTools = made.sending
+                             }, state: toolsPhoneAsk)
+        made = asker
+        toolsAsker = asker
+        // Given on the phone: Coach's step is read again.
+        if await asker.ask() == .approved { await load() }
+    }
+
+    /// Withdraws the open ask for Coach's tools (Cancel): only KIFF's word ends it, and Give asks again.
+    func cancelToolsAsk(account: AccountClient) async {
+        await toolsAsker?.cancel()
     }
 
     /// The ask for a connection card's approve at planque (3.1): a card waiting for the person, not replaced, whose grant
@@ -2094,8 +2029,13 @@ final class CoachModel: ObservableObject {
     /// and sign). Never a card that also carries the taf's Card (`draft`): the phone would approve the connection while the
     /// Card's confirm stayed unsigned, as Windows and Linux. Nil: nothing to ask.
     func grantPhoneAsk(_ card: Thread.Card, tenant: String) -> Ask? {
-        guard card.type == "approval", card.waitsForPerson, card.draft == nil, !replaced(card), let grant = grant(for: card),
-              grant.pendingRequest, grant.digestMatches == true, !grant.usesOwnChrome, let digest = grant.digest else { return nil }
+        // An approval, or a sign-in card (the phone that approves it opens the app's own page and finishes there, the shared
+        // table's C16).
+        guard card.type == "approval" || card.type == "sign_in", card.waitsForPerson, card.draft == nil, !replaced(card), let grant = grant(for: card),
+              // A request nobody answered: its sign-in still to come, or held already (a second taf on an app that's signed in),
+              // then only once its tools are chosen, which is when planque takes the approve (`connectors.go`, `approveConnector`).
+              grant.status == "pending", grant.signedIn != true || !grant.tools.isEmpty,
+              grant.digestMatches == true, !grant.usesOwnChrome, let digest = grant.digest else { return nil }
         guard let profile = grant.profile else { return Ask.planqueGrant(grant.id, tenant: tenant, ownTenant: tenant, digest: digest) }
         guard let hash = try? ProfileWords.digest(profile, sha256: PasskeyCrypto.sha256) else { return nil }
         return Ask.planqueGrant(grant.id, tenant: tenant, ownTenant: tenant, digest: digest, profile: Ask.GrantProfile(profileSHA256: hash))
@@ -2105,123 +2045,53 @@ final class CoachModel: ObservableObject {
     /// from its own read; this Mac only waits. Read again first, so a grant that changed is asked as it is now.
     func askPhoneForGrant(_ card: Thread.Card, account: AccountClient) async {
         let key = card.key
-        guard account.sign != nil, askingPhoneGrant == nil, grantPhoneAsks[key].map({ HeldAsk.asksAgain($0.shown) }) ?? true else { return }
-        askingPhoneGrant = key
-        defer { askingPhoneGrant = nil }
+        guard askingPhoneGrant == nil, grantPhoneAsks[key].map({ HeldAsk.asksAgain($0.shown) }) ?? true else { return }
         let gen = accountGeneration
-        await load()
-        guard gen == accountGeneration, case .loaded(_, let page) = state, let now = page.cards.first(where: { $0.key == key }),
-              let ask = grantPhoneAsk(now, tenant: account.session.tenant), let sign = account.sign else { return }
-        let client = AsksClient(transport: account.transport, session: account.session)
-        let sent = try? await client.send(ask, hasDeviceKey: true) { body in
-            try sign(HTTPRequest(method: "POST", path: Asks.path, body: body))
-        }
-        guard gen == accountGeneration else { return }
-        switch sent {
-        case .asked(let asked)?:
-            grantPhoneAsks[key] = NeedsYouModel.PhoneAsk(asked: asked, shown: HeldAsk.shown(asked, now: Date()))
-            watchGrantAsk(key, account: account)
-        case .refused(let why, let phone)?:
-            grantPhoneAsks[key] = NeedsYouModel.PhoneAsk(asked: nil, shown: HeldAsk.shown(why), phoneName: phone)
-        default:
-            grantPhoneAsks[key] = NeedsYouModel.PhoneAsk(asked: nil, shown: .notTaken)
-        }
-    }
-
-    /// Withdraws a connection's open ask (Cancel): nothing was approved, and the card asks again.
-    func cancelGrantAsk(_ card: Thread.Card, account: AccountClient) async {
-        let key = card.key
-        guard let asked = grantPhoneAsks[key]?.asked, let path = asked.path, let sign = account.sign else { return }
-        let client = AsksClient(transport: account.transport, session: account.session)
-        if case .now(let now)? = try? await client.cancel(asked, sign: { body in try sign(HTTPRequest(method: "POST", path: "\(path)/cancel", body: body)) }) {
-            settleGrantAsk(key, now)
-        } else if case .now(let now)? = try? await client.check(asked) {
-            settleGrantAsk(key, now)
-        }
-    }
-
-    private var grantAskWatches: [String: Task<Void, Never>] = [:]
-
-    /// Reads a connection's ask again every few seconds until it's over or past its end.
-    private func watchGrantAsk(_ key: String, account: AccountClient) {
-        grantAskWatches[key]?.cancel()
-        let gen = accountGeneration
-        grantAskWatches[key] = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: NeedsYouModel.askReadEvery)
-                guard let self, gen == self.accountGeneration, let asked = self.grantPhoneAsks[key]?.asked else { return }
-                let client = AsksClient(transport: account.transport, session: account.session)
-                let read = try? await client.check(asked)
-                // Signed out while it read: what it read is the old account's.
-                guard gen == self.accountGeneration else { return }
-                if case .now(let now)? = read { self.settleGrantAsk(key, now) }
-                guard let current = self.grantPhoneAsks[key]?.asked else { return }
-                let shown = HeldAsk.shown(current, now: Date())
-                self.grantPhoneAsks[key]?.shown = shown
-                if case .waiting = shown { continue }
-                return
-            }
-        }
-    }
-
-    /// A connection's ask as KIFF reads it now. KIFF says `done` once the phone's signature checks, before planque runs
-    /// the approve. So the ask's own line says only that the phone approved it ("Approved on {device}"), and the card
-    /// itself follows planque: Coach's chat and planque's grants are read again, the card shows what planque recorded, and
-    /// one still waiting (the approve didn't land) offers Approve again.
-    private func settleGrantAsk(_ key: String, _ now: Asked) {
-        guard grantPhoneAsks[key]?.asked?.id == now.id else { return }
-        let shown = HeldAsk.shown(now, now: Date())
-        grantPhoneAsks[key] = NeedsYouModel.PhoneAsk(asked: now, shown: shown)
-        if now.status.isOver { grantAskWatches[key]?.cancel(); grantAskWatches[key] = nil }
-        guard shown == .approved else { return }
-        Task { [weak self] in
-            guard let self else { return }
+        let outcome = await askOnCard(key, account: account) { [weak self] in
+            guard let self else { return nil }
             await self.load()
-            guard case .loaded(_, let page) = self.state else { return }
-            if page.cards.first(where: { $0.key == key })?.waitsForPerson != false { self.grantPhoneAsks[key] = nil }
+            guard gen == self.accountGeneration, case .loaded(_, let page) = self.state, let now = page.cards.first(where: { $0.key == key })
+            else { return nil }
+            return self.grantPhoneAsk(now, tenant: account.session.tenant)
         }
+        // KIFF says `done` once the phone's signature checks, before planque runs the approve. So the ask's own line says only
+        // that the phone approved it ("Approved on {device}"), and the card itself follows planque: Coach's chat and planque's
+        // grants are read again, the card shows what planque recorded, and one still waiting (the approve didn't land) offers
+        // Approve again.
+        guard outcome == .approved, gen == accountGeneration else { return }
+        await load()
+        settleCardAsk(key)
     }
 
-    /// Withdraws the open ask for Coach's tools (Cancel): nothing was given, and the step asks again.
-    func cancelToolsAsk(account: AccountClient) async {
-        guard let asked = toolsPhoneAsk?.asked, let path = asked.path, let sign = account.sign else { return }
-        let client = AsksClient(transport: account.transport, session: account.session)
-        if case .now(let now)? = try? await client.cancel(asked, sign: { body in try sign(HTTPRequest(method: "POST", path: "\(path)/cancel", body: body)) }) {
-            settleToolsAsk(now)
-        } else if case .now(let now)? = try? await client.check(asked) {
-            settleToolsAsk(now)
-        }
+    /// Withdraws a card's open ask (Cancel): nothing was approved, and the card asks again.
+    func cancelGrantAsk(_ card: Thread.Card, account: AccountClient) async {
+        await cardAskers[card.key]?.cancel()
     }
 
-    /// Reads the tools ask again every few seconds until it's over or past its end.
-    private func watchToolsAsk(account: AccountClient) {
-        toolsAskWatch?.cancel()
+    /// One ask of the phone from an approval card, its state drawn there (`grantPhoneAsks`) while it waits. A card with an
+    /// ask that waits sends nothing more.
+    private func askOnCard(_ key: String, account: AccountClient, _ ask: @escaping @MainActor () async -> Ask?) async -> PhoneAsk.Outcome {
+        guard cardAskers[key]?.waits != true, let calls = PhoneAsk.Calls.session(account, ask: ask) else { return .stopped }
         let gen = accountGeneration
-        toolsAskWatch = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: NeedsYouModel.askReadEvery)
-                guard let self, gen == self.accountGeneration, let asked = self.toolsPhoneAsk?.asked else { return }
-                let client = AsksClient(transport: account.transport, session: account.session)
-                let read = try? await client.check(asked)
-                // Signed out while it read: what it read is the old account's.
-                guard gen == self.accountGeneration else { return }
-                if case .now(let now)? = read { self.settleToolsAsk(now) }
-                guard let current = self.toolsPhoneAsk?.asked else { return }
-                let shown = HeldAsk.shown(current, now: Date())
-                self.toolsPhoneAsk?.shown = shown
-                if case .waiting = shown { continue }
-                return
-            }
-        }
+        weak var made: PhoneAsk?
+        let asker = PhoneAsk(calls: calls, still: { [weak self] in made != nil && self?.accountGeneration == gen && self?.cardAskers[key] === made },
+                             changed: { [weak self] in
+                                 guard let self, let made, self.cardAskers[key] === made else { return }
+                                 self.grantPhoneAsks[key] = made.state
+                                 if made.sending { self.askingPhoneGrant = key } else if self.askingPhoneGrant == key { self.askingPhoneGrant = nil }
+                             }, state: grantPhoneAsks[key])
+        made = asker
+        cardAskers[key] = asker
+        return await asker.ask()
     }
 
-    /// The tools ask as KIFF reads it now; once the phone gave them, Coach's step is read again.
-    private func settleToolsAsk(_ now: Asked) {
-        guard toolsPhoneAsk?.asked?.id == now.id else { return }
-        let shown = HeldAsk.shown(now, now: Date())
-        toolsPhoneAsk = NeedsYouModel.PhoneAsk(asked: now, shown: shown)
-        if now.status.isOver { toolsAskWatch?.cancel(); toolsAskWatch = nil }
-        if shown == .approved { Task { await load() } }
+    /// An approved ask's line goes from a card that still waits on the person, so it can be asked again; one answered keeps it.
+    private func settleCardAsk(_ key: String) {
+        guard case .loaded(_, let page) = state else { return }
+        if page.cards.first(where: { $0.key == key })?.waitsForPerson != false {
+            cardAskers[key] = nil
+            grantPhoneAsks[key] = nil
+        }
     }
 
     /// While Coach isn't there and this Mac can't start it, Coach is started on a device that can
@@ -2349,6 +2219,11 @@ struct CoachView: View {
     /// Asks the phone for a connection card's approve (3.1), with this session's account: nil where this Mac doesn't ask.
     var askPhoneGrant: ((Thread.Card) async -> Void)? = nil
     var cancelAskPhoneGrant: ((Thread.Card) async -> Void)? = nil
+    /// Asks the phone for an approval card's own Card (`CoachModel.approveCardOnPhone`), where this Mac can't sign it: nil
+    /// where this Mac doesn't ask. Cancelled as a connection's ask is (`cancelAskPhoneGrant`).
+    var askPhoneCard: ((Thread.Card) async -> Void)? = nil
+    /// Adds this Mac with a phone, from a card there's no phone to approve for yet: Coach closes so that page is seen.
+    var addPhone: (() -> Void)? = nil
     /// This session's account, for the ask's own-account check.
     var askTenant: String? = nil
     /// Closes Coach, back to the screen it opened over, as the iPad's Coach mode's Back; nil
@@ -2511,10 +2386,6 @@ struct CoachView: View {
             consentSheet(consent)
         }
         .sheet(item: $reporting) { ReportAnswerSheet(model: model, answer: $0).environment(\.words, words) }
-        // tafs cloud's built Cards, in KIFF's own words, before the security key is asked (`CoachModel.askBuiltCards`).
-        .sheet(item: Binding(get: { model.builtCards }, set: { if $0 == nil { model.answerBuiltCards(false) } })) { preview in
-            BuiltCardsSheet(model: model, preview: preview).environment(\.words, words)
-        }
         .alert(linkAsked.map { ChatLink.confirm($0.ask, taf: model.tafName, live: $0.live, words: words).title } ?? "",
                isPresented: Binding(get: { linkAsked != nil }, set: { if !$0 { linkAsked = nil } }), presenting: linkAsked) { asked in
             // Open only for a clean https address, and it opens exactly that address in the system browser.
@@ -3521,7 +3392,14 @@ struct CoachView: View {
                 if let note = card.note ?? card.text { Text(verbatim: note).font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true) }
                 // A sign-in that asks for more than the job, said above the button, in tafs cloud's words.
                 if let wider = card.widerWords { WiderLine(words: wider) }
-                Text(words.line("approval.device_can_not_approve_approve")).font(.system(size: 12)).foregroundColor(Theme.soft)
+                if let send = grantAsk(card) {
+                    // A Mac that can't sign: the phone approves the request, and finishes the sign-in on the app's own page.
+                    PhoneAskArea(ask: model.grantPhoneAsks[card.key], asking: model.askingPhoneGrant == card.key,
+                                 what: words("approval.approve"), first: words.line("approval.approve"), send: send,
+                                 cancel: grantCancel(card), id: "approval.sign-in", addPhone: addPhone)
+                } else {
+                    Text(words.line("approval.device_can_not_approve_approve")).font(.system(size: 12)).foregroundColor(Theme.soft)
+                }
                 if model.answering == card.key {
                     Text(words.line("coach.answering")).font(.system(size: 13)).foregroundColor(Theme.soft)
                 } else {
@@ -3545,9 +3423,16 @@ struct CoachView: View {
     /// The phone's ask for a connection card (3.1): offered while this Mac can't sign and the card is one KIFF takes, and
     /// kept once asked, so its wait and outcome stay drawn.
     private func grantAsk(_ card: Thread.Card) -> (() async -> Void)? {
-        guard !canApprove, let ask = askPhoneGrant, let tenant = askTenant,
-              model.grantPhoneAsk(card, tenant: tenant) != nil || model.grantPhoneAsks[card.key] != nil else { return nil }
-        return { await ask(card) }
+        guard !canApprove else { return nil }
+        if card.draft == nil, let ask = askPhoneGrant, let tenant = askTenant,
+           model.grantPhoneAsk(card, tenant: tenant) != nil || model.grantPhoneAsks[card.key] != nil {
+            return { await ask(card) }
+        }
+        // The taf's own Card, where this Mac can't sign it: the phone confirms KIFF's draft at the version drawn here.
+        if card.draft != nil, let ask = askPhoneCard, model.cardPhoneAskable(card) || model.grantPhoneAsks[card.key] != nil {
+            return { await ask(card) }
+        }
+        return nil
     }
 
     private func grantCancel(_ card: Thread.Card) -> (() async -> Void)? {
@@ -3591,7 +3476,8 @@ struct CoachView: View {
                 .accessibilityHint(words("coach.shows_approval"))
             } else if replaced || open || card.waitsForPerson || state.isFailure {
                 SetupApprovalCard(model: model, card: card, replaced: replaced, state: state, grant: grant, canApprove: canApprove,
-                                  open: open, fold: { opened.remove(card.key) }, askPhone: grantAsk(card), cancelAsk: grantCancel(card))
+                                  open: open, fold: { opened.remove(card.key) }, askPhone: grantAsk(card), cancelAsk: grantCancel(card),
+                                  addPhone: addPhone)
             }
         }
     }

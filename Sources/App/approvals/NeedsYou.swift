@@ -593,21 +593,12 @@ final class NeedsYouModel: ObservableObject {
 
     // MARK: Approve once, asked of the phone (the design for approving from a computer: M1-M3)
 
-    /// An ask on one held call's card: KIFF's view of it once taken, and what the card shows.
-    struct PhoneAsk: Equatable {
-        var asked: Asked?
-        var shown: HeldAsk.Shown
-        /// The phone KIFF named in a refusal (a paused one), when no ask was taken.
-        var phoneName: String? = nil
-    }
-
-    /// The asks on held calls' cards, by the call's id.
-    @Published private(set) var phoneAsks: [String: PhoneAsk] = [:]
+    /// The asks on held calls' cards, by the call's id: each as last read (`PhoneAsk`).
+    @Published private(set) var phoneAsks: [String: PhoneAsk.State] = [:]
     /// Whether this session asks its phone (KIFF's `phone`, from Account's `me`), set by the window.
     var mayAskPhone: () -> Bool = { false }
-    /// How often an open ask is read again.
-    nonisolated static let askReadEvery: UInt64 = 3_000_000_000
-    private var askWatches: [String: Task<Void, Never>] = [:]
+    /// The one ask of the phone each card waits on.
+    private var askers: [String: PhoneAsk] = [:]
 
     /// Whether this card offers Approve once by asking the phone: a Mac with no key here, on a session that asks its
     /// phone, for a call the phone can approve whole, with no ask waiting on it.
@@ -617,65 +608,27 @@ final class NeedsYouModel: ObservableObject {
     }
 
     /// Asks the phone to approve `call` once: the ask names the hold and nothing of it, signed by the device key with
-    /// nothing asked of the person (`Ask.approveOnce`). The card then waits on it (M2).
+    /// nothing asked of the person (`Ask.approveOnce`). The card then waits on it (M2); approved on the phone, the list is
+    /// read again, and the call leaves it as any answered one does.
     func askPhone(_ call: HeldCall) async {
-        guard offersAsk(call), let sign = account.sign, answering == nil else { return }
-        answering = call.id
-        defer { answering = nil }
-        let client = AsksClient(transport: account.transport, session: account.session)
-        let sent = try? await client.send(Ask.approveOnce(heldID: call.id), hasDeviceKey: true) { body in
-            try sign(HTTPRequest(method: "POST", path: Asks.path, body: body))
-        }
-        switch sent {
-        case .asked(let asked)?:
-            phoneAsks[call.id] = PhoneAsk(asked: asked, shown: HeldAsk.shown(asked, now: Date()))
-            watch(call.id)
-        case .refused(let why, let phone)?:
-            phoneAsks[call.id] = PhoneAsk(asked: nil, shown: HeldAsk.shown(why), phoneName: phone)
-        default:
-            phoneAsks[call.id] = PhoneAsk(asked: nil, shown: .notTaken)
-        }
+        let id = call.id
+        guard offersAsk(call), answering == nil, askers[id]?.waits != true,
+              let calls = PhoneAsk.Calls.session(account, ask: { Ask.approveOnce(heldID: id) }) else { return }
+        weak var made: PhoneAsk?
+        let asker = PhoneAsk(calls: calls, still: { [weak self] in made != nil && self?.askers[id] === made },
+                             changed: { [weak self] in
+                                 guard let self, let made, self.askers[id] === made else { return }
+                                 self.phoneAsks[id] = made.state
+                                 if made.sending { self.answering = id } else if self.answering == id { self.answering = nil }
+                             }, state: phoneAsks[id])
+        made = asker
+        askers[id] = asker
+        if await asker.ask() == .approved { await load() }
     }
 
     /// Withdraws the open ask on `call` (M2's Cancel). KIFF counts it as a miss; the reply stays held.
     func cancelAsk(_ call: HeldCall) async {
-        guard let asked = phoneAsks[call.id]?.asked, let sign = account.sign else { return }
-        let client = AsksClient(transport: account.transport, session: account.session)
-        guard let path = asked.path else { return }
-        let checked = try? await client.cancel(asked) { body in try sign(HTTPRequest(method: "POST", path: "\(path)/cancel", body: body)) }
-        if case .now(let now)? = checked { settle(call.id, now); return }
-        // Not cancelled (`409 ask_not_open`: the phone answered first, or the ask ended): read it once, so the card shows how
-        // it ended rather than counting down as if Cancel did nothing.
-        if case .now(let now)? = try? await client.check(asked) { settle(call.id, now) }
-    }
-
-    /// Reads the ask on `id` again every few seconds until it's over or its end has passed.
-    private func watch(_ id: String) {
-        askWatches[id]?.cancel()
-        askWatches[id] = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: Self.askReadEvery)
-                guard let self, let asked = self.phoneAsks[id]?.asked else { return }
-                let client = AsksClient(transport: self.account.transport, session: self.account.session)
-                if case .now(let now)? = try? await client.check(asked) { self.settle(id, now) }
-                // The countdown moves on; past its end, an ask still read as open is no answer, and the wait stops.
-                guard let current = self.phoneAsks[id]?.asked else { return }
-                let shown = HeldAsk.shown(current, now: Date())
-                self.phoneAsks[id]?.shown = shown
-                if case .waiting = shown { continue }
-                return
-            }
-        }
-    }
-
-    /// KIFF's newer view of the ask on `id`. Approved on the phone: the list is read again, and the call leaves it as
-    /// any answered one does.
-    private func settle(_ id: String, _ now: Asked) {
-        guard phoneAsks[id]?.asked?.id == now.id else { return }
-        let shown = HeldAsk.shown(now, now: Date())
-        phoneAsks[id] = PhoneAsk(asked: now, shown: shown)
-        if now.status.isOver { askWatches[id]?.cancel(); askWatches[id] = nil }
-        if shown == .approved { Task { await load() } }
+        await askers[call.id]?.cancel()
     }
 
     /// Whether this card offers Approve once: KIFF allows it for the call, and this Mac approves with its key.
@@ -1264,26 +1217,26 @@ struct NeedsYouView: View {
     /// left and Cancel; once it's over, its outcome in one line, and Ask again where the design offers it. The time left
     /// is drawn from KIFF's end each second, not from the last read.
     /// KIFF's name for the phone an ask went to: the ask's, else the one a refusal named.
-    private static func phoneName(_ ask: NeedsYouModel.PhoneAsk?) -> String? {
+    private static func phoneName(_ ask: PhoneAsk.State?) -> String? {
         if let name = ask?.asked?.phoneName { return name }
         return ask?.phoneName
     }
 
     /// What an ask shows at `date`: cancelled stays cancelled; a taken ask by KIFF's end; a refused one as it was.
-    private static func shownNow(_ ask: NeedsYouModel.PhoneAsk, at date: Date) -> HeldAsk.Shown {
+    private static func shownNow(_ ask: PhoneAsk.State, at date: Date) -> HeldAsk.Shown {
         guard let asked = ask.asked else { return ask.shown }
         if ask.shown == .cancelled { return .cancelled }
         return HeldAsk.shown(asked, now: date)
     }
 
     /// The button's words: Approve once with no ask or a cancelled one, else Ask again.
-    private static func askKey(_ ask: NeedsYouModel.PhoneAsk?) -> String {
+    private static func askKey(_ ask: PhoneAsk.State?) -> String {
         guard let ask, ask.shown != .cancelled else { return "needs_you.approve_once" }
         return "approval.ask_again"
     }
 
     @ViewBuilder private func phoneAsk(_ call: HeldCall) -> some View {
-        let ask: NeedsYouModel.PhoneAsk? = model.phoneAsks[call.id]
+        let ask: PhoneAsk.State? = model.phoneAsks[call.id]
         // KIFF's name for the phone; with none, the in-force "A device", as Windows and Linux draw it.
         let named: String? = Self.phoneName(ask)
         let phone: String = named ?? words("settings.devices.unnamed")

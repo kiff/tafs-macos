@@ -68,7 +68,7 @@ let coachReaskMacTests: [Test] = [
                    "offered with a draft")
         try expect(!model.cardStepOffered(card), "no Approve here")
         let before = transport.sent.count
-        await model.approveCard(card, shown: nil)
+        await model.approveCard(card)
         try expectEqual(transport.sent.count, before)
         try expectEqual(transport.sent.filter { $0.method != "GET" }.map(\.path), [])
     }),
