@@ -523,7 +523,9 @@ ask's own bytes (`Signing.header`, in the app).
   cloud answers that the Card is to be signed, for the draft and version this card drew, the phone is asked for KIFF's
   confirm of that draft at that version (`KeyAct.confirmDraft`), the very request this Mac's key would sign. The phone
   reads the draft itself and signs it or nothing; signed, tafs cloud is told of the same tap again with a fresh proof, and
-  reads the Card at KIFF. A Card signed already is only told of, never asked again; a draft where the person picked their
+  reads the Card at KIFF. **One card for a whole job** (the shared table's J1 to J4) is asked while its app isn't connected
+  yet, only where KIFF's draft, still a draft, names that app among its `connections` at the digest planque's request has
+  now: the one yes connects it too. Read from KIFF's draft, never from the card's marks. A Card signed already is only told of, never asked again; a draft where the person picked their
   own kinds of tools isn't asked (the phone's confirm of the draft as it stands would lose them) and keeps "This device
   can't approve". **A taf with no app isn't asked yet:** neither phone draws a computer's ask to confirm a draft whose
   Cards are read and none, so the card says "Approve it on your phone" (`approval.device_can_not_approve_phone`,
