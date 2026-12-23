@@ -164,9 +164,16 @@ extension AccountClient {
         /// What its owner reads, by category (KIFF's `category_lines`, cloud#733): drawn in place of the Cards' lines when it
         /// holds any. Only that key, as tafs-windows#556 and tafs-linux#319: KIFF no longer serves a draft's top-level `lines`.
         var mayDo: MayDoLines?
+        /// The connections its one approval also makes (KIFF's `connections`, kiff/cloud#927): each app's request by its planque
+        /// grant and the digest it was drafted at. A whole job's one card is asked of the phone on these, never on the card's marks.
+        var connections: [Connect]?
+        struct Connect: Decodable, Equatable {
+            let grant: String
+            var digest: String?
+        }
         enum CodingKeys: String, CodingKey {
             case id, status, version, cards, label, retires, agentID = "agent_id", noTools = "no_tools", fromHold = "from_hold"
-            case mayDo = "category_lines"
+            case mayDo = "category_lines", connections
         }
 
         /// A Card the version doesn't have: confirming removes it. `current` is what it allows now.
