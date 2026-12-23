@@ -52,7 +52,48 @@ private let tapped = #"/v1/tafs/taf-coach/components/a1/approval {"draft":"d1","
 
 /// One button for every card a computer can't approve: the taf's own Card, on a Mac that can't sign it, is confirmed on the
 /// phone (tafs-windows' `PhoneCardTests`).
+/// Coach's chat waiting on the taf's Card, with planque's list as each read finds it: the last answer stands for any more.
+@MainActor
+private func late(_ lists: [String]) async throws -> (CoachModel, Thread.Card) {
+    let read = try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(draft().utf8))
+    let answers = try lists.map { try AccountClient.decoder.decode([AppConnections.Grant].self, from: Data($0.utf8)) }
+    let reads = Reads()
+    let threads: [(Int, String)] = Array(repeating: (200, cardThread), count: 4)
+    let model = CoachModel(cloud: CloudClient(transport: CannedTransport([(200, setupAnswer), (200, noChats)] + threads), session: session),
+                           sleep: { _ in }, grants: { reads.count += 1; return answers[min(reads.count, answers.count) - 1] }, drafts: { _ in read })
+    await model.load()
+    await model.readNamed()
+    guard case .loaded(_, let page) = model.state, let card = page.cards.first(where: { $0.key == "s1#a1" }) else {
+        throw Failure(description: "no card read")
+    }
+    return (model, card)
+}
+
+private final class Reads: @unchecked Sendable { var count = 0 }
+
 let coachCardAskMacTests: [Test] = [
+    Test("a card whose draft is read and whose connection isn't listed is being read, and Try again brings the connection", awaiting: { @MainActor in
+        let (model, card) = try await late(["[]", connected])
+        try expect(!model.cardPhoneAskable(card), "its connection isn't listed, so the phone isn't asked")
+        try expectEqual(model.cardRead(card), .unread)
+        await model.readAgain(card)
+        try expectEqual(model.cardRead(card), .read)
+        try expect(model.cardPhoneAskable(card), "and now it is")
+    }),
+    Test("a card's minute is forgotten once it reads, and starts anew when its chat is opened", awaiting: { @MainActor in
+        let (model, card) = try await late(["[]", connected, "[]"])
+        try expectEqual(model.cardRead(card), .unread)
+        let first = model.readingSince(card)
+        try expectEqual(model.readingSince(card), first)
+        await model.readNamed()
+        try expectEqual(model.cardRead(card), .read)
+        await model.readNamed()
+        try expectEqual(model.cardRead(card), .unread)
+        let second = model.readingSince(card)
+        try expect(second > first, "late again: a minute of its own")
+        await model.open(chat: "s1")
+        try expect(model.readingSince(card) > second, "the chat opened again: a new one")
+    }),
     Test("the Card is signed on the phone, at the version drawn, and tafs cloud is told of the same tap again", awaiting: { @MainActor in
         let (model, card, transport, asks, account) = try await make([(200, sign()), (200, answered)], kiff: [(201, taken), (200, read("done"))])
         try expect(!model.cardStepOffered(card), "this Mac has no key to sign it")

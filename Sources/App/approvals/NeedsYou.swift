@@ -1230,37 +1230,20 @@ struct NeedsYouView: View {
 
     @ViewBuilder private func phoneAsk(_ call: HeldCall) -> some View {
         let ask: PhoneAsk.State? = model.phoneAsks[call.id]
-        // KIFF's name for the phone; with none, the in-force "A device", as Windows and Linux draw it.
-        let named: String? = Self.phoneName(ask)
-        let phone: String = named ?? words("settings.devices.unnamed")
         // Typed and split out so macOS 12's Swift 5.7 type-checks this view in time.
         let askKey: String = Self.askKey(ask)
-        if let ask {
+        if let ask, ask.shown != .cancelled {
+            // After the ask, the card on a computer's one panel in the button's place (design/card-on-a-computer).
             TimelineView(.periodic(from: Date(), by: 1)) { context in
-                let shown: HeldAsk.Shown = ask.shown(at: context.date)
-                VStack(alignment: .leading, spacing: 6) {
-                    if case .waiting = shown {
-                        Text(words.line("approval.sent_to_device", ["device": phone])).font(.system(size: 13)).foregroundColor(Theme.ink)
-                    }
-                    if let line = HeldAsk.line(shown, device: named ?? "") {
-                        Text(words.line(line.key, line.values.merging(["what": words("needs_you.approve_once")]) { kept, _ in kept }))
-                            .font(.system(size: 13))
-                            .foregroundColor(shown == .approved ? Theme.ink : Theme.soft)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    if case .waiting = shown {
-                        Button(words.line("common.cancel")) { Task { await model.cancelAsk(call) } }
-                            .buttonStyle(OutlineButtonStyle())
-                            .accessibilityIdentifier("needs_you.ask_cancel")
-                    }
-                }
-                .accessibilityIdentifier("needs_you.phone_ask")
+                PhoneAskPanel(shown: ask.shown(at: context.date), named: Self.phoneName(ask), what: words("needs_you.approve_once"),
+                              again: model.offersAsk(call) ? { await model.askPhone(call) } : nil,
+                              cancel: { await model.cancelAsk(call) }, busy: model.answering != nil, id: "needs_you")
             }
-        }
-        if model.offersAsk(call) {
+            .accessibilityIdentifier("needs_you.phone_ask")
+        } else if model.offersAsk(call) {
+            // Before it, Approve once alone: the phone shows only in the panel, once asked.
             Button { Task { await model.askPhone(call) } } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: "iphone").accessibilityHidden(true)
                     Text(words.line(askKey))
                     if model.answering == call.id { ProgressView().controlSize(.small) }
                 }

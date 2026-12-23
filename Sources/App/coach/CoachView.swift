@@ -122,6 +122,8 @@ final class CoachModel: ObservableObject {
     /// its row goes. The first box of all, before any chat, goes to the next new conversation's. A new one whose first
     /// message went, with nothing on its way any more, gives its box back to its taf's new one, since nothing would name it.
     private func leaving() {
+        // Another chat opened, or this one again: each card's minute starts anew.
+        unreadSince = [:]
         if let left = pending, left.failed != nil || consent != nil { giveBack(left.text, to: boxKey) }
         guard isCoach else { return }
         if chat == nil, !fresh { moveBox(from: "latest", to: "new:"); return }
@@ -524,6 +526,55 @@ final class CoachModel: ObservableObject {
             guard gen == accountGeneration else { return }
             reaskDrafts[grant.id] = .failed(Self.why(error))
         }
+    }
+
+    /// What this Mac has read of what a card asks (`ApprovalLines.CardRead`): KIFF's draft for a card that names one, read or
+    /// failed; else planque's grant, listed or not yet. A card that names neither, or a chat that reads neither (a taf's
+    /// own), has nothing to wait for: it's read as it is.
+    func cardRead(_ card: Thread.Card) -> ApprovalLines.CardRead {
+        let read = readState(card)
+        // Read: its minute is forgotten, so a card that's late again later starts a new one, never "couldn't read" at once.
+        if read == .read { unreadSince[card.key] = nil }
+        return read
+    }
+
+    private func readState(_ card: Thread.Card) -> ApprovalLines.CardRead {
+        if let id = card.draft {
+            guard readDraft != nil else { return .read }
+            switch drafts[id] {
+            case .read?:
+                // Its app's grant not listed yet, or tafs cloud's mark not come (`ApprovalLines.awaitsMark`): being read.
+                let listed = readGrants == nil ? nil : grant(for: card)
+                if readGrants != nil, card.grant.map({ !$0.trimmingCharacters(in: .whitespaces).isEmpty }) == true, listed == nil {
+                    return .unread
+                }
+                return ApprovalLines.awaitsMark(card, connected: listed?.connected) ? .unread : .read
+            case .failed?: return .failed
+            case nil: return .unread
+            }
+        }
+        if card.grant != nil, readGrants != nil { return grant(for: card) == nil ? .unread : .read }
+        return .read
+    }
+
+    /// When this Mac first drew each card unread: its minute counts from there, never from the card's time in the thread.
+    /// Kept in memory only.
+    private var unreadSince: [String: Date] = [:]
+
+    /// When this Mac first drew `card` unread, set on the first ask.
+    func readingSince(_ card: Thread.Card) -> Date {
+        if let since = unreadSince[card.key] { return since }
+        let now = Date()
+        unreadSince[card.key] = now
+        return now
+    }
+
+    /// Try again on a card that couldn't be read: its minute starts again, and all it may be missing is read once more: the
+    /// chat's thread, which brings tafs cloud's mark, then what its cards name, their connections and their drafts.
+    func readAgain(_ card: Thread.Card) async {
+        unreadSince[card.key] = Date()
+        await readAgainIfIdle()
+        await readNamed()
     }
 
     /// planque's grant a card asks about, once read.
@@ -1879,6 +1930,7 @@ final class CoachModel: ObservableObject {
         askingPhoneGrant = nil
         grants = []
         drafts = [:]
+        unreadSince = [:]
         reaskDrafts = [:]
         kindPicks = [:]
         kindPreviews = [:]
@@ -2039,11 +2091,8 @@ final class CoachModel: ObservableObject {
     func grantPhoneAsk(_ card: Thread.Card, tenant: String) -> Ask? {
         // An approval, or a sign-in card (the phone that approves it opens the app's own page and finishes there, the shared
         // table's C16).
-        guard card.type == "approval" || card.type == "sign_in", card.waitsForPerson, card.draft == nil, !replaced(card), let grant = grant(for: card),
-              // A request nobody answered: its sign-in still to come, or held already (a second taf on an app that's signed in),
-              // then only once its tools are chosen, which is when planque takes the approve (`connectors.go`, `approveConnector`).
-              grant.status == "pending", grant.signedIn != true || !grant.tools.isEmpty,
-              grant.digestMatches == true, !grant.usesOwnChrome, let digest = grant.digest else { return nil }
+        guard SetupApproval.grantAskable(card, grant: grant(for: card), replaced: replaced(card)), let grant = grant(for: card),
+              let digest = grant.digest else { return nil }
         guard let profile = grant.profile else { return Ask.planqueGrant(grant.id, tenant: tenant, ownTenant: tenant, digest: digest) }
         guard let hash = try? ProfileWords.digest(profile, sha256: PasskeyCrypto.sha256) else { return nil }
         return Ask.planqueGrant(grant.id, tenant: tenant, ownTenant: tenant, digest: digest, profile: Ask.GrantProfile(profileSHA256: hash))
@@ -3405,6 +3454,8 @@ struct CoachView: View {
                     PhoneAskArea(ask: model.grantPhoneAsks[card.key], asking: model.askingPhoneGrant == card.key,
                                  what: words("approval.approve"), first: words.line("approval.approve"), send: send,
                                  cancel: grantCancel(card), id: "approval.sign-in", addPhone: addPhone)
+                } else if !canApprove, model.cardRead(card) != .read {
+                    CardReadingLine(model: model, card: card)
                 } else {
                     Text(words.line("approval.device_can_not_approve_approve")).font(.system(size: 12)).foregroundColor(Theme.soft)
                 }
@@ -3432,7 +3483,7 @@ struct CoachView: View {
     /// kept once asked, so its wait and outcome stay drawn.
     private func grantAsk(_ card: Thread.Card) -> (() async -> Void)? {
         guard !canApprove else { return nil }
-        if card.draft == nil, let ask = askPhoneGrant, let tenant = askTenant,
+        if SetupApproval.connectionAlone(card), let ask = askPhoneGrant, let tenant = askTenant,
            model.grantPhoneAsk(card, tenant: tenant) != nil || model.grantPhoneAsks[card.key] != nil {
             return { await ask(card) }
         }

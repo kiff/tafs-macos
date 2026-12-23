@@ -236,6 +236,36 @@ enum ApprovalLines {
         return onPhone ? "approval.device_can_not_approve_phone" : "approval.device_can_not_approve_approve"
     }
 
+    /// What this Mac has read of what an approval asks: planque's grant for a connection's card, KIFF's draft for a Card's.
+    enum CardRead: Equatable { case read, unread, failed }
+
+    /// Whether a card waits for tafs cloud's mark of what approving it signs (`signs`), on a card whose Card is what's left: a
+    /// taf with no app, or an app not connected yet (`connected` false). Until the mark comes, who can approve it isn't known,
+    /// so it's being read, never "this device can't approve". A mark that says false is an answer. As Windows'
+    /// `ApprovalCard.Reading`.
+    static func awaitsMark(_ card: Thread.Card, connected: Bool?) -> Bool {
+        guard card.type == "approval", card.waits == "owner", card.answerState == nil, card.draft != nil, card.signs == nil
+        else { return false }
+        let noApp = (card.grant ?? "").trimmingCharacters(in: .whitespaces).isEmpty
+        return noApp || connected == false
+    }
+
+    /// How an approval this Mac hasn't read yet is said (the card on a computer, as the iPhone's `cardNotRead`): being read,
+    /// then, a minute after this Mac first drew it unread (`since`, never the card's own time in the thread: an hour-old card
+    /// opened now is being read, not unreadable) or once its read failed, that it couldn't be read, with Try again. Never that
+    /// this device can't approve: that's said only of a card that's read. Nil once read, or when it doesn't wait.
+    enum Reading: Equatable { case reading, notRead }
+    static let notReadAfter: TimeInterval = 60
+
+    static func reading(_ card: Thread.Card, read: CardRead, since: Date, now: Date) -> Reading? {
+        guard card.type == "approval" || card.type == "sign_in", card.answerState == nil else { return nil }
+        switch read {
+        case .read: return nil
+        case .failed: return .notRead
+        case .unread: return now.timeIntervalSince(since) >= notReadAfter ? .notRead : .reading
+        }
+    }
+
     /// Whether an approval offers Decline, as the iPad's `SetupApproval` (SetupChatView.swift:1757-1764):
     /// not replaced, not a request planque refused, and waiting or failed, even one already
     /// answered that didn't go through. Declining grants nothing, so it is never signed.

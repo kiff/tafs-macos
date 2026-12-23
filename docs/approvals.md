@@ -510,6 +510,15 @@ ask's own bytes (`Signing.header`, in the app).
   pause). Once over, its line: approved (the list is read again), declined or no answer with Ask again,
   `ended`, `403 no_phone_to_ask` or `400 not_askable` as "This device can't approve", with no Ask again; paused, naming the phone from the refusal's `phone_name`, with no Ask again; and nothing new after this
   Mac's own Cancel. An ask still read as open past its end is no answer, never done.
+- **How it's drawn: the card on a computer** (one look for Windows, Mac and Linux):
+  before the tap, a plain **Approve**, and on Coach's cards Decline beside it at the same height (54), as on a Mac that
+  signs with its key. After the tap, one panel takes the buttons' place at their height, so nothing moves (`PhoneAskPanel`,
+  drawn by Coach's cards and Needs you's held calls alike): the phone, the sent line and the time left, then how it
+  ended, and one button where the design puts its link: Cancel, Ask again, Check again, or Add this Mac. With no phone to
+  ask, KIFF's refusal opens the guide that adds one by itself. Once an ask ended with no yes (a no on the phone, no
+  answer, a change, an ask not taken, no phone, or paused), Decline stands under the panel on Coach's cards, outlined, so
+  the card can be put away (`HeldAsk.declines`); never while the phone has it (Cancel alone) or where its end couldn't be read
+  (Check again alone: the yes may have gone through). Needs you's held calls keep their own Refuse under the panel.
   One whose last read got no answer from KIFF is never said as no answer, since the phone may have approved it: past its
   end it says "That request couldn't be read." (`needs_you.request_not_read`) with Check again (`approval.check_again`),
   which reads that same ask once more and sends nothing (`PhoneAsk.unread`), as tafs-windows' `HeldAskScreen.Unread`.
@@ -532,9 +541,19 @@ ask's own bytes (`Signing.header`, in the app).
   yet, only where KIFF's draft, still a draft, names that app among its `connections` at the digest planque's request has
   now: the one yes connects it too. Read from KIFF's draft, never from the card's marks. A Card signed already is only told of, never asked again; a draft where the person picked their
   own kinds of tools isn't asked (the phone's confirm of the draft as it stands would lose them) and keeps "This device
-  can't approve". **A taf with no app isn't asked yet:** neither phone draws a computer's ask to confirm a draft whose
-  Cards are read and none, so the card says "Approve it on your phone" (`approval.device_can_not_approve_phone`,
-  `SetupApproval.noAppOnPhone`), where the phone's own Coach offers Approve.
+  can't approve". **A taf with no app whose draft holds Cards is asked too** (`SetupApproval.noAppAskable`, the shared
+  table's N5 and N7): when tafs cloud marked the card signable (`signs.card`) at the version read here, while the draft is
+  still a draft and KIFF's lines for its Cards read whole (a phone line's; one in a group this Mac doesn't know, and none is
+  kept). A draft holding no Card (N1) isn't, since the phones people have draw no computer's ask for it, so the card says
+  "Approve it on your phone" where the phone's own Coach offers it (`approval.device_can_not_approve_phone`,
+  `SetupApproval.noAppOnPhone`), as Windows holds N1 as a gap.
+- **A card not read yet** (planque's grant not listed, KIFF's draft neither read nor failed, or tafs cloud's mark not come
+  on a card whose Card is what's left, `ApprovalLines.awaitsMark`; `ApprovalLines.reading`, `CardReadingLine`): "Reading
+  the request…", then, a minute after this Mac first drew it unread (never from the card's own time in the thread) or once
+  its read failed, "Couldn't read what to approve." with Try again, which reads its draft, or the chat and its
+  connections, once more, says it's reading meanwhile, and starts the minute again. Once the card reads, its minute is
+  forgotten: late again later, it starts a new one. Never "This device can't approve" of
+  a card that isn't read. A taf's own chat, which reads neither, keeps its line as it was.
 - **A connection's approve**, on an approval card or a sign-in card waiting on the person (the phone that approves a
   sign-in opens the app's own page and finishes there), is asked while planque's request is pending: its sign-in still to come, or held already (a
   second taf on an app that's signed in), then only once its tools are chosen, which is when planque takes the approve.

@@ -81,6 +81,14 @@ let approvalsHeldAskTests: [Test] = [
         try expectEqual([HeldAsk.Shown.declined, .noAnswer, .notTaken].map(HeldAsk.asksAgain), [true, true, true])
         try expectEqual([HeldAsk.Shown.waiting(left: "1:00"), .approved, .paused].map(HeldAsk.asksAgain), [false, false, false])
     },
+    Test("Decline stands beside the panel once an ask ended with no yes, and never while the phone has it, once approved, or unread") {
+        let ended: [HeldAsk.Shown] = [.declined, .noAnswer, .notTaken, .changed, .noPhone, .paused]
+        try expectEqual(ended.map(HeldAsk.declines), [true, true, true, true, true, true])
+        // Waiting: Cancel alone. Approved: nothing to decline. Unread: Check again alone, the yes may have gone through.
+        // Cancelled: the card's own buttons are back, Decline among them.
+        let not: [HeldAsk.Shown] = [.waiting(left: "1:00"), .approved, .notRead, .cancelled]
+        try expectEqual(not.map(HeldAsk.declines), [false, false, false, false])
+    },
     Test("each frame's line is its words' key, with the phone's name or the time left") {
         try expectEqual(HeldAsk.line(.waiting(left: "4:12"), device: "Sam's iPhone")?.key, "approval.ask_wait_left")
         try expectEqual(HeldAsk.line(.waiting(left: "4:12"), device: "Sam's iPhone")?.values, ["time": "4:12"])

@@ -106,6 +106,14 @@ enum SetupApproval {
 
     private static func blank(_ s: String?) -> Bool { (s ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
+    /// Whether a no-app card is asked of the phone (`phoneCardAsk`): marked signable, at the draft's version, still a draft,
+    /// its Cards read and some, each drawn from KIFF's lines. None (the table's N1) isn't, until the phones people have draw it.
+    static func noAppAskable(_ card: Thread.Card, _ draft: AccountClient.Draft) -> Bool {
+        guard card.signs?.card == true, let version = card.draftVersion, !blank(version), version == draft.version,
+              draft.status == "draft", let cards = draft.cards, !cards.isEmpty else { return false }
+        return !(draft.mayDo?.lines ?? []).isEmpty
+    }
+
     /// A taf with no app whose Card the phone's own Coach approves (`noAppTapped`: its words, its version, a draft whose Cards
     /// are read and none), on a Mac that can't sign it: the card says to approve it on the phone, which is true there, in place
     /// of "on another device". Never asked of the phone from here until the phones draw that ask (`phoneCardAsk`).
@@ -113,22 +121,46 @@ enum SetupApproval {
         blank(card.grant) && noAppTapped(card, draft: draft)
     }
 
+    /// Whether a connection's approve is asked of the phone (the shared table's C rows): an approval, or a sign-in card (the
+    /// phone that approves it opens the app's own page and finishes there, C16), waiting on the person, not replaced, and
+    /// approving the connection alone (`connectionAlone`); planque's request for it listed, nobody's answer yet: its sign-in
+    /// still to come, or held already (a second taf on an app that's signed in), then only once its tools are chosen, which is
+    /// when planque takes the approve (`connectors.go`, `approveConnector`); not asked again for Setup's reads, which no phone
+    /// draws (C9); its digest checked here, and not the person's own Chrome.
+    static func grantAskable(_ card: Thread.Card, grant: AppConnections.Grant?, replaced: Bool) -> Bool {
+        guard card.type == "approval" || card.type == "sign_in", card.waitsForPerson, connectionAlone(card), !replaced,
+              let grant, grant.id == card.grant, grant.status == "pending", grant.signedIn != true || !grant.tools.isEmpty,
+              (grant.setupReadsAsk?.digest ?? "").isEmpty, grant.digestMatches == true, !grant.usesOwnChrome, grant.digest != nil
+        else { return false }
+        return true
+    }
+
+    /// Whether a card's approve is its connection's alone: it names no draft, or tafs cloud marked that its Card comes next
+    /// and this approve still takes something (`signs.card` false, `takes` not "none": the shared table's C17, a second taf on
+    /// a connected app, its draft on the card already), as Windows' `ConnectionAlone`. A mark that takes nothing (J3, J4: the
+    /// job's draft changed or confirmed) asks nothing.
+    static func connectionAlone(_ card: Thread.Card) -> Bool {
+        guard card.draft != nil else { return true }
+        guard let signs = card.signs, signs.card == false else { return false }
+        return signs.takes != "none"
+    }
+
     /// Where this Mac can't sign, whether the taf's own Card may be asked of the phone, as tafs-windows' `PhoneCardAsk`: an
     /// approval waiting on the person, unanswered or failed, not replaced, whose Card is drawn here whole from this Mac's own
     /// read of KIFF's draft (the card's own, still a draft or signed already), once its app is connected (planque's grant,
     /// the card's own, not asked again for Setup's reads) or named among the draft's `connections` at planque's digest (one
-    /// card for the whole job); a taf with no app isn't asked yet. Never
+    /// card for the whole job); a taf with no app whose Cards KIFF's lines draw, marked signable at the version read here (`noAppAskable`). Never
     /// with the person's own kinds picked: the phone confirms the draft as it stands, so they'd be lost. A Card signed
     /// already keeps its Approve: tafs cloud never heard of it, and answers that tap before any phone is asked.
     static func phoneCardAsk(_ card: Thread.Card, state: ApprovalLines.State, replaced: Bool, grant: AppConnections.Grant?,
                              draft: AccountClient.Draft?, picksKinds: Bool) -> Bool {
         guard card.type == "approval", card.waits == "owner", state == .needsYou || state.isFailure, !replaced, !picksKinds,
               let id = card.draft, let draft, draft.id == id, draft.status == "draft" || draft.signed else { return false }
-        // With no app, nothing is asked yet: neither phone draws a computer's ask to confirm a draft whose Cards are read and
-        // none (Android's `AppModel.kt`, the iPhone's `AppModel.swift`), so the ask would move the dead end to the phone. The
-        // card says to approve it in the phone's own Coach, which offers Approve there (`noAppOnPhone`). A Card to draw belongs
-        // to the branch with a connection.
-        if blank(card.grant) { return false }
+        // With no app (the shared table's N rows): a draft holding Cards with KIFF's lines for them, read whole (N5, N7), is
+        // handed to the phone, which draws them, when tafs cloud marked it signable at the version read here. A draft holding
+        // no Card (N1) isn't: the phones people have draw no computer's ask to confirm a draft with nothing in it, so it
+        // would end there; the card says to approve it on the phone, whose own Coach offers Approve (`noAppOnPhone`).
+        if blank(card.grant) { return noAppAskable(card, draft) }
         guard ApprovalLines.drawsDraft(card, draft), let grant, grant.id == card.grant, grant.reask == nil else { return false }
         // A draft that names the connections its one yes makes decides first, whatever this card's own app: a line of KIFF's
         // for each app it connects, or nothing is asked (what's signed would be more than was read).

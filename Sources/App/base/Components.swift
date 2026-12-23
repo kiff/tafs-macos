@@ -272,20 +272,23 @@ struct PrimaryButtonStyle: ButtonStyle {
 /// stroke at 40%, faded while disabled.
 struct OutlineButtonStyle: ButtonStyle {
     var color: Color = Theme.ink
+    /// 48, or 54 beside a primary button, as a card's Decline beside its Approve (design/card-on-a-computer).
+    var minHeight: CGFloat = 48
 
     func makeBody(configuration: Configuration) -> some View {
-        Look(configuration: configuration, color: color)
+        Look(configuration: configuration, color: color, minHeight: minHeight)
     }
 
     private struct Look: View {
         let configuration: Configuration
         let color: Color
+        let minHeight: CGFloat
         @Environment(\.isEnabled) private var isEnabled
 
         var body: some View {
             configuration.label
                 .font(.system(size: 15, weight: .medium))
-                .frame(maxWidth: .infinity, minHeight: 48)
+                .frame(maxWidth: .infinity, minHeight: minHeight)
                 .foregroundColor(color)
                 .background(Theme.ink.opacity(configuration.isPressed ? 0.08 : 0))
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(color.opacity(0.4), lineWidth: 1))
