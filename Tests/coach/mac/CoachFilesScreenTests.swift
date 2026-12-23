@@ -203,7 +203,8 @@ let coachFilesMacTests: [Test] = [
         let ref = AttachmentRef(id: "att_1", kind: "pdf", mediaType: "application/pdf", name: "Invoice.pdf", size: 4)
         let url = await opener.openFile(ref)
         try expectEqual(url, nil)
-        try expectEqual(FileManager.default.fileExists(atPath: CoachModel.openedFiles.appendingPathComponent("att_1").path), false)
+        try expectEqual(opener.keptCopy(ref).map { FileManager.default.fileExists(atPath: $0.path) }, false)
+        try expectEqual(FileManager.default.fileExists(atPath: CoachModel.openedFiles.appendingPathComponent("t1").appendingPathComponent("att_1").path), false)
         try expectEqual(opener.fileNotice, nil)
     }),
     Test("the screenshot: the paperclip, and a tray with a file ready and one that didn't upload", awaiting: { @MainActor in
