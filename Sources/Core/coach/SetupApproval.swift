@@ -135,7 +135,10 @@ enum SetupApproval {
         let connects = draft.connections ?? []
         let said = (draft.mayDo?.lines ?? []).filter { $0.category == "connection" }.count
         guard said >= connects.count else { return false }
-        if grant.connected { return !(draft.cards ?? []).isEmpty }
+        // Connected as planque last read it here, or as the card itself says (`connection.done`) with a mark of what's signed:
+        // a connection approved on the phone after this Mac read planque leaves the Card its button, and planque is read again
+        // (`CoachModel.named`), as Linux's.
+        if grant.connected || (card.connected && card.signs?.card != nil) { return !(draft.cards ?? []).isEmpty }
         // One card for the whole job, its app not connected yet (the shared table's J1): asked when KIFF's own draft, still a
         // draft, names this card's app at the digest planque's request has now, so the one yes on the Card connects it too.
         // Another app's draft (J2), another digest (J3), one confirmed already (J4) or one that names none (K3): nothing.
