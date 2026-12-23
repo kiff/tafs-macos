@@ -934,15 +934,24 @@ enum Thread {
         /// Whether a newer approval in the chat asks about the same connection, as the iPad's
         /// `SetupThread.replaced` (SetupComponent.swift:450-456, kiff/tafs#138): then this card is
         /// history, and never shows that connection's live state or its error. Newer is a later
-        /// `at`, or a later place in the chat when either has none. A card with no grant never is.
+        /// `at`, or a later place in the chat when either has none. A card with no grant never is,
+        /// unless it didn't go through and a newer approval signed the same draft: then there's
+        /// nothing left on it to approve or decline (as Linux's, kiff/tafs-linux#386).
         func replaced(_ card: Card) -> Bool {
-            guard let grant = card.grant else { return false }
+            var failed = false
+            if card.type == "approval", case .failed? = ApprovalLines.answer(card) { failed = true }
+            guard card.grant != nil || (failed && card.draft != nil) else { return false }
             let placed = items.enumerated().compactMap { index, item -> (Int, Card)? in
                 if case .card(let shown, _) = item { return (index, shown) } else { return nil }
             }
             guard let mine = placed.first(where: { $0.1.key == card.key }) else { return false }
             return placed.contains { index, other in
-                guard other.id != card.id, other.type == "approval", other.grant == grant else { return false }
+                guard other.id != card.id, other.type == "approval" else { return false }
+                let sameConnection = card.grant != nil && other.grant == card.grant
+                // Signed by tafs cloud's settled answer alone: "connected" is an app connected with its Card still a draft.
+                let signedItsDraft = failed && card.draft != nil && other.draft == card.draft
+                    && (other.stored == "approved" || other.stored == "already approved" || other.stored?.hasPrefix("already approved:") == true)
+                guard sameConnection || signedItsDraft else { return false }
                 if let at = other.at, let before = mine.1.at { return at > before }
                 return index > mine.0
             }
