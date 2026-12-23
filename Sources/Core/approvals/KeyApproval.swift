@@ -44,10 +44,6 @@ enum KeyAct: Equatable {
     /// The setup's confirm with the person's kinds (`KindPicks`) in the bytes the key signs, as the iPhone's: the same
     /// route, the security key's, once.
     case confirmDraftKinds(id: String, version: String, kinds: KindPicks)
-    /// tafs cloud's Cards built from what the owner agreed (`built_cards`, `SetupApproval`): KIFF's draft route with the
-    /// body's own canonical JSON, these exact bytes, which KIFF's preview worded and the person read on its sheet. KIFF takes
-    /// it from a passkey session's assertion as an approval by its body, so it's the security key's, once.
-    case submitBuiltCards(body: Data)
     /// Installing a version with no Card to confirm (the iPad's signed `makeLive`): tafs cloud's
     /// `POST /v1/tafs/{id}/versions/{n}/live`, empty body, signed and sent with the assertion, so tafs cloud asks KIFF
     /// whether this person's key signed it, as for a removal (`TAFS_SIGNED_VERSION`).
@@ -134,7 +130,7 @@ enum KeyAct: Equatable {
         case .timeZone: return "PUT"
         case .resume: return "POST"
         case .removeTaf: return "DELETE"
-        case .confirmTrial, .confirmDraft, .confirmDraftKinds, .submitBuiltCards: return "POST"
+        case .confirmTrial, .confirmDraft, .confirmDraftKinds: return "POST"
         case .installVersion: return "POST"
         case .discardSettingUp: return "POST"
         case .reopenAPIDoor, .doorAnswers: return "PATCH"
@@ -159,7 +155,6 @@ enum KeyAct: Equatable {
         case .confirmTrial(let id, _), .confirmDraft(let id, _): return "/v1/me/agent-drafts/\(CloudClient.escaped(id))/confirm"
         // The same route as the confirm above, named once there: the guard's one exception stays that line, unchanged.
         case .confirmDraftKinds(let id, let version, _): return KeyAct.confirmDraft(id: id, version: version).path
-        case .submitBuiltCards: return SetupApproval.builtCardsPath
         case .installVersion(let taf, let n): return "/v1/tafs/\(CloudClient.escaped(taf))/versions/\(n)/live"
         case .discardSettingUp(let agent): return "/v1/home/setting-up/\(CloudClient.escaped(agent))/discard"
         case .reopenAPIDoor(let taf, let door), .removeAPIDoor(let taf, let door), .doorAnswers(let taf, let door, _):
@@ -200,7 +195,6 @@ enum KeyAct: Equatable {
         case .confirmTrial(_, let version): return KeyAct.confirmBody(version: version, asTrial: true)
         case .confirmDraft(_, let version): return KeyAct.confirmBody(version: version, asTrial: false)
         case .confirmDraftKinds(_, let version, let kinds): return KeyAct.confirmBody(version: version, kinds: kinds)
-        case .submitBuiltCards(let body): return body
         case .installVersion: return Data()
         case .discardSettingUp: return Data()
         // The iPad's `reopenBody`, these exact bytes.
@@ -261,8 +255,6 @@ enum KeyAct: Equatable {
         case .removeTaf: return words("taf.remove.prompt", ["taf": device])
         // The iPad's prompt, filled with the version and the taf by the caller, in `device`'s place.
         case .confirmTrial, .confirmDraft, .confirmDraftKinds: return device
-        // tafs cloud's reason for the step ("Give Refunds its Cards"), in `device`'s place.
-        case .submitBuiltCards: return device
         // The iPad's prompt, "Use version {n} of {taf}", filled by the caller in `device`'s place.
         case .installVersion: return device
         // tafs cloud's own words for it, given in `device`'s place: its title, else its button.

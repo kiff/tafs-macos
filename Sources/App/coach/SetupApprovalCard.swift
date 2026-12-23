@@ -103,7 +103,7 @@ struct SetupApprovalCard: View {
             if model.cardStepOffered(card), model.answering != card.key {
                 // The Card's step, on this Mac's security key (`SetupApproval`): its connection is made, and the Card is
                 // what's left to approve. The connection's own approval stays the phone's.
-                Button(words.line("approval.approve")) { Task { await model.approveCard(card, shown: grant?.digest) } }
+                Button(words.line("approval.approve")) { Task { await model.approveCard(card) } }
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(model.answering != nil)
                     .accessibilityIdentifier("approval.card-step.approve")
