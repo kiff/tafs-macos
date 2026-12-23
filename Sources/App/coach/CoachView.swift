@@ -530,6 +530,13 @@ final class CoachModel: ObservableObject {
     /// failed; else planque's grant, listed or not yet. A card that names neither, or a chat that reads neither (a taf's
     /// own), has nothing to wait for: it's read as it is.
     func cardRead(_ card: Thread.Card) -> ApprovalLines.CardRead {
+        let read = readState(card)
+        // Read: its minute is forgotten, so a card that's late again later starts a new one, never "couldn't read" at once.
+        if read == .read { unreadSince[card.key] = nil }
+        return read
+    }
+
+    private func readState(_ card: Thread.Card) -> ApprovalLines.CardRead {
         if let id = card.draft {
             guard readDraft != nil else { return .read }
             switch drafts[id] {

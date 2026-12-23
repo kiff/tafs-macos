@@ -551,7 +551,8 @@ ask's own bytes (`Signing.header`, in the app).
   on a card whose Card is what's left, `ApprovalLines.awaitsMark`; `ApprovalLines.reading`, `CardReadingLine`): "Reading
   the request…", then, a minute after this Mac first drew it unread (never from the card's own time in the thread) or once
   its read failed, "Couldn't read what to approve." with Try again, which reads its draft, or the chat and its
-  connections, once more, says it's reading meanwhile, and starts the minute again. Never "This device can't approve" of
+  connections, once more, says it's reading meanwhile, and starts the minute again. Once the card reads, its minute is
+  forgotten: late again later, it starts a new one. Never "This device can't approve" of
   a card that isn't read. A taf's own chat, which reads neither, keeps its line as it was.
 - **A connection's approve**, on an approval card or a sign-in card waiting on the person (the phone that approves a
   sign-in opens the app's own page and finishes there), is asked while planque's request is pending: its sign-in still to come, or held already (a
