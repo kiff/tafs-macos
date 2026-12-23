@@ -51,18 +51,21 @@ let coachPhoneCardTests: [Test] = [
         // The phone confirms the draft as it stands, so the person's own kinds would be lost: it isn't asked.
         try expect(!asks(c, grant: g, draft: d, picks: true), "the person picked kinds of tools")
     },
-    Test("one card for the whole job is asked while its app isn't connected, only where KIFF's draft names that app at planque's digest") {
+    Test("one card for the whole job is asked while its app isn't connected, only where KIFF's draft names that app at planque's checked digest, with a line for each app") {
         // The shared table's J1 to J4: read from KIFF's draft, never from the card's marks.
         let digest = String(repeating: "b", count: 64)
-        let pending = try AccountClient.decoder.decode([AppConnections.Grant].self, from: Data(
+        var pending = try AccountClient.decoder.decode([AppConnections.Grant].self, from: Data(
             #"[{"id":"g1","status":"pending","vendor":"Mail","digest":"\#(digest)","request":{"server":"mcp.mail.example","agent":"mail-digest","tools":[]}}]"#.utf8))[0]
-        func job(_ connections: String, status: String = "draft") throws -> AccountClient.Draft {
-            let json = #"{"id":"d1","agent_id":"mail-digest","status":"\#(status)","version":"v3","cards":[{"lines":["Read mail"],"grants":[{"action":"mail_list_messages"}]}],"connections":\#(connections)}"#
+        pending.digestMatches = true
+        let line = #"{"group":"goes_ahead","category":"connection","words":"Mail, as sam: read messages"}"#
+        func job(_ connections: String, status: String = "draft", lines: Int = 2) throws -> AccountClient.Draft {
+            let said = "[" + Array(repeating: line, count: lines).joined(separator: ",") + "]"
+            let json = #"{"id":"d1","agent_id":"mail-digest","status":"\#(status)","version":"v3","cards":[{"lines":["Read mail"],"grants":[{"action":"mail_list_messages"}]}],"connections":\#(connections),"category_lines":\#(said)}"#
             return try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(json.utf8))
         }
         let c = try card()
-        func asks(_ d: AccountClient.Draft) -> Bool {
-            SetupApproval.phoneCardAsk(c, state: .needsYou, replaced: false, grant: pending, draft: d, picksKinds: false)
+        func asks(_ d: AccountClient.Draft, grant: AppConnections.Grant? = nil) -> Bool {
+            SetupApproval.phoneCardAsk(c, state: .needsYou, replaced: false, grant: grant ?? pending, draft: d, picksKinds: false)
         }
         let both = #"[{"grant":"g1","digest":"\#(digest)"},{"grant":"g2","digest":"\#(String(repeating: "c", count: 64))"}]"#
         try expect(asks(try job(both)), "J1: this card's app among the draft's connections, at planque's digest")
@@ -70,6 +73,12 @@ let coachPhoneCardTests: [Test] = [
         try expect(!asks(try job(#"[{"grant":"g1","digest":"\#(String(repeating: "0", count: 64))"}]"#)), "J3: another digest than planque's now")
         try expect(!asks(try job(both, status: "confirmed")), "J4: confirmed already")
         try expect(!asks(try job("null")), "K3: a draft that names no connections")
+        try expect(!asks(try job(both, lines: 1)), "a connection with no line of KIFF's: what's signed wasn't all read")
+        var unchecked = pending
+        unchecked.digestMatches = false
+        try expect(!asks(try job(both), grant: unchecked), "planque's digest not what it covers")
+        unchecked.digestMatches = nil
+        try expect(!asks(try job(both), grant: unchecked), "planque's digest not checked yet")
     },
     Test("a taf with no app's Card says to approve it on the phone, as the no-app rule offers it, and once signed is only told of") {
         let url = URL(fileURLWithPath: ".shared/vectors/approve-offered.json")

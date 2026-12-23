@@ -134,8 +134,13 @@ enum SetupApproval {
         // One card for the whole job, its app not connected yet (the shared table's J1): asked when KIFF's own draft, still a
         // draft, names this card's app at the digest planque's request has now, so the one yes on the Card connects it too.
         // Another app's draft (J2), another digest (J3), one confirmed already (J4) or one that names none (K3): nothing.
-        guard grant.status == "pending", draft.status == "draft", let digest = grant.digest,
-              (draft.connections ?? []).contains(where: { $0.grant == grant.id && $0.digest == digest }) else { return false }
+        // planque's digest checked here (`digestMatches`), and a `connection` line of KIFF's for each app it connects, so what's
+        // signed is what was read, as Linux's `AgentDraft::connects`.
+        let connects = draft.connections ?? []
+        let said = (draft.mayDo?.lines ?? []).filter { $0.category == "connection" }.count
+        guard grant.status == "pending", draft.status == "draft", let digest = grant.digest, grant.digestMatches == true,
+              said >= connects.count,
+              connects.contains(where: { $0.grant == grant.id && $0.digest == digest }) else { return false }
         return !(draft.cards ?? []).isEmpty
     }
 }

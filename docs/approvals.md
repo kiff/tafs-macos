@@ -510,6 +510,9 @@ ask's own bytes (`Signing.header`, in the app).
   pause). Once over, its line: approved (the list is read again), declined or no answer with Ask again,
   `ended`, `403 no_phone_to_ask` or `400 not_askable` as "This device can't approve", with no Ask again; paused, naming the phone from the refusal's `phone_name`, with no Ask again; and nothing new after this
   Mac's own Cancel. An ask still read as open past its end is no answer, never done.
+  One whose last read got no answer from KIFF is never said as no answer, since the phone may have approved it: past its
+  end it says "That request couldn't be read." (`needs_you.request_not_read`) with Check again (`approval.check_again`),
+  which reads that same ask once more and sends nothing (`PhoneAsk.unread`), as tafs-windows' `HeldAskScreen.Unread`.
 - **One ask for every screen** (`PhoneAsk`, as tafs-windows' `PhoneAsk`): Coach's start, its tools step, a connection's
   approve, the taf's own Card and Needs you's Approve once all send, read and cancel through it, and nothing else makes an
   `AsksClient` (`PhoneAsk.Calls.session`; a test scans the sources). Sent once, read every 3 seconds until KIFF's status
