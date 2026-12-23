@@ -34,6 +34,8 @@ final class PhoneAsk {
         case cancelled
         /// Nothing more to do here: the screen went, the session ended, nothing was sent, or one already waits.
         case stopped
+        /// Past its end with its last read unanswered: how it ended isn't known (`HeldAsk.Shown.notRead`).
+        case unread
     }
 
     /// What a screen draws for the ask: KIFF's view of it once taken, the frame it shows, the phone a refusal named, and
@@ -45,6 +47,8 @@ final class PhoneAsk {
         var phoneName: String? = nil
         /// Why KIFF didn't take it: `SignDoor.after` says whether a phone must be added first.
         var refused: AskRefused? = nil
+        /// The last read of the ask got no answer from KIFF: past its end it's `notRead`, never no answer.
+        var lastReadFailed = false
     }
 
     /// How often an open ask is read again: the phone's answer shows within this (seconds).
@@ -84,9 +88,14 @@ final class PhoneAsk {
     /// Whether an ask is being sent, or waits on the phone: a tap now sends nothing.
     var waits: Bool { sending || waiting == round && state?.asked.map { !$0.status.isOver } == true }
 
-    /// Asks the phone, and waits for its answer. One at a time: a second tap sends nothing.
+    /// Whether the last ask is past its end with its last read unanswered: the next tap reads it again, and sends nothing.
+    var unread: Bool { state?.shown == .notRead && state?.asked != nil }
+
+    /// Asks the phone, and waits for its answer. One at a time: a second tap sends nothing, and one after an `unread` ask
+    /// reads that ask again, never sending a second (the phone may have approved it).
     func ask() async -> Outcome {
         guard !waits else { return .stopped }
+        if unread, let asked = state?.asked { return await readAgain(asked) }
         round += 1
         let mine = round
         let before = state
@@ -156,10 +165,35 @@ final class PhoneAsk {
         }
         if let e = ended, e.id == id { return e.outcome }
         guard current(id, mine), let asked = state?.asked else { return .stopped }
-        // Past its end with no word: no answer, never approved.
+        // Past its end with its last read unanswered: not known, never said as no answer; Check again reads it again.
+        if state?.lastReadFailed == true {
+            show(State(asked: asked, shown: .notRead, lastReadFailed: true))
+            return .unread
+        }
+        // Past its end, read as still open: no answer, never approved.
         let over = Asked(id: asked.id, status: .expired, expiresAt: asked.expiresAt, phoneName: asked.phoneName)
         show(State(asked: over, shown: .noAnswer))
         return .expired
+    }
+
+    /// One more read of an ask whose end couldn't be read: how it ended, no answer if KIFF still reads it open, or still
+    /// not read. Nothing is sent.
+    private func readAgain(_ asked: Asked) async -> Outcome {
+        round += 1
+        let mine = round
+        sending = true
+        changed()
+        let read = (try? await calls.check(asked)) ?? .unexpected
+        if mine == round { sending = false }
+        guard mine == round, still() else { return .stopped }
+        take(asked.id, read)
+        if let e = ended, e.id == asked.id { return e.outcome }
+        guard let now = state else { return .stopped }
+        if now.lastReadFailed {
+            show(State(asked: asked, shown: .notRead, lastReadFailed: true))
+            return .unread
+        }
+        return now.shown == .noAnswer ? .expired : .stopped
     }
 
     /// What a read or a cancel said, shown, and its end kept.
@@ -170,7 +204,8 @@ final class PhoneAsk {
             ended = (id, .stopped)
             show(nil)
         case .unexpected:
-            // Not answered: drawn again, for the time left.
+            // Not answered: drawn again, for the time left, and past it as an ask whose end isn't known.
+            state?.lastReadFailed = true
             changed()
         case .now(let fresh):
             guard fresh.id == id else { changed(); return }
