@@ -248,6 +248,9 @@ let coachApprovalTests: [Test] = [
         try expectEqual(ApprovalLines.drawsDraft(signsNow, nil), false)
         let nextNoWords = try card(approval("a", #","draft":"drf_s1","signs":{"card":false}"#))
         try expectEqual(ApprovalLines.drawsDraft(nextNoWords, d), false)
+        // A taf with no Card (the look on the Mac, 23 Dec: "it has no Card"): no empty "…'s Card" box under that line.
+        let none = try draft(#"{"id":"drf_n","agent_id":"dinner","status":"draft","version":"1","cards":[]}"#)
+        try expectEqual(ApprovalLines.drawsDraft(signsNow, none), false)
         // An app's first sign-in has no draft: tafs cloud's words for the Card next, and only then.
         let first = try card(approval("a", #","signs":{"card":false,"words":"Its Card: you approve it next"}"#))
         let read = try grant(#"{"id":"g_stripe","status":"pending","request":{"server":"mcp.stripe.com","agent":"a"}}"#)

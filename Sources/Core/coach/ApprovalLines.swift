@@ -202,10 +202,13 @@ enum ApprovalLines {
     /// The most of tafs cloud's words drawn above a Card: past it they're cut, never wrapped into the Card.
     static let cardNowWordsCap = 160
 
-    /// Whether the Card KIFF drafted is drawn: read, with Cards, and not marked next with no words.
+    /// Whether the Card KIFF drafted is drawn: read, with Cards, and not marked next with no words. A draft with nothing
+    /// to show (no Card, no line, none retired) draws no box: an empty "…'s Card" under "it has no Card" would say the
+    /// opposite of the line above it (the look on the Mac, 23 Dec). Words for the next step are still drawn.
     static func drawsDraft(_ card: Thread.Card, _ draft: AccountClient.Draft?) -> Bool {
         guard let draft, draft.cards != nil, !draft.wordsMissing else { return false }
-        return !(card.signs?.cardNext == true && card.signs?.words == nil)
+        if card.signs?.cardNext == true { return card.signs?.words != nil }
+        return !draft.lines().isEmpty || draft.mayDo.map { !$0.isEmpty } == true || !(draft.retires ?? []).isEmpty
     }
 
     /// Why a failed approval didn't go through, as the iPad's: tafs cloud's line for a refused
