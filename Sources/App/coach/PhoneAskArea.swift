@@ -31,7 +31,7 @@ struct PhoneAskArea: View {
             if let ask, ask.shown != .cancelled {
                 TimelineView(.periodic(from: Date(), by: 1)) { context in
                     PhoneAskPanel(shown: ask.shown(at: context.date), named: ask.asked?.phoneName ?? ask.phoneName, what: what,
-                                  again: send, cancel: cancel, addPhone: addPhone, busy: asking || busy, id: id)
+                                  again: send, cancel: cancel, addPhone: addPhone, decline: decline, busy: asking || busy, id: id)
                 }
             } else {
                 HStack(spacing: 10) {
@@ -80,6 +80,8 @@ struct PhoneAskPanel: View {
     let again: (() async -> Void)?
     let cancel: (() async -> Void)?
     var addPhone: (() -> Void)? = nil
+    /// Decline, beside the link once the ask ended with no yes (`HeldAsk.declines`); nil where the card has its own way out.
+    var decline: (title: String, action: () -> Void)? = nil
     var busy: Bool = false
     let id: String
 
@@ -116,18 +118,32 @@ struct PhoneAskPanel: View {
     }
 
     @ViewBuilder private var trailing: some View {
-        if case .waiting = shown {
-            if let cancel {
-                link(words.line("common.cancel"), "\(id)_ask_cancel") { await cancel() }
+        HStack(spacing: 16) {
+            if HeldAsk.declines(shown), let decline {
+                Button { decline.action() } label: {
+                    Text(verbatim: decline.title).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.soft)
+                }
+                .buttonStyle(.plain)
+                .disabled(busy)
+                .accessibilityIdentifier("\(id)_decline")
             }
-        } else if shown == .noPhone, let addPhone {
-            link(words.line("pair.view_only.add", ["device": words("device.mac")]), "\(id)_add_phone") { addPhone() }
-        } else if HeldAsk.asksAgain(shown), let again {
-            link(words.line(HeldAsk.buttonKey(shown) ?? "approval.ask_again"), "\(id)_ask_phone") { await again() }
+            link
         }
     }
 
-    private func link(_ title: String, _ identifier: String, _ action: @escaping () async -> Void) -> some View {
+    @ViewBuilder private var link: some View {
+        if case .waiting = shown {
+            if let cancel {
+                linkButton(words.line("common.cancel"), "\(id)_ask_cancel") { await cancel() }
+            }
+        } else if shown == .noPhone, let addPhone {
+            linkButton(words.line("pair.view_only.add", ["device": words("device.mac")]), "\(id)_add_phone") { addPhone() }
+        } else if HeldAsk.asksAgain(shown), let again {
+            linkButton(words.line(HeldAsk.buttonKey(shown) ?? "approval.ask_again"), "\(id)_ask_phone") { await again() }
+        }
+    }
+
+    private func linkButton(_ title: String, _ identifier: String, _ action: @escaping () async -> Void) -> some View {
         Button { Task { await action() } } label: {
             HStack(spacing: 6) {
                 Text(verbatim: title).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.coach)

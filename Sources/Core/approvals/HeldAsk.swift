@@ -78,6 +78,17 @@ enum HeldAsk {
         }
     }
 
+    /// Whether Decline stands beside the panel's link (the card on a computer, all three computers alike): once an ask ended
+    /// with no yes and its end is known (a no on the phone, no answer, a change, an ask not taken, no phone or paused), so
+    /// a person can be rid of the card. Never while the phone has it (Cancel alone), once approved, or where its end couldn't
+    /// be read (Check again alone: the yes may have gone through). After this Mac's own Cancel the card's buttons are back.
+    static func declines(_ shown: Shown) -> Bool {
+        switch shown {
+        case .declined, .noAnswer, .notTaken, .changed, .noPhone, .paused: return true
+        case .waiting, .approved, .notRead, .cancelled: return false
+        }
+    }
+
     /// The asking button's words once an ask was made: Check again where its end couldn't be read (it reads, and sends
     /// nothing), Ask again otherwise; nil before any ask or after this Mac's own Cancel, where the screen's own first words
     /// stand.

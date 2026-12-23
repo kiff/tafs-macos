@@ -515,7 +515,10 @@ ask's own bytes (`Signing.header`, in the app).
   signs with its key. After the tap, one panel takes the buttons' place at their height, so nothing moves (`PhoneAskPanel`,
   drawn by Coach's cards and Needs you's held calls alike): the phone, the sent line and the time left, then how it
   ended, and one button where the design puts its link: Cancel, Ask again, Check again, or Add this Mac. With no phone to
-  ask, KIFF's refusal opens the guide that adds one by itself.
+  ask, KIFF's refusal opens the guide that adds one by itself. Once an ask ended with no yes (a no on the phone, no
+  answer, a change, an ask not taken, no phone, or paused), Decline stands beside that link on Coach's cards, so the card
+  can be put away (`HeldAsk.declines`); never while the phone has it (Cancel alone) or where its end couldn't be read
+  (Check again alone: the yes may have gone through). Needs you's held calls keep their own Refuse under the panel.
   One whose last read got no answer from KIFF is never said as no answer, since the phone may have approved it: past its
   end it says "That request couldn't be read." (`needs_you.request_not_read`) with Check again (`approval.check_again`),
   which reads that same ask once more and sends nothing (`PhoneAsk.unread`), as tafs-windows' `HeldAskScreen.Unread`.
