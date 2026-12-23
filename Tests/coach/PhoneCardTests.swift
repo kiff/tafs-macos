@@ -51,7 +51,7 @@ let coachPhoneCardTests: [Test] = [
         // The phone confirms the draft as it stands, so the person's own kinds would be lost: it isn't asked.
         try expect(!asks(c, grant: g, draft: d, picks: true), "the person picked kinds of tools")
     },
-    Test("a taf with no app's Card is asked as the no-app rule offers it, and once signed only told of") {
+    Test("a taf with no app's Card says to approve it on the phone, as the no-app rule offers it, and once signed is only told of") {
         let url = URL(fileURLWithPath: ".shared/vectors/approve-offered.json")
         let vector = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
         let rows = vector?["rows"] as? [[String: Any]] ?? []
@@ -67,7 +67,11 @@ let coachPhoneCardTests: [Test] = [
         }
         let open = try draftAs("draft")
         try expect(SetupApproval.noAppApprovable(c, draft: open), "the table's approving row")
-        try expect(SetupApproval.phoneCardAsk(c, state: .needsYou, replaced: false, grant: nil, draft: open, picksKinds: false), "asked")
+        // Not asked of the phone yet: neither phone draws a computer's ask to confirm a draft holding no Card. The card says to
+        // approve it on the phone, whose own Coach offers Approve.
+        try expect(!SetupApproval.phoneCardAsk(c, state: .needsYou, replaced: false, grant: nil, draft: open, picksKinds: false), "not asked yet")
+        try expect(SetupApproval.noAppOnPhone(c, draft: open), "approved on the phone's own Coach")
+        try expect(!SetupApproval.noAppOnPhone(c, draft: try draftAs("expired")), "never a draft that ended another way")
         // Signed, and tafs cloud not told of it: a tap tells it, under the same check. Never a draft that ended another way.
         let signed = try draftAs("confirmed")
         try expect(!SetupApproval.noAppApprovable(c, draft: signed), "never signed again here")

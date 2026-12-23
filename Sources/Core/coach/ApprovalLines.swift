@@ -229,9 +229,11 @@ enum ApprovalLines {
     /// `coach_lines`: a re-ask of Setup's reads can't be approved on any computer, and no phone or iPad that approves one is
     /// on sale yet, so it says it can't be approved here and can be declined, whatever this Mac can sign. Any other card
     /// this Mac can't sign says to approve on another device. Nil where there's nothing to say: Approve is offered.
-    static func approvePlaceKey(reask: Bool, canApprove: Bool) -> String? {
+    /// A taf with no app (`SetupApproval.noAppOnPhone`) says to approve it on the phone, whose own Coach offers Approve.
+    static func approvePlaceKey(reask: Bool, canApprove: Bool, onPhone: Bool = false) -> String? {
         if reask { return "approval.ask_cant_approve_here" }
-        return canApprove ? nil : "approval.device_can_not_approve_approve"
+        if canApprove { return nil }
+        return onPhone ? "approval.device_can_not_approve_phone" : "approval.device_can_not_approve_approve"
     }
 
     /// Whether an approval offers Decline, as the iPad's `SetupApproval` (SetupChatView.swift:1757-1764):

@@ -116,14 +116,14 @@ struct SetupApprovalCard: View {
                 PhoneAskArea(ask: model.grantPhoneAsks[card.key], asking: model.askingPhoneGrant == card.key,
                              what: words("approval.approve"), first: words.line("approval.approve"), send: askPhone, cancel: cancelAsk,
                              id: card.draft == nil ? "approval.grant" : "approval.card", addPhone: addPhone)
-            } else if let key = ApprovalLines.approvePlaceKey(reask: isReask, canApprove: canApprove) {
+            } else if let key = ApprovalLines.approvePlaceKey(reask: isReask, canApprove: canApprove, onPhone: model.noAppOnPhone(card)) {
                 // No Approve here. A re-ask can't be approved here and can be declined; any other card, on another device.
                 Text(words.line(key)).font(.system(size: 12)).foregroundColor(Theme.soft)
                     .frame(maxWidth: .infinity)
                     .accessibilityIdentifier("approval.approve-place")
                 // The taf's Card, on a Mac with no phone to ask yet: adding this Mac with one is what makes it approvable.
                 if !isReask, let addPhone, model.cardPhoneAskable(card) {
-                    Button(action: addPhone) { Text(verbatim: words("pair.view_only.add", ["device": words("device.mac")])) }
+                    Button(action: addPhone) { Text(words.line("pair.view_only.add", ["device": words("device.mac")])) }
                         .buttonStyle(PrimaryButtonStyle())
                         .accessibilityIdentifier("approval.add-phone")
                 }

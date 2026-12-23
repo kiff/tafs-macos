@@ -106,6 +106,13 @@ enum SetupApproval {
 
     private static func blank(_ s: String?) -> Bool { (s ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
+    /// A taf with no app whose Card the phone's own Coach approves (`noAppTapped`: its words, its version, a draft whose Cards
+    /// are read and none), on a Mac that can't sign it: the card says to approve it on the phone, which is true there, in place
+    /// of "on another device". Never asked of the phone from here until the phones draw that ask (`phoneCardAsk`).
+    static func noAppOnPhone(_ card: Thread.Card, draft: AccountClient.Draft?) -> Bool {
+        blank(card.grant) && noAppTapped(card, draft: draft)
+    }
+
     /// Where this Mac can't sign, whether the taf's own Card may be asked of the phone, as tafs-windows' `PhoneCardAsk`: an
     /// approval waiting on the person, unanswered or failed, not replaced, whose Card is drawn here whole from this Mac's own
     /// read of KIFF's draft (the card's own, still a draft or signed already), once its app is connected (planque's grant,
@@ -115,10 +122,13 @@ enum SetupApproval {
     static func phoneCardAsk(_ card: Thread.Card, state: ApprovalLines.State, replaced: Bool, grant: AppConnections.Grant?,
                              draft: AccountClient.Draft?, picksKinds: Bool) -> Bool {
         guard card.type == "approval", card.waits == "owner", state == .needsYou || state.isFailure, !replaced, !picksKinds,
-              let id = card.draft, let draft, draft.id == id, ApprovalLines.drawsDraft(card, draft),
-              draft.status == "draft" || draft.signed else { return false }
-        if blank(card.grant) { return noAppTapped(card, draft: draft) }
-        guard let grant, grant.id == card.grant, grant.connected, grant.reask == nil else { return false }
+              let id = card.draft, let draft, draft.id == id, draft.status == "draft" || draft.signed else { return false }
+        // With no app, nothing is asked yet: neither phone draws a computer's ask to confirm a draft whose Cards are read and
+        // none (Android's `AppModel.kt`, the iPhone's `AppModel.swift`), so the ask would move the dead end to the phone. The
+        // card says to approve it in the phone's own Coach, which offers Approve there (`noAppOnPhone`). A Card to draw belongs
+        // to the branch with a connection.
+        if blank(card.grant) { return false }
+        guard ApprovalLines.drawsDraft(card, draft), let grant, grant.id == card.grant, grant.connected, grant.reask == nil else { return false }
         return !(draft.cards ?? []).isEmpty
     }
 }

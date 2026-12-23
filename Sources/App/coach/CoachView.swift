@@ -1398,6 +1398,12 @@ final class CoachModel: ObservableObject {
                                           grant: grant(for: card), draft: draft, picksKinds: picks)
     }
 
+    /// Whether this card is a taf with no app whose Card the phone's own Coach approves (`SetupApproval.noAppOnPhone`).
+    func noAppOnPhone(_ card: Thread.Card) -> Bool {
+        guard let id = card.draft else { return false }
+        return SetupApproval.noAppOnPhone(card, draft: drafts[id]?.draft)
+    }
+
     /// Approve on an approval card's Card step, on a Mac that can't sign it (tafs-windows' `OnPhoneAsync`): tafs cloud is asked
     /// first, as `approveCard` asks it, with this Mac's planque read proof; an ask is taken only when it's the Card's, for the
     /// draft and version drawn (`SetupApproval.signsHere`). Then KIFF's confirm of the draft, at the version drawn, the very
@@ -2004,7 +2010,10 @@ final class CoachModel: ObservableObject {
     /// Card's confirm stayed unsigned, as Windows and Linux. Nil: nothing to ask.
     func grantPhoneAsk(_ card: Thread.Card, tenant: String) -> Ask? {
         guard card.type == "approval", card.waitsForPerson, card.draft == nil, !replaced(card), let grant = grant(for: card),
-              grant.pendingRequest, grant.digestMatches == true, !grant.usesOwnChrome, let digest = grant.digest else { return nil }
+              // A request nobody answered: its sign-in still to come, or held already (a second taf on an app that's signed in),
+              // then only once its tools are chosen, which is when planque takes the approve (`connectors.go`, `approveConnector`).
+              grant.status == "pending", grant.signedIn != true || !grant.tools.isEmpty,
+              grant.digestMatches == true, !grant.usesOwnChrome, let digest = grant.digest else { return nil }
         guard let profile = grant.profile else { return Ask.planqueGrant(grant.id, tenant: tenant, ownTenant: tenant, digest: digest) }
         guard let hash = try? ProfileWords.digest(profile, sha256: PasskeyCrypto.sha256) else { return nil }
         return Ask.planqueGrant(grant.id, tenant: tenant, ownTenant: tenant, digest: digest, profile: Ask.GrantProfile(profileSHA256: hash))

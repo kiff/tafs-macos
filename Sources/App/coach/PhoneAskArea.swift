@@ -46,7 +46,7 @@ struct PhoneAskArea: View {
             }
             if let addPhone, let refused = ask?.refused, SignDoor.after(refused) == .addPhone {
                 // No phone to ask: nothing moves until this Mac is added with one.
-                Button(action: addPhone) { Text(verbatim: words("pair.view_only.add", ["device": words("device.mac")])) }
+                Button(action: addPhone) { Text(words.line("pair.view_only.add", ["device": words("device.mac")])) }
                     .buttonStyle(PrimaryButtonStyle())
                     .accessibilityIdentifier("\(id)_add_phone")
             } else if ask.map({ HeldAsk.asksAgain($0.shown) }) ?? true {

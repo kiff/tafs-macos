@@ -522,7 +522,11 @@ ask's own bytes (`Signing.header`, in the app).
   reads the draft itself and signs it or nothing; signed, tafs cloud is told of the same tap again with a fresh proof, and
   reads the Card at KIFF. A Card signed already is only told of, never asked again; a draft where the person picked their
   own kinds of tools isn't asked (the phone's confirm of the draft as it stands would lose them) and keeps "This device
-  can't approve".
+  can't approve". **A taf with no app isn't asked yet:** neither phone draws a computer's ask to confirm a draft whose
+  Cards are read and none, so the card says "Approve it on your phone" (`approval.device_can_not_approve_phone`,
+  `SetupApproval.noAppOnPhone`), where the phone's own Coach offers Approve.
+- **A connection's approve** is asked while planque's request is pending: its sign-in still to come, or held already (a
+  second taf on an app that's signed in), then only once its tools are chosen, which is when planque takes the approve.
 - **Only what the phone draws** (`.shared/vectors/asks-act.json`): a plain path under `/v1/` with no `%`, query,
   fragment, empty, `.` or `..` segment; ids of 1 to 128 URL-safe characters (`~` written as itself, as the acts'
   escaping keeps it); a version a positive whole number written plainly, at most 2147483647.

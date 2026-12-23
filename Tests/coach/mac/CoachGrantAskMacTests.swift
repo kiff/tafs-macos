@@ -12,15 +12,18 @@ private func grantThread(draft: Bool = false, type: String = "approval", answere
     return #"{"working":false,"items":["# + card + later + "]}"
 }
 
-private func grantJSON(profile: Bool = false, status: String = "pending", ownChrome: Bool = false) -> String {
+private func grantJSON(profile: Bool = false, status: String = "pending", ownChrome: Bool = false, signedIn: Bool = false, toolsChosen: Bool = false) -> String {
+    let held = signedIn ? #","signed_in":true"# : ""
+    // A held sign-in's request, with its tools chosen or none yet.
+    let tools = toolsChosen ? #"{"tool":"stripe.refund","title":"Refund a charge"}"# : ""
     let chrome = ownChrome ? #","browser":{"driver":"extension","chrome":"chr_1","sites":["shop.example"]}"# : ""
-    return #"[{"id":"grt_AbCdEfGhIjKlMnOp","status":"\#(status)","vendor":"Stripe","digest":"\#(digest)","request":{"server":"https://mcp.stripe.com","agent":"refunds","tools":[]\#(profile ? #","profile":{"v":1}"# : "")\#(chrome)}}]"#
+    return #"[{"id":"grt_AbCdEfGhIjKlMnOp","status":"\#(status)"\#(held),"vendor":"Stripe","digest":"\#(digest)","request":{"server":"https://mcp.stripe.com","agent":"refunds","tools":[\#(tools)]\#(profile ? #","profile":{"v":1}"# : "")\#(chrome)}}]"#
 }
 
 @MainActor
 private func make(matches: Bool = true, profile: Bool = false, draft: Bool = false, status: String = "pending", type: String = "approval",
-                  answered: Bool = false, newer: Bool = false, ownChrome: Bool = false) async throws -> (CoachModel, Thread.Card) {
-    var grants = try AccountClient.decoder.decode([AppConnections.Grant].self, from: Data(grantJSON(profile: profile, status: status, ownChrome: ownChrome).utf8))
+                  answered: Bool = false, newer: Bool = false, ownChrome: Bool = false, signedIn: Bool = false, toolsChosen: Bool = false) async throws -> (CoachModel, Thread.Card) {
+    var grants = try AccountClient.decoder.decode([AppConnections.Grant].self, from: Data(grantJSON(profile: profile, status: status, ownChrome: ownChrome, signedIn: signedIn, toolsChosen: toolsChosen).utf8))
     grants[0].digestMatches = matches
     if profile { grants[0].profile = .object(["v": .number("1")]) }
     let transport = CannedTransport([(200, setupAnswer), (200, noChats), (200, grantThread(draft: draft, type: type, answered: answered, newer: newer))])
@@ -42,6 +45,15 @@ let coachGrantAskMacTests: [Test] = [
         let ask = model.grantPhoneAsk(card, tenant: "t1")
         let want = #"{"method":"POST","url":"https://planque.kiff.dev/v1/accounts/t1/grants/grt_AbCdEfGhIjKlMnOp/approve","body":"{\"digest\":\"\#(digest)\"}"}"#
         try expect(ask?.body == Data(want.utf8), "the ask's bytes")
+    }),
+    Test("a second taf on an app already signed in: planque's pending request holds the sign-in, and its approve is asked the same", awaiting: { @MainActor in
+        let (model, card) = try await make(signedIn: true, toolsChosen: true)
+        let ask = model.grantPhoneAsk(card, tenant: "t1")
+        let want = #"{"method":"POST","url":"https://planque.kiff.dev/v1/accounts/t1/grants/grt_AbCdEfGhIjKlMnOp/approve","body":"{\"digest\":\"\#(digest)\"}"}"#
+        try expect(ask?.body == Data(want.utf8), "the same approve, over the same digest")
+        // Its tools not chosen yet: planque takes no approve, so nothing is asked.
+        let (early, card2) = try await make(signedIn: true)
+        try expect(early.grantPhoneAsk(card2, tenant: "t1") == nil, "a held sign-in with no tools chosen")
     }),
     Test("a grant with a profile is asked with the profile's own hash alone; KIFF's words are the phone's", awaiting: { @MainActor in
         let (model, card) = try await make(profile: true)
