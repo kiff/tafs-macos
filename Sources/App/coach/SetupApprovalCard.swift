@@ -20,9 +20,12 @@ struct SetupApprovalCard: View {
     /// Opened again from its folded line: Fold folds it.
     let open: Bool
     let fold: () -> Void
-    /// Asks the phone to approve this connection (3.1), where this Mac can't: nil keeps "approve on another device".
+    /// Asks the phone to approve this connection, or the taf's own Card (3.1), where this Mac can't: nil keeps "approve on
+    /// another device".
     var askPhone: (() async -> Void)? = nil
     var cancelAsk: (() async -> Void)? = nil
+    /// Adds this Mac with a phone (Coach closes, so that page is seen), where there's no phone to ask: nil draws no button.
+    var addPhone: (() -> Void)? = nil
 
     var body: some View {
         let (eyebrow, tone) = ApprovalLines.eyebrow(state, replaced: replaced, words)
@@ -108,16 +111,22 @@ struct SetupApprovalCard: View {
                     .disabled(model.answering != nil)
                     .accessibilityIdentifier("approval.card-step.approve")
             } else if !isReask, let askPhone {
-                // Approve, on a Mac that can't sign: the phone is asked, reads the grant itself, and signs it (3.1). The card
-                // waits; what planque records shows once the chat is read again.
+                // Approve, on a Mac that can't sign: the phone is asked, reads the grant or the taf's Card itself, and signs it
+                // (3.1). The card waits; what planque or KIFF records shows once the chat is read again.
                 PhoneAskArea(ask: model.grantPhoneAsks[card.key], asking: model.askingPhoneGrant == card.key,
                              what: words("approval.approve"), first: words.line("approval.approve"), send: askPhone, cancel: cancelAsk,
-                             id: "approval.grant")
-            } else if let key = ApprovalLines.approvePlaceKey(reask: isReask, canApprove: canApprove) {
+                             id: card.draft == nil ? "approval.grant" : "approval.card", addPhone: addPhone)
+            } else if let key = ApprovalLines.approvePlaceKey(reask: isReask, canApprove: canApprove, onPhone: model.noAppOnPhone(card)) {
                 // No Approve here. A re-ask can't be approved here and can be declined; any other card, on another device.
                 Text(words.line(key)).font(.system(size: 12)).foregroundColor(Theme.soft)
                     .frame(maxWidth: .infinity)
                     .accessibilityIdentifier("approval.approve-place")
+                // The taf's Card, on a Mac with no phone to ask yet: adding this Mac with one is what makes it approvable.
+                if !isReask, let addPhone, model.cardPhoneAskable(card) {
+                    Button(action: addPhone) { Text(words.line("pair.view_only.add", ["device": words("device.mac")])) }
+                        .buttonStyle(PrimaryButtonStyle())
+                        .accessibilityIdentifier("approval.add-phone")
+                }
             }
             if let why = model.notAnswered[card.key] {
                 Text(words.line("coach.answer.failed_why", ["value": why])).font(.system(size: 12)).foregroundColor(Theme.no)

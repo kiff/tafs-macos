@@ -47,6 +47,10 @@ let coachApprovalTests: [Test] = [
         try expectEqual(ApprovalLines.approvePlaceKey(reask: true, canApprove: true), "approval.ask_cant_approve_here")
         try expectEqual(ApprovalLines.approvePlaceKey(reask: false, canApprove: false), "approval.device_can_not_approve_approve")
         try expectEqual(ApprovalLines.approvePlaceKey(reask: false, canApprove: true), nil)
+        // A taf with no app says to approve it on the phone, whose own Coach offers Approve; never where this Mac approves.
+        try expectEqual(ApprovalLines.approvePlaceKey(reask: false, canApprove: false, onPhone: true), "approval.device_can_not_approve_phone")
+        try expectEqual(ApprovalLines.approvePlaceKey(reask: false, canApprove: true, onPhone: true), nil)
+        try expectEqual(ApprovalLines.approvePlaceKey(reask: true, canApprove: false, onPhone: true), "approval.ask_cant_approve_here")
         // Both lines are the app's words, in English and in every language the app speaks.
         let words = try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))
         try expectEqual(words("approval.ask_cant_approve_here"), "This request can't be approved here. You can decline it.")

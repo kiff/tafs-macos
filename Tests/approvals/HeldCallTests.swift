@@ -104,12 +104,12 @@ let approvalsHeldTests: [Test] = [
             return call
         }
         // KIFF's own words, first: never its machine reason, nor the outcome's words beside them.
-        let said = try one(#","reason_text":"Over its €500 total.","reason":"aggregate_exceeded","breaches":[{"outcome":"limit_reached","reason":"x"}]"#)
+        let said = try one(#","reason_text":"Over its €500 total.","reason":"aggregate_exceeded","breaches":[{"outcome":"limit_reached","reason":"x"}],"askable":true"#)
         try expectEqual(said.reasonLine(words), "Over its €500 total.")
         try expect(!said.partlyRead, "with KIFF's words it can be approved")
         try expect(HeldAsk.offers(said, mayAsk: true), "and asked of the phone")
         // None: KIFF's outcome for the first breach, in the shared words.
-        let none = try one(#","breaches":[{"outcome":"limit_reached"},{"outcome":"per_action_exceeded"}]"#)
+        let none = try one(#","breaches":[{"outcome":"limit_reached"},{"outcome":"per_action_exceeded"}],"askable":true"#)
         try expectEqual(none.reasonLine(words), "Over the Card's total")
         try expect(none.partlyRead, "no words of KIFF's: refused only")
         try expect(!HeldAsk.offers(none, mayAsk: true), "never asked of the phone")

@@ -20,6 +20,11 @@ struct HeldCall: Decodable, Identifiable, Equatable {
     let nextSteps: [String]
     /// Whether approving once can pass this call; true when KIFF doesn't say.
     let canApproveOnce: Bool
+    /// Whether a computer may ask its phone to approve this call once, as KIFF says it (`askable`, `heldAskable`): the one
+    /// rule, kept by KIFF alone. False when KIFF doesn't say. `askableReason` is KIFF's why when it isn't
+    /// (`install`, `phone_only`, `not_approvable_once`, `expired`, `not_held`, `unchecked`).
+    let askable: Bool
+    let askableReason: String?
     let createdAt: Date
     let expiresAt: Date?
     /// The hold's accounting version: part of what is signed, so an answer counts only for
@@ -216,6 +221,7 @@ struct HeldCall: Decodable, Identifiable, Equatable {
     enum CodingKeys: String, CodingKey {
         case id, subject, action, title, reasonText = "reason_text", tafAbout = "taf_about", tafReason = "taf_reason"
         case nextSteps = "next_steps", canApproveOnce = "can_approve_once", createdAt = "created_at"
+        case askable, askableReason = "askable_reason"
         case expiresAt = "expires_at", accountingVersion = "accounting_version"
         case parameters, parameterUnits = "parameter_units"
         case entityID = "entity_id", arguments
@@ -245,6 +251,8 @@ struct HeldCall: Decodable, Identifiable, Equatable {
         tafReason = text(.tafReason)
         nextSteps = ((try? c.decodeIfPresent([String].self, forKey: .nextSteps)) ?? nil) ?? []
         canApproveOnce = ((try? c.decodeIfPresent(Bool.self, forKey: .canApproveOnce)) ?? nil) ?? true
+        askable = ((try? c.decodeIfPresent(Bool.self, forKey: .askable)) ?? nil) ?? false
+        askableReason = (try? c.decodeIfPresent(String.self, forKey: .askableReason)) ?? nil
         entityID = (try? c.decodeIfPresent(String.self, forKey: .entityID)) ?? nil
         hasArguments = c.contains(.arguments) && !((try? c.decodeNil(forKey: .arguments)) ?? true)
         proposalID = (try? c.decodeIfPresent(String.self, forKey: .proposalID)) ?? nil

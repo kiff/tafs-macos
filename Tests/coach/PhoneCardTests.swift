@@ -1,0 +1,87 @@
+import Foundation
+
+/// An approval card with its connection and the taf's Card, as tafs cloud sends it, with `component` fields added or replaced.
+private func card(_ fields: [String: Any] = [:]) throws -> Thread.Card {
+    var component: [String: Any] = ["id": "a1", "type": "approval", "title": "Connect Stripe", "grant": "g1", "draft": "d1", "waits": "owner"]
+    for (key, value) in fields { component[key] = value }
+    let item: [String: Any] = ["type": "card", "card": ["key": "s1#a1", "session": "s1", "component": component]]
+    let page = try JSONDecoder().decode(Thread.Page.self, from: JSONSerialization.data(withJSONObject: ["items": [item]]))
+    guard let card = page.cards.first else { throw Failure(description: "no card read") }
+    return card
+}
+
+private func grant(status: String = "connected", id: String = "g1", reask: Bool = false) throws -> AppConnections.Grant {
+    let ask = reask ? #","setup_reads_ask":{"tools":["stripe.read"],"digest":"sha256:aa"}"# : ""
+    let json = #"[{"id":"\#(id)","status":"\#(status)","vendor":"Stripe","request":{"server":"mcp.stripe.example","agent":"refunds","tools":[]}\#(ask)}]"#
+    return try AccountClient.decoder.decode([AppConnections.Grant].self, from: Data(json.utf8))[0]
+}
+
+private func draft(id: String = "d1", status: String = "draft", version: String = "v3", lines: Bool = true) throws -> AccountClient.Draft {
+    let words = lines ? #""lines":["Refund up to 50 EUR"],"# : ""
+    let json = #"{"id":"\#(id)","agent_id":"refunds","status":"\#(status)","version":"\#(version)","cards":[{\#(words)"grants":[{"action":"refund"}]}]}"#
+    return try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(json.utf8))
+}
+
+/// The taf's own Card where this Mac can't sign it (tafs-windows' `PhoneCardAsk`): asked of the phone only when the card
+/// waits on the person, its Card is drawn here whole from KIFF's draft, and its app is connected (or it has none).
+let coachPhoneCardTests: [Test] = [
+    Test("a Card waiting on the person, drawn from its own draft, once its app is connected, is asked of the phone") {
+        let c = try card(), g = try grant(), d = try draft()
+        func asks(_ c: Thread.Card, state: ApprovalLines.State = .needsYou, replaced: Bool = false,
+                  grant: AppConnections.Grant?, draft: AccountClient.Draft?, picks: Bool = false) -> Bool {
+            SetupApproval.phoneCardAsk(c, state: state, replaced: replaced, grant: grant, draft: draft, picksKinds: picks)
+        }
+        try expect(asks(c, grant: g, draft: d), "the Card, its app connected")
+        try expect(asks(c, state: .failed(nil), grant: g, draft: d), "one that failed, asked again")
+        // Signed already, and tafs cloud not told: the tap tells it first, and the phone is never asked for it again.
+        try expect(asks(c, grant: g, draft: try draft(status: "confirmed")), "a Card signed already")
+        try expect(!asks(c, grant: try grant(status: "pending"), draft: d), "an app not connected yet: its connection comes first")
+        try expect(!asks(c, grant: try grant(reask: true), draft: d), "a grant asked again for Setup's reads")
+        try expect(!asks(c, grant: try grant(id: "g2"), draft: d), "another connection's grant")
+        try expect(!asks(c, grant: nil, draft: d), "its grant not read")
+        try expect(!asks(c, grant: g, draft: nil), "its draft not read")
+        try expect(!asks(c, grant: g, draft: try draft(id: "d2")), "another draft")
+        try expect(!asks(c, grant: g, draft: try draft(status: "expired")), "a draft that ended another way")
+        try expect(!asks(c, grant: g, draft: try draft(lines: false)), "a Card KIFF sent no lines for: not drawn, never asked")
+        try expect(!asks(c, replaced: true, grant: g, draft: d), "a card a newer one replaced")
+        try expect(!asks(c, state: .done, grant: g, draft: d), "one answered")
+        try expect(!asks(c, state: .declined, grant: g, draft: d), "one declined")
+        try expect(!asks(try card(["waits": "service"]), grant: g, draft: d), "one tafs cloud answers")
+        try expect(!asks(try card(["type": "sign_in"]), grant: g, draft: d), "not an approval")
+        // The phone confirms the draft as it stands, so the person's own kinds would be lost: it isn't asked.
+        try expect(!asks(c, grant: g, draft: d, picks: true), "the person picked kinds of tools")
+    },
+    Test("a taf with no app's Card says to approve it on the phone, as the no-app rule offers it, and once signed is only told of") {
+        let url = URL(fileURLWithPath: ".shared/vectors/approve-offered.json")
+        let vector = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
+        let rows = vector?["rows"] as? [[String: Any]] ?? []
+        guard let row = rows.first(where: { $0["no_app_approve"] as? Bool == true }), let component = row["card"] as? [String: Any],
+              let read = row["draft"] as? [String: Any] else { throw Failure(description: "the table has no approving row") }
+        // The table's card as it is: no connection (the helper's own `grant` left blank), waiting on the person.
+        let c = try card(component.merging(["waits": "owner", "grant": ""]) { kept, _ in kept })
+        func draftAs(_ status: String, version: String? = nil) throws -> AccountClient.Draft {
+            var d = read
+            d["status"] = status
+            if let version { d["version"] = version }
+            return try AccountClient.decoder.decode(AccountClient.Draft.self, from: JSONSerialization.data(withJSONObject: d))
+        }
+        let open = try draftAs("draft")
+        try expect(SetupApproval.noAppApprovable(c, draft: open), "the table's approving row")
+        // Not asked of the phone yet: neither phone draws a computer's ask to confirm a draft holding no Card. The card says to
+        // approve it on the phone, whose own Coach offers Approve.
+        try expect(!SetupApproval.phoneCardAsk(c, state: .needsYou, replaced: false, grant: nil, draft: open, picksKinds: false), "not asked yet")
+        try expect(SetupApproval.noAppOnPhone(c, draft: open), "approved on the phone's own Coach")
+        try expect(!SetupApproval.noAppOnPhone(c, draft: try draftAs("expired")), "never a draft that ended another way")
+        // Signed, and tafs cloud not told of it: a tap tells it, under the same check. Never a draft that ended another way.
+        let signed = try draftAs("confirmed")
+        try expect(!SetupApproval.noAppApprovable(c, draft: signed), "never signed again here")
+        try expect(SetupApproval.noAppTapped(c, draft: signed), "but told of")
+        try expect(!SetupApproval.noAppTapped(c, draft: try draftAs("confirmed", version: "v-other")), "another version")
+        try expect(!SetupApproval.noAppTapped(c, draft: try draftAs("expired")), "a draft that ended another way")
+    },
+    Test("what the phone is asked for is the confirm this Mac's key would sign, for the version drawn") {
+        let ask = Ask.of(.confirmDraft(id: "d1", version: "v3"))
+        let want = #"{"method":"POST","url":"https://api.kiff.dev/v1/me/agent-drafts/d1/confirm","body":"{\"version\":\"v3\"}"}"#
+        try expectEqual(ask.map { String(decoding: $0.body, as: UTF8.self) }, want)
+    },
+]
