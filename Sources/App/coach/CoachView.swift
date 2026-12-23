@@ -1158,17 +1158,19 @@ final class CoachModel: ObservableObject {
     func openFile(_ ref: AttachmentRef, quietly: Bool = false) async -> URL? {
         guard case .loaded(let coach, _) = state else { return nil }
         // A photo the thread already drew is read once: the copy it wrote is the one that opens, shares and downloads.
-        if let kept = Self.keptCopy(ref), FileManager.default.fileExists(atPath: kept.path) { return kept }
+        if let kept = keptCopy(ref), FileManager.default.fileExists(atPath: kept.path) { return kept }
         // A file read after sign-out is the session before's: nothing is written or opened.
         let gen = accountGeneration
         do {
             let url = try await cloud.attachmentURL(coach.id, file: ref.id)
             guard gen == accountGeneration else { return nil }
+            // Read only over https, whatever address tafs cloud answers: a photo is read as the thread draws it, with no click.
+            guard url.scheme?.lowercased() == "https" else { throw KIFFError.unreadable }
             let data = try await store.get(url)
             guard gen == accountGeneration else { return nil }
             // tafs cloud's id and the file's name, each made one safe component, so the copy stays in its own folder
             // whatever the server sends ("../x", "/etc/x", ".."), as the Android app does.
-            guard let dir = LocalName.file(ref.id, in: Self.openedFiles, fallback: "attachment"),
+            guard let account = Self.accountFiles(cloud.session.tenant), let dir = LocalName.file(ref.id, in: account, fallback: "attachment"),
                   let local = LocalName.file(ref.name, in: dir) else { throw KIFFError.unreadable }
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             try data.write(to: local, options: .atomic)
@@ -1180,11 +1182,16 @@ final class CoachModel: ObservableObject {
         }
     }
 
-    /// Where `openFile` writes a file's copy: its own folder by tafs cloud's id, under its name, each one safe component.
-    static func keptCopy(_ ref: AttachmentRef) -> URL? {
-        guard let dir = LocalName.file(ref.id, in: openedFiles, fallback: "attachment") else { return nil }
+    /// Where `openFile` writes a file's copy: under this account's own folder, its own folder by tafs cloud's id, under its
+    /// name, each one safe component. Another account's copy on this Mac is never found here, nor opened before a read.
+    func keptCopy(_ ref: AttachmentRef) -> URL? {
+        guard let account = Self.accountFiles(cloud.session.tenant),
+              let dir = LocalName.file(ref.id, in: account, fallback: "attachment") else { return nil }
         return LocalName.file(ref.name, in: dir)
     }
+
+    /// An account's own folder of opened files, one safe component of its id.
+    static func accountFiles(_ tenant: String) -> URL? { LocalName.file(tenant, in: openedFiles, fallback: "account") }
 
     /// Where files opened full size are copied: removed at sign-out, so nothing a person attached
     /// stays on the Mac after them (the iPad's `openedFiles`).

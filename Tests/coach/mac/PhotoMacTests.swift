@@ -179,6 +179,15 @@ let photoMacTests: [Test] = [
         try expect(opener.fileNotice != nil, "a click says why")
         opener.signedOut()
     }),
+    Test("a photo is read only over https, whatever address tafs cloud answers", awaiting: { @MainActor in
+        let storage = PhotoStorage()
+        let (opener, _, _) = await chat([(200, #"{"url":"http://storage.example/get/att_h"}"#)], storage: storage)
+        let ref = AttachmentRef(id: "att_h", kind: "image", mediaType: "image/jpeg", name: "plain.jpg", size: 4)
+        let url = await opener.openFile(ref, quietly: true)
+        try expectEqual(url, nil)
+        try expectEqual(storage.gets, 0)
+        opener.signedOut()
+    }),
     Test("a photo the thread drew is read once: opening, sharing and downloading use that copy", awaiting: { @MainActor in
         let storage = PhotoStorage()
         let (opener, transport, _) = await chat([(200, #"{"url":"https://storage.example/get/att_o"}"#)], storage: storage)
@@ -190,6 +199,9 @@ let photoMacTests: [Test] = [
         try expectEqual(transport.sent.count, sent)
         try expectEqual(storage.gets, 1)
         try expectEqual(first.map { $0.path.hasPrefix(CoachModel.openedFiles.path) }, true)
+        // Under this account's own folder: another account's copy on this Mac is never what opens here.
+        try expectEqual(first.map { $0.path.hasPrefix((CoachModel.accountFiles("t1")?.path ?? "-") + "/") }, true)
+        try expect(CoachModel.accountFiles("t1") != CoachModel.accountFiles("t2"), "two accounts, two folders")
         opener.signedOut()
         try expectEqual(first.map { FileManager.default.fileExists(atPath: $0.path) }, false)
     }),
