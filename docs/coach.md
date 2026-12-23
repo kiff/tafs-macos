@@ -78,9 +78,9 @@ The app draws the list as it comes. It places and folds nothing itself.
   nothing. No `?can=`: this Mac signs no step past connect and cards. Without a device key the
   thread is read without it, and the cards come unmarked. A taf's own chat never sends it, as
   on the iPad.
-- **A decline** is known only by tafs cloud's words for the answer, which it writes in the
-  app's language: "Declined". An approval or sign-in answered another way (`wrote`,
-  `no_answer`) draws nothing.
+- **An approval's and a sign-in's outcome** is read from tafs cloud's settled answer (`answer`), which is in no
+  language (`ApprovalLines.answer`, `signInState`); its English words count only where there's none, and nothing read
+  otherwise is approved or signed in. An approval or sign-in answered another way (`wrote`, `no_answer`) draws nothing.
 - **See it on** opens the taf's own page, or the Overview when the list doesn't have it, and
   closes Coach, as the iPad's `requestedTaf` with `coachOpen = false`. **Choose a plan** closes it
   too, for Plan & usage.

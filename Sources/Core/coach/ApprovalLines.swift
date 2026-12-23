@@ -99,6 +99,11 @@ enum ApprovalLines {
     /// signed in or its grant connected or listed, planque failed it, else it waits.
     static func signInState(_ card: Thread.Card, grant: AppConnections.Grant?) -> State {
         if card.answerState == "answered" {
+            // tafs cloud's settled answer first, which is in no language; its English words only where there's none.
+            if let stored = card.stored {
+                if stored == "signed in" { return .done }
+                return stored.hasPrefix("failed") ? .failed(nil) : .declined
+            }
             let words = card.answered ?? ""
             if words.range(of: didntGoThrough) != nil { return .failed(nil) }
             return words == "Signed in" ? .done : .declined

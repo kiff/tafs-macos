@@ -84,6 +84,20 @@ let coachApprovalTests: [Test] = [
         try expectEqual(unmarked.signs, nil)
         try expectEqual(unmarked.grant, nil)
     }),
+    Test("a sign-in's answer is read from tafs cloud's settled answer in any language, its English words only where there's none") {
+        func state(_ answer: String) throws -> ApprovalLines.State {
+            let json = #"{"key":"s1#s","session":"s1","answer":"# + answer + #","component":{"id":"s","type":"sign_in","title":"Sign in to Outlook","waits":"owner"}}"#
+            return ApprovalLines.signInState(try card(json), grant: nil)
+        }
+        try expectEqual(try state(#"{"state":"answered","words":"Angemeldet","answer":"signed in"}"#), .done)
+        try expectEqual(try state(#"{"state":"answered","words":"Jetzt nicht","answer":"not now"}"#), .declined)
+        try expectEqual(try state(#"{"state":"answered","words":"Hat nicht geklappt","answer":"failed: no key"}"#), .failed(nil))
+        // The answer over the words, where they disagree.
+        try expectEqual(try state(#"{"state":"answered","words":"Signed in","answer":"not now"}"#), .declined)
+        // An older tafs cloud, with its words alone: only its exact English is a sign-in.
+        try expectEqual(try state(#"{"state":"answered","words":"Signed in"}"#), .done)
+        try expectEqual(try state(#"{"state":"answered","words":"Angemeldet"}"#), .declined)
+    },
     Test("a refused or failed approval never reads approved: tafs cloud's settled answer first, else its exact English", awaiting: {
         func read(_ answer: String) throws -> ApprovalLines.Answer? { ApprovalLines.answer(try card(approval("a", answer: answer))) }
         try expectEqual(try read(#"{"state":"answered","words":"Approved","answer":"approved"}"#), .approved)
