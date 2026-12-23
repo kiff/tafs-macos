@@ -116,7 +116,8 @@ enum SetupApproval {
     /// Where this Mac can't sign, whether the taf's own Card may be asked of the phone, as tafs-windows' `PhoneCardAsk`: an
     /// approval waiting on the person, unanswered or failed, not replaced, whose Card is drawn here whole from this Mac's own
     /// read of KIFF's draft (the card's own, still a draft or signed already), once its app is connected (planque's grant,
-    /// the card's own, not asked again for Setup's reads), or for a taf with no app only as `noAppTapped` passes it. Never
+    /// the card's own, not asked again for Setup's reads) or named among the draft's `connections` at planque's digest (one
+    /// card for the whole job); a taf with no app isn't asked yet. Never
     /// with the person's own kinds picked: the phone confirms the draft as it stands, so they'd be lost. A Card signed
     /// already keeps its Approve: tafs cloud never heard of it, and answers that tap before any phone is asked.
     static func phoneCardAsk(_ card: Thread.Card, state: ApprovalLines.State, replaced: Bool, grant: AppConnections.Grant?,
@@ -128,7 +129,13 @@ enum SetupApproval {
         // card says to approve it in the phone's own Coach, which offers Approve there (`noAppOnPhone`). A Card to draw belongs
         // to the branch with a connection.
         if blank(card.grant) { return false }
-        guard ApprovalLines.drawsDraft(card, draft), let grant, grant.id == card.grant, grant.connected, grant.reask == nil else { return false }
+        guard ApprovalLines.drawsDraft(card, draft), let grant, grant.id == card.grant, grant.reask == nil else { return false }
+        if grant.connected { return !(draft.cards ?? []).isEmpty }
+        // One card for the whole job, its app not connected yet (the shared table's J1): asked when KIFF's own draft, still a
+        // draft, names this card's app at the digest planque's request has now, so the one yes on the Card connects it too.
+        // Another app's draft (J2), another digest (J3), one confirmed already (J4) or one that names none (K3): nothing.
+        guard grant.status == "pending", draft.status == "draft", let digest = grant.digest,
+              (draft.connections ?? []).contains(where: { $0.grant == grant.id && $0.digest == digest }) else { return false }
         return !(draft.cards ?? []).isEmpty
     }
 }
