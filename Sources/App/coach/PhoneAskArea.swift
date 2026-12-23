@@ -1,8 +1,10 @@
 import SwiftUI
 
-/// An act this Mac asks its phone for (3.1), as a held call's Approve once asked of the phone (M1-M3): while the ask waits,
-/// the phone's name, the time left and Cancel; once it's over, its outcome in one line, and Ask again where the design offers
-/// it. Coach's start and Coach's tools step draw it alike, each naming its own act (`what`) and first button (`first`).
+/// A card's yes on a Mac that can't sign, as the card on a computer is drawn for Windows, Mac and Linux alike
+/// (kiff/work `design/card-on-a-computer`, the owner's yes of 23 December): before the tap, **Approve**, with Decline beside it
+/// at the same height; after it, one panel in the buttons' place, at their height, so nothing on the card moves: the phone,
+/// where the ask is, and one button (Cancel, Ask again, Check again, or adding this Mac with a phone). Coach's cards, its start
+/// and its tools step draw it alike, each naming its own act (`what`) and first button (`first`).
 struct PhoneAskArea: View {
     @Environment(\.words) private var words
     /// The ask as last read: nil before the first.
@@ -11,57 +13,129 @@ struct PhoneAskArea: View {
     let asking: Bool
     /// The act in the outcome's line ("{what} didn't go through"), in the person's words.
     let what: String
-    /// The first button's words, before any ask (and after one was cancelled); Ask again after.
+    /// The first button's words: the card's own Approve.
     let first: String
     let send: () async -> Void
     let cancel: (() async -> Void)?
     /// The accessibility identifiers' stem: `{id}_ask`, `{id}_ask_phone`, `{id}_ask_cancel`, `{id}_add_phone`.
     let id: String
-    /// Adds this Mac with a phone, once KIFF said there's none to ask (`SignDoor.after` is `.addPhone`): nil draws no button.
+    /// Adds this Mac with a phone: opened by itself once KIFF says there's none to ask (`SignDoor.after` is `.addPhone`).
     var addPhone: (() -> Void)? = nil
+    /// The card's Decline, beside Approve before the tap: its words and what it does. Nil draws none.
+    var decline: (title: String, action: () -> Void)? = nil
+    /// Another answer on this card is going: neither button is pressed meanwhile.
+    var busy: Bool = false
 
     var body: some View {
-        let phone = ask?.asked?.phoneName ?? ask?.phoneName ?? words("settings.devices.unnamed")
-        VStack(alignment: .leading, spacing: 8) {
-            if let ask {
+        Group {
+            if let ask, ask.shown != .cancelled {
                 TimelineView(.periodic(from: Date(), by: 1)) { context in
-                    let shown = ask.shown(at: context.date)
-                    VStack(alignment: .leading, spacing: 6) {
-                        if case .waiting = shown {
-                            Text(words.line("approval.sent_to_device", ["device": phone])).font(.system(size: 13)).foregroundColor(Theme.ink)
-                        }
-                        if let line = HeldAsk.line(shown, device: ask.asked?.phoneName ?? ask.phoneName ?? "") {
-                            Text(words.line(line.key, line.values.merging(["what": what]) { kept, _ in kept }))
-                                .font(.system(size: 13))
-                                .foregroundColor(shown == .approved ? Theme.ink : Theme.soft)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        if case .waiting = shown, let cancel {
-                            Button(words.line("common.cancel")) { Task { await cancel() } }
-                                .buttonStyle(OutlineButtonStyle())
-                                .accessibilityIdentifier("\(id)_ask_cancel")
+                    PhoneAskPanel(shown: ask.shown(at: context.date), named: ask.asked?.phoneName ?? ask.phoneName, what: what,
+                                  again: send, cancel: cancel, addPhone: addPhone, busy: asking || busy, id: id)
+                }
+            } else {
+                HStack(spacing: 10) {
+                    if let decline {
+                        Button(action: decline.action) { Text(verbatim: decline.title) }
+                            .buttonStyle(OutlineButtonStyle(minHeight: 54))
+                            .disabled(asking || busy)
+                            .accessibilityIdentifier("\(id)_decline")
+                    }
+                    Button { Task { await send() } } label: {
+                        HStack(spacing: 8) {
+                            Text(verbatim: first)
+                            if asking { ProgressView().controlSize(.small) }
                         }
                     }
-                }
-            }
-            if let addPhone, let refused = ask?.refused, SignDoor.after(refused) == .addPhone {
-                // No phone to ask: nothing moves until this Mac is added with one.
-                Button(action: addPhone) { Text(words.line("pair.view_only.add", ["device": words("device.mac")])) }
                     .buttonStyle(PrimaryButtonStyle())
-                    .accessibilityIdentifier("\(id)_add_phone")
-            } else if ask.map({ HeldAsk.asksAgain($0.shown) }) ?? true {
-                Button { Task { await send() } } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "iphone").accessibilityHidden(true)
-                        if let key = HeldAsk.buttonKey(ask?.shown) { Text(words.line(key)) } else { Text(verbatim: first) }
-                        if asking { ProgressView().controlSize(.small) }
-                    }
+                    .disabled(asking || busy)
+                    .accessibilityIdentifier("\(id)_ask_phone")
                 }
-                .buttonStyle(PrimaryButtonStyle())
-                .disabled(asking)
-                .accessibilityIdentifier("\(id)_ask_phone")
             }
         }
+        // With no phone to ask, Approve opens the guide that adds one, as the design says, once KIFF has said so.
+        .onChange(of: Self.noPhone(ask)) { none in
+            if none, let addPhone { addPhone() }
+        }
         .accessibilityIdentifier("\(id)_ask")
+    }
+
+    /// Whether KIFF refused the ask for want of a phone to ask, so adding this Mac with one is what comes next.
+    static func noPhone(_ ask: PhoneAsk.State?) -> Bool {
+        ask?.refused.map { SignDoor.after($0) == .addPhone } ?? false
+    }
+}
+
+/// The panel in the buttons' place once this Mac asked its phone (design/card-on-a-computer): the phone, the sent line and
+/// the time left while it waits, then how it ended, and one button where the design puts its link. At the buttons' height.
+/// Coach's cards and Needs you's held calls draw this one panel.
+struct PhoneAskPanel: View {
+    @Environment(\.words) private var words
+    let shown: HeldAsk.Shown
+    /// KIFF's name for the phone, if it gave one.
+    let named: String?
+    /// The act, for a line that says it didn't go through.
+    let what: String
+    /// Ask again, or Check again where the end couldn't be read (`HeldAsk.buttonKey`): it reads, and sends nothing.
+    let again: (() async -> Void)?
+    let cancel: (() async -> Void)?
+    var addPhone: (() -> Void)? = nil
+    var busy: Bool = false
+    let id: String
+
+    var body: some View {
+        let phone: String = named ?? words("settings.devices.unnamed")
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: "iphone")
+                .font(.system(size: 20))
+                .foregroundColor(shown == .approved ? Theme.ok : Theme.soft)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                if case .waiting = shown {
+                    Text(words.line("approval.sent_to_device", ["device": phone]))
+                        .font(.system(size: 13, weight: .medium)).foregroundColor(Theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let line = HeldAsk.line(shown, device: named ?? "") {
+                    Text(words.line(line.key, line.values.merging(["what": what]) { kept, _ in kept }))
+                        .font(.system(size: 13))
+                        .foregroundColor(shown == .approved ? Theme.ink : Theme.soft)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 8)
+            trailing
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.panel))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.line, lineWidth: 1))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("\(id)_panel")
+    }
+
+    @ViewBuilder private var trailing: some View {
+        if case .waiting = shown {
+            if let cancel {
+                link(words.line("common.cancel"), "\(id)_ask_cancel") { await cancel() }
+            }
+        } else if shown == .noPhone, let addPhone {
+            link(words.line("pair.view_only.add", ["device": words("device.mac")]), "\(id)_add_phone") { addPhone() }
+        } else if HeldAsk.asksAgain(shown), let again {
+            link(words.line(HeldAsk.buttonKey(shown) ?? "approval.ask_again"), "\(id)_ask_phone") { await again() }
+        }
+    }
+
+    private func link(_ title: String, _ identifier: String, _ action: @escaping () async -> Void) -> some View {
+        Button { Task { await action() } } label: {
+            HStack(spacing: 6) {
+                Text(verbatim: title).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.coach)
+                if busy { ProgressView().controlSize(.small) }
+            }
+        }
+        .buttonStyle(.plain)
+        .disabled(busy)
+        .accessibilityIdentifier(identifier)
     }
 }

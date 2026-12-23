@@ -236,6 +236,26 @@ enum ApprovalLines {
         return onPhone ? "approval.device_can_not_approve_phone" : "approval.device_can_not_approve_approve"
     }
 
+    /// What this Mac has read of what an approval asks: planque's grant for a connection's card, KIFF's draft for a Card's.
+    enum CardRead: Equatable { case read, unread, failed }
+
+    /// How an approval this Mac hasn't read yet is said (the card on a computer, as the iPhone's `cardNotRead`): being read,
+    /// then, a minute after it was shown or once its read failed, that it couldn't be read, with Try again. Never that this
+    /// device can't approve: that's said only of a card that's read. Nil once read, or when it doesn't wait.
+    enum Reading: Equatable { case reading, notRead }
+    static let notReadAfter: TimeInterval = 60
+
+    static func reading(_ card: Thread.Card, read: CardRead, now: Date) -> Reading? {
+        guard card.type == "approval" || card.type == "sign_in", card.answerState == nil else { return nil }
+        switch read {
+        case .read: return nil
+        case .failed: return .notRead
+        case .unread:
+            guard let at = card.at else { return .reading }
+            return now.timeIntervalSince(at) >= notReadAfter ? .notRead : .reading
+        }
+    }
+
     /// Whether an approval offers Decline, as the iPad's `SetupApproval` (SetupChatView.swift:1757-1764):
     /// not replaced, not a request planque refused, and waiting or failed, even one already
     /// answered that didn't go through. Declining grants nothing, so it is never signed.

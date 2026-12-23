@@ -526,6 +526,22 @@ final class CoachModel: ObservableObject {
         }
     }
 
+    /// What this Mac has read of what a card asks (`ApprovalLines.CardRead`): KIFF's draft for a card that names one, read or
+    /// failed; else planque's grant, listed or not yet. A card that names neither, or a chat that reads neither (a taf's
+    /// own), has nothing to wait for: it's read as it is.
+    func cardRead(_ card: Thread.Card) -> ApprovalLines.CardRead {
+        if let id = card.draft {
+            guard readDraft != nil else { return .read }
+            switch drafts[id] {
+            case .read?: return .read
+            case .failed?: return .failed
+            case nil: return .unread
+            }
+        }
+        if card.grant != nil, readGrants != nil { return grant(for: card) == nil ? .unread : .read }
+        return .read
+    }
+
     /// planque's grant a card asks about, once read.
     func grant(for card: Thread.Card) -> AppConnections.Grant? {
         guard let id = card.grant else { return nil }
@@ -3405,6 +3421,8 @@ struct CoachView: View {
                     PhoneAskArea(ask: model.grantPhoneAsks[card.key], asking: model.askingPhoneGrant == card.key,
                                  what: words("approval.approve"), first: words.line("approval.approve"), send: send,
                                  cancel: grantCancel(card), id: "approval.sign-in", addPhone: addPhone)
+                } else if !canApprove, model.cardRead(card) != .read {
+                    CardReadingLine(model: model, card: card)
                 } else {
                     Text(words.line("approval.device_can_not_approve_approve")).font(.system(size: 12)).foregroundColor(Theme.soft)
                 }

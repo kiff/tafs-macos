@@ -192,6 +192,24 @@ let coachApprovalTests: [Test] = [
         ])
         try expectEqual(both.cards.map { both.replaced($0) }, [false, false])
     },
+    Test("a card this Mac hasn't read is being read, then couldn't be read a minute on or once its read failed: never that it can't approve") {
+        let shown = Date(timeIntervalSince1970: 1_798_000_000)
+        let at = ISO8601DateFormatter().string(from: shown)
+        let open = try card(approval("a", at: at))
+        try expectEqual(ApprovalLines.reading(open, read: .unread, now: shown.addingTimeInterval(10)), .reading)
+        try expectEqual(ApprovalLines.reading(open, read: .unread, now: shown.addingTimeInterval(59)), .reading)
+        // A minute on.
+        try expectEqual(ApprovalLines.reading(open, read: .unread, now: shown.addingTimeInterval(60)), .notRead)
+        // A failed read, at once.
+        try expectEqual(ApprovalLines.reading(open, read: .failed, now: shown.addingTimeInterval(1)), .notRead)
+        // Read: what's next is the card's.
+        try expectEqual(ApprovalLines.reading(open, read: .read, now: shown.addingTimeInterval(600)), nil)
+        // With no time from tafs cloud it's being read, never "can't approve".
+        try expectEqual(ApprovalLines.reading(try card(approval("b")), read: .unread, now: shown), .reading)
+        // Answered, or not a card that waits on a yes: nothing to say.
+        let answered = try card(approval("c", at: at, answer: #"{"state":"answered","words":"Approved","answer":"approved"}"#))
+        try expectEqual(ApprovalLines.reading(answered, read: .unread, now: shown.addingTimeInterval(600)), nil)
+    },
     Test("KIFF's draft reads with KIFF's own lines and its title; a Card with terms and none leaves the draft unread", awaiting: {
         let d = try draft(approvalDraftAnswer)
         try expectEqual(d.confirmed, false)

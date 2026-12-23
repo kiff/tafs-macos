@@ -122,10 +122,28 @@ let coachPhoneCardTests: [Test] = [
         }
         let open = try draftAs("draft")
         try expect(SetupApproval.noAppApprovable(c, draft: open), "the table's approving row")
-        // Not asked of the phone yet: neither phone draws a computer's ask to confirm a draft holding no Card. The card says to
-        // approve it on the phone, whose own Coach offers Approve.
-        try expect(!SetupApproval.phoneCardAsk(c, state: .needsYou, replaced: false, grant: nil, draft: open, picksKinds: false), "not asked yet")
-        try expect(SetupApproval.noAppOnPhone(c, draft: open), "approved on the phone's own Coach")
+        // Handed to the phone, which draws the draft itself (the card on a computer; both phones draw it now).
+        func asked(_ draft: AccountClient.Draft, _ card: Thread.Card? = nil) -> Bool {
+            SetupApproval.phoneCardAsk(card ?? c, state: .needsYou, replaced: false, grant: nil, draft: draft, picksKinds: false)
+        }
+        try expect(asked(open), "a draft holding no Card")
+        try expect(SetupApproval.noAppOnPhone(c, draft: open), "approved on the phone's own Coach too")
+        // Cards with KIFF's lines for them, read whole (a phone line's): asked. Without lines, or with one in a group this Mac
+        // doesn't know (none is kept then): not, since what the phone signs would be more than was drawn.
+        func withCards(lines: [[String: String]]?) throws -> AccountClient.Draft {
+            var d = read
+            d["status"] = "draft"
+            d["cards"] = [["id": "c1", "grants": [["action": "phone_number_claim"]], "lines": ["A number"]]]
+            if let lines { d["category_lines"] = lines }
+            return try AccountClient.decoder.decode(AccountClient.Draft.self, from: JSONSerialization.data(withJSONObject: d))
+        }
+        try expect(asked(try withCards(lines: [["group": "goes_ahead", "category": "limit", "words": "A number"]])), "Cards in KIFF's lines")
+        try expect(!asked(try withCards(lines: nil)), "Cards with no lines of KIFF's")
+        try expect(!asked(try withCards(lines: [["group": "later", "category": "limit", "words": "A number"]])), "a group this Mac doesn't know")
+        // Not at the version tafs cloud marked, not marked signable, or a draft that isn't a draft any more: not asked.
+        try expect(!asked(try draftAs("draft", version: "v-other")), "another version")
+        try expect(!asked(open, try card(component.merging(["waits": "owner", "grant": "", "signs": ["card": false, "takes": "none"]]) { _, new in new })), "not marked signable")
+        try expect(!asked(try draftAs("confirmed")), "signed already: a tap tells tafs cloud, nothing is asked")
         try expect(!SetupApproval.noAppOnPhone(c, draft: try draftAs("expired")), "never a draft that ended another way")
         // Signed, and tafs cloud not told of it: a tap tells it, under the same check. Never a draft that ended another way.
         let signed = try draftAs("confirmed")
