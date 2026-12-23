@@ -40,6 +40,7 @@ private let notYet = [
     "items-products.json": "the products item kind (the purchase companion's picks), for the product cards: the Mac's, after Android's",
     "setup-start-items.json": "Coach's first start with the item tools in its batch (X-Tafs-Item-Tools): the Mac doesn't give Coach's tools (that approval is the phone's), so it sends no such header; read when the Mac gives Coach's tools",
     "coach-replay-refused.json": "Coach's replayed chats' refusals, for tafs cloud's and kiff/agents' own tests: no app draws them",
+    "card-answers.json": "the answers kiff/agents takes to a card whose answer is a word, for tafs cloud's and kiff/agents' own check: the Mac sends a card's answer through tafs cloud, never to kiff/agents, so it reads none of it",
     "payment-ways.json": "the ways a paying job may take and the held needs_way answer, for KIFF's and tafs cloud's own rule (buy-route's wayFor): no app reads it yet; the Mac's purchase ask follows the phones' once they draw it",
     "welcome.json": "tafs cloud's first-run welcome (show once per person), for the welcome sheet: the Mac's welcome-once change, after the iPhone's",
     "tax-ids.json": "a company's tax id by its country, with the Brand kit's VAT field (BrandCheck): its shape checked from this data, in the region batch",
