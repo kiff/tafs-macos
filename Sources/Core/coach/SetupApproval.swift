@@ -130,16 +130,18 @@ enum SetupApproval {
         // to the branch with a connection.
         if blank(card.grant) { return false }
         guard ApprovalLines.drawsDraft(card, draft), let grant, grant.id == card.grant, grant.reask == nil else { return false }
+        // A draft that names the connections its one yes makes decides first, whatever this card's own app: a line of KIFF's
+        // for each app it connects, or nothing is asked (what's signed would be more than was read).
+        let connects = draft.connections ?? []
+        let said = (draft.mayDo?.lines ?? []).filter { $0.category == "connection" }.count
+        guard said >= connects.count else { return false }
         if grant.connected { return !(draft.cards ?? []).isEmpty }
         // One card for the whole job, its app not connected yet (the shared table's J1): asked when KIFF's own draft, still a
         // draft, names this card's app at the digest planque's request has now, so the one yes on the Card connects it too.
         // Another app's draft (J2), another digest (J3), one confirmed already (J4) or one that names none (K3): nothing.
-        // planque's digest checked here (`digestMatches`), and a `connection` line of KIFF's for each app it connects, so what's
-        // signed is what was read, as Linux's `AgentDraft::connects`.
-        let connects = draft.connections ?? []
-        let said = (draft.mayDo?.lines ?? []).filter { $0.category == "connection" }.count
-        guard grant.status == "pending", draft.status == "draft", let digest = grant.digest, grant.digestMatches == true,
-              said >= connects.count,
+        // planque's digest checked here (`digestMatches`), so what's signed is what was read, as Linux's `AgentDraft::connects`.
+        // The draft names it by its request's own digest, never the listed one, which covers words in this reader's language.
+        guard grant.status == "pending", draft.status == "draft", let digest = grant.requestDigest, grant.digestMatches == true,
               connects.contains(where: { $0.grant == grant.id && $0.digest == digest }) else { return false }
         return !(draft.cards ?? []).isEmpty
     }

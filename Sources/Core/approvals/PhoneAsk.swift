@@ -49,6 +49,13 @@ final class PhoneAsk {
         var refused: AskRefused? = nil
         /// The last read of the ask got no answer from KIFF: past its end it's `notRead`, never no answer.
         var lastReadFailed = false
+
+        /// What every screen draws for it at `date`, the one place that says it: cancelled and not read stay as they are
+        /// (neither is KIFF's to say again), a taken ask is read by KIFF's end, a refused one as it was.
+        func shown(at date: Date) -> HeldAsk.Shown {
+            guard let asked, shown != .cancelled, shown != .notRead else { return shown }
+            return HeldAsk.shown(asked, now: date)
+        }
     }
 
     /// How often an open ask is read again: the phone's answer shows within this (seconds).

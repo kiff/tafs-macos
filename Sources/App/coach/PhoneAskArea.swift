@@ -25,7 +25,7 @@ struct PhoneAskArea: View {
         VStack(alignment: .leading, spacing: 8) {
             if let ask {
                 TimelineView(.periodic(from: Date(), by: 1)) { context in
-                    let shown = ask.asked.map { ask.shown == .cancelled ? .cancelled : HeldAsk.shown($0, now: context.date) } ?? ask.shown
+                    let shown = ask.shown(at: context.date)
                     VStack(alignment: .leading, spacing: 6) {
                         if case .waiting = shown {
                             Text(words.line("approval.sent_to_device", ["device": phone])).font(.system(size: 13)).foregroundColor(Theme.ink)
@@ -53,14 +53,7 @@ struct PhoneAskArea: View {
                 Button { Task { await send() } } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "iphone").accessibilityHidden(true)
-                        if ask == nil || ask?.shown == .cancelled {
-                            Text(verbatim: first)
-                        } else if ask?.shown == .notRead {
-                            // Reads the same ask again; nothing is sent (`PhoneAsk.unread`).
-                            Text(words.line("approval.check_again"))
-                        } else {
-                            Text(words.line("approval.ask_again"))
-                        }
+                        if let key = HeldAsk.buttonKey(ask?.shown) { Text(words.line(key)) } else { Text(verbatim: first) }
                         if asking { ProgressView().controlSize(.small) }
                     }
                 }

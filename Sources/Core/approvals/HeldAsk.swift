@@ -78,6 +78,17 @@ enum HeldAsk {
         }
     }
 
+    /// The asking button's words once an ask was made: Check again where its end couldn't be read (it reads, and sends
+    /// nothing), Ask again otherwise; nil before any ask or after this Mac's own Cancel, where the screen's own first words
+    /// stand.
+    static func buttonKey(_ shown: Shown?) -> String? {
+        switch shown {
+        case nil, .cancelled?: return nil
+        case .notRead?: return "approval.check_again"
+        default: return "approval.ask_again"
+        }
+    }
+
     /// The line's key in the app's words, and its values (the words' table for each outcome): an ask not taken says it
     /// didn't go through (its `{what}` is the button's own words, filled where it's drawn), and this Mac's own Cancel shows
     /// nothing new (nil). While waiting,

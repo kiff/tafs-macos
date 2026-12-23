@@ -41,6 +41,7 @@ enum GrantDigest {
                 continue
             }
             grants[i]?.profile = request["profile"]
+            grants[i]?.requestDigest = (try? JCS.canonical(request)).map { Encoding.hex(sha256($0)) }
             guard let covered = covers(raws[i]), let canonical = try? JCS.canonical(covered), let digest = grants[i]?.digest else {
                 grants[i]?.digestMatches = false
                 continue

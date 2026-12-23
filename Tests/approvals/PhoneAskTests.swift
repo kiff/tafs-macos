@@ -161,6 +161,19 @@ let approvalsPhoneAskTests: [Test] = [
         let last = await ask.ask()
         try expect(last == .approved && phone.sends == 1, "approved on the one ask")
     }),
+    Test("what every screen draws for an ask comes from one place: not read stays not read, with Check again") {
+        let end = Phone.an(.open, phone: "Pixel")
+        let past = Date(timeIntervalSince1970: 1_797_969_600 + 3600)
+        let unread = PhoneAsk.State(asked: end, shown: .notRead, lastReadFailed: true)
+        try expect(unread.shown(at: past) == .notRead, "never worked out again as no answer")
+        try expectEqual(HeldAsk.buttonKey(unread.shown(at: past)), "approval.check_again")
+        let cancelled = PhoneAsk.State(asked: end, shown: .cancelled)
+        try expect(cancelled.shown(at: past) == .cancelled && HeldAsk.buttonKey(.cancelled) == nil, "this Mac's Cancel: the first words again")
+        let open = PhoneAsk.State(asked: end, shown: .waiting(left: "5:00"))
+        try expect(open.shown(at: past) == .noAnswer, "read as open, past its end: no answer")
+        try expectEqual(HeldAsk.buttonKey(open.shown(at: past)), "approval.ask_again")
+        try expect(HeldAsk.buttonKey(nil) == nil, "no ask yet: the screen's own words")
+    },
     Test("an ask read as still open past its end is no answer, and can be asked again", awaiting: { @MainActor in
         let phone = Phone()
         let ask = phone.ask(Phone.asked)
