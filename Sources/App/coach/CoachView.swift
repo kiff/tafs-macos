@@ -453,7 +453,8 @@ final class CoachModel: ObservableObject {
         guard isCoach, case .loaded(_, let page) = state else { return "" }
         var parts: [String] = []
         for card in page.cards {
-            if let grant = card.grant { parts.append("g:\(grant):\(card.answerState ?? "-")") }
+            // With the card's own word that its connection is made: approved on the phone, planque is read again here.
+            if let grant = card.grant { parts.append("g:\(grant):\(card.answerState ?? "-"):\(card.connected ? "c" : "-")") }
             if card.type == "approval", let draft = card.draft { parts.append("d:\(draft):\(card.answerState ?? "-")") }
             if card.isHandOver, !card.tools.isEmpty { parts.append("t:\(card.key)") }
         }

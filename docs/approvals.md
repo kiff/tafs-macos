@@ -526,7 +526,9 @@ ask's own bytes (`Signing.header`, in the app).
   cloud answers that the Card is to be signed, for the draft and version this card drew, the phone is asked for KIFF's
   confirm of that draft at that version (`KeyAct.confirmDraft`), the very request this Mac's key would sign. The phone
   reads the draft itself and signs it or nothing; signed, tafs cloud is told of the same tap again with a fresh proof, and
-  reads the Card at KIFF. **One card for a whole job** (the shared table's J1 to J4) is asked while its app isn't connected
+  reads the Card at KIFF. Its app counts as connected where planque, as last read here, says so, or where the card itself does
+  (`connection.done`) with a mark of what's signed: a connection approved on the phone after this Mac read planque leaves
+  the Card its button, and planque is read again (`CoachModel.named` carries that mark). **One card for a whole job** (the shared table's J1 to J4) is asked while its app isn't connected
   yet, only where KIFF's draft, still a draft, names that app among its `connections` at the digest planque's request has
   now: the one yes connects it too. Read from KIFF's draft, never from the card's marks. A Card signed already is only told of, never asked again; a draft where the person picked their
   own kinds of tools isn't asked (the phone's confirm of the draft as it stands would lose them) and keeps "This device

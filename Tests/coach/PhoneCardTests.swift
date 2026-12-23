@@ -36,6 +36,14 @@ let coachPhoneCardTests: [Test] = [
         // Signed already, and tafs cloud not told: the tap tells it first, and the phone is never asked for it again.
         try expect(asks(c, grant: g, draft: try draft(status: "confirmed")), "a Card signed already")
         try expect(!asks(c, grant: try grant(status: "pending"), draft: d), "an app not connected yet: its connection comes first")
+        // Approved on the phone after this Mac last read planque: the card says its connection is made, with a mark of what's
+        // signed, while the grant read here still waits. The Card is asked, and planque is read again (`named`).
+        let done = try card(["connection": ["done": true, "words": "Stripe is connected"], "signs": ["card": true, "takes": "fingerprint"]])
+        try expect(asks(done, grant: try grant(status: "pending"), draft: d), "connected by the card's own word, with its mark")
+        let unmarked = try card(["connection": ["done": true]])
+        try expect(!asks(unmarked, grant: try grant(status: "pending"), draft: d), "done, with no mark of what's signed: nothing")
+        let notDone = try card(["signs": ["card": true, "takes": "fingerprint"]])
+        try expect(!asks(notDone, grant: try grant(status: "pending"), draft: d), "a mark alone, the connection not said made: nothing")
         try expect(!asks(c, grant: try grant(reask: true), draft: d), "a grant asked again for Setup's reads")
         try expect(!asks(c, grant: try grant(id: "g2"), draft: d), "another connection's grant")
         try expect(!asks(c, grant: nil, draft: d), "its grant not read")
