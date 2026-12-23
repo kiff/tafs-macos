@@ -385,6 +385,7 @@ struct SignedInView: View {
                   cancelAskPhoneTools: { [coach, account] in await coach.cancelToolsAsk(account: account) },
                   askPhoneGrant: coachAskPhoneGrant,
                   cancelAskPhoneGrant: { [coach, account] card in await coach.cancelGrantAsk(card, account: account) },
+                  askPhoneCard: coachAskPhoneCard, addPhone: coachAddPhone,
                   askTenant: account.session.tenant, close: closeCoach,
                   timeZone: accountModel.me?.timeZone, fullScreen: $panel.full, tafs: overview.tafs,
                   managesTaf: { id in overview.tafs.first { $0.tafID == id }.map { Access.manages(access[$0.id]) } ?? false },
@@ -591,6 +592,23 @@ struct SignedInView: View {
     private var coachAskPhoneGrant: ((Thread.Card) async -> Void)? {
         guard route == .phoneOrPasskey, accountModel.me?.asksPhone == true, account.sign != nil else { return nil }
         return { [coach, account] card in await coach.askPhoneForGrant(card, account: account) }
+    }
+
+    /// Asks the phone for an approval card's own Card (3.1), where this Mac can't sign it: on the phone's route, for a session
+    /// that asks its phone and signs with its device key, as a connection's ask. Nil: the card says where to approve.
+    private var coachAskPhoneCard: ((Thread.Card) async -> Void)? {
+        guard route == .phoneOrPasskey, accountModel.me?.asksPhone == true, account.sign != nil else { return nil }
+        return { [coach, account] card in await coach.approveCardOnPhone(card, account: account) }
+    }
+
+    /// Adds this Mac with a phone, from a Coach card there's no phone to approve for yet (KIFF reads this session as view
+    /// only): Coach's panel closes, so the page that adds it is seen.
+    private var coachAddPhone: (() -> Void)? {
+        guard accountModel.me?.viewOnly == true else { return nil }
+        return { [addThisMac] in
+            panel.close()
+            addThisMac()
+        }
     }
 
     /// tafs cloud's start is Coach talking first, and this Mac's session may send it (`CoachStart.mayTalkFirst`).

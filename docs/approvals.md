@@ -507,6 +507,22 @@ ask's own bytes (`Signing.header`, in the app).
   pause). Once over, its line: approved (the list is read again), declined or no answer with Ask again,
   `ended`, `403 no_phone_to_ask` or `400 not_askable` as "This device can't approve", with no Ask again; paused, naming the phone from the refusal's `phone_name`, with no Ask again; and nothing new after this
   Mac's own Cancel. An ask still read as open past its end is no answer, never done.
+- **One ask for every screen** (`PhoneAsk`, as tafs-windows' `PhoneAsk`): Coach's start, its tools step, a connection's
+  approve, the taf's own Card and Needs you's Approve once all send, read and cancel through it, and nothing else makes an
+  `AsksClient` (`PhoneAsk.Calls.session`; a test scans the sources). Sent once, read every 3 seconds until KIFF's status
+  ends it, never waited on past 5 minutes and the grace from the tap; a second tap sends nothing while one waits; a phone
+  that didn't sign never approves; an ask whose screen went while it was sent is cancelled at once; a sign-out leaves
+  nothing. What follows a refusal is `SignDoor.after`, Windows' table: no phone to ask, or this Mac read as view only,
+  adds a phone (on Coach's cards, **Add this Mac**, which closes Coach so that page is seen); an act KIFF doesn't take is
+  done on the phone; any other can be asked again.
+- **A taf's own Card** (`SetupApproval.phoneCardAsk`, `CoachModel.approveCardOnPhone`, as Windows' `PhoneCardAsk` and
+  `OnPhoneAsync`): on a Mac that can't sign it, Approve first taps tafs cloud as the Mac's own approve does; when tafs
+  cloud answers that the Card is to be signed, for the draft and version this card drew, the phone is asked for KIFF's
+  confirm of that draft at that version (`KeyAct.confirmDraft`), the very request this Mac's key would sign. The phone
+  reads the draft itself and signs it or nothing; signed, tafs cloud is told of the same tap again with a fresh proof, and
+  reads the Card at KIFF. A Card signed already is only told of, never asked again; a draft where the person picked their
+  own kinds of tools isn't asked (the phone's confirm of the draft as it stands would lose them) and keeps "This device
+  can't approve".
 - **Only what the phone draws** (`.shared/vectors/asks-act.json`): a plain path under `/v1/` with no `%`, query,
   fragment, empty, `.` or `..` segment; ids of 1 to 128 URL-safe characters (`~` written as itself, as the acts'
   escaping keeps it); a version a positive whole number written plainly, at most 2147483647.

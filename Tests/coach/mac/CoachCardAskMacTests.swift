@@ -1,0 +1,101 @@
+import Foundation
+
+private let session = Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: "dev_mac", approvalMode: "phone")
+
+/// A chat waiting on the taf's Card: its app is connected, and KIFF's draft names the Card.
+private let cardThread = #"""
+{"working":false,"items":[
+  {"type":"card","card":{"key":"s1#a1","session":"s1","at":"2026-12-23T09:00:00Z","component":{"id":"a1","type":"approval","title":"Refunds","grant":"g1","draft":"d1","waits":"owner","connection":{"done":true,"words":"Stripe is connected"}}}}
+]}
+"""#
+
+private let connected = #"[{"id":"g1","status":"connected","vendor":"Stripe","request":{"server":"mcp.stripe.example","agent":"refunds","tools":[]}}]"#
+
+private func draft(_ status: String = "draft") -> String {
+    #"{"id":"d1","agent_id":"refunds","status":"\#(status)","version":"v3","cards":[{"lines":["Refund up to 50 EUR"],"grants":[{"action":"refund"}]}]}"#
+}
+
+private func sign(version: String = "v3") -> String {
+    #"{"outcome":"sign","ask":{"id":"ask_2","step":"cards","message":"tafs.cards.v1|t1|d1|\#(version)","reason":"r","kiff":{"draft":"d1","version":"\#(version)"}}}"#
+}
+
+private let answered = #"{"outcome":"answered","note":"Approved"}"#
+/// KIFF's ask, open until long after the test.
+private let taken = #"{"id":"ask_1","status":"open","expires_at":"2099-01-01T00:00:00Z","phone_name":"Pixel"}"#
+private func read(_ status: String) -> String { #"{"id":"ask_1","status":"\#(status)","expires_at":"2099-01-01T00:00:00Z"}"# }
+
+@MainActor
+private func make(_ cloudAnswers: [(Int, String)], kiff: [(Int, String)], draftStatus: String = "draft")
+    async throws -> (CoachModel, Thread.Card, CannedTransport, CannedTransport, AccountClient) {
+    let grants = try AccountClient.decoder.decode([AppConnections.Grant].self, from: Data(connected.utf8))
+    let read = try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(draft(draftStatus).utf8))
+    let transport = CannedTransport([(200, setupAnswer), (200, noChats), (200, cardThread)] + cloudAnswers)
+    let model = CoachModel(cloud: CloudClient(transport: transport, session: session), sleep: { _ in },
+                           grants: { grants }, drafts: { _ in read })
+    await model.load()
+    await model.readNamed()
+    guard case .loaded(_, let page) = model.state, let card = page.cards.first(where: { $0.key == "s1#a1" }) else {
+        throw KIFFError.unreadable
+    }
+    let asks = CannedTransport(kiff)
+    var account = AccountClient(transport: asks, session: session)
+    account.sign = { _ in "t=x,v1=sig" }
+    return (model, card, transport, asks, account)
+}
+
+/// The cloud's requests after the chat was read: the taps on Approve.
+private func taps(_ transport: CannedTransport) -> [String] {
+    transport.sent.dropFirst(3).filter { $0.method == "POST" }.map { $0.path + " " + String(decoding: $0.body, as: UTF8.self) }
+}
+
+private let tapped = #"/v1/tafs/taf-coach/components/a1/approval {"draft":"d1","grant":"g1","session":"s1","shown_draft":"v3"}"#
+
+/// One button for every card a computer can't approve: the taf's own Card, on a Mac that can't sign it, is confirmed on the
+/// phone (tafs-windows' `PhoneCardTests`).
+let coachCardAskMacTests: [Test] = [
+    Test("the Card is signed on the phone, at the version drawn, and tafs cloud is told of the same tap again", awaiting: { @MainActor in
+        let (model, card, transport, asks, account) = try await make([(200, sign()), (200, answered)], kiff: [(201, taken), (200, read("done"))])
+        try expect(!model.cardStepOffered(card), "this Mac has no key to sign it")
+        try expect(model.cardPhoneAskable(card), "so the phone is asked")
+        await model.approveCardOnPhone(card, account: account)
+        try expectEqual(taps(transport).count, 2)
+        try expectEqual(taps(transport).first, tapped)
+        try expectEqual(taps(transport).last, tapped)
+        try expectEqual(asks.sent.map { $0.method + " " + $0.path }, ["POST /v1/me/asks", "GET /v1/me/asks/ask_1"])
+        try expectEqual(asks.sent.first?.body, Ask.of(.confirmDraft(id: "d1", version: "v3"))?.body)
+        try expect(model.notAnswered["s1#a1"] == nil, "tafs cloud answered")
+    }),
+    Test("not signed on the phone, nothing more is sent, and the ask's own line says so", awaiting: { @MainActor in
+        let (model, card, transport, asks, account) = try await make([(200, sign())], kiff: [(201, taken), (200, read("declined"))])
+        await model.approveCardOnPhone(card, account: account)
+        try expectEqual(taps(transport), [tapped])
+        try expectEqual(asks.sent.count, 2)
+        try expectEqual(model.grantPhoneAsks["s1#a1"]?.shown, .declined)
+    }),
+    Test("a Card changed since it was shown is never asked", awaiting: { @MainActor in
+        let (model, card, transport, asks, account) = try await make([(200, sign(version: "v4"))], kiff: [])
+        await model.approveCardOnPhone(card, account: account)
+        try expectEqual(taps(transport), [tapped])
+        try expect(asks.sent.isEmpty, "the phone isn't asked")
+        try expectEqual(model.notAnswered["s1#a1"], Words.app("approval.device_can_not_approve_approve"))
+    }),
+    Test("a Card signed already is told of, and never asked of the phone again", awaiting: { @MainActor in
+        let (model, card, transport, asks, account) = try await make([(200, sign())], kiff: [], draftStatus: "confirmed")
+        try expect(model.cardPhoneAskable(card), "its card still waits")
+        await model.approveCardOnPhone(card, account: account)
+        try expectEqual(taps(transport), [tapped])
+        try expect(asks.sent.isEmpty, "the phone isn't asked")
+    }),
+    Test("no phone to ask: the card keeps KIFF's refusal, which adds this Mac with one", awaiting: { @MainActor in
+        let (model, card, _, _, account) = try await make([(200, sign())], kiff: [(403, #"{"error":"no_phone_to_ask"}"#)])
+        await model.approveCardOnPhone(card, account: account)
+        try expectEqual(model.grantPhoneAsks["s1#a1"]?.refused.map(SignDoor.after), .addPhone)
+    }),
+    Test("a sign-out leaves no ask on any card", awaiting: { @MainActor in
+        let (model, card, _, _, account) = try await make([(200, sign())], kiff: [(403, #"{"error":"no_phone_to_ask"}"#)])
+        await model.approveCardOnPhone(card, account: account)
+        try expect(!model.grantPhoneAsks.isEmpty, "the refusal is drawn")
+        model.signedOut()
+        try expect(model.grantPhoneAsks.isEmpty, "gone at sign-out")
+    }),
+]

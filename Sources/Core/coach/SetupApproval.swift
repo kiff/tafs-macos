@@ -85,14 +85,41 @@ enum SetupApproval {
     /// A draft whose Cards weren't read (`cards` null or absent) is never taken as holding none, and one holding any Card
     /// offers nothing: tafs cloud's item Cards, which the phones approve here, aren't drawn on this Mac yet.
     static func noAppApprovable(_ card: Thread.Card, draft: AccountClient.Draft?) -> Bool {
-        func blank(_ s: String?) -> Bool { (s ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        noApp(card, draft: draft, signedToo: false)
+    }
+
+    /// The same check as `noAppApprovable`, on a draft that's signed already while its card still waits, as Windows'
+    /// `NoAppTapped`: tafs cloud never heard of that signature, so a tap tells it, and nothing is signed again.
+    static func noAppTapped(_ card: Thread.Card, draft: AccountClient.Draft?) -> Bool {
+        noApp(card, draft: draft, signedToo: true)
+    }
+
+    private static func noApp(_ card: Thread.Card, draft: AccountClient.Draft?, signedToo: Bool) -> Bool {
         guard card.type == "approval", blank(card.grant), let id = card.draft, !blank(id), card.signs?.card == true,
               let title = card.title, Offering.visible(title).map(blank) == false,
               let text = card.text, Offering.visible(text).map(blank) == false,
               let version = card.draftVersion, !blank(version),
-              let draft, draft.id == id, draft.status == "draft", draft.version == version,
+              let draft, draft.id == id, draft.status == "draft" || signedToo && draft.signed, draft.version == version,
               let cards = draft.cards, cards.isEmpty else { return false }
         return true
+    }
+
+    private static func blank(_ s: String?) -> Bool { (s ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    /// Where this Mac can't sign, whether the taf's own Card may be asked of the phone, as tafs-windows' `PhoneCardAsk`: an
+    /// approval waiting on the person, unanswered or failed, not replaced, whose Card is drawn here whole from this Mac's own
+    /// read of KIFF's draft (the card's own, still a draft or signed already), once its app is connected (planque's grant,
+    /// the card's own, not asked again for Setup's reads), or for a taf with no app only as `noAppTapped` passes it. Never
+    /// with the person's own kinds picked: the phone confirms the draft as it stands, so they'd be lost. A Card signed
+    /// already keeps its Approve: tafs cloud never heard of it, and answers that tap before any phone is asked.
+    static func phoneCardAsk(_ card: Thread.Card, state: ApprovalLines.State, replaced: Bool, grant: AppConnections.Grant?,
+                             draft: AccountClient.Draft?, picksKinds: Bool) -> Bool {
+        guard card.type == "approval", card.waits == "owner", state == .needsYou || state.isFailure, !replaced, !picksKinds,
+              let id = card.draft, let draft, draft.id == id, ApprovalLines.drawsDraft(card, draft),
+              draft.status == "draft" || draft.signed else { return false }
+        if blank(card.grant) { return noAppTapped(card, draft: draft) }
+        guard let grant, grant.id == card.grant, grant.connected, grant.reask == nil else { return false }
+        return !(draft.cards ?? []).isEmpty
     }
 }
 

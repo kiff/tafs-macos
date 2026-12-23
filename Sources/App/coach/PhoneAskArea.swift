@@ -6,7 +6,7 @@ import SwiftUI
 struct PhoneAskArea: View {
     @Environment(\.words) private var words
     /// The ask as last read: nil before the first.
-    let ask: NeedsYouModel.PhoneAsk?
+    let ask: PhoneAsk.State?
     /// While the ask is being sent.
     let asking: Bool
     /// The act in the outcome's line ("{what} didn't go through"), in the person's words.
@@ -15,8 +15,10 @@ struct PhoneAskArea: View {
     let first: String
     let send: () async -> Void
     let cancel: (() async -> Void)?
-    /// The accessibility identifiers' stem: `{id}_ask`, `{id}_ask_phone`, `{id}_ask_cancel`.
+    /// The accessibility identifiers' stem: `{id}_ask`, `{id}_ask_phone`, `{id}_ask_cancel`, `{id}_add_phone`.
     let id: String
+    /// Adds this Mac with a phone, once KIFF said there's none to ask (`SignDoor.after` is `.addPhone`): nil draws no button.
+    var addPhone: (() -> Void)? = nil
 
     var body: some View {
         let phone = ask?.asked?.phoneName ?? ask?.phoneName ?? words("settings.devices.unnamed")
@@ -42,7 +44,12 @@ struct PhoneAskArea: View {
                     }
                 }
             }
-            if ask.map({ HeldAsk.asksAgain($0.shown) }) ?? true {
+            if let addPhone, let refused = ask?.refused, SignDoor.after(refused) == .addPhone {
+                // No phone to ask: nothing moves until this Mac is added with one.
+                Button(action: addPhone) { Text(verbatim: words("pair.view_only.add", ["device": words("device.mac")])) }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .accessibilityIdentifier("\(id)_add_phone")
+            } else if ask.map({ HeldAsk.asksAgain($0.shown) }) ?? true {
                 Button { Task { await send() } } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "iphone").accessibilityHidden(true)
