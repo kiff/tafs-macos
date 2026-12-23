@@ -623,6 +623,20 @@ chat and a taf's alike:
   (`GET /v1/tafs/{id}/attachments/{file}`), it's copied under its own name to a temporary
   folder, and shown full size in place, in Quick Look (`quickLookPreview`), as the iPad's. Sign-out
   removes the copies and the files picked; one read after sign-out is neither written nor opened.
+- **A sent message's photos** are the pictures themselves (`MessagePhotos`, the photo page, as the iPad's): one alone at
+  most 220 points wide, several two across, each with its name, in Coach's chat and in a taf's; any other file, and an
+  SVG, keeps its icon and opens in Quick Look as before. Each is read as it's drawn, quietly: one that can't be read
+  shows a photo's icon, and a click says why and tries again. A photo the thread read is the copy that opens, shares and
+  downloads (`CoachModel.keptCopy`). A click opens it large over the whole window, never a window of its own
+  (`PhotoLayer` at `SignedInView`'s root, `PhotoViewer`): the window blurred and dimmed behind it, Zoom (Fit, Actual
+  size, 200%), Download, Share and Close always at the top right, each named, its name and when it was sent under it (its
+  date too on another day, in the account's zone), arrows and the arrow keys to the message's other photos. Zoom and a
+  pinch set a size the pinch keeps, and above fitting it scrolls to each edge. A click outside and Escape close it, as
+  Close does. Share hands the photo's own file to macOS's share menu, never a link; Download asks where it goes. The
+  pointer over a photo shows Share and Download, and a right click gives Share, Download and Open. A photo waiting in the
+  tray opens the same way with Close and Remove, which takes the one on screen, and neither Share nor Download. Photos
+  are decoded off the main thread at the size they're drawn (`DecodedPhoto`: 640 pixels a tile, 4096 opened, nothing
+  over 50 million pixels).
 - **Take photo** (`CameraSheet`, the iPad's `CameraPicker`), first in the paperclip's menu on a Mac with a
   camera: the system asks the first time, then the camera's picture, **Take photo** and Cancel. The photo goes
   as a chosen one does (`FilePrep.photo`, a JPEG at most 2576 px), named "Photo". Refused at the system's

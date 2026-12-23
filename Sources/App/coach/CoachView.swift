@@ -1064,7 +1064,7 @@ final class CoachModel: ObservableObject {
             return
         }
         let pending = PendingFile(id: UUID(), name: file.name, mediaType: file.mediaType, thumbnail: file.thumbnail, state: .uploading,
-                                  data: file.data)
+                                  data: file.data, preview: ChatPhotos.isPhoto(file.mediaType) ? file.data : nil)
         // The tray it's picked in: the upload may end after another conversation is shown, or this one was named.
         let tray = boxKey
         files.add(pending)
@@ -1141,31 +1141,58 @@ final class CoachModel: ObservableObject {
         files.remove(id)
     }
 
+    /// A file taken out wherever it waits: the tray it was picked in, even when another conversation is shown now or
+    /// its tray moved to a new key (`mergeBox`). A photo opened from the tray is removed this way, never from the tray
+    /// on screen when Remove is pressed.
+    func removePicked(_ id: UUID) {
+        for key in trays.keys where trays[key]?.files.contains(where: { $0.id == id }) == true {
+            var tray = trays[key] ?? ChatFiles()
+            tray.remove(id)
+            trays[key] = tray.isEmpty ? nil : tray
+        }
+    }
+
     /// A file the person attached, downloaded to open full size, as the iPad's `openFile`: a
     /// temporary copy under its own name, removed at sign-out. Nil when it couldn't be read; the
     /// notice says why.
-    func openFile(_ ref: AttachmentRef) async -> URL? {
+    /// `quietly`: a photo the thread reads as it draws it says nothing when it can't; a click on it says why.
+    func openFile(_ ref: AttachmentRef, quietly: Bool = false) async -> URL? {
         guard case .loaded(let coach, _) = state else { return nil }
+        // A photo the thread already drew is read once: the copy it wrote is the one that opens, shares and downloads.
+        if let kept = keptCopy(ref), FileManager.default.fileExists(atPath: kept.path) { return kept }
         // A file read after sign-out is the session before's: nothing is written or opened.
         let gen = accountGeneration
         do {
             let url = try await cloud.attachmentURL(coach.id, file: ref.id)
             guard gen == accountGeneration else { return nil }
+            // Read only over https, whatever address tafs cloud answers: a photo is read as the thread draws it, with no click.
+            guard url.scheme?.lowercased() == "https" else { throw KIFFError.unreadable }
             let data = try await store.get(url)
             guard gen == accountGeneration else { return nil }
             // tafs cloud's id and the file's name, each made one safe component, so the copy stays in its own folder
             // whatever the server sends ("../x", "/etc/x", ".."), as the Android app does.
-            guard let dir = LocalName.file(ref.id, in: Self.openedFiles, fallback: "attachment"),
+            guard let account = Self.accountFiles(cloud.session.tenant), let dir = LocalName.file(ref.id, in: account, fallback: "attachment"),
                   let local = LocalName.file(ref.name, in: dir) else { throw KIFFError.unreadable }
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             try data.write(to: local, options: .atomic)
             return local
         } catch {
-            guard gen == accountGeneration else { return nil }
+            guard gen == accountGeneration, !quietly else { return nil }
             fileNotice = Words.app("chat.file.not_opened", ["file": ref.name, "why": Self.fileWhy(error)])
             return nil
         }
     }
+
+    /// Where `openFile` writes a file's copy: under this account's own folder, its own folder by tafs cloud's id, under its
+    /// name, each one safe component. Another account's copy on this Mac is never found here, nor opened before a read.
+    func keptCopy(_ ref: AttachmentRef) -> URL? {
+        guard let account = Self.accountFiles(cloud.session.tenant),
+              let dir = LocalName.file(ref.id, in: account, fallback: "attachment") else { return nil }
+        return LocalName.file(ref.name, in: dir)
+    }
+
+    /// An account's own folder of opened files, one safe component of its id.
+    static func accountFiles(_ tenant: String) -> URL? { LocalName.file(tenant, in: openedFiles, fallback: "account") }
 
     /// Where files opened full size are copied: removed at sign-out, so nothing a person attached
     /// stays on the Mac after them (the iPad's `openedFiles`).
@@ -3088,7 +3115,9 @@ struct CoachView: View {
                                     .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.brand))
                             }
                         }
-                        if !message.attachments.isEmpty { MessageFiles(model: model, files: message.attachments) }
+                        if !message.attachments.isEmpty {
+                            MessageFiles(model: model, files: message.attachments, sentAt: message.at)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 } else {
