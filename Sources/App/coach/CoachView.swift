@@ -122,6 +122,8 @@ final class CoachModel: ObservableObject {
     /// its row goes. The first box of all, before any chat, goes to the next new conversation's. A new one whose first
     /// message went, with nothing on its way any more, gives its box back to its taf's new one, since nothing would name it.
     private func leaving() {
+        // Another chat opened, or this one again: each card's minute starts anew.
+        unreadSince = [:]
         if let left = pending, left.failed != nil || consent != nil { giveBack(left.text, to: boxKey) }
         guard isCoach else { return }
         if chat == nil, !fresh { moveBox(from: "latest", to: "new:"); return }
@@ -567,9 +569,12 @@ final class CoachModel: ObservableObject {
         return now
     }
 
-    /// Try again on a card that couldn't be read: its minute starts again.
-    func readAgain(_ card: Thread.Card) {
+    /// Try again on a card that couldn't be read: its minute starts again, and all it may be missing is read once more: the
+    /// chat's thread, which brings tafs cloud's mark, then what its cards name, their connections and their drafts.
+    func readAgain(_ card: Thread.Card) async {
         unreadSince[card.key] = Date()
+        await readAgainIfIdle()
+        await readNamed()
     }
 
     /// planque's grant a card asks about, once read.

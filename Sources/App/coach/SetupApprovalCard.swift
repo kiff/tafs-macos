@@ -305,8 +305,7 @@ struct CardReadingLine: View {
                     Button(words.line("common.try_again")) {
                         Task {
                             retrying = true
-                            model.readAgain(card)
-                            if let id = card.draft { await model.read(draft: id) } else { await model.readAgainIfIdle() }
+                            await model.readAgain(card)
                             retrying = false
                         }
                     }
