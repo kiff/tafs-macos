@@ -2009,7 +2009,9 @@ final class CoachModel: ObservableObject {
     /// and sign). Never a card that also carries the taf's Card (`draft`): the phone would approve the connection while the
     /// Card's confirm stayed unsigned, as Windows and Linux. Nil: nothing to ask.
     func grantPhoneAsk(_ card: Thread.Card, tenant: String) -> Ask? {
-        guard card.type == "approval", card.waitsForPerson, card.draft == nil, !replaced(card), let grant = grant(for: card),
+        // An approval, or a sign-in card (the phone that approves it opens the app's own page and finishes there, the shared
+        // table's C16).
+        guard card.type == "approval" || card.type == "sign_in", card.waitsForPerson, card.draft == nil, !replaced(card), let grant = grant(for: card),
               // A request nobody answered: its sign-in still to come, or held already (a second taf on an app that's signed in),
               // then only once its tools are chosen, which is when planque takes the approve (`connectors.go`, `approveConnector`).
               grant.status == "pending", grant.signedIn != true || !grant.tools.isEmpty,
@@ -3368,7 +3370,14 @@ struct CoachView: View {
                 if let note = card.note ?? card.text { Text(verbatim: note).font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true) }
                 // A sign-in that asks for more than the job, said above the button, in tafs cloud's words.
                 if let wider = card.widerWords { WiderLine(words: wider) }
-                Text(words.line("approval.device_can_not_approve_approve")).font(.system(size: 12)).foregroundColor(Theme.soft)
+                if let send = grantAsk(card) {
+                    // A Mac that can't sign: the phone approves the request, and finishes the sign-in on the app's own page.
+                    PhoneAskArea(ask: model.grantPhoneAsks[card.key], asking: model.askingPhoneGrant == card.key,
+                                 what: words("approval.approve"), first: words.line("approval.approve"), send: send,
+                                 cancel: grantCancel(card), id: "approval.sign-in", addPhone: addPhone)
+                } else {
+                    Text(words.line("approval.device_can_not_approve_approve")).font(.system(size: 12)).foregroundColor(Theme.soft)
+                }
                 if model.answering == card.key {
                     Text(words.line("coach.answering")).font(.system(size: 13)).foregroundColor(Theme.soft)
                 } else {

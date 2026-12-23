@@ -85,6 +85,9 @@ let coachGrantAskMacTests: [Test] = [
             throw Failure(description: "no newer card")
         }
         try expect(replaced.grantPhoneAsk(newest, tenant: "t1") != nil, "the newer approval is the one asked")
+        // A sign-in card waiting on the person is asked as an approval is (the shared table's C16).
+        let (signIn, card5) = try await make(type: "sign_in")
+        try expect(signIn.grantPhoneAsk(card5, tenant: "t1") != nil, "a sign-in card waiting on the person")
         let (other, card3) = try await make(type: "notice")
         try expect(other.grantPhoneAsk(card3, tenant: "t1") == nil, "a card that isn't an approval")
     }),
