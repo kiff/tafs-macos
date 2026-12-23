@@ -78,7 +78,7 @@ enum HeldAsk {
         }
     }
 
-    /// Whether Decline stands beside the panel's link (the card on a computer, all three computers alike): once an ask ended
+    /// Whether Decline stands under the panel (the card on a computer, all three computers alike): once an ask ended
     /// with no yes and its end is known (a no on the phone, no answer, a change, an ask not taken, no phone or paused), so
     /// a person can be rid of the card. Never while the phone has it (Cancel alone), once approved, or where its end couldn't
     /// be read (Check again alone: the yes may have gone through). After this Mac's own Cancel the card's buttons are back.

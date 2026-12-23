@@ -108,24 +108,25 @@ struct SetupApprovalCard: View {
             }
             if signsHere {
                 // The Card's step, on this Mac's security key (`SetupApproval`): its connection is made, and the Card is
-                // what's left to approve. The connection's own approval stays the phone's. Decline beside it, at its height.
+                // what's left to approve. The connection's own approval stays the phone's. Approve first, Decline after it,
+                // at its height.
                 HStack(spacing: 10) {
+                    Button(words.line("approval.approve")) { Task { await model.approveCard(card) } }
+                        .buttonStyle(PrimaryButtonStyle())
+                        .disabled(model.answering != nil)
+                        .accessibilityIdentifier("approval.card-step.approve")
                     if declines {
                         Button(words.line("coach.approval.decline")) { Task { await model.decline(card) } }
                             .buttonStyle(OutlineButtonStyle(minHeight: 54))
                             .disabled(model.answering != nil)
                     }
-                    Button(words.line("approval.approve")) { Task { await model.approveCard(card) } }
-                        .buttonStyle(PrimaryButtonStyle())
-                        .disabled(model.answering != nil)
-                        .accessibilityIdentifier("approval.card-step.approve")
                 }
             } else if !isReask, let askPhone {
                 // Approve, on a Mac that can't sign: the phone is asked, reads the grant or the taf's Card itself, and signs it
                 // (3.1). The card waits; what planque or KIFF records shows once the chat is read again.
                 PhoneAskArea(ask: model.grantPhoneAsks[card.key], asking: model.askingPhoneGrant == card.key,
                              what: words("approval.approve"), first: words.line("approval.approve"), send: askPhone, cancel: cancelAsk,
-                             id: card.draft == nil ? "approval.grant" : "approval.card", addPhone: addPhone,
+                             id: SetupApproval.connectionAlone(card) ? "approval.grant" : "approval.card", addPhone: addPhone,
                              decline: declines ? (words.line("coach.approval.decline"), { Task { await model.decline(card) } }) : nil,
                              busy: model.answering != nil)
             } else if !isReask, !canApprove, model.cardRead(card) != .read {
@@ -282,16 +283,20 @@ struct ApprovalDraft: View {
 
 /// The iPad's outlined button: 15 medium, at least 48 high, corner 14, its colour at 0.4.
 /// A card this Mac hasn't read yet, in Approve's place (the card on a computer, as the iPhone's `cardNotRead`): "Reading the
-/// request…", then, a minute after it was shown or once its read failed, that it couldn't be read, with Try again, which reads
-/// its draft, or Coach's chat and its connections, once more. Redrawn every five seconds.
+/// request…", then, a minute after this Mac first drew it unread or once its read failed, that it couldn't be read, with Try
+/// again, which reads its draft, or Coach's chat and its connections, once more, and starts the minute again. Redrawn every
+/// five seconds.
 struct CardReadingLine: View {
     @Environment(\.words) private var words
     @ObservedObject var model: CoachModel
     let card: Thread.Card
+    /// Try again under way: the card says it's being read, and its minute starts again.
+    @State private var retrying = false
 
     var body: some View {
         TimelineView(.periodic(from: Date(), by: 5)) { context in
-            switch ApprovalLines.reading(card, read: model.cardRead(card), now: context.date) {
+            let read: ApprovalLines.CardRead = retrying ? .unread : model.cardRead(card)
+            switch ApprovalLines.reading(card, read: read, since: model.readingSince(card), now: context.date) {
             case .notRead?:
                 VStack(alignment: .leading, spacing: 8) {
                     Text(words.line("connect.approve_not_read", ["why": words.line("error.on_our_side")]))
@@ -299,7 +304,10 @@ struct CardReadingLine: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Button(words.line("common.try_again")) {
                         Task {
+                            retrying = true
+                            model.readAgain(card)
                             if let id = card.draft { await model.read(draft: id) } else { await model.readAgainIfIdle() }
+                            retrying = false
                         }
                     }
                     .buttonStyle(OutlineButtonStyle())

@@ -30,17 +30,24 @@ struct PhoneAskArea: View {
         Group {
             if let ask, ask.shown != .cancelled {
                 TimelineView(.periodic(from: Date(), by: 1)) { context in
-                    PhoneAskPanel(shown: ask.shown(at: context.date), named: ask.asked?.phoneName ?? ask.phoneName, what: what,
-                                  again: send, cancel: cancel, addPhone: addPhone, decline: decline, busy: asking || busy, id: id)
+                    let shown = ask.shown(at: context.date)
+                    VStack(alignment: .leading, spacing: 12) {
+                        PhoneAskPanel(shown: shown, named: ask.asked?.phoneName ?? ask.phoneName, what: what,
+                                      again: send, cancel: cancel, addPhone: addPhone, busy: asking || busy, id: id)
+                        // Once the ask ended with no yes, Decline under the panel, for somebody who won't ask again
+                        // (`HeldAsk.declines`): never while the phone has it, or where its end couldn't be read.
+                        if HeldAsk.declines(shown), let decline {
+                            Button(action: decline.action) { Text(verbatim: decline.title) }
+                                .buttonStyle(OutlineButtonStyle())
+                                .fixedSize()
+                                .disabled(asking || busy)
+                                .accessibilityIdentifier("\(id)_decline")
+                        }
+                    }
                 }
             } else {
+                // Approve first, then Decline, at one height: the same order on the three computers.
                 HStack(spacing: 10) {
-                    if let decline {
-                        Button(action: decline.action) { Text(verbatim: decline.title) }
-                            .buttonStyle(OutlineButtonStyle(minHeight: 54))
-                            .disabled(asking || busy)
-                            .accessibilityIdentifier("\(id)_decline")
-                    }
                     Button { Task { await send() } } label: {
                         HStack(spacing: 8) {
                             Text(verbatim: first)
@@ -50,6 +57,12 @@ struct PhoneAskArea: View {
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(asking || busy)
                     .accessibilityIdentifier("\(id)_ask_phone")
+                    if let decline {
+                        Button(action: decline.action) { Text(verbatim: decline.title) }
+                            .buttonStyle(OutlineButtonStyle(minHeight: 54))
+                            .disabled(asking || busy)
+                            .accessibilityIdentifier("\(id)_decline")
+                    }
                 }
             }
         }
@@ -80,8 +93,6 @@ struct PhoneAskPanel: View {
     let again: (() async -> Void)?
     let cancel: (() async -> Void)?
     var addPhone: (() -> Void)? = nil
-    /// Decline, beside the link once the ask ended with no yes (`HeldAsk.declines`); nil where the card has its own way out.
-    var decline: (title: String, action: () -> Void)? = nil
     var busy: Bool = false
     let id: String
 
@@ -118,20 +129,6 @@ struct PhoneAskPanel: View {
     }
 
     @ViewBuilder private var trailing: some View {
-        HStack(spacing: 16) {
-            if HeldAsk.declines(shown), let decline {
-                Button { decline.action() } label: {
-                    Text(verbatim: decline.title).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.soft)
-                }
-                .buttonStyle(.plain)
-                .disabled(busy)
-                .accessibilityIdentifier("\(id)_decline")
-            }
-            link
-        }
-    }
-
-    @ViewBuilder private var link: some View {
         if case .waiting = shown {
             if let cancel {
                 linkButton(words.line("common.cancel"), "\(id)_ask_cancel") { await cancel() }

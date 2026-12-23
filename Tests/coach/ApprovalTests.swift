@@ -192,23 +192,35 @@ let coachApprovalTests: [Test] = [
         ])
         try expectEqual(both.cards.map { both.replaced($0) }, [false, false])
     },
-    Test("a card this Mac hasn't read is being read, then couldn't be read a minute on or once its read failed: never that it can't approve") {
-        let shown = Date(timeIntervalSince1970: 1_798_000_000)
-        let at = ISO8601DateFormatter().string(from: shown)
-        let open = try card(approval("a", at: at))
-        try expectEqual(ApprovalLines.reading(open, read: .unread, now: shown.addingTimeInterval(10)), .reading)
-        try expectEqual(ApprovalLines.reading(open, read: .unread, now: shown.addingTimeInterval(59)), .reading)
-        // A minute on.
-        try expectEqual(ApprovalLines.reading(open, read: .unread, now: shown.addingTimeInterval(60)), .notRead)
+    Test("a card this Mac hasn't read is being read, then couldn't be read a minute after it was first drawn here or once its read failed") {
+        let drawn = Date(timeIntervalSince1970: 1_798_000_000)
+        // The card's own time is an hour earlier: opened now, it's being read, never unreadable at once.
+        let hourOld = ISO8601DateFormatter().string(from: drawn.addingTimeInterval(-3600))
+        let open = try card(approval("a", at: hourOld))
+        try expectEqual(ApprovalLines.reading(open, read: .unread, since: drawn, now: drawn.addingTimeInterval(1)), .reading)
+        try expectEqual(ApprovalLines.reading(open, read: .unread, since: drawn, now: drawn.addingTimeInterval(59)), .reading)
+        // A minute after it was first drawn here.
+        try expectEqual(ApprovalLines.reading(open, read: .unread, since: drawn, now: drawn.addingTimeInterval(60)), .notRead)
+        // Try again starts the minute again.
+        let again = drawn.addingTimeInterval(120)
+        try expectEqual(ApprovalLines.reading(open, read: .unread, since: again, now: again.addingTimeInterval(5)), .reading)
         // A failed read, at once.
-        try expectEqual(ApprovalLines.reading(open, read: .failed, now: shown.addingTimeInterval(1)), .notRead)
+        try expectEqual(ApprovalLines.reading(open, read: .failed, since: drawn, now: drawn.addingTimeInterval(1)), .notRead)
         // Read: what's next is the card's.
-        try expectEqual(ApprovalLines.reading(open, read: .read, now: shown.addingTimeInterval(600)), nil)
-        // With no time from tafs cloud it's being read, never "can't approve".
-        try expectEqual(ApprovalLines.reading(try card(approval("b")), read: .unread, now: shown), .reading)
-        // Answered, or not a card that waits on a yes: nothing to say.
-        let answered = try card(approval("c", at: at, answer: #"{"state":"answered","words":"Approved","answer":"approved"}"#))
-        try expectEqual(ApprovalLines.reading(answered, read: .unread, now: shown.addingTimeInterval(600)), nil)
+        try expectEqual(ApprovalLines.reading(open, read: .read, since: drawn, now: drawn.addingTimeInterval(600)), nil)
+        // Answered: nothing to say.
+        let answered = try card(approval("c", answer: #"{"state":"answered","words":"Approved","answer":"approved"}"#))
+        try expectEqual(ApprovalLines.reading(answered, read: .unread, since: drawn, now: drawn.addingTimeInterval(600)), nil)
+    },
+    Test("a card whose Card is what's left waits for tafs cloud's mark: no app, or an app not connected; a false mark is an answer") {
+        let noMark = try card(approval("n", grant: nil, #","draft":"d1""#))
+        try expect(ApprovalLines.awaitsMark(noMark, connected: nil), "no app, no mark: being read")
+        let app = try card(approval("g", grant: "g1", #","draft":"d1""#))
+        try expect(ApprovalLines.awaitsMark(app, connected: false), "an app not connected, no mark")
+        try expect(!ApprovalLines.awaitsMark(app, connected: true), "connected: the phone's connection step decides")
+        let marked = try card(approval("m", grant: nil, #","draft":"d1","signs":{"card":false,"takes":"none"}"#))
+        try expect(!ApprovalLines.awaitsMark(marked, connected: nil), "a mark that says false is an answer")
+        try expect(!ApprovalLines.awaitsMark(try card(approval("p", grant: nil)), connected: nil), "no draft: no Card to mark")
     },
     Test("KIFF's draft reads with KIFF's own lines and its title; a Card with terms and none leaves the draft unread", awaiting: {
         let d = try draft(approvalDraftAnswer)
