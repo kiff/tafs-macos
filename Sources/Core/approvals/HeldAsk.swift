@@ -27,20 +27,14 @@ enum HeldAsk {
         case changed
     }
 
-    /// Whether this card offers Approve once by asking the phone: KIFF allows Approve once for the call, this session
-    /// asks its phone, and the call is one the phone can read and approve whole. Never a purchase, readable or not: it's
-    /// answered on the phone alone, over what the phone drew, and KIFF never takes it as an ask.
+    /// Whether this card offers Approve once by asking the phone: this session asks its phone, and KIFF says the call is
+    /// askable (`HeldCall.askable`, KIFF's `heldAskable`): approvable once, still held, not Coach's install, and not one only
+    /// the phone answers, a purchase or a sealed fill. The rule is KIFF's alone, as its card exceptions say: this Mac keeps
+    /// no copy of it. A hold this Mac reads only in part is refused, never asked: it can't say what it would send.
     static func offers(_ call: HeldCall, mayAsk: Bool) -> Bool {
-        mayAsk && call.canApproveOnce && call.accountingVersion != nil && !call.fillsInChrome
-            && noPurchase(read: call.purchase != nil, binding: call.purchaseBinding != nil, unreadable: call.purchaseUnreadable)
-            && !call.partlyRead && !call.isInstall && Ask.approveOnce(heldID: call.id) != nil
+        mayAsk && call.askable && !call.partlyRead && Ask.approveOnce(heldID: call.id) != nil
     }
 
-    /// No purchase of any kind on the hold: none read, no case read on its own, and none that didn't read. Each is its
-    /// own clause, though KIFF's decoding sets the case with every readable purchase: a change there leaves this whole.
-    static func noPurchase(read: Bool, binding: Bool, unreadable: Bool) -> Bool {
-        !read && !binding && !unreadable
-    }
 
     /// Where an ask KIFF took is, at `now`. An ask still open, or in a word this app doesn't know, waits until its end,
     /// then reads as no answer: a wait never shows as done without the phone's `done`.

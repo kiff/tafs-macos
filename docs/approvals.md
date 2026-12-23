@@ -500,7 +500,10 @@ ask's own bytes (`Signing.header`, in the app).
 - **A held call's Approve once is asked with no body** (`Asks.noBody`; the design for approving from a computer, §1):
   `{"method":"POST","url":"…/card-exceptions/{id}/approve-once","body":""}`. The phone reads the held call itself, by
   its id, and signs its own answer, so the ask names the hold and nothing of it; any body isn't asked.
-- **The card, while it waits and after** (`HeldAsk`, Needs you on a Mac with no key here): Approve once asks the phone.
+- **The card, while it waits and after** (`HeldAsk`, Needs you on a Mac with no key here): Approve once asks the phone
+  where KIFF says the held call is askable (`askable`, KIFF's `heldAskable`; its `askable_reason` when it isn't: Coach's
+  install, one only the phone answers, not approvable once). The rule is KIFF's alone: this Mac keeps no copy of it, and a
+  hold it reads only in part is refused, never asked.
   While the ask waits, "Sent to {phone}" (KIFF's `phone_name`, cleaned and capped at 64; with none, "A device"), the time
   left from KIFF's end, read on for 30 seconds past it so a late answer from the phone still shows,
   drawn each second, and Cancel (`AsksClient.cancel`, `POST /v1/me/asks/{id}/cancel`, signed, no body, a miss toward the
