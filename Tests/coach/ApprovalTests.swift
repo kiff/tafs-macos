@@ -163,6 +163,33 @@ let coachApprovalTests: [Test] = [
         let untimed = try page([approval("u1"), approval("u2")])
         try expectEqual(untimed.cards.map { untimed.replaced($0) }, [true, false])
     }),
+    Test("a refused card folds once a later card signed its draft, with two apps; a decline, another failure or another draft keeps it") {
+        // As tafs cloud serves them: the first app's card refused while the other app waited, the second's for the same draft.
+        func first(_ later: String, draft: String = "drf_1") throws -> Bool {
+            let thread = try page([
+                approval("first", grant: "g1", at: "2026-12-23T12:09:00Z",
+                         answer: #"{"state":"answered","words":"Genehmigen · hat nicht geklappt","answer":"failed: the other app waits"}"#, #","draft":"drf_1""#),
+                approval("second", grant: "g2", at: "2026-12-23T12:20:00Z",
+                         answer: #"{"state":"answered","words":"Genehmigt","answer":"# + later + "}", #","draft":""# + draft + #"""#),
+            ])
+            let card = thread.cards[0]
+            let replaced = thread.replaced(card)
+            // Folded, it offers no Decline.
+            try expectEqual(ApprovalLines.declinable(card, ApprovalLines.state(card, grant: nil), replaced: replaced, grant: nil), !replaced)
+            return replaced
+        }
+        try expect(try first(#""approved""#), "signed on the second card")
+        try expect(try first(#""already approved: the draft is signed""#), "already signed")
+        try expect(try !first(#""declined""#), "declined: nothing is signed")
+        try expect(try !first(#""failed: again""#), "failed again: nothing is signed")
+        try expect(try !first(#""approved""#, draft: "drf_2"), "another draft says nothing of it")
+        // A card that went through is never folded by a later one for its draft: only by its own connection.
+        let both = try page([
+            approval("a", grant: "g1", at: "2026-12-23T12:09:00Z", answer: #"{"state":"answered","words":"Approved","answer":"approved"}"#, #","draft":"drf_1""#),
+            approval("b", grant: "g2", at: "2026-12-23T12:20:00Z", answer: #"{"state":"answered","words":"Approved","answer":"approved"}"#, #","draft":"drf_1""#),
+        ])
+        try expectEqual(both.cards.map { both.replaced($0) }, [false, false])
+    },
     Test("KIFF's draft reads with KIFF's own lines and its title; a Card with terms and none leaves the draft unread", awaiting: {
         let d = try draft(approvalDraftAnswer)
         try expectEqual(d.confirmed, false)
