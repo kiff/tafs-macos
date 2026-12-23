@@ -948,8 +948,9 @@ enum Thread {
             return placed.contains { index, other in
                 guard other.id != card.id, other.type == "approval" else { return false }
                 let sameConnection = card.grant != nil && other.grant == card.grant
+                // Signed by tafs cloud's settled answer alone: "connected" is an app connected with its Card still a draft.
                 let signedItsDraft = failed && card.draft != nil && other.draft == card.draft
-                    && [ApprovalLines.Answer.approved, .alreadyApproved].contains(ApprovalLines.answer(other))
+                    && (other.stored == "approved" || other.stored == "already approved" || other.stored?.hasPrefix("already approved:") == true)
                 guard sameConnection || signedItsDraft else { return false }
                 if let at = other.at, let before = mine.1.at { return at > before }
                 return index > mine.0
