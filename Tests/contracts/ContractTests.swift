@@ -30,6 +30,7 @@ private let read = ["taf-handling.json", "taf-handling-closed.json", "voice-call
                          // KIFF's can_buy.tiers as tafs cloud's balance.buy.tiers, read by the usage part's PlansTests.
                          "tafs-balance-buy-tiers.json"]
 private let notYet = [
+    "approval-on-the-phone.json": "a whole job's card approved from a computer with a passkey, answered `phone_only`: the Mac asks the phone for that card before any approve of its own (the shared table's J1), so the route's answer never reaches it; read when the Mac approves such a card itself",
     "start-card.json": "Coach's Start card, a confirm whose first option's value goes back as it is: the Mac draws a confirm as a choice already, and reads this card here with its own Start, which on a Mac that can't sign is handed to the phone",
     "web-cloud-routes.json": "the routes and headers tafs cloud's CORS allows the web app (tafs on the web); the Mac calls tafs cloud natively, never from a browser origin, so it reads none of it",
     "app-words.json": "tafs cloud's served words (GET /v1/app/words): the Mac's served-words reader, after the iPhone's (it compiles the shared rule, ServedWords)",
@@ -84,7 +85,6 @@ private let notYet = [
     "connect-apps-search.json": "Connect apps' pages and search, read against these with that screen",
     "connect-apps-next.json": "Connect apps' pages and search, read against these with that screen",
     "connect-apps-removed.json": "Connect apps' pages and search, read against these with that screen",
-    "coach-wording.json": "Coach's wording rules, for tafs cloud's Setup and kiff/agents: no app draws a screen from it",
     "chrome-welcome.json": "planque's welcome to a Chrome, for the Chrome extension: no desktop app reads it",
     "chrome-connections.json": "planque's list of a Chrome's connections, for the Chrome extension: no desktop app reads it",
     "sealed-claim-v1.json": "KIFF's claim sealed to tafs cloud, opened only there: the Mac sends it to /v1/setup as it came, never opens it",
