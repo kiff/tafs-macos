@@ -269,7 +269,9 @@ enum ToolKinds {
                 var order: [String] = []
                 var byRule: [String: [ToolKindRow]] = [:]
                 for row in these {
-                    let key = [row.gateWhen ?? "", row.access ? "access" : "", row.gateElse?.rawValue ?? "", row.guardLimit ? "guard" : ""]
+                    // An access row keeps what its access calls get (`gate`) in the key: two tools headed alike by their ordinary
+                    // calls, one whose access calls ask and one whose are refused, are two headings, each with its own line.
+                    let key = [row.gateWhen ?? "", row.access ? "access:\(row.gate.rawValue)" : "", row.gateElse?.rawValue ?? "", row.guardLimit ? "guard" : ""]
                         .joined(separator: "\u{1F}")
                     if byRule[key] == nil { order.append(key) }
                     byRule[key, default: []].append(row)
