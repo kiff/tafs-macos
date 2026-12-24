@@ -111,6 +111,8 @@ enum SetupApproval {
     static func noAppAskable(_ card: Thread.Card, _ draft: AccountClient.Draft) -> Bool {
         guard card.signs?.card == true, let version = card.draftVersion, !blank(version), version == draft.version,
               draft.status == "draft", let cards = draft.cards, !cards.isEmpty else { return false }
+        // tafs cloud's text is said of a draft with no Card: beside Cards it isn't so, and the phones approve nothing over it.
+        guard blank(card.text) else { return false }
         return !(draft.mayDo?.lines ?? []).isEmpty
     }
 
