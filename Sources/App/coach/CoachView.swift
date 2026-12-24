@@ -2700,7 +2700,11 @@ struct CoachView: View {
         .padding(.bottom, measureAgain)
         .onChange(of: cardsShape) { _ in
             measureAgain = 1
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { measureAgain = 0 }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                measureAgain = 0
+                // A card just followed in that grew (its Approve, once its connection is read) is followed to its end.
+                if follow.grew() { proxy.scrollTo(Self.threadEnd, anchor: .bottom) }
+            }
         }
         .coordinateSpace(name: ThreadTop.space)
         .background(GeometryReader { shown in Color.clear.preference(key: ThreadHeight.self, value: shown.size.height) })

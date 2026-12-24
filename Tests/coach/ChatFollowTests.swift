@@ -26,6 +26,19 @@ let coachChatFollowTests: [Test] = [
         f.scrolled(foot: 610, height: 600)
         try expect(!f.showsJump && !f.unseen, "a line's rounding still counts as the end")
     },
+    Test("a card followed in that grows a moment later is followed again; read back up long after, it isn't") {
+        let now = Date(timeIntervalSince1970: 1_000)
+        var f = ChatFollow()
+        f.scrolled(foot: 600, height: 600)
+        try expect(f.arrived(at: now), "the card followed in")
+        // Its connection read, Approve under it: the end now 17 points under the box.
+        f.scrolled(foot: 640, height: 600)
+        try expect(f.grew(at: now.addingTimeInterval(1)), "its growth followed, Approve brought into reach")
+        try expect(!f.showsJump, "at the end again")
+        f.scrolled(foot: 1400, height: 600)
+        try expect(!f.grew(at: now.addingTimeInterval(30)), "read back up long after: nothing moves under the reader")
+        try expect(f.showsJump, "the ↓ stays")
+    },
     Test("before the view has a height, nothing changes") {
         var f = ChatFollow()
         f.scrolled(foot: 5000, height: 0)
