@@ -544,7 +544,8 @@ ask's own bytes (`Signing.header`, in the app).
   can't approve". **A taf with no app whose draft holds Cards is asked too** (`SetupApproval.noAppAskable`, the shared
   table's N5 and N7): when tafs cloud marked the card signable (`signs.card`) at the version read here, while the draft is
   still a draft and KIFF's lines for its Cards read whole (a phone line's; one in a group this Mac doesn't know, and none is
-  kept). A draft holding no Card (N1) isn't, since the phones people have draw no computer's ask for it, so the card says
+  kept), and the card carries no text of tafs cloud's: that text is said of a draft with no Card, so beside Cards it isn't
+  so, and the phones approve nothing over it. A draft holding no Card (N1) isn't, since the phones people have draw no computer's ask for it, so the card says
   "Approve it on your phone" where the phone's own Coach offers it (`approval.device_can_not_approve_phone`,
   `SetupApproval.noAppOnPhone`), as Windows holds N1 as a gap.
 - **Approve in reach** (`CoachView.cardsShape`, `measureAgain`): on macOS 12 the chat's scroll kept the height it
