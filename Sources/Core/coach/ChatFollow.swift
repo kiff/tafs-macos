@@ -39,6 +39,17 @@ struct ChatFollow: Equatable {
         return false
     }
 
+    /// Where the thread's top stood last (`moved(top:)`), for which way the view moved.
+    private var lastTop: Double?
+
+    /// The view moved: `top` is where the thread's top sits, from the view's top. Moving up to read back (the top comes down
+    /// by more than `slack`) forgets what was followed in, so its growth isn't followed under the reader. Following to the
+    /// end moves the top the other way, and a card that grows below doesn't move it.
+    mutating func moved(top: Double) {
+        if let lastTop, top > lastTop + Self.slack { followedAt = nil }
+        lastTop = top
+    }
+
     /// A card in the thread can have grown. True when the view should follow it to the end: the end showed, or it was
     /// followed in just now and its own growth took the end out of view (on a Mac, Approve under the message box).
     mutating func grew(at now: Date = Date()) -> Bool {

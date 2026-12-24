@@ -2711,6 +2711,7 @@ struct CoachView: View {
         .onPreferenceChange(ThreadHeight.self) { threadHeight = $0 }
         .onPreferenceChange(ThreadFoot.self) { follow.scrolled(foot: Double($0), height: Double(threadHeight)) }
         .onPreferenceChange(ThreadTop.self) { top in
+            follow.moved(top: Double(top))
             guard let onScroll, let down = scrollFold.moved(to: top) else { return }
             onScroll(down)
         }
