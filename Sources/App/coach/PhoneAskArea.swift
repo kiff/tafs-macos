@@ -115,6 +115,12 @@ struct PhoneAskPanel: View {
                         .foregroundColor(shown == .approved ? Theme.ink : Theme.soft)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                if let how = HeldAsk.how(shown) {
+                    Text(words.line(how))
+                        .font(.system(size: 13)).foregroundColor(Theme.soft)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("\(id)_how")
+                }
             }
             Spacer(minLength: 8)
             trailing

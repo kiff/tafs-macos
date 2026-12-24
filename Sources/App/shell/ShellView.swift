@@ -187,7 +187,7 @@ struct ShellView: View {
                 Circle().fill(Theme.amber).frame(width: 8, height: 8).padding(.top, 5).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: row.title).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink).lineLimit(1)
-                    if let line = row.line(words, time: { clock.string(from: $0) }) {
+                    if let line = row.line(words, time: { ChatDay.deadline($0, words: words) }) {
                         Text(verbatim: line).font(.system(size: 12)).foregroundColor(Theme.soft).lineLimit(1)
                     }
                 }

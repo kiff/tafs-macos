@@ -69,13 +69,20 @@ enum HeldAsk {
         }
     }
 
-    /// Whether the card offers Ask again: after a decline, no answer, or an ask not taken; never while waiting, once
-    /// approved, or while paused.
+    /// Whether the card offers Ask again: after a decline, no answer, an ask not taken, or a pause (once it's lifted on the
+    /// phone, the card needs a button; KIFF says paused again if it isn't); never while waiting, once approved, or with no
+    /// phone to ask.
     static func asksAgain(_ shown: Shown) -> Bool {
         switch shown {
-        case .declined, .noAnswer, .notTaken, .cancelled, .changed, .notRead: return true
-        case .waiting, .approved, .paused, .noPhone: return false
+        case .declined, .noAnswer, .notTaken, .cancelled, .changed, .notRead, .paused: return true
+        case .waiting, .approved, .noPhone: return false
         }
+    }
+
+    /// A second line under the first, where the outcome has a way out of its own: a paused computer says how the pause is
+    /// lifted, on the phone (`approval.ask_paused_how`), so "for now" never stands alone.
+    static func how(_ shown: Shown) -> String? {
+        shown == .paused ? "approval.ask_paused_how" : nil
     }
 
     /// Whether Decline stands under the panel (the card on a computer, all three computers alike): once an ask ended

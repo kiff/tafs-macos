@@ -420,6 +420,7 @@ struct SignedInView: View {
         // A version with no Card to confirm: the key signs its `…/live`, as the iPad's approval key does.
         pages.signWithKey = signWithKey
         pages.viewOnly = accountModel.me?.viewOnly == true
+        usage.viewOnly = accountModel.me?.viewOnly == true
         // A version installed with a new Card: the tafs read again, so its page shows the Card at once.
         pages.refreshTafs = { await readTafs() }
         // A version live here answers Coach's held install of it: Coach's agent is read when it's needed.
@@ -781,6 +782,7 @@ struct SignedInView: View {
         pages.halt.name = taf.name
         // Revoke, as the iPad's: each Card revoked in KIFF, then the list read again.
         pages.viewOnly = accountModel.me?.viewOnly == true
+        usage.viewOnly = accountModel.me?.viewOnly == true
         pages.revokeCards = { [account] ids in
             for id in ids { try await account.revoke(cardID: id) }
             await readTafs()
