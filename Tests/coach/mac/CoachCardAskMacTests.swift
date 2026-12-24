@@ -80,6 +80,23 @@ let coachCardAskMacTests: [Test] = [
         try expectEqual(model.cardRead(card), .read)
         try expect(model.cardPhoneAskable(card), "and now it is")
     }),
+    Test("a draft whose Cards weren't read is no draft read: the card is being read, as Windows' DraftUnread", awaiting: { @MainActor in
+        var fields = try JSONSerialization.jsonObject(with: Data(draft().utf8)) as? [String: Any] ?? [:]
+        fields["cards"] = nil
+        let read = try AccountClient.decoder.decode(AccountClient.Draft.self, from: JSONSerialization.data(withJSONObject: fields))
+        try expect(read.cards == nil, "the draft holds no cards list")
+        let grants = try AccountClient.decoder.decode([AppConnections.Grant].self, from: Data(connected.utf8))
+        let threads: [(Int, String)] = [(200, cardThread)]
+        let model = CoachModel(cloud: CloudClient(transport: CannedTransport([(200, setupAnswer), (200, noChats)] + threads), session: session),
+                               sleep: { _ in }, grants: { grants }, drafts: { _ in read })
+        await model.load()
+        await model.readNamed()
+        guard case .loaded(_, let page) = model.state, let card = page.cards.first(where: { $0.key == "s1#a1" }) else {
+            throw Failure(description: "no card read")
+        }
+        try expectEqual(model.cardRead(card), .unread)
+        try expect(!model.cardPhoneAskable(card), "and the phone isn't asked over it")
+    }),
     Test("a card's minute is forgotten once it reads, and starts anew when its chat is opened", awaiting: { @MainActor in
         let (model, card) = try await late(["[]", connected, "[]"])
         try expectEqual(model.cardRead(card), .unread)

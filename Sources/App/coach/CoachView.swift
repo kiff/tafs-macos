@@ -542,6 +542,10 @@ final class CoachModel: ObservableObject {
         if let id = card.draft {
             guard readDraft != nil else { return .read }
             switch drafts[id] {
+            case .read(let draft)? where draft.cards == nil:
+                // A draft whose Cards weren't read is no draft read: being read, never "can't approve", as Windows'
+                // `DraftUnread`.
+                return .unread
             case .read?:
                 // Its app's grant not listed yet, or tafs cloud's mark not come (`ApprovalLines.awaitsMark`): being read.
                 let listed = readGrants == nil ? nil : grant(for: card)

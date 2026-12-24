@@ -547,7 +547,7 @@ ask's own bytes (`Signing.header`, in the app).
   kept). A draft holding no Card (N1) isn't, since the phones people have draw no computer's ask for it, so the card says
   "Approve it on your phone" where the phone's own Coach offers it (`approval.device_can_not_approve_phone`,
   `SetupApproval.noAppOnPhone`), as Windows holds N1 as a gap.
-- **A card not read yet** (planque's grant not listed, KIFF's draft neither read nor failed, or tafs cloud's mark not come
+- **A card not read yet** (planque's grant not listed, KIFF's draft neither read nor failed, read without its Cards, or tafs cloud's mark not come
   on a card whose Card is what's left, `ApprovalLines.awaitsMark`; `ApprovalLines.reading`, `CardReadingLine`): "Reading
   the request…", then, a minute after this Mac first drew it unread (never from the card's own time in the thread) or once
   its read failed, "Couldn't read what to approve." with Try again, which reads its draft, or the chat and its
