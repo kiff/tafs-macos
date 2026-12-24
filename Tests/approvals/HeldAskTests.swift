@@ -79,7 +79,11 @@ let approvalsHeldAskTests: [Test] = [
             try expectEqual(HeldAsk.shown(refused), .notTaken)
         }
         try expectEqual([HeldAsk.Shown.declined, .noAnswer, .notTaken].map(HeldAsk.asksAgain), [true, true, true])
-        try expectEqual([HeldAsk.Shown.waiting(left: "1:00"), .approved, .paused].map(HeldAsk.asksAgain), [false, false, false])
+        try expectEqual([HeldAsk.Shown.waiting(left: "1:00"), .approved].map(HeldAsk.asksAgain), [false, false])
+        // A paused computer says how the pause is lifted, and asks again once it is: never "for now" with nothing to press.
+        try expect(HeldAsk.asksAgain(.paused), "Ask again beside a paused line")
+        try expectEqual(HeldAsk.how(.paused), "approval.ask_paused_how")
+        try expectEqual([HeldAsk.Shown.declined, .noAnswer, .noPhone, .approved].map(HeldAsk.how), [nil, nil, nil, nil])
     },
     Test("Decline stands beside the panel once an ask ended with no yes, and never while the phone has it, once approved, or unread") {
         let ended: [HeldAsk.Shown] = [.declined, .noAnswer, .notTaken, .changed, .noPhone, .paused]
