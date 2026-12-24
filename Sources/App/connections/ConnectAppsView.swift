@@ -265,8 +265,9 @@ final class ConnectAppsModel: ObservableObject {
         let q = search
         refreshRoute()
         // The account's connections too, as the iPad's `loadConnectApps`, so a connected app
-        // lists each one.
-        if q.isEmpty { await readConnections() }
+        // lists each one: read beside the apps page, never before it, so the page waits for one
+        // call and not for two in a row. Each draws when it comes.
+        if q.isEmpty { Task { await self.readConnections() } }
         do {
             // This Mac's signed read with it, as the iPad sends it: tafs cloud then names the
             // removed tafs' connections. A fresh one each time: planque takes each once.
