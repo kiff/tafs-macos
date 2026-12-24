@@ -2372,6 +2372,10 @@ struct CoachView: View {
     @State private var readSend: Int?
     /// The thread's visible height, for where its end sits.
     @State private var threadHeight: CGFloat = 0
+    /// A point taken from the chat's height for a moment, when what can make a card taller changes (`cardsShape`). On macOS 12
+    /// the chat's scroll kept the height it measured before a card grew, so a card's Approve, come once its connection was
+    /// read, lay past the end it could scroll to; the window made a point taller brought it into reach (docs/approvals.md).
+    @State private var measureAgain: CGFloat = 0
     @State private var planOpen = false
     /// Coach's width, for "Taking shape" beside its conversation at 780 or wider.
     @State private var width: CGFloat = 0
@@ -2562,6 +2566,22 @@ struct CoachView: View {
 
     private static let threadEnd = "thread-end"
 
+    /// What can make a card taller, or the row above the chat, after the chat was drawn: planque's grants, KIFF's drafts,
+    /// the asks to the phone, and Coach's tools row.
+    private var cardsShape: CardsShape { Self.cardsShape(model) }
+
+    @MainActor static func cardsShape(_ model: CoachModel) -> CardsShape {
+        CardsShape(grants: model.grants, drafts: model.drafts, asks: model.grantPhoneAsks.keys.sorted(),
+                   tools: model.coachTools?.showsRow ?? false)
+    }
+
+    struct CardsShape: Equatable {
+        let grants: [AppConnections.Grant]
+        let drafts: [String: CoachModel.DraftRead]
+        let asks: [String]
+        let tools: Bool
+    }
+
     private var thread: some View {
         ScrollViewReader { proxy in
         ScrollView {
@@ -2664,6 +2684,12 @@ struct CoachView: View {
             .background(GeometryReader { drawn in
                 Color.clear.preference(key: ThreadTop.self, value: drawn.frame(in: .named(ThreadTop.space)).minY)
             })
+        }
+        // The chat measured again when a card can have grown: its height a point less for a moment, as a window resized.
+        .padding(.bottom, measureAgain)
+        .onChange(of: cardsShape) { _ in
+            measureAgain = 1
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { measureAgain = 0 }
         }
         .coordinateSpace(name: ThreadTop.space)
         .background(GeometryReader { shown in Color.clear.preference(key: ThreadHeight.self, value: shown.size.height) })

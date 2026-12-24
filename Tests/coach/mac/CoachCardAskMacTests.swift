@@ -80,6 +80,14 @@ let coachCardAskMacTests: [Test] = [
         try expectEqual(model.cardRead(card), .read)
         try expect(model.cardPhoneAskable(card), "and now it is")
     }),
+    Test("a card's connection read late changes what the chat measures itself again for, as its Approve comes", awaiting: { @MainActor in
+        let (model, card) = try await late(["[]", connected])
+        let before = CoachView.cardsShape(model)
+        await model.readAgain(card)
+        // On macOS 12 the chat kept the height it measured before the card grew; a change here measures it again.
+        try expect(CoachView.cardsShape(model) != before, "planque's grant, read late, changes the chat's shape")
+        try expect(model.cardPhoneAskable(card), "and the card now has its Approve")
+    }),
     Test("a draft whose Cards weren't read is no draft read: the card is being read, as Windows' DraftUnread", awaiting: { @MainActor in
         var fields = try JSONSerialization.jsonObject(with: Data(draft().utf8)) as? [String: Any] ?? [:]
         fields["cards"] = nil
