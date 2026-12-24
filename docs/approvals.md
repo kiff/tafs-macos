@@ -544,10 +544,16 @@ ask's own bytes (`Signing.header`, in the app).
   can't approve". **A taf with no app whose draft holds Cards is asked too** (`SetupApproval.noAppAskable`, the shared
   table's N5 and N7): when tafs cloud marked the card signable (`signs.card`) at the version read here, while the draft is
   still a draft and KIFF's lines for its Cards read whole (a phone line's; one in a group this Mac doesn't know, and none is
-  kept). A draft holding no Card (N1) isn't, since the phones people have draw no computer's ask for it, so the card says
+  kept), and the card carries no text of tafs cloud's: that text is said of a draft with no Card, so beside Cards it isn't
+  so, and the phones approve nothing over it. A draft holding no Card (N1) isn't, since the phones people have draw no computer's ask for it, so the card says
   "Approve it on your phone" where the phone's own Coach offers it (`approval.device_can_not_approve_phone`,
   `SetupApproval.noAppOnPhone`), as Windows holds N1 as a gap.
-- **A card not read yet** (planque's grant not listed, KIFF's draft neither read nor failed, or tafs cloud's mark not come
+- **Approve in reach** (`CoachView.cardsShape`, `measureAgain`): on macOS 12 the chat's scroll kept the height it
+  measured before a card grew, so a card's Approve, come once its connection was read, lay past the end it could
+  scroll to; a window made a point taller brought it into reach. When a card as drawn changes (read or being read,
+  askable of the phone, answered: so a grant, a draft or tafs cloud's mark come late), an ask to the phone, or Coach's
+  tools row, the chat is a point shorter for a moment, and measured again.
+- **A card not read yet** (planque's grant not listed, KIFF's draft neither read nor failed, read without its Cards, or tafs cloud's mark not come
   on a card whose Card is what's left, `ApprovalLines.awaitsMark`; `ApprovalLines.reading`, `CardReadingLine`): "Reading
   the request…", then, a minute after this Mac first drew it unread (never from the card's own time in the thread) or once
   its read failed, "Couldn't read what to approve." with Try again, which reads its draft, or the chat and its

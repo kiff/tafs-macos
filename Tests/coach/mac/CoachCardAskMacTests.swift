@@ -80,6 +80,57 @@ let coachCardAskMacTests: [Test] = [
         try expectEqual(model.cardRead(card), .read)
         try expect(model.cardPhoneAskable(card), "and now it is")
     }),
+    Test("a card's connection read late changes what the chat measures itself again for, as its Approve comes", awaiting: { @MainActor in
+        let (model, card) = try await late(["[]", connected])
+        let before = CoachView.cardsShape(model)
+        await model.readAgain(card)
+        // On macOS 12 the chat kept the height it measured before the card grew; a change here measures it again.
+        try expect(CoachView.cardsShape(model) != before, "planque's grant, read late, changes the chat's shape")
+        try expect(model.cardPhoneAskable(card), "and the card now has its Approve")
+    }),
+    Test("tafs cloud's mark, come with the thread, changes what the chat measures itself again for, as the card's Approve comes", awaiting: { @MainActor in
+        // A phone line's card: no app, its draft's Cards in KIFF's lines, and at first no mark of tafs cloud's (`awaitsMark`).
+        func thread(marked: Bool) -> String {
+            let mark = marked ? #","signs":{"card":true},"draft_version":"v3""# : ""
+            return #"{"working":false,"items":[{"type":"card","card":{"key":"s1#a1","session":"s1","at":"2026-12-23T09:00:00Z","component":{"id":"a1","type":"approval","title":"Phone line","draft":"d1","waits":"owner""# + mark + "}}}]}"
+        }
+        let line = #"{"id":"d1","agent_id":"desk","status":"draft","version":"v3","cards":[{"id":"c1","grants":[{"action":"phone_number_claim"}],"lines":["A number"]}],"category_lines":[{"group":"goes_ahead","category":"limit","words":"A number"}]}"#
+        let read = try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(line.utf8))
+        let threads: [(Int, String)] = [(200, thread(marked: false))] + Array(repeating: (200, thread(marked: true)), count: 3)
+        let model = CoachModel(cloud: CloudClient(transport: CannedTransport([(200, setupAnswer), (200, noChats)] + threads), session: session),
+                               sleep: { _ in }, grants: { [] }, drafts: { _ in read })
+        await model.load()
+        await model.readNamed()
+        guard case .loaded(_, let page) = model.state, let card = page.cards.first(where: { $0.key == "s1#a1" }) else {
+            throw Failure(description: "no card read")
+        }
+        try expectEqual(model.cardRead(card), .unread)
+        let before = CoachView.cardsShape(model)
+        await model.readAgain(card)
+        // The grant and the draft are as they were; only the thread brought the mark.
+        try expect(CoachView.cardsShape(model) != before, "the mark, read late, changes the chat's shape")
+        guard case .loaded(_, let after) = model.state, let marked = after.cards.first(where: { $0.key == "s1#a1" }) else {
+            throw Failure(description: "no card read again")
+        }
+        try expect(model.cardPhoneAskable(marked), "and the card now has its Approve")
+    }),
+    Test("a draft whose Cards weren't read is no draft read: the card is being read, as Windows' DraftUnread", awaiting: { @MainActor in
+        var fields = try JSONSerialization.jsonObject(with: Data(draft().utf8)) as? [String: Any] ?? [:]
+        fields["cards"] = nil
+        let read = try AccountClient.decoder.decode(AccountClient.Draft.self, from: JSONSerialization.data(withJSONObject: fields))
+        try expect(read.cards == nil, "the draft holds no cards list")
+        let grants = try AccountClient.decoder.decode([AppConnections.Grant].self, from: Data(connected.utf8))
+        let threads: [(Int, String)] = [(200, cardThread)]
+        let model = CoachModel(cloud: CloudClient(transport: CannedTransport([(200, setupAnswer), (200, noChats)] + threads), session: session),
+                               sleep: { _ in }, grants: { grants }, drafts: { _ in read })
+        await model.load()
+        await model.readNamed()
+        guard case .loaded(_, let page) = model.state, let card = page.cards.first(where: { $0.key == "s1#a1" }) else {
+            throw Failure(description: "no card read")
+        }
+        try expectEqual(model.cardRead(card), .unread)
+        try expect(!model.cardPhoneAskable(card), "and the phone isn't asked over it")
+    }),
     Test("a card's minute is forgotten once it reads, and starts anew when its chat is opened", awaiting: { @MainActor in
         let (model, card) = try await late(["[]", connected, "[]"])
         try expectEqual(model.cardRead(card), .unread)

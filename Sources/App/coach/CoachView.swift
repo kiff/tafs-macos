@@ -542,6 +542,10 @@ final class CoachModel: ObservableObject {
         if let id = card.draft {
             guard readDraft != nil else { return .read }
             switch drafts[id] {
+            case .read(let draft)? where draft.cards == nil:
+                // A draft whose Cards weren't read is no draft read: being read, never "can't approve", as Windows'
+                // `DraftUnread`.
+                return .unread
             case .read?:
                 // Its app's grant not listed yet, or tafs cloud's mark not come (`ApprovalLines.awaitsMark`): being read.
                 let listed = readGrants == nil ? nil : grant(for: card)
@@ -2368,6 +2372,10 @@ struct CoachView: View {
     @State private var readSend: Int?
     /// The thread's visible height, for where its end sits.
     @State private var threadHeight: CGFloat = 0
+    /// A point taken from the chat's height for a moment, when what can make a card taller changes (`cardsShape`). On macOS 12
+    /// the chat's scroll kept the height it measured before a card grew, so a card's Approve, come once its connection was
+    /// read, lay past the end it could scroll to; the window made a point taller brought it into reach (docs/approvals.md).
+    @State private var measureAgain: CGFloat = 0
     @State private var planOpen = false
     /// Coach's width, for "Taking shape" beside its conversation at 780 or wider.
     @State private var width: CGFloat = 0
@@ -2558,6 +2566,33 @@ struct CoachView: View {
 
     private static let threadEnd = "thread-end"
 
+    /// What can make a card taller, or the row above the chat, after the chat was drawn: each card as it's drawn (read or being
+    /// read, askable of the phone, answered), the asks to the phone, and Coach's tools row. Taken from what a card is drawn
+    /// from, and not from its sources one by one, so the next reason a card waits (a grant, a draft, tafs cloud's mark with the
+    /// thread) is in it by itself.
+    private var cardsShape: CardsShape { Self.cardsShape(model) }
+
+    @MainActor static func cardsShape(_ model: CoachModel) -> CardsShape {
+        var cards: [CardsShape.Card] = []
+        if case .loaded(_, let page) = model.state {
+            cards = page.cards.map { CardsShape.Card(key: $0.key, read: model.cardRead($0), askable: model.cardPhoneAskable($0),
+                                                     answered: $0.answerState) }
+        }
+        return CardsShape(cards: cards, asks: model.grantPhoneAsks.keys.sorted(), tools: model.coachTools?.showsRow ?? false)
+    }
+
+    struct CardsShape: Equatable {
+        struct Card: Equatable {
+            let key: String
+            let read: ApprovalLines.CardRead
+            let askable: Bool
+            let answered: String?
+        }
+        let cards: [Card]
+        let asks: [String]
+        let tools: Bool
+    }
+
     private var thread: some View {
         ScrollViewReader { proxy in
         ScrollView {
@@ -2660,6 +2695,12 @@ struct CoachView: View {
             .background(GeometryReader { drawn in
                 Color.clear.preference(key: ThreadTop.self, value: drawn.frame(in: .named(ThreadTop.space)).minY)
             })
+        }
+        // The chat measured again when a card can have grown: its height a point less for a moment, as a window resized.
+        .padding(.bottom, measureAgain)
+        .onChange(of: cardsShape) { _ in
+            measureAgain = 1
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { measureAgain = 0 }
         }
         .coordinateSpace(name: ThreadTop.space)
         .background(GeometryReader { shown in Color.clear.preference(key: ThreadHeight.self, value: shown.size.height) })

@@ -138,13 +138,17 @@ let coachPhoneCardTests: [Test] = [
             if let lines { d["category_lines"] = lines }
             return try AccountClient.decoder.decode(AccountClient.Draft.self, from: JSONSerialization.data(withJSONObject: d))
         }
-        try expect(asked(try withCards(lines: [["group": "goes_ahead", "category": "limit", "words": "A number"]])), "Cards in KIFF's lines")
-        try expect(!asked(try withCards(lines: nil)), "Cards with no lines of KIFF's")
-        try expect(!asked(try withCards(lines: [["group": "later", "category": "limit", "words": "A number"]])), "a group this Mac doesn't know")
+        // A phone line's card comes with no text of tafs cloud's (the shared table's N5): KIFF's lines say what's approved.
+        let bare = try card(component.merging(["waits": "owner", "grant": "", "text": NSNull()]) { _, new in new })
+        try expect(asked(try withCards(lines: [["group": "goes_ahead", "category": "limit", "words": "A number"]]), bare), "Cards in KIFF's lines")
+        try expect(!asked(try withCards(lines: nil), bare), "Cards with no lines of KIFF's")
+        try expect(!asked(try withCards(lines: [["group": "later", "category": "limit", "words": "A number"]]), bare), "a group this Mac doesn't know")
+        // tafs cloud's text, said of a draft with no Card, beside Cards: not so, and never asked, as the phones approve nothing over it.
+        try expect(!asked(try withCards(lines: [["group": "goes_ahead", "category": "limit", "words": "A number"]])), "tafs cloud's text beside Cards")
         // Not at the version tafs cloud marked, not marked signable, or a draft that isn't a draft any more: not asked.
         let lined = try withCards(lines: [["group": "goes_ahead", "category": "limit", "words": "A number"]])
-        try expect(!asked(lined, try card(component.merging(["waits": "owner", "grant": "", "draft_version": "v-other"]) { _, new in new })), "another version")
-        try expect(!asked(lined, try card(component.merging(["waits": "owner", "grant": "", "signs": ["card": false, "takes": "none"]]) { _, new in new })), "not marked signable")
+        try expect(!asked(lined, try card(component.merging(["waits": "owner", "grant": "", "text": NSNull(), "draft_version": "v-other"]) { _, new in new })), "another version")
+        try expect(!asked(lined, try card(component.merging(["waits": "owner", "grant": "", "text": NSNull(), "signs": ["card": false, "takes": "none"]]) { _, new in new })), "not marked signable")
         try expect(!asked(try draftAs("confirmed")), "signed already: a tap tells tafs cloud, nothing is asked")
         try expect(!SetupApproval.noAppOnPhone(c, draft: try draftAs("expired")), "never a draft that ended another way")
         // Signed, and tafs cloud not told of it: a tap tells it, under the same check. Never a draft that ended another way.
