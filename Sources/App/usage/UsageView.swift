@@ -42,6 +42,8 @@ final class UsageModel: ObservableObject {
     private var asked = 0
     /// The decline on its way: cancelled at sign-out, so none outlives its session.
     private var declining: Task<Void, Never>?
+    /// This Mac approves nothing itself (KIFF's `view` or `phone`): a raise is the phone's (`RaiseOnPhone`).
+    var viewOnly = false
 
     init(cloud: CloudClient, account: AccountClient? = nil,
          confirm: @escaping (String) async throws -> Void = NeedsYouModel.confirmOwner) {
@@ -209,6 +211,11 @@ final class UsageModel: ObservableObject {
             return
         }
         guard !raising else { return }
+        // On a Mac that approves nothing itself, where it's done, before any confirm: KIFF would refuse it.
+        if let phone = RaiseOnPhone.line(viewOnly: viewOnly) {
+            raiseWhy = Words.app(phone.key, ["place": Words.app(phone.placeKey)])
+            return
+        }
         guard account.sign != nil else {
             raiseWhy = Words.app("sign_in.again_to_sign")
             return
@@ -230,6 +237,10 @@ final class UsageModel: ObservableObject {
             return
         } catch KIFFError.refused(_, let code) where code == "limit_ceiling" {
             raiseWhy = Words.app("usage.limit_ceiling")
+            return
+        } catch KIFFError.refused(_, let code) where RaiseOnPhone.line(viewOnly: false, refused: code) != nil {
+            let phone = RaiseOnPhone.line(viewOnly: false, refused: code)!
+            raiseWhy = Words.app(phone.key, ["place": Words.app(phone.placeKey)])
             return
         } catch {
             raiseWhy = Words.app("usage.raise_limit.not_raised", ["why": Self.plainWhy(error)])

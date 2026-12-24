@@ -191,7 +191,8 @@ jobs:
     # once marked ready. Push, the nightly run and a run by hand are never drafts.
     if: needs.parts.outputs.mac == 'true' && needs.parts.outputs.parts != '' && github.event.pull_request.draft != true
     runs-on: macos-15
-    # The native libraries take a few minutes when they're built, not restored.
+    # The native libraries take a few minutes when they're built, not restored. The app is built here, and the parts'
+    # tests in `mac-tests` beside it, so neither runs out of its 30 minutes (v0.1-31's run did, with both in one).
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -221,6 +222,36 @@ jobs:
           for license in libfido2 libcbor openssl secp256k1; do
             test -s "build/tafs.app/Contents/Resources/licenses/$license.txt"
           done
+
+  mac-tests:
+    needs: parts
+    # A draft pull request takes no Mac runner (the organization has few, shared with kiff/tafs's iOS jobs); it runs
+    # once marked ready. Push, the nightly run and a run by hand are never drafts.
+    if: needs.parts.outputs.mac == 'true' && needs.parts.outputs.parts != '' && github.event.pull_request.draft != true
+    runs-on: macos-15
+    # The other half of `mac`: the parts' tests with the app's views, on their own runner and in their own 30 minutes.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Which Xcodes this runner has: a full Swift 5.7 build needs Xcode 14 (docs/building.md).
+      - name: The Xcodes on this runner
+        run: ls -d /Applications/Xcode*.app || true
+      # libfido2, libcbor, libcrypto and libsecp256k1 as an earlier run of this same scripts/fido.sh built them
+      # from checked source: the key is the script's hash, so a moved pin builds again. The
+      # nightly run restores nothing and builds them from source.
+      - name: The native libraries, as built before by this script
+        if: github.event_name != 'schedule'
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            build/fido/x86_64
+            build/fido/arm64
+            build/fido/licenses
+          key: fido-${{ runner.os }}-${{ hashFiles('scripts/fido.sh') }}
+      - name: The tools the library's build needs
+        run: command -v pkg-config || HOMEBREW_NO_AUTO_UPDATE=1 brew install pkgconf
       # On a push to main, every part's tests are built too, Mac-only ones included; a pull request builds only its own.
       - name: The parts' tests, with the app's views
         env:

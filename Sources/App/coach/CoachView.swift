@@ -2700,13 +2700,18 @@ struct CoachView: View {
         .padding(.bottom, measureAgain)
         .onChange(of: cardsShape) { _ in
             measureAgain = 1
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { measureAgain = 0 }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                measureAgain = 0
+                // A card just followed in that grew (its Approve, once its connection is read) is followed to its end.
+                if follow.grew() { proxy.scrollTo(Self.threadEnd, anchor: .bottom) }
+            }
         }
         .coordinateSpace(name: ThreadTop.space)
         .background(GeometryReader { shown in Color.clear.preference(key: ThreadHeight.self, value: shown.size.height) })
         .onPreferenceChange(ThreadHeight.self) { threadHeight = $0 }
         .onPreferenceChange(ThreadFoot.self) { follow.scrolled(foot: Double($0), height: Double(threadHeight)) }
         .onPreferenceChange(ThreadTop.self) { top in
+            follow.moved(top: Double(top))
             guard let onScroll, let down = scrollFold.moved(to: top) else { return }
             onScroll(down)
         }
@@ -3301,7 +3306,7 @@ struct CoachView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: words.line("coach.card_other_device")).font(.system(size: 14)).foregroundColor(Theme.ink)
                 if let expires = card.expires {
-                    Text(verbatim: words.line("needs_you.answer_by", ["time": ChatDay.time(expires, words: words, zone: AccountTime(timeZone).zone)]))
+                    Text(verbatim: words.line("needs_you.answer_by", ["time": ChatDay.deadline(expires, words: words, zone: AccountTime(timeZone).zone)]))
                         .font(.system(size: 12)).foregroundColor(Theme.soft)
                 }
             }
