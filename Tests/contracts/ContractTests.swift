@@ -85,7 +85,6 @@ private let notYet = [
     "connect-apps-search.json": "Connect apps' pages and search, read against these with that screen",
     "connect-apps-next.json": "Connect apps' pages and search, read against these with that screen",
     "connect-apps-removed.json": "Connect apps' pages and search, read against these with that screen",
-    "coach-wording.json": "Coach's wording rules, for tafs cloud's Setup and kiff/agents: no app draws a screen from it",
     "chrome-welcome.json": "planque's welcome to a Chrome, for the Chrome extension: no desktop app reads it",
     "chrome-connections.json": "planque's list of a Chrome's connections, for the Chrome extension: no desktop app reads it",
     "sealed-claim-v1.json": "KIFF's claim sealed to tafs cloud, opened only there: the Mac sends it to /v1/setup as it came, never opens it",
