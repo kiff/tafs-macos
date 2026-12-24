@@ -550,8 +550,9 @@ ask's own bytes (`Signing.header`, in the app).
   `SetupApproval.noAppOnPhone`), as Windows holds N1 as a gap.
 - **Approve in reach** (`CoachView.cardsShape`, `measureAgain`): on macOS 12 the chat's scroll kept the height it
   measured before a card grew, so a card's Approve, come once its connection was read, lay past the end it could
-  scroll to; a window made a point taller brought it into reach. When planque's grants, KIFF's drafts, an ask to the
-  phone or Coach's tools row change, the chat is a point shorter for a moment, and measured again.
+  scroll to; a window made a point taller brought it into reach. When a card as drawn changes (read or being read,
+  askable of the phone, answered: so a grant, a draft or tafs cloud's mark come late), an ask to the phone, or Coach's
+  tools row, the chat is a point shorter for a moment, and measured again.
 - **A card not read yet** (planque's grant not listed, KIFF's draft neither read nor failed, read without its Cards, or tafs cloud's mark not come
   on a card whose Card is what's left, `ApprovalLines.awaitsMark`; `ApprovalLines.reading`, `CardReadingLine`): "Reading
   the request…", then, a minute after this Mac first drew it unread (never from the card's own time in the thread) or once

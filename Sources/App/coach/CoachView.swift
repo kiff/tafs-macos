@@ -2566,18 +2566,29 @@ struct CoachView: View {
 
     private static let threadEnd = "thread-end"
 
-    /// What can make a card taller, or the row above the chat, after the chat was drawn: planque's grants, KIFF's drafts,
-    /// the asks to the phone, and Coach's tools row.
+    /// What can make a card taller, or the row above the chat, after the chat was drawn: each card as it's drawn (read or being
+    /// read, askable of the phone, answered), the asks to the phone, and Coach's tools row. Taken from what a card is drawn
+    /// from, and not from its sources one by one, so the next reason a card waits (a grant, a draft, tafs cloud's mark with the
+    /// thread) is in it by itself.
     private var cardsShape: CardsShape { Self.cardsShape(model) }
 
     @MainActor static func cardsShape(_ model: CoachModel) -> CardsShape {
-        CardsShape(grants: model.grants, drafts: model.drafts, asks: model.grantPhoneAsks.keys.sorted(),
-                   tools: model.coachTools?.showsRow ?? false)
+        var cards: [CardsShape.Card] = []
+        if case .loaded(_, let page) = model.state {
+            cards = page.cards.map { CardsShape.Card(key: $0.key, read: model.cardRead($0), askable: model.cardPhoneAskable($0),
+                                                     answered: $0.answerState) }
+        }
+        return CardsShape(cards: cards, asks: model.grantPhoneAsks.keys.sorted(), tools: model.coachTools?.showsRow ?? false)
     }
 
     struct CardsShape: Equatable {
-        let grants: [AppConnections.Grant]
-        let drafts: [String: CoachModel.DraftRead]
+        struct Card: Equatable {
+            let key: String
+            let read: ApprovalLines.CardRead
+            let askable: Bool
+            let answered: String?
+        }
+        let cards: [Card]
         let asks: [String]
         let tools: Bool
     }
