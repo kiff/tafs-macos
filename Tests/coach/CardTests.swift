@@ -317,6 +317,12 @@ let coachCardTests: [Test] = [
         // Two served gates in one kind are two headings.
         let money = try rows(#"{"action":"lookup","tool_class":"money","gate":"closed","kind_choices":["money"]},{"action":"refund","tool_class":"money","gate":"asks","kind_choices":["money"]}"#)
         try expectEqual(ToolKinds.groups(money).map(\.kind), [.money, .money])
+        // Headed alike by their ordinary calls, one tool whose access calls ask and one whose are refused: two headings,
+        // each with its own line, never one line true of one of them.
+        let pair = try rows(#"{"action":"ask","tool_class":"delete","gate":"asks","gate_why":"access","gate_else":"limits","kind_choices":["delete"]},{"action":"shut","tool_class":"delete","gate":"closed","gate_why":"access","gate_else":"limits","kind_choices":["delete"]}"#)
+        let heads = ToolKinds.groups(pair)
+        try expectEqual(heads.map { $0.rows.map(\.action) }, [["ask"], ["shut"]])
+        try expectEqual(heads.map { ToolKinds.accessLines($0.rows[0], words) }, [[words("may_do.kind.access_asks")], [words("may_do.kind.access_closed")]])
     },
     Test("with the picks' preview read, a row's gate is the preview's grant for its action; the kind, floor and offer stay the draft's") {
         func cards(_ grants: String) throws -> [AccountClient.Draft.Card] {

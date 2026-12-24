@@ -21,7 +21,8 @@ let coachToolsTests: [Test] = [
         try expectEqual(read.state, "to_give")
         try expectEqual(read.showsRow, true)
         try expectEqual(read.step?.title, "Give Coach its tools")
-        try expectEqual(read.rowWords(words), "Coach's tools are waiting for you · Give them")
+        // tafs cloud's own words for the row, as the contract has them now (one ask, for when Coach needs them).
+        try expectEqual(read.rowWords(words), "Give Coach its tools · Coach needs these to look after your tafs.")
         try expectEqual(read.notNow(words), "Not now")
         try expectEqual(read.step?.groups.first?.name, "Watch your tafs")
         try expectEqual(read.step?.groups.first?.tools.first?.name, "See your tafs")
