@@ -64,6 +64,17 @@ struct ToolKindRow: Equatable {
     var access = false
     /// What the tool's other calls get when `access` (`gate_else`); nil otherwise, or when every call can hand out access.
     var gateElse: Gate? = nil
+    /// Whether the row is headed by the tool's ordinary calls: an access gate KIFF says asks or is closed, with what the other
+    /// calls get (`gate_else`). An access gate KIFF can't say yet heads the row itself, "not known", as the shared table has it.
+    var headedByOthers: Bool { access && gateElse != nil && (gate == .asks || gate == .closed) }
+    /// The gate the row is headed by: the ordinary calls' where `headedByOthers`, the access ask or refusal being the one line
+    /// under it (`ToolKinds.accessLines`); else its own.
+    var headGate: Gate { headedByOthers ? gateElse ?? gate : gate }
+    /// The kind a rule of `headGate` is said for: a tool's other calls that KIFF lets through as they come (`gate_else: none`)
+    /// are only ever a read or a plain change, whatever the tool's class, so they read as one.
+    func headKind(_ base: ToolKind) -> ToolKind {
+        headedByOthers && gateElse == ToolKindRow.Gate.none && base > .write ? .write : base
+    }
     /// The only count `.limits` rests on is KIFF's daily safety limit (`gate_limit: guard`), not the owner's.
     var guardLimit = false
     /// KIFF's mark that the Card signs this tool a read the person said and counts it (`gate_from: person_read` beside a
@@ -174,7 +185,8 @@ enum ToolKinds {
     /// say whether a call hands out access, and no gate served that it isn't known. A Card that counts it needs no why line.
     static func unknownWhy(_ row: ToolKindRow, app: String, _ words: Words, onPhone: Bool = false) -> String? {
         // A row the person said only reads keeps the why of the gate it was drafted with, so its Cancel stays.
-        switch row.saidReads ? row.draftGate ?? row.gate : row.gate {
+        // The gate the row is headed by: for one headed by its ordinary calls, theirs, never the access calls' (`headGate`).
+        switch row.saidReads ? row.draftGate ?? row.headGate : row.headGate {
         case .asks:
             guard row.mayBeSaidToRead, !onPhone else { return words("may_do.kind.unknown_why_write") }
             let name = app.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -207,19 +219,22 @@ enum ToolKinds {
     /// How a row's calls run, from the gate KIFF serves for them, never from the kind alone. With `gate_when`, the rule holds
     /// only for the values KIFF names in its own words, and every other call is closed.
     static func rule(_ row: ToolKindRow, _ words: Words) -> String {
-        let rule = words(ruleKey(row.gate, kind: row.drafted ?? row.kind, guardLimit: row.guardLimit))
+        let rule = words(ruleKey(row.headGate, kind: row.headKind(row.drafted ?? row.kind), guardLimit: row.guardLimit))
         return row.gateWhen.map { words("may_do.kind.rule_when", ["rule": rule, "when": $0]) } ?? rule
     }
 
-    /// For an access gate, the lines under the heading: the calls that can give someone access ask, or are closed, then what
-    /// the tool's other calls get; or, when every call can give someone access, that alone. Empty otherwise.
+    /// For an access gate, the lines under the heading: where it's headed by the tool's ordinary calls (`headedByOthers`), the
+    /// one line that the calls that can give someone access ask, or are closed; where every call can, that alone; where KIFF
+    /// can't say yet what the access calls get, what the other calls get. Empty otherwise.
     static func accessLines(_ row: ToolKindRow, _ words: Words) -> [String] {
         guard row.access else { return [] }
         // Only a gate KIFF says asks or is closed names what the access calls do; one it can't say yet names nothing.
         let first: [String] = row.gate == .asks ? [words("may_do.kind.access_asks")]
             : row.gate == .closed ? [words("may_do.kind.access_closed")] : []
         guard let other = row.gateElse else { return first.isEmpty ? [] : [words("may_do.kind.access_every")] }
-        return first + [words("may_do.kind.access_else", ["rule": words(ruleKey(other, kind: row.drafted ?? row.kind, guardLimit: row.guardLimit))])]
+        // Headed by the ordinary calls: the access line alone. Not (a gate KIFF can't say yet): what the others get, under it.
+        return row.headedByOthers ? first
+            : first + [words("may_do.kind.access_else", ["rule": words(ruleKey(other, kind: row.drafted ?? row.kind, guardLimit: row.guardLimit))])]
     }
 
     /// How many tools here KIFF doesn't know, for the section's count (`may_do.kind.unknown_count`).
@@ -249,7 +264,8 @@ enum ToolKinds {
     static func groups(_ rows: [ToolKindRow]) -> [(kind: ToolKind, rows: [ToolKindRow])] {
         ToolKind.allCases.flatMap { kind -> [(kind: ToolKind, rows: [ToolKindRow])] in
             ToolKindRow.Gate.allCases.flatMap { gate -> [(kind: ToolKind, rows: [ToolKindRow])] in
-                let these = rows.filter { ($0.picked || $0.markedRead ? $0.toolClass : $0.kind) == kind && $0.gate == gate }
+                // Headed by what the tool's ordinary calls get, where KIFF says (`headGate`, `headKind`).
+                let these = rows.filter { $0.headKind($0.picked || $0.markedRead ? $0.toolClass : $0.kind) == kind && $0.headGate == gate }
                 var order: [String] = []
                 var byRule: [String: [ToolKindRow]] = [:]
                 for row in these {
