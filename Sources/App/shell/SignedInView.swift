@@ -295,6 +295,7 @@ struct SignedInView: View {
             needsYou.mayAskPhone = { [accountModel] in accountModel.me?.asksPhone == true }
             // A held call's run is continued by its taf at tafs cloud, found by the call's agent in Home (`HeldContinue`).
             needsYou.tafOf = { [overview] agent in overview.tafs.first { $0.kiffAgent == agent }?.tafID }
+            needsYou.nameOf = { [overview] agent in overview.tafs.first { $0.kiffAgent == agent }?.name }
             // "Allow this from now on" confirms KIFF's draft on the key, as any act that grants authority.
             needsYou.approveWithKey = approveWithKey
             // An approval card's Card step: KIFF's draft confirm on the key, and the report signed by the device key.

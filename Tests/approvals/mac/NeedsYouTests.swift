@@ -13,12 +13,40 @@ private func model(_ answers: [(Int, String)], route: ApprovalRoute = .phoneOrPa
                    confirm: @escaping (String) async throws -> Void = { _ in }) -> (NeedsYouModel, CannedTransport) {
     let transport = CannedTransport(answers)
     let account = AccountClient(transport: transport, session: session, signMessage: { _ in "SIG" })
-    return (NeedsYouModel(account: account, route: route, confirm: confirm), transport)
+    let made = NeedsYouModel(account: account, route: route, confirm: confirm)
+    made.nameOf = { _ in "Refunds" }
+    return (made, transport)
 }
 
 private let stepJSON = #"{"handoff":"h1","what":"Approve the transfer","words":{"done":"Done","skip":"Skip it"}}"#
 
 let approvalsScreenTests: [Test] = [
+    Test("a held call whose taf isn't named here takes no yes of any kind, and sends none: Refuse alone, until the name is read", awaiting: { @MainActor in
+        let (model, transport) = model([(200, one)], route: .passkey)
+        model.answerWithKey = { _, _ in throw Failure(description: "signed a yes under \"A taf\"") }
+        model.nameOf = { _ in nil }
+        await model.load()
+        guard case .loaded(let calls) = model.state, let call = calls.first else { throw Failure(description: "no held call") }
+        try expect(!model.named(call), "no name read: not named")
+        try expect(!model.offersApproveOnce(call) && !model.offersExtraRoom(call, managesCards: true), "no Approve once, no Extra room")
+        let sent = transport.sent.count
+        await model.approveOnce(call)
+        await model.extraRoom(call)
+        try expectEqual(transport.sent.count, sent)
+        // An empty name is none; the name read, the yes is back.
+        model.nameOf = { _ in "" }
+        try expect(!model.named(call), "an empty name is none")
+        model.nameOf = { $0 == call.subject ? "Refunds" : nil }
+        model.answerWithKey = { _, _ in }
+        try expect(model.named(call) && model.offersApproveOnce(call), "named: Approve once again")
+        // On a Mac that asks its phone, the ask waits for the name too.
+        let asking = NeedsYouModel(account: AccountClient(transport: CannedTransport([(200, one)]), session: session, signMessage: { _ in "SIG" }), route: .phoneOrPasskey, confirm: { _ in })
+        asking.nameOf = { _ in nil }
+        await asking.load()
+        guard case .loaded(let held) = asking.state, let first = held.first else { throw Failure(description: "no held call") }
+        try expect(!asking.offersAsk(first), "no ask of the phone for an unnamed taf")
+    }),
+
     Test("the screenshots: a held purchase, as the approved design draws it, light and dark, closed and with its lines open", awaiting: { @MainActor in
         let data = try Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/purchase.json"))
         guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -445,6 +473,7 @@ let approvalsScreenTests: [Test] = [
         let transport = CannedTransport([(200, held), (200, offer), (200, draft), (200, held), (200, none)])
         let account = AccountClient(transport: transport, session: session, signMessage: { _ in "SIG" })
         let model = NeedsYouModel(account: account, route: .passkey, cloud: CloudClient(transport: transport, session: session))
+        model.nameOf = { _ in "Refunds" }
         await model.load()
         guard case .loaded(let calls) = model.state, let call = calls.first else { throw Failure(description: "not loaded") }
         try expect(!model.offersAllow(call, taf: "taf_1", managesCards: true, allowIsLive: true), "no key, no Allow")
@@ -509,6 +538,7 @@ let approvalsScreenTests: [Test] = [
             let account = AccountClient(transport: transport, session: session, signMessage: { _ in "SIG" })
             let model = NeedsYouModel(account: account, route: .passkey, confirm: { _ in }, cloud: CloudClient(transport: transport, session: session))
             model.tafOf = { $0 == "a" ? "taf_1" : nil }
+            model.nameOf = { $0 == "a" ? "Refunds" : nil }
             model.answerWithKey = { _, _ in }
             await model.load()
             guard case .loaded(let calls) = model.state, let call = calls.first else { throw Failure(description: "not loaded") }
@@ -575,6 +605,7 @@ let approvalsScreenTests: [Test] = [
         let account = AccountClient(transport: transport, session: session, signMessage: { _ in "SIG" })
         let model = NeedsYouModel(account: account, route: .passkey, confirm: { _ in }, cloud: CloudClient(transport: transport, session: session))
         model.tafOf = { $0 == "agent_coach" ? "setup" : nil }
+        model.nameOf = { $0 == "agent_coach" ? "Setup" : nil }
         var approved: [String] = []
         model.answerWithKey = { call, answer in approved.append(call.id + " " + answer.rawValue) }
         await model.answerCoachInstall(taf: "taf_1", n: 3, coach: "agent_coach")
