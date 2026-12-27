@@ -5,7 +5,7 @@ private let folder = URL(fileURLWithPath: ".shared/contracts")
 
 /// The fixtures this app reads today, and the ones whose screens haven't arrived, each with
 /// the pull request that will read it. A fixture in neither list fails the test below.
-private let read = ["taf-handling.json", "taf-handling-closed.json", "voice-call.json", "voice-call-socket.json", "data-export.json", "doors-covered.json", "door-case-knock-gone.json", "door-case-messages-cut.json", "door-case-unrecorded.json", "door-case-sent.json", "door-case-concerns.json", "door-case.json", "door-cases.json", "door-case-reason.json", "ai-consent.json", "home.json", "home-paused.json", "recipes-home.json", "taf-runs.json", "taf-run-report.json", "taf-run-report-running.json", "taf-run-report-terminated.json", "taf-activity.json", "taf-setup.json", "taf-setup-connected.json", "taf-setup-reconnect.json", "coach-wider.json",
+private let read = ["brief.json", "calendar.json", "conversation-waiting-unread.json", "suggestions.json", "taf-versions.json", "taf-work.json", "voice-consent.json", "record.json", "taf-dial.json", "taf-handling.json", "taf-handling-closed.json", "voice-call.json", "voice-call-socket.json", "data-export.json", "doors-covered.json", "door-case-knock-gone.json", "door-case-messages-cut.json", "door-case-unrecorded.json", "door-case-sent.json", "door-case-concerns.json", "door-case.json", "door-cases.json", "door-case-reason.json", "ai-consent.json", "home.json", "home-paused.json", "recipes-home.json", "taf-runs.json", "taf-run-report.json", "taf-run-report-running.json", "taf-run-report-terminated.json", "taf-activity.json", "taf-setup.json", "taf-setup-connected.json", "taf-setup-reconnect.json", "coach-wider.json",
                          // KIFF's "Allow this from now on" draft: its keys and its change, read by the approvals part's HoldAllowTests.
                          "kiff-agent-draft-from-hold.json",
                          // A held call's arguments under Details, read by the approvals part's HeldCallTests.
@@ -30,6 +30,9 @@ private let read = ["taf-handling.json", "taf-handling-closed.json", "voice-call
                          // KIFF's can_buy.tiers as tafs cloud's balance.buy.tiers, read by the usage part's PlansTests.
                          "tafs-balance-buy-tiers.json"]
 private let notYet = [
+    "cloud-routes.json": "every address tafs cloud answers and the file of each look's answer, for tafs cloud's own route test: the Mac's own routes test scans its sources, and reads no index of tafs cloud's",
+    "halts.json": "KIFF's word of a halt and its resume step (GET /v1/halt, /v1/resume-steps/{tenant}): the Mac reads a halt from tafs cloud's Home, never KIFF's halt routes",
+    "home-ran-out.json": "Home's questions that ran out (GET /v1/home?can=ran_out): the Mac's, after the iPhone's, which asks with that word since kiff/tafs#4160",
     "approval-on-the-phone.json": "a whole job's card approved from a computer with a passkey, answered `phone_only`: the Mac asks the phone for that card before any approve of its own (the shared table's J1), so the route's answer never reaches it; read when the Mac approves such a card itself",
     "start-card.json": "Coach's Start card, a confirm whose first option's value goes back as it is: the Mac draws a confirm as a choice already, and reads this card here with its own Start, which on a Mac that can't sign is handed to the phone",
     "web-cloud-routes.json": "the routes and headers tafs cloud's CORS allows the web app (tafs on the web); the Mac calls tafs cloud natively, never from a browser origin, so it reads none of it",
@@ -103,6 +106,13 @@ private func cases(_ file: String) throws -> [(name: String, status: Int, body: 
     }
 }
 
+/// One field of a fixture's answer, as the bytes the app would read where it reads that field alone.
+private func answerPart(_ file: String, _ key: String) throws -> Data {
+    let root = try JSONSerialization.jsonObject(with: Data(contentsOf: folder.appendingPathComponent(file))) as? [String: Any]
+    guard let part = (root?["answer"] as? [String: Any])?[key] else { throw Failure(description: "\(file) has no answer.\(key)") }
+    return try JSONSerialization.data(withJSONObject: part)
+}
+
 /// A fixture's one answer (`{about, answer}`), as the bytes the app would read.
 private func answer(_ file: String) throws -> Data {
     let root = try JSONSerialization.jsonObject(with: Data(contentsOf: folder.appendingPathComponent(file))) as? [String: Any]
@@ -122,6 +132,44 @@ let contractsTests: [Test] = [
         try expectEqual(closed.sections[0].title, "Heute")
         try expectEqual(closed.sections[0].rows.map(\.line), ["Geschlossen"])
         try expectEqual(closed.next, nil)
+    },
+    Test("a taf's dial reads as tafs cloud answers it: what it does, each wake with its follow-up, and How often's choices") {
+        let knob = try JSONDecoder().decode(Knob.self, from: try answer("taf-dial.json"))
+        try expectEqual(knob.does.label, "Refund")
+        try expectEqual(knob.wakes.map(\.id), ["trg_schedule", "trg_fu-1", "run_now"])
+        try expectEqual(knob.wakes[0].size?.label, "How often")
+        try expectEqual(knob.wakes[0].size?.index, 1)
+        try expectEqual(knob.wakes[0].size?.choices.map(\.label).prefix(2).map { $0 }, ["Every 15 minutes", "Every 30 minutes"])
+        try expectEqual(knob.wakes[1].followUp, "fu-1")
+        try expectEqual(knob.wakes[1].words, "Checks again Thu, 1 Jan 2099 09:00: Check it again")
+        try expectEqual(knob.wakes[1].ok, "remove_follow_up")
+    },
+    Test("the Record searched for a word reads as tafs cloud answers it: a payment that can be reported, and one that can't") {
+        let page = try AccountClient.decoder.decode(Record.Page.self, from: try answer("record.json"))
+        try expectEqual(page.hint, "Search by order, invoice, amount or action")
+        try expectEqual(page.entries.first?.title, "Pay at the checkout")
+        try expectEqual(page.entries.count, 2)
+        try expectEqual(page.entries.map { $0.offersReport() }, [true, false])
+        try expectEqual(page.endWords, "Nothing older in this view")
+        try expectEqual(page.groups.map(\.title), ["Today"])
+    },
+    Test("the brief, the calendar, a waiting conversation, the suggestions, the versions, a taf's work and the voice consent read as tafs cloud answers them") {
+        try expectEqual(try JSONDecoder().decode(Brief.self, from: try answer("brief.json")).decisions.count, 2)
+        let calendar = try AccountClient.decoder.decode(Agenda.Page.self, from: try answer("calendar.json"))
+        try expectEqual(calendar.timeZone, "Europe/Paris")
+        try expectEqual(calendar.events.count, 1)
+        try expectEqual(calendar.words, "1 to come")
+        let waiting = try JSONDecoder().decode(Thread.Page.self, from: try answer("conversation-waiting-unread.json"))
+        try expectEqual(waiting.steering?.untaken.map(\.text), ["And tell them it's on its way"])
+        let suggestions = try JSONDecoder().decode(Suggestions.self, from: try answerPart("suggestions.json", "suggestions"))
+        try expectEqual(suggestions.show, true)
+        try expectEqual(suggestions.words, "Suggestions show in a new conversation with Coach until the account's first taf is live.")
+        try expectEqual(try AccountClient.decoder.decode(TafVersions.State.self, from: try answer("taf-versions.json")).versions.count, 2)
+        try expectEqual(try AccountClient.decoder.decode(TafWork.self, from: try answer("taf-work.json")).requests.count, 1)
+        let voice = try JSONDecoder().decode(VoiceConsentRead.self, from: try answer("voice-consent.json"))
+        try expectEqual(voice.on, true)
+        try expectEqual(voice.consent, nil)
+        try expectEqual(voice.versionInForce, "2026-12-11")
     },
     Test("every fixture at the pin is read here, or named as not yet read") {
         let files = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".json") }
