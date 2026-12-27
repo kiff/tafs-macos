@@ -138,16 +138,18 @@ jobs:
   # (docs/building.md). On every change: it needs no Mac.
   swift57:
     runs-on: ubuntu-latest
-    # Docker's official image from its public ECR mirror: the same image, pulled with no Docker Hub login (on 16 Dec
-    # GitHub's runners were refused Docker Hub's token, so these jobs stopped at the pull).
-    container: public.ecr.aws/docker/library/swift:5.7
-    timeout-minutes: 5
+    # Swift 5.7's image by its digest, from the first of three public mirrors that answers (scripts/swift57-image.sh):
+    # one mirror's limit for pulls with nobody signed in stopped these jobs on 16 Dec (Docker Hub) and twice on 27 Dec
+    # (ECR), with no test run. The steps that need Swift run in it (scripts/in-swift57.sh).
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Python for the builder check
-        run: command -v python3 || (apt-get update -qq && apt-get install -y -qq python3)
+      - name: Swift 5.7's image, from the first mirror that answers
+        run: |
+          image=$(scripts/swift57-image.sh)
+          echo "SWIFT57=$image" >> "$GITHUB_ENV"
       - name: The builder check catches a builder of 11
         run: |
           printf 'struct V: View {\n var body: some View {\n VStack {\n%s }\n }\n}\n' "$(for i in $(seq 11); do printf '  Text("%s")\n' $i; done)" > /tmp/eleven.swift
@@ -164,15 +166,15 @@ jobs:
           printf 'struct V: View {\n func c(_ p: PagesModel) {\n  Task {\n   let l = await p.list\n   if l?.first != nil { go() }\n  }\n }\n}\n' > /tmp/awaited.swift
           python3 scripts/swift57patterns.py /tmp/awaited.swift || { echo "a model read with await first was refused"; exit 1; }
       - name: Every file parses with Swift 5.7, no builder holds more than 10 views, and no shape Swift 5.7 refuses
-        run: scripts/swift57.sh
+        run: scripts/in-swift57.sh scripts/swift57.sh
 
   core:
     needs: parts
     if: needs.parts.outputs.parts != ''
     runs-on: ubuntu-latest
-    # Docker's official image from its public ECR mirror: the same image, pulled with no Docker Hub login (on 16 Dec
-    # GitHub's runners were refused Docker Hub's token, so these jobs stopped at the pull).
-    container: public.ecr.aws/docker/library/swift:5.7
+    # Swift 5.7's image by its digest, from the first of three public mirrors that answers (scripts/swift57-image.sh):
+    # one mirror's limit for pulls with nobody signed in stopped these jobs on 16 Dec (Docker Hub) and twice on 27 Dec
+    # (ECR), with no test run. The steps that need Swift run in it (scripts/in-swift57.sh).
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -180,10 +182,14 @@ jobs:
           persist-credentials: false
       # Every part's tests are built, the parts touched are run: a change in one part's code can break another part's
       # test, which the parts touched alone never build (tafs-macos#449's `Asked`).
+      - name: Swift 5.7's image, from the first mirror that answers
+        run: |
+          image=$(scripts/swift57-image.sh)
+          echo "SWIFT57=$image" >> "$GITHUB_ENV"
       - name: The tests that need no Mac
         env:
           PARTS: ${{ needs.parts.outputs.parts }}
-        run: scripts/test.sh --core --compile-all $PARTS
+        run: scripts/in-swift57.sh scripts/test.sh --core --compile-all $PARTS
 
   mac:
     needs: parts
