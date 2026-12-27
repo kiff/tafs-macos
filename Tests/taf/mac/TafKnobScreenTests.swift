@@ -26,9 +26,9 @@ let tafKnobMacTests: [Test] = [
         let (unread, _) = model([(500, ""), (403, #"{"error":"not_allowed","words":"Only whoever manages the taf can read its dial."}"#)])
         await unread.load(words: words)
         // tafs cloud's line for its status, as the iPad's `CloudError`; its words when it sends some.
-        try expectEqual(unread.lastError, "The dial couldn't be read: tafs cloud answered 500")
+        try expectEqual(unread.lastError, "The settings couldn't be read: tafs cloud answered 500")
         await unread.load(words: words)
-        try expectEqual(unread.lastError, "The dial couldn't be read: Only whoever manages the taf can read its dial.")
+        try expectEqual(unread.lastError, "The settings couldn't be read: Only whoever manages the taf can read its dial.")
     }),
     Test("a size moves only for whoever manages the taf: the setting sent whole, its version kept until it's live", awaiting: { @MainActor in
         let words = Words.load(folder: strings, preferred: ["en"])

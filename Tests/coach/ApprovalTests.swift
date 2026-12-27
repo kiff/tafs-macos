@@ -155,10 +155,10 @@ let coachApprovalTests: [Test] = [
         ])
         let cards = thread.cards
         try expectEqual(cards.map { thread.replaced($0) }, [true, true, false, false, false, false])
-        try expectEqual(ApprovalLines.replacedLine(cards[0], words), "Approved · Setup asked for more below")
-        try expectEqual(ApprovalLines.replacedLine(cards[1], words), "Setup changed this request: see below")
+        try expectEqual(ApprovalLines.replacedLine(cards[0], words), "Approved · Coach asked for more below")
+        try expectEqual(ApprovalLines.replacedLine(cards[1], words), "Coach changed this request: see below")
         let declined = try card(approval("d", answer: #"{"state":"answered","words":"Declined"}"#))
-        try expectEqual(ApprovalLines.replacedLine(declined, words), "Declined · Setup asked again below")
+        try expectEqual(ApprovalLines.replacedLine(declined, words), "Declined · Coach asked again below")
         // With no time, the later place in the chat is the newer.
         let untimed = try page([approval("u1"), approval("u2")])
         try expectEqual(untimed.cards.map { untimed.replaced($0) }, [true, false])
