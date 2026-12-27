@@ -8,8 +8,11 @@ private let card = #"""
 {"id":"d1","agent_id":"a","status":"draft","version":"v7",
  "cards":[{"lines":["Refund a payment: up to €100.00 each"],"current":{"lines":["Refund a payment: up to €50.00 each"]}},
           {"lines":["Send an email"]}],
- "retires":[{"id":"c9","current":{"lines":["Delete files"]}}]}
+ "retires":[{"id":"c9","current":{"lines":["Delete files"]}}],
+ "category_lines":[{"group":"goes_ahead","category":"payments","words":"Refund a payment: up to €100.00 each"},{"group":"asks_first","category":"mail","words":"Send an email: as before"},{"group":"cant","category":"files","words":"No longer: delete files"}]}
 """#
+/// The same version as KIFF's words left out: its Cards' own lines alone.
+private let bare = card.replacingOccurrences(of: #",\#n "category_lines":[{"group":"goes_ahead","category":"payments","words":"Refund a payment: up to €100.00 each"},{"group":"asks_first","category":"mail","words":"Send an email: as before"},{"group":"cant","category":"files","words":"No longer: delete files"}]"#, with: "")
 
 private func switching(_ draft: String?) -> String {
     #"{"switching":{"n":4,"draft":\#(draft.map { #""\#($0)""# } ?? "null"),"at":"2026-11-24T01:00:00Z"}}"#
@@ -154,18 +157,23 @@ let tafVersionInstallMacTests: [Test] = [
             return Snapshot.bitmap(of: DraftCardsView(draft: draft).padding(20).frame(width: 520).environment(\.words, words),
                                    size: CGSize(width: 520, height: 520)).flatMap(Snapshot.png)
         }
-        let lines = #","category_lines":[{"group":"goes_ahead","category":"payments","words":"No longer: refunds"},{"group":"asks_first","category":"mail","words":"Send an email: as before"}]}"#
-        let withLines = try drawn(String(card.dropLast(1)) + lines)
+        try expect(bare != card && !bare.contains("category_lines"), "the bare fixture has KIFF's lines left out")
+        let withLines = try drawn(card)
         try expect(withLines != nil, "the sheet with KIFF's lines draws")
         // KIFF's lines are what's drawn: the Cards' own lines and what's taken away change nothing on the sheet.
-        let otherCards = card.replacingOccurrences(of: "up to €100.00 each", with: "up to €900.00 each")
+        let otherCards = card.replacingOccurrences(of: "up to €100.00 each\"]", with: "up to €900.00 each\"]")
             .replacingOccurrences(of: #""retires":[{"id":"c9","current":{"lines":["Delete files"]}}]"#, with: #""retires":[]"#)
-        try expectEqual(try drawn(String(otherCards.dropLast(1)) + lines), withLines)
-        try expect(try drawn(card) != withLines, "without KIFF's lines, the Cards' own are drawn")
+        try expect(otherCards != card, "the other fixture differs")
+        try expectEqual(try drawn(otherCards), withLines)
+        try expect(try drawn(bare) != withLines, "without KIFF's lines, the Cards' own are drawn")
         // Without them, a Card taken away has no panel: the sheet is the same with it and without it.
-        let noRetires = card.replacingOccurrences(of: #""retires":[{"id":"c9","current":{"lines":["Delete files"]}}]"#, with: #""retires":[]"#)
-        try expect(noRetires != card, "the fixture has a Card taken away")
-        try expectEqual(try drawn(card), try drawn(noRetires))
+        let noRetires = bare.replacingOccurrences(of: #""retires":[{"id":"c9","current":{"lines":["Delete files"]}}]"#, with: #""retires":[]"#)
+        try expect(noRetires != bare, "the fixture has a Card taken away")
+        try expectEqual(try drawn(bare), try drawn(noRetires))
+        // And such a version, KIFF's lines left out, is never offered to install: what it takes away would show nowhere.
+        let unsaid = try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(bare.utf8))
+        try expect(unsaid.wordsMissing && !unsaid.drawable, "a version that takes a Card away without KIFF's lines")
+        try expect(try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(card.utf8)).drawable, "with KIFF's lines it installs")
     }),
     Test("the screenshots: a version's Card, now and after, and the knob's change with Install this version", awaiting: { @MainActor in
         let folder = URL(fileURLWithPath: "build/screenshots")

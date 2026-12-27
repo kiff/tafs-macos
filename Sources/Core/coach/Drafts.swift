@@ -185,7 +185,8 @@ extension AccountClient {
         /// A Card (or the Card in force it revises, or one it retires) with terms, a grant or a total, that KIFF sent no
         /// lines for. Only KIFF words a Card, so drawn without its lines the Card would read as less than it allows, or
         /// as nothing: such a draft is never drawn or signed, on any path, before the key (`approval.card_words_missing`).
-        /// A Card with no terms and no lines draws empty.
+        /// A Card with no terms and no lines draws empty. A draft that takes a Card away counts as unworded unless it
+        /// carries KIFF's lines by category, all read: what goes away is said in them alone.
         var wordsMissing: Bool {
             // Decided on the lines as drawn: blank or direction-only lines are none.
             func unworded(_ grants: [Card.Grant]?, _ aggregates: [Card.Aggregate]?, _ lines: [String]?) -> Bool {
@@ -194,6 +195,9 @@ extension AccountClient {
             func inForceUnworded(_ terms: Card.Terms?) -> Bool { terms.map { unworded($0.grants, $0.aggregates, $0.kiffLines) } == true }
             return (cards ?? []).contains { unworded($0.grants, $0.aggregates, $0.kiffLines) || inForceUnworded($0.current) }
                 || (retires ?? []).contains { inForceUnworded($0.current) }
+                // What a version takes away is said only in KIFF's lines by category (a Card taken away draws no panel of
+                // its own): a draft that retires a Card with none this app reads would show nothing of what goes.
+                || !(retires ?? []).isEmpty && (mayDo?.isEmpty ?? true)
         }
         /// Its Cards can be drawn and signed: sent, and every one with terms worded by KIFF.
         var drawable: Bool { cards != nil && !wordsMissing }
