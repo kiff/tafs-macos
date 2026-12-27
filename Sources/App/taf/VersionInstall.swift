@@ -176,6 +176,20 @@ struct DraftCardsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            // KIFF's lines by category when the draft carries them, as the approval card draws them: what goes away and
+            // what stays as before are KIFF's to say. Its Cards' own lines only where it carries none.
+            if let mayDo = draft.mayDo, !mayDo.isEmpty {
+                panel { MayDoLinesView(lines: mayDo) }
+            } else {
+                cards
+            }
+        }
+    }
+
+    /// Each Card's own lines, new, changed or as it is. A Card the version takes away has no panel of its own: KIFF
+    /// serves no draft that takes something away without a line that says it.
+    private var cards: some View {
+        VStack(alignment: .leading, spacing: 12) {
             ForEach(Array(draft.shown().enumerated()), id: \.offset) { _, shown in
                 switch shown {
                 case .new(let lines):
@@ -197,16 +211,6 @@ struct DraftCardsView: View {
                             strong(after)
                         }
                     }
-                }
-            }
-            ForEach(draft.retires ?? [], id: \.id) { retired in
-                panel {
-                    Eyebrow(text: words.line("version.removes_card"))
-                    ForEach(Array((retired.current.map { AccountClient.Draft.lines(of: $0) } ?? []).enumerated()), id: \.offset) { _, line in
-                        Text(verbatim: line).font(.system(size: 14)).strikethrough().foregroundColor(Theme.soft)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Text(words.line("version.cant_any_more")).font(.system(size: 12)).foregroundColor(Theme.dim)
                 }
             }
         }

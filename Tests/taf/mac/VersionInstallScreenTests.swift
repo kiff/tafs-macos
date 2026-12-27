@@ -147,6 +147,26 @@ let tafVersionInstallMacTests: [Test] = [
         let bare = TafPagesModel(cloud: CloudClient(transport: CannedTransport([]), session: session), taf: "taf-1")
         try expectEqual(bare.installsVersions, false)
     }),
+    Test("a version's sheet draws KIFF's lines where the draft has them, as the approval card does, and never a Card struck through", awaiting: { @MainActor in
+        let words = Words.load(folder: strings, preferred: ["en"])
+        func drawn(_ json: String) throws -> Data? {
+            let draft = try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(json.utf8))
+            return Snapshot.bitmap(of: DraftCardsView(draft: draft).padding(20).frame(width: 520).environment(\.words, words),
+                                   size: CGSize(width: 520, height: 520)).flatMap(Snapshot.png)
+        }
+        let lines = #","category_lines":[{"group":"goes_ahead","category":"payments","words":"No longer: refunds"},{"group":"asks_first","category":"mail","words":"Send an email: as before"}]}"#
+        let withLines = try drawn(String(card.dropLast(1)) + lines)
+        try expect(withLines != nil, "the sheet with KIFF's lines draws")
+        // KIFF's lines are what's drawn: the Cards' own lines and what's taken away change nothing on the sheet.
+        let otherCards = card.replacingOccurrences(of: "up to €100.00 each", with: "up to €900.00 each")
+            .replacingOccurrences(of: #""retires":[{"id":"c9","current":{"lines":["Delete files"]}}]"#, with: #""retires":[]"#)
+        try expectEqual(try drawn(String(otherCards.dropLast(1)) + lines), withLines)
+        try expect(try drawn(card) != withLines, "without KIFF's lines, the Cards' own are drawn")
+        // Without them, a Card taken away has no panel: the sheet is the same with it and without it.
+        let noRetires = card.replacingOccurrences(of: #""retires":[{"id":"c9","current":{"lines":["Delete files"]}}]"#, with: #""retires":[]"#)
+        try expect(noRetires != card, "the fixture has a Card taken away")
+        try expectEqual(try drawn(card), try drawn(noRetires))
+    }),
     Test("the screenshots: a version's Card, now and after, and the knob's change with Install this version", awaiting: { @MainActor in
         let folder = URL(fileURLWithPath: "build/screenshots")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
