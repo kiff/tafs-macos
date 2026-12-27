@@ -173,7 +173,11 @@ let tafVersionInstallMacTests: [Test] = [
         // And such a version, KIFF's lines left out, is never offered to install: what it takes away would show nowhere.
         let unsaid = try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(bare.utf8))
         try expect(unsaid.wordsMissing && !unsaid.drawable, "a version that takes a Card away without KIFF's lines")
-        try expect(try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(card.utf8)).drawable, "with KIFF's lines it installs")
+        try expect(try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(card.utf8)).installable, "with KIFF's lines it installs")
+        // A sheet that would draw nothing gives no yes: no Card with a line, and none of KIFF's lines.
+        let blank = try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(#"{"id":"d2","agent_id":"a","status":"draft","version":"v8","cards":[]}"#.utf8))
+        try expect(blank.drawable && blank.drawsNothing && !blank.installable, "a blank version is read, and never installed")
+        try expect(try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(bare.utf8)).drawsNothing == false, "a Card with lines draws")
     }),
     Test("the screenshots: a version's Card, now and after, and the knob's change with Install this version", awaiting: { @MainActor in
         let folder = URL(fileURLWithPath: "build/screenshots")

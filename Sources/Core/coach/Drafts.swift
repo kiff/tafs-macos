@@ -201,6 +201,13 @@ extension AccountClient {
         }
         /// Its Cards can be drawn and signed: sent, and every one with terms worded by KIFF.
         var drawable: Bool { cards != nil && !wordsMissing }
+        /// A version's sheet would draw nothing at all: none of KIFF's lines by category, and no Card with a line, now or
+        /// after. No yes is given over a blank sheet (`installable`), as Android's and Windows' version sheets hold.
+        var drawsNothing: Bool {
+            (mayDo?.isEmpty ?? true) && lines().isEmpty && !(cards ?? []).contains { $0.current.map { !Self.lines(of: $0).isEmpty } ?? false }
+        }
+        /// What a version's sheet gives a yes over: drawable, with something drawn.
+        var installable: Bool { drawable && !drawsNothing }
 
         var confirmed: Bool { status == "confirmed" }
         /// KIFF took the owner's signature for it: confirmed, or confirmed and its key claimed since.

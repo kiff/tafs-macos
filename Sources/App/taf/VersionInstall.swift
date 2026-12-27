@@ -114,7 +114,7 @@ struct VersionCardSheet: View {
                     Text(verbatim: version.note.map { words("version.number_note", ["version": String(version.n), "note": $0]) }
                          ?? words("version.number", ["version": String(version.n)]))
                         .font(.system(size: 17, weight: .semibold)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                    if let draft, draft.drawable {
+                    if let draft, draft.installable {
                         DraftCardsView(draft: draft)
                         Text(words.line(draft.retires?.isEmpty == false ? "version.card_note.removes" : "version.card_note.issues"))
                             .font(.system(size: 12)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
@@ -151,7 +151,7 @@ struct VersionCardSheet: View {
                 }
                 .buttonStyle(PrimaryButtonStyle())
                 .fixedSize()
-                .disabled(draft?.drawable != true || model.installing != nil)
+                .disabled(draft?.installable != true || model.installing != nil)
             }
         }
         .padding(20)
