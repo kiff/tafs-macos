@@ -789,7 +789,7 @@ struct NeedsYouView: View {
                 ForEach(knocked) { knockRow($0) }
             }
             .padding(28)
-            .pageColumn(.reading)
+            .pageColumn(.lists)
         }
         .background(Theme.background)
         // "Allow this from now on", over Needs you, while it's open on a call.
@@ -1012,6 +1012,8 @@ struct NeedsYouView: View {
         .background(RoundedRectangle(cornerRadius: Look.panelRadius, style: .continuous).fill(Theme.panel))
         .overlay(RoundedRectangle(cornerRadius: Look.panelRadius, style: .continuous).stroke(Theme.amber.opacity(0.4)))
         .accessibilityElement(children: .contain)
+        // A request's buttons as wide as their words where the card is wide (design/card-on-a-computer).
+        .requestButtonsFit()
     }
 
     /// A held call's own lines: what it moves, what it is, why KIFF held it, the taf's words and the arguments.
@@ -1178,21 +1180,16 @@ struct NeedsYouView: View {
                 .accessibilityIdentifier("needs_you.allow")
         }
         nextSteps(call)
-        // Refuse, as the iPad's outlined button: the card's width, in red. Not for a purchase whose case can't be read:
+        // Refuse, as the iPad's outlined button, in red: the card's width, or its words' on a wide card. Not for a purchase whose case can't be read:
         // there's nothing to sign it for.
         if !call.purchaseUnreadable || call.purchaseBinding != nil {
-            // Refuse, as the iPad's outlined button: the card's width, in red.
             Button { Task { await model.refuse(call) } } label: {
                 HStack(spacing: 8) {
-                    Text(words.line("needs_you.refuse")).font(.system(size: 15, weight: .medium))
+                    Text(words.line("needs_you.refuse"))
                     if model.answering == call.id { ProgressView().controlSize(.small) }
                 }
-                .foregroundColor(Theme.no)
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.no.opacity(0.4), lineWidth: 1))
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(OutlineButtonStyle(color: Theme.no))
             .disabled(model.answering != nil)
         }
         if let line = Self.notTakenLine(model, call) {

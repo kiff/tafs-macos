@@ -71,6 +71,7 @@ struct PhoneAskArea: View {
             if none, let addPhone { addPhone() }
         }
         .accessibilityIdentifier("\(id)_ask")
+        .requestButtonsFit()
     }
 
     /// Whether KIFF refused the ask for want of a phone to ask, so adding this Mac with one is what comes next.

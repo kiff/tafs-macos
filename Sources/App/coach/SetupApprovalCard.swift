@@ -46,6 +46,8 @@ struct SetupApprovalCard: View {
             outcome
             if !replaced { answers }
         }
+        // A request's buttons as wide as their words where the card is wide (design/card-on-a-computer).
+        .requestButtonsFit()
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: Look.panelRadius, style: .continuous).fill(Theme.panel))
