@@ -483,6 +483,10 @@ enum Thread {
         /// (`ended: {run, words}`, kiff/tafs docs/chat.md): tafs cloud's words, drawn as served as the chat's last line, and
         /// only while the read has no `failed` and the taf isn't at work. Nil from a tafs cloud of before it.
         var ended: Ended? = nil
+        /// How the latest run failed, with nothing to tell it (`failed: {run, code?, words}`, kiff/tafs docs/chat.md): tafs cloud's
+        /// words in the person's language, drawn as the chat's last line, as the iPhone's `failedWords`. Its notes are no
+        /// answer, so the line is all there is. Nil while the taf is at work, and from a tafs cloud of before it.
+        var failed: Ended? = nil
         /// The run at work in this chat (`working: {session, run}`), the one a message written now steers. Nil in Coach's
         /// chat (a flag) or when nothing is at work.
         var workingRun: String? = nil
@@ -878,6 +882,11 @@ enum Thread {
             // A run's end said in the thread: read leniently, and none while a run failed (`failed` served, not null) or
             // the taf is at work.
             let failedServed = c.contains(.failed) && !((try? c.decodeNil(forKey: .failed)) ?? false)
+            if !working, failedServed, let f = try? c.nestedContainer(keyedBy: EndedKeys.self, forKey: .failed),
+               let run = DoorCase.line((try? f.decodeIfPresent(String.self, forKey: .run)) ?? nil),
+               let said = DoorCase.line((try? f.decodeIfPresent(String.self, forKey: .words)) ?? nil) {
+                failed = Ended(run: run, words: said)
+            }
             if !working, !failedServed, let e = try? c.nestedContainer(keyedBy: EndedKeys.self, forKey: .ended),
                let run = DoorCase.line((try? e.decodeIfPresent(String.self, forKey: .run)) ?? nil),
                let said = DoorCase.line((try? e.decodeIfPresent(String.self, forKey: .words)) ?? nil) {

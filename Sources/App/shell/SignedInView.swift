@@ -295,6 +295,12 @@ struct SignedInView: View {
             needsYou.mayAskPhone = { [accountModel] in accountModel.me?.asksPhone == true }
             // A held call's run is continued by its taf at tafs cloud, found by the call's agent in Home (`HeldContinue`).
             needsYou.tafOf = { [overview] agent in overview.tafs.first { $0.kiffAgent == agent }?.tafID }
+            // A taf's name from Home's list, or from its tafs being set up (`setting_up`), which carry theirs.
+            needsYou.nameOf = { [overview] agent in
+                guard case .loaded(let page) = overview.state else { return nil }
+                return page.tafs.first { $0.kiffAgent == agent }?.name ?? page.settingUp.first { $0.kiffAgent == agent }?.name
+            }
+            needsYou.namesRead = { [overview] in if case .loading = overview.state { return false } else { return true } }
             // "Allow this from now on" confirms KIFF's draft on the key, as any act that grants authority.
             needsYou.approveWithKey = approveWithKey
             // An approval card's Card step: KIFF's draft confirm on the key, and the report signed by the device key.
@@ -443,6 +449,8 @@ struct SignedInView: View {
     private func readRound() async {
         async let held: Void = needsYou.load()
         async let tafs: Void = readTafs()
+        // Coach's agent, once: Home lists no Coach, and its held calls are named and answered by it.
+        if needsYou.coachAgent == nil, let agent = ((try? await cloud.coach()) ?? nil)?.kiffAgent { needsYou.coachAgent = agent }
         // Your brief with each round, as the iPad's `refresh` reads it with the list.
         async let read: Void = brief.load()
         _ = await (held, tafs, read)
