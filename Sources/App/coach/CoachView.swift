@@ -202,6 +202,11 @@ final class CoachModel: ObservableObject {
     private let sleep: (TimeInterval) async throws -> Void
     private let now: () -> Date
     private var following = 0
+    /// Whether a follow is under way (`follow`): a read that finds a run at work starts one only when none is.
+    private var followingNow = false
+    /// Whether a read that finds a run at work follows it (`followUnfollowed`). On; a test of something else turns it off,
+    /// so its canned answers go to what it tests.
+    var followsRunsAtWork = true
     /// The answer streaming now, as the iPad's `setupStream`: a new conversation cancels it.
     private var streaming: Task<Void, Never>?
 
@@ -1852,6 +1857,31 @@ final class CoachModel: ObservableObject {
         }
         pageChat = chat
         state = .loaded(coach, page)
+        followUnfollowed(coach, page)
+    }
+
+    /// A read that finds a run at work in the chat shown that nothing here follows (a turn this Mac didn't start: a yes
+    /// told to Coach by tafs cloud, or a message from the phone) follows it until it ends, as Android's `resumeChat`: without
+    /// it the answer would show only when the chat was opened again. Never beside a message on its way, an answer being
+    /// written or a follow already under way, which read for themselves.
+    private func followUnfollowed(_ coach: Coach, _ page: Thread.Page) {
+        guard followsRunsAtWork, page.working, !followingNow, streaming == nil, !sending, live == nil, pending == nil else { return }
+        // Its stream from the first event where tafs cloud names the run, as an answer this Mac started is followed
+        // (`followAnswered`); else the thread is read until the run ends.
+        if let run = page.workingRun { Task { await followAnswered(run, coach) } } else { Task { await follow(coach) } }
+    }
+
+    /// How often the chat shown is read again while it's on screen and the Mac is in front (Android's `OPEN_CHAT_LOOK_MS`),
+    /// so a turn that starts after it was opened is seen within that time, then followed.
+    static let openLook: UInt64 = 60_000_000_000
+
+    /// Reads the chat shown again every `openLook` while the Mac is in front, for as long as the chat is on screen
+    /// (`CoachView`'s task); nothing when something here already reads for itself (`readAgainIfIdle`).
+    func lookWhileOpen(active: @escaping @MainActor () -> Bool) async {
+        while !Task.isCancelled {
+            guard (try? await Task.sleep(nanoseconds: Self.openLook)) != nil, !Task.isCancelled else { return }
+            if active() { await readAgainIfIdle() }
+        }
     }
 
     /// Done on the receipt, as the iPad's `finish`: it closes, and the chat stays as read.
@@ -1911,6 +1941,8 @@ final class CoachModel: ObservableObject {
     private func follow(_ coach: Coach) async {
         following += 1
         let mine = following
+        followingNow = true
+        defer { if mine == following { followingNow = false } }
         for n in 0..<Self.followAtMost {
             guard mine == following, let page = try? await read(coach), mine == following else { return }
             show(coach, page)
@@ -2476,6 +2508,8 @@ struct CoachView: View {
         .task(id: model.watchesConnection) { if model.watchesConnection { await model.watchConnection() } }
         // A new version being made is read again until tafs cloud says it is made, or why not.
         .task(id: model.watchesVersion) { if model.watchesVersion { await model.watchVersion() } }
+        // The chat shown is looked at once a minute while the Mac is in front, so a turn it didn't start is seen, then followed.
+        .task { await model.lookWhileOpen(active: { NSApp.isActive }) }
         // Back at the Mac: what another device did to this chat meanwhile shows at once.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await model.readAgainIfIdle() }

@@ -66,7 +66,8 @@ private func widerDrawn(_ thread: String, language: String = "en") async throws 
 let coachWiderMacTests: [Test] = [
     Test("Coach's thread is read with this device's proof, and tafs cloud's wider card reaches Coach's card; a taf's chat sends none", awaiting: { @MainActor in
         var asked = 0
-        let transport = CannedTransport([(200, setupAnswer), (200, noChats), (200, try widerConversation(stripeWider))])
+        // Nothing at work in it: a run at work is followed with reads of its own (`followUnfollowed`), counted elsewhere.
+        let transport = CannedTransport([(200, setupAnswer), (200, noChats), (200, try idle(widerConversation(stripeWider)))])
         let model = CoachModel(cloud: CloudClient(transport: transport, session: session), sleep: { _ in }, proof: { asked += 1; return "t=1,v1=c2ln,d=dev_mac" })
         await model.load()
         let read = transport.sent.filter { $0.path.contains("/conversation") }
@@ -78,7 +79,7 @@ let coachWiderMacTests: [Test] = [
         try expectEqual(marked.map(\.type), ["approval", "sign_in"])
         try expectEqual(marked.map(\.widerWords), [stripeWider, stripeWider])
 
-        let tafTransport = CannedTransport([(200, try widerConversation(stripeWider))])
+        let tafTransport = CannedTransport([(200, try idle(widerConversation(stripeWider)))])
         let taf = CoachModel(cloud: CloudClient(transport: tafTransport, session: session), taf: Coach(id: "taf-1", name: "Refunds"), sleep: { _ in },
                              proof: { asked += 1; return "t=1,v1=c2ln,d=dev_mac" })
         await taf.load()
@@ -122,3 +123,10 @@ let coachWiderMacTests: [Test] = [
         }
     }),
 ]
+
+/// A conversation as tafs cloud answers it, with nothing at work in it.
+private func idle(_ conversation: String) throws -> String {
+    guard var root = try JSONSerialization.jsonObject(with: Data(conversation.utf8)) as? [String: Any] else { throw Failure(description: "a conversation") }
+    if var answer = root["answer"] as? [String: Any] { answer["working"] = false; root["answer"] = answer } else { root["working"] = false }
+    return String(decoding: try JSONSerialization.data(withJSONObject: root), as: UTF8.self)
+}
