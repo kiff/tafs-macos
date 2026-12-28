@@ -21,6 +21,8 @@ let coachRefreshMacTests: [Test] = [
         try expect(page.items.count == 2, "the answer of a turn this Mac didn't start shows, with the chat left open")
         try expect(!page.working, "followed to its end")
         try expectEqual(transport.sent.count, 4)
+        for _ in 0..<50 where model.pickingUp { await Task.yield() }
+        try expect(!model.pickingUp, "the mark taken before the follow began is given back at its end, so a later turn is picked up too")
         // Nothing at work: the look reads once, and starts no follow.
         let still = CannedTransport([(200, quiet), (200, quiet)])
         let idle = CoachModel(cloud: CloudClient(transport: still, session: session), taf: Coach(id: "taf-1", name: "Refunds"), sleep: { _ in })

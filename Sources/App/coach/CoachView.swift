@@ -1865,11 +1865,21 @@ final class CoachModel: ObservableObject {
     /// it the answer would show only when the chat was opened again. Never beside a message on its way, an answer being
     /// written or a follow already under way, which read for themselves.
     private func followUnfollowed(_ coach: Coach, _ page: Thread.Page) {
-        guard followsRunsAtWork, page.working, !followingNow, streaming == nil, !sending, live == nil, pending == nil else { return }
+        guard followsRunsAtWork, page.working, !pickingUp, !followingNow, streaming == nil, !sending, live == nil, pending == nil else { return }
+        // Marked before the task begins, since nothing else says a follow is under way until its stream opens: a second read
+        // in between (the window in front, a version or a connection watched) would follow the same run twice.
+        pickingUp = true
         // Its stream from the first event where tafs cloud names the run, as an answer this Mac started is followed
         // (`followAnswered`); else the thread is read until the run ends.
-        if let run = page.workingRun { Task { await followAnswered(run, coach) } } else { Task { await follow(coach) } }
+        let run = page.workingRun
+        Task { @MainActor in
+            if let run { await followAnswered(run, coach) } else { await follow(coach) }
+            pickingUp = false
+        }
     }
+
+    /// A run at work that this Mac didn't start is being picked up (`followUnfollowed`), from before its task begins to its end.
+    private(set) var pickingUp = false
 
     /// How often the chat shown is read again while it's on screen and the Mac is in front (Android's `OPEN_CHAT_LOOK_MS`),
     /// so a turn that starts after it was opened is seen within that time, then followed.
