@@ -339,6 +339,9 @@ private struct RequestButtonsFit: ViewModifier {
     func body(content: Content) -> some View {
         content
             .environment(\.buttonsFitWords, ButtonWidth.fits(cardWidth: width))
+            // The room it stands in, and never the buttons' own row: fitted, a row of buttons is narrow, and read as the card
+            // it would undo itself, one width after the other.
+            .frame(maxWidth: .infinity, alignment: .leading)
             .background(GeometryReader { Color.clear.preference(key: WidthKey.self, value: $0.size.width) })
             .onPreferenceChange(WidthKey.self) { width = $0 }
     }
