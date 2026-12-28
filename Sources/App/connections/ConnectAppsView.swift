@@ -409,7 +409,7 @@ struct ConnectAppsView: View {
             }
             .padding(.horizontal, Look.inset)
             .padding(.bottom, Look.inset)
-            .pageColumn(.reading)
+            .pageColumn(.lists)
         }
         .background(Theme.background)
         .task { await model.load() }

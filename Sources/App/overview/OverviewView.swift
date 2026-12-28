@@ -305,7 +305,7 @@ struct OverviewView: View {
             }
             .padding(.horizontal, Look.inset)
             .padding(.bottom, Look.inset)
-            .pageColumn(.list)
+            .pageColumn(.lists)
         }
         .background(Theme.background)
         .task { await model.loadLastResults(words: words) }

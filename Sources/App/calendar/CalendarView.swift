@@ -139,7 +139,7 @@ struct CalendarView: View {
             }
             .padding(.horizontal, Look.inset - 8)
             .padding(.bottom, Look.inset)
-            .pageColumn(.calendar)
+            .pageColumn(.lists)
         }
         .background(Theme.background)
         .task { await model.load() }
