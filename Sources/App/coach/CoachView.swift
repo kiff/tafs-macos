@@ -2664,13 +2664,10 @@ struct CoachView: View {
                     if let count = page.handlingCount, count.open > 0, let line = count.line {
                         HandlingLine(line: line) { handlingPage = HandlingPageShown(taf: chat.id) }
                     }
-                    // The taf's running list, its own block: drawn only when tafs cloud serves it (its switch on).
-                    if let handling = page.handling, !handling.isEmpty {
-                        HandlingBlock(handling: handling, open: { id in openHandledCase(taf: chat.id, id: id) })
-                        if let handledError {
-                            Text(verbatim: handledError).font(.system(size: 12)).foregroundColor(Theme.no)
-                                .accessibilityIdentifier("handling.error")
-                        }
+                    // A case opened from the full page that couldn't be read says why, under the line it was opened from.
+                    if let handledError {
+                        Text(verbatim: handledError).font(.system(size: 12)).foregroundColor(Theme.no)
+                            .accessibilityIdentifier("handling.error")
                     }
                     // A taf's chat places its Record outcomes and its door's knocks among the thread's items by time,
                     // as the iPad's `chatItems`; Coach's own chat has none.

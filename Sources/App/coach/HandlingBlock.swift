@@ -1,37 +1,10 @@
 import SwiftUI
 
-/// The taf's running list above its chat (kiff/tafs docs/chat.md › What I'm handling), drawn only when tafs cloud serves
-/// it: a heading, each row's state as served and what names it in the account's own words, and how many more. A case's
-/// row opens its record, read only; a run's row opens nothing here.
-struct HandlingBlock: View {
-    let handling: Handling
-    /// Opens a case's record by its id; nil where nothing opens.
-    var open: ((String) -> Void)? = nil
-    @Environment(\.words) private var words
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(words.line("chat.handling.title")).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.ink)
-                .accessibilityAddTraits(.isHeader)
-            ForEach(handling.rows) { row in
-                if row.kind == .caseItem, let open {
-                    Button { open(row.item) } label: { Line(row: row) }.buttonStyle(.plain)
-                        .accessibilityIdentifier("handling.row")
-                } else {
-                    Line(row: row).accessibilityIdentifier("handling.row")
-                }
-            }
-            if handling.more > 0 {
-                Text(words.lineCount("chat.handling.more", handling.more)).font(.system(size: 12)).foregroundColor(Theme.dim)
-                    .accessibilityIdentifier("handling.more")
-            }
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Theme.ink.opacity(0.04)))
-    }
-
-    /// One row, as the chat's block and the full page both draw it: its state as served, what names it, and since when.
+/// How a row of the taf's running list is drawn on the full "What I'm handling" page (kiff/tafs docs/chat.md › What I'm
+/// handling): its state as served, what names it in the account's own words, and since when. The chat itself shows the one line
+/// tafs cloud serves (`HandlingLine`); the block it once drew above the chat is gone, since tafs cloud no longer serves it.
+enum HandlingBlock {
+    /// One row, as the full page draws it: its state as served, what names it, and since when.
     struct Line: View {
         let row: Handling.Row
         @Environment(\.words) private var words
