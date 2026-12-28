@@ -26,6 +26,17 @@ final class TafPagesModel: ObservableObject {
     @Published private(set) var trialChat: CoachModel?
     /// Installing a version (`VersionSwitch`): the version whose install is on its way, so a second click sends nothing.
     @Published var installing: Int?
+    /// A version's install asked of the phone (`VersionAsk`), on a Mac with no security key: the ask as it stands, the
+    /// version it's for, and whether it's being sent.
+    @Published var versionAsk: PhoneAsk.State?
+    @Published var versionAskFor: Int?
+    @Published var askingVersion = false
+    var versionAsker: PhoneAsk?
+    /// The phone's calls for a version's ask, and the waits between its reads and between the versions' reads after a yes:
+    /// the session's and the clock's, unless a test gives its own.
+    var versionAskCalls: ((@escaping @MainActor () async -> Ask?) -> PhoneAsk.Calls?)?
+    var versionAskWait: ((TimeInterval) async throws -> Void)?
+    var versionLookWait: (() async -> Void)?
     /// The version whose Card KIFF refused as out of date: Draft its Card again is offered.
     @Published var staleCard: Int?
     /// The version a run is in the way of: Stop it and install is offered.
