@@ -30,6 +30,11 @@ private let read = ["brief.json", "calendar.json", "conversation-waiting-unread.
                          // KIFF's can_buy.tiers as tafs cloud's balance.buy.tiers, read by the usage part's PlansTests.
                          "tafs-balance-buy-tiers.json"]
 private let notYet = [
+    "kiff-agent-draft-change.json": "a change that waits for its yes, as KIFF lists its draft with what goes and what stays: the Mac's change card says only what changes in its next version, and reads this draft then",
+    "taf-versions-declined.json": "a taf's versions with one its person declined (declined, declined_words): the Mac's versions page, with Decline on a version, in its next version",
+    "version-declined-yes.json": "a yes to a declined version, refused 409 version_declined with its words: the Mac's, with Decline on a version, in its next version",
+    "version-declined.json": "a new version's card declined (Decline on a version, kiff/tafs#4199): the Mac draws Decline on a version's card and its sheet in its next version, and reads this answer then",
+    "knob-declined.json": "a change's card declined (Decline on a changes card, kiff/tafs#4199): the Mac draws Decline on a change's card in its next version (b-tc-a-changes-card-can-be-declined), and reads this answer then",
     "cloud-routes.json": "every address tafs cloud answers and the file of each look's answer, for tafs cloud's own route test: the Mac's own routes test scans its sources, and reads no index of tafs cloud's",
     "halts.json": "KIFF's word of a halt and its resume step (GET /v1/halt, /v1/resume-steps/{tenant}): the Mac reads a halt from tafs cloud's Home, never KIFF's halt routes",
     "home-ran-out.json": "Home's questions that ran out (GET /v1/home?can=ran_out): the Mac's, after the iPhone's, which asks with that word since kiff/tafs#4160",
