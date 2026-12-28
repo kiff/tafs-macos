@@ -121,7 +121,7 @@ final class PhoneAsk {
             show(State(asked: asked, shown: HeldAsk.shown(asked, now: now())))
             return await wait(asked.id, round: mine)
         case .refused(let why, let phone):
-            show(State(asked: nil, shown: HeldAsk.shown(why), phoneName: phone, refused: why))
+            show(State(asked: nil, shown: HeldAsk.shown(why, phoneName: phone), phoneName: phone, refused: why))
             return .refused(why, phoneName: phone)
         case .notAsked:
             // Nothing sent (nothing this session may ask for now): the screen is as it was.
