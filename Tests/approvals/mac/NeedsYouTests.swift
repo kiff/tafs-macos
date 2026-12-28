@@ -47,6 +47,27 @@ let approvalsScreenTests: [Test] = [
         try expect(!asking.offersAsk(first), "no ask of the phone for an unnamed taf")
     }),
 
+    Test("a call held for Coach itself is Coach's, with its yes, though Home names no Coach; a list still read names nobody, and says nothing of it", awaiting: { @MainActor in
+        let (model, _) = model([(200, one)], route: .passkey)
+        model.answerWithKey = { _, _ in }
+        // Home's list, as tafs cloud sends it: no Coach among the tafs.
+        model.nameOf = { _ in nil }
+        await model.load()
+        guard case .loaded(let calls) = model.state, let call = calls.first else { throw Failure(description: "no held call") }
+        try expect(!model.named(call) && model.unnamed(call), "not Coach's, not in the list: Refuse alone, and said")
+        // This account's Coach acts as the call's agent: Coach's own, named and answered.
+        model.coachAgent = call.subject
+        try expect(model.isCoach(call.subject) && model.named(call) && !model.unnamed(call), "Coach's agent: named")
+        try expect(model.offersApproveOnce(call), "Coach's held call keeps its Approve once")
+        model.coachAgent = ""
+        try expect(!model.isCoach(call.subject), "an empty agent is nobody's")
+        model.coachAgent = nil
+        try expect(model.isCoach(CoachStart.agentID), "the agent named setup is Coach's too")
+        // The list not read yet: no yes, and no line that it can only be refused.
+        model.namesRead = { false }
+        try expect(!model.named(call) && !model.unnamed(call) && !model.offersApproveOnce(call), "still read: no yes, nothing said")
+    }),
+
     Test("the screenshots: a held purchase, as the approved design draws it, light and dark, closed and with its lines open", awaiting: { @MainActor in
         let data = try Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/purchase.json"))
         guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],

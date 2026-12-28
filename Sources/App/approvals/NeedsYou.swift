@@ -35,8 +35,25 @@ final class NeedsYouModel: ObservableObject {
     /// yes under "A taf" says yes to nobody the person can tell. Nil until it's set, so an unwired screen asks nothing.
     var nameOf: @MainActor (String) -> String? = { _ in nil }
 
-    /// Whether `call`'s taf is named here (`nameOf`): every yes waits for it.
-    func named(_ call: HeldCall) -> Bool { nameOf(call.subject).map { !$0.isEmpty } ?? false }
+    /// The account's Coach's KIFF agent (`kiff_agent` of tafs cloud's Setup), set by the window once it's read: Home lists
+    /// no Coach among the tafs, so a call held for Coach itself is named Coach by this, as the iPad's `isCoach`.
+    var coachAgent: String?
+
+    /// Whether the list the names come from has been read (`nameOf`'s): a list still being read names nobody yet, and
+    /// isn't a taf with no name. Set by the window; true for a screen with no list to read.
+    var namesRead: @MainActor () -> Bool = { true }
+
+    /// Whether `agent` is Coach's own: the one named `setup`, or this account's Coach (`coachAgent`).
+    func isCoach(_ agent: String) -> Bool {
+        agent == CoachStart.agentID || (coachAgent.map { !$0.isEmpty && $0 == agent } ?? false)
+    }
+
+    /// Whether `call`'s taf is named here (`nameOf`), or it's Coach's own: every yes waits for it.
+    func named(_ call: HeldCall) -> Bool { isCoach(call.subject) || (nameOf(call.subject).map { !$0.isEmpty } ?? false) }
+
+    /// Whether `call`'s taf is known to have no name here: the list was read and doesn't name it. Only then does the
+    /// card say that it can only be refused; while the list is read, it offers no yes and says nothing of it.
+    func unnamed(_ call: HeldCall) -> Bool { !named(call) && namesRead() }
     /// The chat that asked, once an approval on Needs you went through (design/approve-back-to-chat-mockup): the window
     /// opens it, then sets it back to none (`NeedsYouView.backToChat`). Never for a refusal, a failure or no chat named.
     @Published var backTo: HeldContinue.AskingChat?
@@ -968,7 +985,7 @@ struct NeedsYouView: View {
                         .accessibilityHidden(true)
                 }
                 // The taf's whole name, wrapped, never cut short (the design book's page 3).
-                Text(verbatim: taf?.name ?? words.line("needs_you.a_taf")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink)
+                Text(verbatim: taf?.name ?? (model.isCoach(call.subject) ? words.line("coach.title") : words.line("needs_you.a_taf"))).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 if let expires = call.expiresAt {
@@ -1127,7 +1144,7 @@ struct NeedsYouView: View {
     /// line, the next steps, then Refuse, and why the last answer wasn't taken.
     @ViewBuilder private func answers(_ call: HeldCall) -> some View {
         Text(verbatim: call.purchase?.words.nothingUntil ?? words.line("needs_you.nothing_sent")).font(.system(size: 14)).foregroundColor(Theme.soft)
-        if call.partlyRead || !model.named(call) {
+        if call.partlyRead || model.unnamed(call) {
             // Something the owner must see didn't read (its taf's name among it): it can only be refused, here and on every app, so the card says
             // that, never to approve it elsewhere.
             Text(words.line("needs_you.held_unreadable")).font(.system(size: 13)).foregroundColor(Theme.soft)
