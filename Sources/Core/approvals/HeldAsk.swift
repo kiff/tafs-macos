@@ -19,6 +19,9 @@ enum HeldAsk {
         /// No phone to ask: KIFF ended the ask (a device removed) or has none for this computer (`no_phone_to_ask`).
         /// The in-force "can't approve here" line, with no Ask again.
         case noPhone
+        /// KIFF named the person's own phone, which is there and signed out of tafs (`no_phone_to_ask` with `phone_name`): sign in
+        /// there again, then Ask again. Never Add this Mac, since the phone it would add is the one that's signed out.
+        case phoneSignedOut
         /// KIFF didn't take the ask for another reason (one already open, unavailable): its refusal, and Ask again.
         case notTaken
         /// This Mac's Cancel: the reply stays held, with no line, and Send asks again.
@@ -61,7 +64,8 @@ enum HeldAsk {
     static let grace: TimeInterval = 30
 
     /// What a refused ask shows.
-    static func shown(_ refused: AskRefused) -> Shown {
+    static func shown(_ refused: AskRefused, phoneName: String? = nil) -> Shown {
+        if refused == .noPhoneToAsk, phoneName != nil { return .phoneSignedOut }
         switch refused {
         case .paused: return .paused
         case .noPhoneToAsk, .viewOnly, .notAskable: return .noPhone
@@ -74,7 +78,7 @@ enum HeldAsk {
     /// phone to ask.
     static func asksAgain(_ shown: Shown) -> Bool {
         switch shown {
-        case .declined, .noAnswer, .notTaken, .cancelled, .changed, .notRead, .paused: return true
+        case .declined, .noAnswer, .notTaken, .cancelled, .changed, .notRead, .paused, .phoneSignedOut: return true
         case .waiting, .approved, .noPhone: return false
         }
     }
@@ -91,7 +95,7 @@ enum HeldAsk {
     /// be read (Check again alone: the yes may have gone through). After this Mac's own Cancel the card's buttons are back.
     static func declines(_ shown: Shown) -> Bool {
         switch shown {
-        case .declined, .noAnswer, .notTaken, .changed, .noPhone, .paused: return true
+        case .declined, .noAnswer, .notTaken, .changed, .noPhone, .paused, .phoneSignedOut: return true
         case .waiting, .approved, .notRead, .cancelled: return false
         }
     }
@@ -120,6 +124,7 @@ enum HeldAsk {
         case .noAnswer: return named("approval.ask_no_answer", device)
         case .paused: return named("approval.ask_paused", device)
         case .noPhone: return ("approval.device_can_not_approve_approve", [:])
+        case .phoneSignedOut: return named("approval.phone_signed_out", device)
         case .notTaken: return ("common.didnt_go_through", ["why": ""])
         case .cancelled: return nil
         case .changed: return named("approval.ask_stale", device)

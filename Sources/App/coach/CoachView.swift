@@ -1813,6 +1813,13 @@ final class CoachModel: ObservableObject {
         if ownsPending, pending?.failed == nil { pending = nil }
     }
 
+    /// A held call of this chat's taf was answered, wherever: its thread is read again and followed while the run goes on,
+    /// as after any answer, since the reads after the last message had stopped (`follow`'s `followAtMost`).
+    func heldAnswered() async {
+        guard case .loaded(let shown, _) = state else { return }
+        await follow(shown)
+    }
+
     /// A call with this chat's taf ended: its thread is read again now, so what was said in the call is there as its window
     /// closes, as the iPhone's and Windows'.
     func callEnded() async {
@@ -2593,6 +2600,18 @@ struct CoachView: View {
         let tools: Bool
     }
 
+    /// How the latest run came to an end, when it wrote no answer, in tafs cloud's words: that it failed (its notes are no
+    /// answer, so this line is all there is), or how it ended when a call didn't go through.
+    @ViewBuilder private func runEnd(_ page: Thread.Page) -> some View {
+        if let failed = page.failed {
+            Text(verbatim: failed.words).font(.system(size: 13)).foregroundColor(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("chat.failed")
+        } else if let ended = page.ended {
+            Text(verbatim: ended.words).font(.system(size: 13)).foregroundColor(Theme.soft)
+                .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("chat.ended")
+        }
+    }
+
     private var thread: some View {
         ScrollViewReader { proxy in
         ScrollView {
@@ -2652,10 +2671,7 @@ struct CoachView: View {
                         Text(verbatim: stopped).font(.system(size: 13)).foregroundColor(Theme.no)
                     }
                     // How the latest run ended, when it wrote no answer and a call didn't go through: tafs cloud's words.
-                    if let ended = page.ended, model.live == nil, model.pending == nil {
-                        Text(verbatim: ended.words).font(.system(size: 13)).foregroundColor(Theme.soft)
-                            .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("chat.ended")
-                    }
+                    if model.live == nil, model.pending == nil { runEnd(page) }
                     if page.working, model.live == nil {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)

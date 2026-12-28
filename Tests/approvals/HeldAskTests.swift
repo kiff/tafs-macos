@@ -15,6 +15,15 @@ private func asked(_ status: String, ends: String = "2026-12-15T15:04:12Z") -> A
 }
 
 let approvalsHeldAskTests: [Test] = [
+    Test("a phone KIFF names as signed out is named, asks again once its person signs in there, and never asks to add this Mac") {
+        let named = HeldAsk.shown(.noPhoneToAsk, phoneName: "Sam's iPhone")
+        try expect(named == .phoneSignedOut, "a named phone is signed out, not missing")
+        try expect(HeldAsk.line(named, device: "Sam's iPhone")! == ("approval.phone_signed_out", ["device": "Sam's iPhone"]), "its name in the line")
+        try expect(HeldAsk.line(named, device: "")!.key == "approval.phone_signed_out_unnamed", "no name: the unnamed twin")
+        try expect(HeldAsk.asksAgain(named) && HeldAsk.declines(named), "Ask again and Decline stand")
+        try expect(HeldAsk.shown(.noPhoneToAsk) == .noPhone, "no phone named: no phone to ask, as before")
+        try expect(HeldAsk.shown(.viewOnly, phoneName: "Sam's iPhone") == .noPhone, "only no_phone_to_ask names a signed-out phone")
+    },
     Test("a Mac that asks its phone offers Approve once by asking where KIFF says the call is askable, and nowhere else") {
         let call = try heldCall(extra: #","askable":true"#)
         try expect(HeldAsk.offers(call, mayAsk: true), "askable, on a phone session")

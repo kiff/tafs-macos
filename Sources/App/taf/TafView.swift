@@ -154,6 +154,8 @@ struct TafView: View {
     /// Counts the changes of what the chat's extras come from (the page's Activity, the doors, Needs you), which this
     /// view doesn't observe otherwise: each draws the chat again.
     @State private var extrasRead = 0
+    /// The calls Needs you held for this taf when it was last read: one gone since was answered somewhere (HeldAnswered).
+    @State private var heldHere: Set<String> = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -305,6 +307,14 @@ struct TafView: View {
             if let doors, doorsOffered, !doors.loaded { await doors.loadWithCases() }
         }
         .onReceive(Self.changes(pages, doors, needsYou)) { _ in extrasRead &+= 1 }
+        // A held call of this taf answered anywhere, often on the phone minutes later: the chat reads its thread again and
+        // follows the run it let go on, since its own reads stopped once no answer was owed.
+        .onReceive(needsYou?.$state.eraseToAnyPublisher() ?? Empty().eraseToAnyPublisher()) { state in
+            guard case .loaded(let calls) = state else { return }
+            let now = HeldAnswered.held(calls, agent: taf.kiffAgent)
+            if HeldAnswered.answered(before: heldHere, now: now) { Task { await chat.heldAnswered() } }
+            heldHere = now
+        }
     }
 
     /// The changes of the page's models the chat's extras are read from, as one stream.

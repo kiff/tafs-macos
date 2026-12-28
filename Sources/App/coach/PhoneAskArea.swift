@@ -75,7 +75,8 @@ struct PhoneAskArea: View {
 
     /// Whether KIFF refused the ask for want of a phone to ask, so adding this Mac with one is what comes next.
     static func noPhone(_ ask: PhoneAsk.State?) -> Bool {
-        ask?.refused.map { SignDoor.after($0) == .addPhone } ?? false
+        // A phone KIFF named is there and signed out: adding this Mac with a phone isn't what helps, signing in there is.
+        ask?.shown != .phoneSignedOut && (ask?.refused.map { SignDoor.after($0) == .addPhone } ?? false)
     }
 }
 

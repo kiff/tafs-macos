@@ -30,6 +30,30 @@ final class NeedsYouModel: ObservableObject {
     /// The taf at tafs cloud that acts as a KIFF agent (Home's `tafID`), set by the window: a held call's run is continued
     /// by it. Nil for an agent tafs doesn't run, whose call has no run to continue.
     var tafOf: @MainActor (String) -> String? = { _ in nil }
+    /// The name of the person's taf that acts as a KIFF agent, from the same list the card's heading reads, set by the
+    /// window. A held call whose taf has no name here takes no yes of any kind, only Refuse, until the name is read: a
+    /// yes under "A taf" says yes to nobody the person can tell. Nil until it's set, so an unwired screen asks nothing.
+    var nameOf: @MainActor (String) -> String? = { _ in nil }
+
+    /// The account's Coach's KIFF agent (`kiff_agent` of tafs cloud's Setup), set by the window once it's read: Home lists
+    /// no Coach among the tafs, so a call held for Coach itself is named Coach by this, as the iPad's `isCoach`.
+    var coachAgent: String?
+
+    /// Whether the list the names come from has been read (`nameOf`'s): a list still being read names nobody yet, and
+    /// isn't a taf with no name. Set by the window; true for a screen with no list to read.
+    var namesRead: @MainActor () -> Bool = { true }
+
+    /// Whether `agent` is Coach's own: the one named `setup`, or this account's Coach (`coachAgent`).
+    func isCoach(_ agent: String) -> Bool {
+        agent == CoachStart.agentID || (coachAgent.map { !$0.isEmpty && $0 == agent } ?? false)
+    }
+
+    /// Whether `call`'s taf is named here (`nameOf`), or it's Coach's own: every yes waits for it.
+    func named(_ call: HeldCall) -> Bool { isCoach(call.subject) || (nameOf(call.subject).map { !$0.isEmpty } ?? false) }
+
+    /// Whether `call`'s taf is known to have no name here: the list was read and doesn't name it. Only then does the
+    /// card say that it can only be refused; while the list is read, it offers no yes and says nothing of it.
+    func unnamed(_ call: HeldCall) -> Bool { !named(call) && namesRead() }
     /// The chat that asked, once an approval on Needs you went through (design/approve-back-to-chat-mockup): the window
     /// opens it, then sets it back to none (`NeedsYouView.backToChat`). Never for a refusal, a failure or no chat named.
     @Published var backTo: HeldContinue.AskingChat?
@@ -543,7 +567,7 @@ final class NeedsYouModel: ObservableObject {
 
     private func answerOnKey(_ call: HeldCall, _ answer: Answer, installed: Bool = false) async {
         // A call partly read is never approved or given room, whichever way the answer came: its card offers neither.
-        guard let answerWithKey, answer.grants, answering == nil, !call.partlyRead else { return }
+        guard let answerWithKey, answer.grants, answering == nil, !call.partlyRead, named(call) else { return }
         // A held install is approved only once its version is live here (`answerCoachInstall`), never from its card: that
         // would tell Coach "approved" for a version that isn't live, as Android refuses it.
         guard !call.isInstall || installed else {
@@ -603,7 +627,7 @@ final class NeedsYouModel: ObservableObject {
     /// Whether this card offers Approve once by asking the phone: a Mac with no key here, on a session that asks its
     /// phone, for a call the phone can approve whole, with no ask waiting on it.
     func offersAsk(_ call: HeldCall) -> Bool {
-        route == .phoneOrPasskey && answerWithKey == nil && account.sign != nil
+        route == .phoneOrPasskey && answerWithKey == nil && account.sign != nil && named(call)
             && HeldAsk.offers(call, mayAsk: mayAskPhone()) && phoneAsks[call.id].map { HeldAsk.asksAgain($0.shown) } ?? true
     }
 
@@ -637,7 +661,7 @@ final class NeedsYouModel: ObservableObject {
     /// (`installed`, from `answerCoachInstall`).
     func offersApproveOnce(_ call: HeldCall, installed: Bool = false) -> Bool {
         call.approvableOnce && call.accountingVersion != nil && answerWithKey != nil && !call.fillsInChrome && !call.purchaseUnreadable
-            && (!call.isInstall || installed)
+            && (!call.isInstall || installed) && named(call)
     }
 
     /// Whether this card offers Extra room, as the iPad's: over a total approving once can't pass, for someone who
@@ -645,7 +669,7 @@ final class NeedsYouModel: ObservableObject {
     func offersExtraRoom(_ call: HeldCall, managesCards: Bool) -> Bool {
         // Never on a purchase: its room is the case's, approved once (the purchase approval design, "Extra room is never offered").
         !call.canApproveOnce && managesCards && call.accountingVersion != nil && answerWithKey != nil && !call.fillsInChrome && !call.partlyRead
-            && call.purchase == nil && !call.purchaseUnreadable && !call.isInstall
+            && call.purchase == nil && !call.purchaseUnreadable && !call.isInstall && named(call)
     }
 
     static func why(_ error: Error) -> String {
@@ -961,7 +985,7 @@ struct NeedsYouView: View {
                         .accessibilityHidden(true)
                 }
                 // The taf's whole name, wrapped, never cut short (the design book's page 3).
-                Text(verbatim: taf?.name ?? words.line("needs_you.a_taf")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink)
+                Text(verbatim: taf?.name ?? (model.isCoach(call.subject) ? words.line("coach.title") : words.line("needs_you.a_taf"))).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 if let expires = call.expiresAt {
@@ -1120,8 +1144,8 @@ struct NeedsYouView: View {
     /// line, the next steps, then Refuse, and why the last answer wasn't taken.
     @ViewBuilder private func answers(_ call: HeldCall) -> some View {
         Text(verbatim: call.purchase?.words.nothingUntil ?? words.line("needs_you.nothing_sent")).font(.system(size: 14)).foregroundColor(Theme.soft)
-        if call.partlyRead {
-            // Something the owner must see didn't read: it can only be refused, here and on every app, so the card says
+        if call.partlyRead || model.unnamed(call) {
+            // Something the owner must see didn't read (its taf's name among it): it can only be refused, here and on every app, so the card says
             // that, never to approve it elsewhere.
             Text(words.line("needs_you.held_unreadable")).font(.system(size: 13)).foregroundColor(Theme.soft)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1143,9 +1167,9 @@ struct NeedsYouView: View {
                 .accessibilityIdentifier("needs_you.fill_on_phone")
         }
         if model.offersApproveOnce(call) { approveOnceButton(call) }
-        if !call.canApproveOnce, call.purchase == nil, !call.partlyRead { overTotal }
+        if !call.canApproveOnce, call.purchase == nil, !call.partlyRead, model.named(call) { overTotal }
         if model.offersExtraRoom(call, managesCards: managesCards) { extraRoomButton(call) }
-        if call.purchase == nil, !call.purchaseUnreadable, let taf = tafs.first(where: { $0.kiffAgent == call.subject })?.tafID,
+        if call.purchase == nil, !call.purchaseUnreadable, model.named(call), let taf = tafs.first(where: { $0.kiffAgent == call.subject })?.tafID,
            model.offersAllow(call, taf: taf, managesCards: managesCards, allowIsLive: allowIsLive) {
             // The third answer, as the iPad's: a Card change, made on the tap, so calls like this go on their own.
             Button(words.line("needs_you.allow_from_now_on")) { model.openAllow(call, taf: taf) }

@@ -8,8 +8,11 @@ private let card = #"""
 {"id":"d1","agent_id":"a","status":"draft","version":"v7",
  "cards":[{"lines":["Refund a payment: up to €100.00 each"],"current":{"lines":["Refund a payment: up to €50.00 each"]}},
           {"lines":["Send an email"]}],
- "retires":[{"id":"c9","current":{"lines":["Delete files"]}}]}
+ "retires":[{"id":"c9","current":{"lines":["Delete files"]}}],
+ "category_lines":[{"group":"goes_ahead","category":"payments","words":"Refund a payment: up to €100.00 each"},{"group":"asks_first","category":"mail","words":"Send an email: as before"},{"group":"cant","category":"files","words":"No longer: delete files"}]}
 """#
+/// The same version as KIFF's words left out: its Cards' own lines alone.
+private let bare = card.replacingOccurrences(of: #",\#n "category_lines":[{"group":"goes_ahead","category":"payments","words":"Refund a payment: up to €100.00 each"},{"group":"asks_first","category":"mail","words":"Send an email: as before"},{"group":"cant","category":"files","words":"No longer: delete files"}]"#, with: "")
 
 private func switching(_ draft: String?) -> String {
     #"{"switching":{"n":4,"draft":\#(draft.map { #""\#($0)""# } ?? "null"),"at":"2026-11-24T01:00:00Z"}}"#
@@ -146,6 +149,35 @@ let tafVersionInstallMacTests: [Test] = [
         try expectEqual(i.sent, ["GET /v1/tafs/taf-1/versions"])
         let bare = TafPagesModel(cloud: CloudClient(transport: CannedTransport([]), session: session), taf: "taf-1")
         try expectEqual(bare.installsVersions, false)
+    }),
+    Test("a version's sheet draws KIFF's lines where the draft has them, as the approval card does, and never a Card struck through", awaiting: { @MainActor in
+        let words = Words.load(folder: strings, preferred: ["en"])
+        func drawn(_ json: String) throws -> Data? {
+            let draft = try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(json.utf8))
+            return Snapshot.bitmap(of: DraftCardsView(draft: draft).padding(20).frame(width: 520).environment(\.words, words),
+                                   size: CGSize(width: 520, height: 520)).flatMap(Snapshot.png)
+        }
+        try expect(bare != card && !bare.contains("category_lines"), "the bare fixture has KIFF's lines left out")
+        let withLines = try drawn(card)
+        try expect(withLines != nil, "the sheet with KIFF's lines draws")
+        // KIFF's lines are what's drawn: the Cards' own lines and what's taken away change nothing on the sheet.
+        let otherCards = card.replacingOccurrences(of: "up to €100.00 each\"]", with: "up to €900.00 each\"]")
+            .replacingOccurrences(of: #""retires":[{"id":"c9","current":{"lines":["Delete files"]}}]"#, with: #""retires":[]"#)
+        try expect(otherCards != card, "the other fixture differs")
+        try expectEqual(try drawn(otherCards), withLines)
+        try expect(try drawn(bare) != withLines, "without KIFF's lines, the Cards' own are drawn")
+        // Without them, a Card taken away has no panel: the sheet is the same with it and without it.
+        let noRetires = bare.replacingOccurrences(of: #""retires":[{"id":"c9","current":{"lines":["Delete files"]}}]"#, with: #""retires":[]"#)
+        try expect(noRetires != bare, "the fixture has a Card taken away")
+        try expectEqual(try drawn(bare), try drawn(noRetires))
+        // And such a version, KIFF's lines left out, is never offered to install: what it takes away would show nowhere.
+        let unsaid = try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(bare.utf8))
+        try expect(unsaid.wordsMissing && !unsaid.drawable, "a version that takes a Card away without KIFF's lines")
+        try expect(try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(card.utf8)).installable, "with KIFF's lines it installs")
+        // A sheet that would draw nothing gives no yes: no Card with a line, and none of KIFF's lines.
+        let blank = try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(#"{"id":"d2","agent_id":"a","status":"draft","version":"v8","cards":[]}"#.utf8))
+        try expect(blank.drawable && blank.drawsNothing && !blank.installable, "a blank version is read, and never installed")
+        try expect(try AccountClient.decoder.decode(AccountClient.Draft.self, from: Data(bare.utf8)).drawsNothing == false, "a Card with lines draws")
     }),
     Test("the screenshots: a version's Card, now and after, and the knob's change with Install this version", awaiting: { @MainActor in
         let folder = URL(fileURLWithPath: "build/screenshots")
