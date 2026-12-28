@@ -30,6 +30,9 @@ private let read = ["brief.json", "calendar.json", "conversation-waiting-unread.
                          // KIFF's can_buy.tiers as tafs cloud's balance.buy.tiers, read by the usage part's PlansTests.
                          "tafs-balance-buy-tiers.json"]
 private let notYet = [
+    "conversation-ended.json": "an approval and two sign-in cards whose request ended: the Mac draws a card whose request ended in its next version, and reads this answer then",
+    "home-changed.json": "Home's mark of an open computer (changed, GET /v1/home/changed): the Mac reads Home again on that mark in a version after this one",
+    "home-reconnects.json": "two tafs signed out of one app, a row for each on Home and the brief's decision for it: the Mac's Sign in again rows, with Connect apps as drawn, in its next version",
     "kiff-agent-draft-change.json": "a change that waits for its yes, as KIFF lists its draft with what goes and what stays: the Mac's change card says only what changes in its next version, and reads this draft then",
     "taf-versions-declined.json": "a taf's versions with one its person declined (declined, declined_words): the Mac's versions page, with Decline on a version, in its next version",
     "version-declined-yes.json": "a yes to a declined version, refused 409 version_declined with its words: the Mac's, with Decline on a version, in its next version",
