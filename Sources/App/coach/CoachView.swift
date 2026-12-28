@@ -1813,6 +1813,13 @@ final class CoachModel: ObservableObject {
         if ownsPending, pending?.failed == nil { pending = nil }
     }
 
+    /// A held call of this chat's taf was answered, wherever: its thread is read again and followed while the run goes on,
+    /// as after any answer, since the reads after the last message had stopped (`follow`'s `followAtMost`).
+    func heldAnswered() async {
+        guard case .loaded(let shown, _) = state else { return }
+        await follow(shown)
+    }
+
     /// A call with this chat's taf ended: its thread is read again now, so what was said in the call is there as its window
     /// closes, as the iPhone's and Windows'.
     func callEnded() async {
