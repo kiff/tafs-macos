@@ -116,4 +116,15 @@ let coachWorkRowsTests: [Test] = [
         try expect(!(try page(#"{"items":[],"working":null}"#).working), "null: not at work")
         try expect(!(try page(#"{"items":[]}"#).working), "absent: not at work")
     },
+    Test("a run that failed with nothing to tell it says so in the chat, in tafs cloud's words, and only while nothing is at work") {
+        func page(_ json: String) throws -> Thread.Page { try JSONDecoder().decode(Thread.Page.self, from: Data(json.utf8)) }
+        let failed = #"{"run":"r1","code":"ai_unavailable","words":"Your taf stopped before it could answer. It used none of your credits."}"#
+        try expectEqual(try page(#"{"items":[],"working":null,"failed":"# + failed + "}").failed,
+                        Thread.Page.Ended(run: "r1", words: "Your taf stopped before it could answer. It used none of your credits."))
+        try expect(try page(#"{"items":[],"working":{"session":"s","run":"r2"},"failed":"# + failed + "}").failed == nil, "at work: no failed line")
+        try expect(try page(#"{"items":[],"failed":null}"#).failed == nil, "a null failed is none")
+        try expect(try page(#"{"items":[],"failed":{"run":"r1"}}"#).failed == nil, "no words: nothing drawn")
+        try expect(try page(#"{"items":[],"failed":"stopped"}"#).failed == nil, "another shape is none")
+        try expect(try page(#"{"items":[]}"#).failed == nil, "a tafs cloud of before it: none")
+    },
 ]
