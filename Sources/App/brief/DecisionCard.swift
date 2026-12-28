@@ -9,6 +9,8 @@ struct DecisionCard: View {
     let decision: Brief.Decision
     let words: Brief.Words
     var taf: Home.Taf?
+    /// "Answer by …" in the account's zone, made by `deadlineLine` from tafs cloud's `deadline`.
+    var deadline: String?
     /// Opens Needs you, where it's answered.
     let answer: () -> Void
     let later: () -> Void
@@ -50,10 +52,21 @@ struct DecisionCard: View {
                 .foregroundColor(Theme.onFill)
                 .padding(.horizontal, 7).padding(.vertical, 4)
                 .background(Capsule().fill(Theme.no))
-            } else if let deadline = decision.deadline {
-                Text(verbatim: deadline).font(.system(size: 12, design: .monospaced)).foregroundColor(Theme.amberText)
+            } else if let deadline {
+                Text(verbatim: deadline).font(.system(size: 12, weight: .medium)).foregroundColor(Theme.amberText)
             }
         }
+    }
+
+    /// tafs cloud's `deadline` is a time (ISO 8601); it reads as Coach's and the Overview's "answer by …", in the account's
+    /// zone and the app's language, its day named unless it's today. Words that aren't a time are shown as sent.
+    static func deadlineLine(_ raw: String?, words: Words, zone: TimeZone, now: Date = Date(), region: String? = Locale.current.regionCode,
+                             twentyFour: Bool = HourCycle.macTwentyFour) -> String? {
+        guard let raw, !raw.isEmpty else { return nil }
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        guard let at = fractional.date(from: raw) ?? ISO8601DateFormatter().date(from: raw) else { return raw }
+        return words.line("needs_you.answer_by", ["time": ChatDay.deadline(at, words: words, zone: zone, now: now, region: region, twentyFour: twentyFour)])
     }
 
     private func recommendation(_ pick: Brief.Answer, why: String) -> some View {
