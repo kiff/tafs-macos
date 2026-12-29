@@ -1186,7 +1186,7 @@ struct NeedsYouView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("needs_you.fill_on_phone")
         }
-        let refusable = !call.purchaseUnreadable || call.purchaseBinding != nil
+        let refusable = Self.refusable(call)
         if model.offersApproveOnce(call) {
             // Approve and Refuse side by side, one answer each, as the phones draw them; Refuse moves up beside it.
             HStack(alignment: .top, spacing: 10) {
@@ -1207,7 +1207,7 @@ struct NeedsYouView: View {
         }
         nextSteps(call)
         // Where Approve isn't offered here, Refuse stands alone, last, as before.
-        if refusable, !model.offersApproveOnce(call) { refuseButton(call) }
+        if refusable, !model.offersApproveOnce(call), !askInRow(call) { refuseButton(call) }
         if let line = Self.notTakenLine(model, call) {
             Text(verbatim: line).font(.system(size: 13)).foregroundColor(Theme.no)
         }
@@ -1278,6 +1278,17 @@ struct NeedsYouView: View {
         HeldAsk.buttonKey(ask?.shown) ?? "needs_you.approve_once"
     }
 
+    /// Whether a call can be refused here: one whose purchase can't be read only where it's bound to its case.
+    static func refusable(_ call: HeldCall) -> Bool { !call.purchaseUnreadable || call.purchaseBinding != nil }
+
+    /// Whether Refuse stands in the phone's ask's row: the card asks the phone (`answers`' branch) and no ask is under way, so
+    /// Approve once is the button and not the panel. Then it isn't drawn again last.
+    private func askInRow(_ call: HeldCall) -> Bool {
+        guard model.route == .phoneOrPasskey, !call.partlyRead, !model.unnamed(call), model.offersAsk(call) else { return false }
+        guard let ask = model.phoneAsks[call.id] else { return true }
+        return ask.shown == .cancelled
+    }
+
     @ViewBuilder private func phoneAsk(_ call: HeldCall) -> some View {
         let ask: PhoneAsk.State? = model.phoneAsks[call.id]
         // Typed and split out so macOS 12's Swift 5.7 type-checks this view in time.
@@ -1291,16 +1302,21 @@ struct NeedsYouView: View {
             }
             .accessibilityIdentifier("needs_you.phone_ask")
         } else if model.offersAsk(call) {
-            // Before it, Approve once alone: the phone shows only in the panel, once asked.
-            Button { Task { await model.askPhone(call) } } label: {
-                HStack(spacing: 8) {
-                    Text(words.line(askKey))
-                    if model.answering == call.id { ProgressView().controlSize(.small) }
+            // Before it, Approve once, which asks the phone, with Refuse beside it in one row, as where the key approves; the phone
+            // shows only in the panel, once asked.
+            HStack(alignment: .top, spacing: 10) {
+                Button { Task { await model.askPhone(call) } } label: {
+                    HStack(spacing: 8) {
+                        Text(words.line(askKey))
+                        if model.answering == call.id { ProgressView().controlSize(.small) }
+                    }
                 }
+                .buttonStyle(PrimaryButtonStyle())
+                .disabled(model.answering != nil)
+                .accessibilityIdentifier("needs_you.ask_phone")
+                if Self.refusable(call) { refuseButton(call) }
             }
-            .buttonStyle(PrimaryButtonStyle())
-            .disabled(model.answering != nil)
-            .accessibilityIdentifier("needs_you.ask_phone")
+            .accessibilityIdentifier("needs_you.ask_row")
         }
     }
 
