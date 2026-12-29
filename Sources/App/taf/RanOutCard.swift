@@ -50,7 +50,6 @@ struct RanOutCard: View {
         busy = true
         why = nil
         Task { @MainActor in
-            defer { busy = false }
             do {
                 if again {
                     ended(try await cloud.ranOutAgain(taf: item.taf.id, id: item.id).session)
@@ -65,6 +64,7 @@ struct RanOutCard: View {
                 // Refused: tafs cloud's own words where it sent them, and the card stays.
                 why = NeedsYouModel.why(error)
             }
+            busy = false
         }
     }
 }
