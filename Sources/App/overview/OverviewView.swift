@@ -64,6 +64,12 @@ final class OverviewModel: ObservableObject {
         return page.ranOut.filter { $0.taf.id == id && !ranOutEnded.contains($0.id) }
     }
 
+    /// tafs cloud couldn't read the questions that ran out (Home's `ran_out_unread`), which is never the same as none.
+    var ranOutUnread: Bool {
+        guard case .loaded(let page) = state else { return false }
+        return page.ranOutUnread
+    }
+
     /// Questions that ran out and were done again or left here: gone from every taf's chat until Home no longer lists them, so a
     /// taf opened anew before Home's next read doesn't show one again.
     @Published private(set) var ranOutEnded: Set<String> = []

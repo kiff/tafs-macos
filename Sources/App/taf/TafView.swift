@@ -136,6 +136,8 @@ struct TafView: View {
     /// Its questions that ran out this week (Home's `ran_out`), drawn in its chat at the time each ran out, and the client that
     /// does them again or leaves them; none drawn without one.
     var ranOut: [RanOut] = []
+    /// tafs cloud couldn't read them (`ran_out_unread`): said in the chat where they're drawn, never as none.
+    var ranOutUnread = false
     var cloud: CloudClient? = nil
     /// One was done again or left: the Overview's list stops drawing it, in this taf and any other.
     var endRanOut: (String) -> Void = { _ in }
@@ -347,6 +349,13 @@ struct TafView: View {
                     if let session { Task { await chat.open(chat: session) } }
                 })))
             }
+        }
+        // A list tafs cloud couldn't read says so, after what the chat holds: never as if none ran out.
+        if ranOutUnread {
+            let line = words.line("common.could_not_read_why", ["what": words("needs_you.ran_out.label"), "why": words("error.down")])
+            extras.extras.append(TafChatExtras.Extra(id: "x|ran-out-unread", at: .distantFuture, view: AnyView(
+                Text(verbatim: line).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("taf.chat.ran-out-unread"))))
         }
         return extras
     }
