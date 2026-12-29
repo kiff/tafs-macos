@@ -51,6 +51,48 @@ enum Apps {
         var routes: [Route]
         /// Its connections, grouped by taf as tafs cloud sends them (`connections`); empty from a tafs cloud before it.
         var connections: [Connection]
+        /// For how many tafs a sign-in waits on this person, in tafs cloud's words ("Rae needs you to sign in", "2 tafs need you to
+        /// sign in"): the row says it, and opens the page. nil where nothing waits, or from a tafs cloud before it.
+        var needs: Needs?
+        /// The requests nobody finished (`unfinished`): asked, approved and not signed in, or with no tools yet, each with its taf
+        /// and planque's own words. The page draws them last, under "Not finished", and leaves them out of the connections above.
+        var unfinished: [Unfinished] = []
+
+        /// How many tafs wait on this person's sign-in, and tafs cloud's line for it.
+        struct Needs: Decodable, Equatable {
+            let n: Int
+            let words: String
+            enum CodingKeys: String, CodingKey { case n, words }
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                n = try c.decode(Int.self, forKey: .n)
+                words = CallNames.shownText(try c.decode(String.self, forKey: .words))
+                guard n > 0, !words.isEmpty else { throw DecodingError.dataCorruptedError(forKey: .n, in: c, debugDescription: "nothing waits") }
+            }
+        }
+
+        /// A request nobody finished: its grant (what Remove ends), the taf it was for, and planque's words for where it stopped.
+        struct Unfinished: Decodable, Equatable, Identifiable {
+            let grant: String
+            let taf: Connection.Taf
+            var words: String?
+            var id: String { grant }
+            enum CodingKeys: String, CodingKey { case grant, taf, words }
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                grant = try c.decode(String.self, forKey: .grant)
+                guard !grant.isEmpty else { throw DecodingError.dataCorruptedError(forKey: .grant, in: c, debugDescription: "no grant") }
+                taf = try c.decode(Connection.Taf.self, forKey: .taf)
+                words = ((try? c.decodeIfPresent(String.self, forKey: .words)) ?? nil).map { CallNames.shownText($0) }.flatMap { $0.isEmpty ? nil : $0 }
+            }
+        }
+
+        /// The connections the page lists above "Not finished": tafs cloud's order (those signed out that wait on this person
+        /// first), without one that stands under "Not finished" too, as the API asks of an app that draws `unfinished`.
+        var listed: [Connection] {
+            let unfinishedGrants = Set(unfinished.map(\.grant))
+            return connections.filter { !unfinishedGrants.contains($0.grant) }
+        }
 
         var id: String { entry }
         /// The key a row is one of per list: the app's, else its entry's.
@@ -65,7 +107,7 @@ enum Apps {
 
         enum CodingKeys: String, CodingKey {
             case entry, name, title, subtitle, state, line, words, whose, method, how, logo, grant, usedBy = "used_by", usedByWords = "used_by_words", neededBy = "needed_by", misplaced
-            case way, wayWords = "way_words", chromeName = "chrome_name", app, routes, connections
+            case way, wayWords = "way_words", chromeName = "chrome_name", app, routes, connections, needs, unfinished
         }
         private struct User: Decodable { let name: String? }
         private struct LenientUser: Decodable {
@@ -115,6 +157,13 @@ enum Apps {
             // Each connection read on its own: one that doesn't read is left out, never the row.
             struct LenientConnection: Decodable { let connection: Connection?; init(from decoder: Decoder) throws { connection = try? Connection(from: decoder) } }
             connections = (((try? c.decodeIfPresent([LenientConnection].self, forKey: .connections)) ?? nil) ?? []).compactMap(\.connection)
+            // A count that doesn't read, or says nothing waits, is none said.
+            needs = (try? c.decodeIfPresent(Needs.self, forKey: .needs)) ?? nil
+            // Each request read on its own, each once by its grant: one that doesn't read is left out, never the list.
+            struct LenientUnfinished: Decodable { let item: Unfinished?; init(from decoder: Decoder) throws { item = try? Unfinished(from: decoder) } }
+            var seenUnfinished = Set<String>()
+            unfinished = (((try? c.decodeIfPresent([LenientUnfinished].self, forKey: .unfinished)) ?? nil) ?? []).compactMap(\.item)
+                .filter { seenUnfinished.insert($0.grant).inserted }
         }
 
         /// The grey line under the status: tafs cloud's `used_by_words` when sent (nothing when it's ""), else nil, and the
@@ -133,7 +182,7 @@ enum Apps {
         /// Remove unfinished connection ends it. tafs cloud's line says so ("Sign in · Signed in · Not used by any taf").
         var isSignedIn: Bool { state == "signed_in" }
         /// Its row opens its connections from anywhere on it: connected, or a sign-in still to finish.
-        var opensConnections: Bool { isConnected || isSignedIn }
+        var opensConnections: Bool { isConnected || isSignedIn || needs != nil }
         /// Its sign-in is no longer taken: it needs the person.
         var needsReconnect: Bool { state == "needs_reconnect" }
         /// Connected, with nothing to do: the row ends with a green check.
@@ -252,6 +301,8 @@ enum Apps {
         var since: String?
         var lastUsed: String?
         var sites: Sites?
+        /// Signed out, and this person manages its taf (`needs_you`): its own Sign in again. One somebody else manages has none.
+        var needsYou = false
         var id: String { grant }
 
         /// The connection's one line under its name, in tafs cloud's words only: the account, who keeps its sign-in or
@@ -267,7 +318,7 @@ enum Apps {
         var placedTaf: String? {
             ["pending", "listed", "ending"].contains(health?.status ?? "") ? nil : taf.name
         }
-        enum CodingKeys: String, CodingKey { case grant, taf, account, route, health, since, sites, keyKeptBy = "key_kept_by", lastUsed = "last_used" }
+        enum CodingKeys: String, CodingKey { case grant, taf, account, route, health, since, sites, keyKeptBy = "key_kept_by", lastUsed = "last_used", needsYou = "needs_you" }
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             grant = try c.decode(String.self, forKey: .grant)
@@ -285,6 +336,8 @@ enum Apps {
             lastUsed = words(.lastUsed)
             // Sites that don't read are none said: the row shows no site access, never a guess.
             sites = (try? c.decodeIfPresent(Sites.self, forKey: .sites)) ?? nil
+            // Anything but true is false: a connection is never offered a sign-in on a guess.
+            needsYou = ((try? c.decodeIfPresent(Bool.self, forKey: .needsYou)) ?? nil) == true
         }
     }
 

@@ -638,7 +638,12 @@ struct ConnectAppsView: View {
 
     /// The Status column's words, as the iPad's: Sign in again, Connected, an operator's setup line, and which tafs use it.
     @ViewBuilder private func statusWords(_ app: Apps.App, yours: Bool, setup: Bool) -> some View {
-        if app.needsReconnect {
+        if let needs = app.needs {
+            // Who waits on this person's sign-in, in tafs cloud's words ("2 tafs need you to sign in"): the row opens the
+            // app's page, where each has its own Sign in again.
+            Text(verbatim: needs.words).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.amberText)
+                .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("connect.row.needs")
+        } else if app.needsReconnect {
             Text(words.line("connect.sign_in_again")).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.amberText)
                 .fixedSize(horizontal: false, vertical: true)
         } else if app.isSignedIn {
@@ -684,7 +689,7 @@ struct ConnectAppsView: View {
     /// (`Apps.buttonKey`: "Ask Coach" where no taf needs it, else Sign in again or Connect),
     /// which opens Coach.
     @ViewBuilder private func trailing(_ app: Apps.App) -> some View {
-        if app.needsSetup || app.isSignedIn {
+        if app.needsSetup || app.isSignedIn || app.needs != nil {
             // A sign-in still to finish has no Connect: its connections open (the chevron), where it's removed.
             EmptyView()
         } else if app.isConnected {
