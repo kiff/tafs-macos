@@ -3997,11 +3997,16 @@ struct KnobDraftCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if !tafName.isEmpty { Eyebrow(text: tafName + words.line("coach.will_work_like")) }
-            KnobDraftState(dial: pages.knob, pages: pages, version: version, manages: manages)
+            // Its person said no to it (Decline here, on another app or to Coach): tafs cloud's word, and no yes, read from its versions.
+            if let said = TafVersions.declined(pages.versionList, version, words) {
+                Text(verbatim: said).font(.system(size: 14)).foregroundColor(Theme.dim).accessibilityIdentifier("coach.knob.declined")
+            } else {
+                KnobDraftState(dial: pages.knob, pages: pages, version: version, manages: manages)
+            }
         }
         .padding(14)
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.raised))
-        .task(id: version) { await pages.knob.load(words: words) }
+        .task(id: version) { await pages.knob.load(words: words); await pages.loadVersions() }
         // A taf this Mac's list doesn't hold yet (made a moment ago, elsewhere): the list read once, so its name and who may
         // approve it come, never a card drawn empty (Android and the Mac alike, on 29 December).
         .task(id: tafName.isEmpty) { if tafName.isEmpty { await pages.refreshTafs?() } }

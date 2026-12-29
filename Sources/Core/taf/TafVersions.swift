@@ -28,9 +28,13 @@ enum TafVersions {
         /// The KIFF draft whose confirmation brings its Card, while it isn't confirmed.
         let draft: String?
         let trials: [Trial]
+        /// Its person said no to it (Decline on its card, or to Coach): it takes no yes any more, on any app, and `declinedWords`
+        /// says so in tafs cloud's words (contracts/taf-versions-declined.json). A field of another shape is no answer.
+        var declined = false
+        var declinedWords: String?
         var id: Int { n }
 
-        enum CodingKeys: String, CodingKey { case n, note, by, created, live, draft, trials, byWords = "by_words" }
+        enum CodingKeys: String, CodingKey { case n, note, by, created, live, draft, trials, declined, byWords = "by_words", declinedWords = "declined_words" }
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             n = try c.decode(Int.self, forKey: .n)
@@ -41,7 +45,13 @@ enum TafVersions {
             live = try c.decode(Bool.self, forKey: .live)
             draft = try c.decodeIfPresent(String.self, forKey: .draft)
             trials = try c.decodeIfPresent([Trial].self, forKey: .trials) ?? []
+            declined = ((try? c.decodeIfPresent(Bool.self, forKey: .declined)) ?? nil) == true
+            declinedWords = ((try? c.decodeIfPresent(String.self, forKey: .declinedWords)) ?? nil)
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
         }
+
+        /// tafs cloud's word for it once its person said no, else nil; with no word sent, the shared "Declined".
+        func declinedSaid(_ words: Words) -> String? { declined ? declinedWords ?? words("coach.answer.declined_short") : nil }
     }
 
     /// A switch to version n under way: nothing of the taf runs until it ends.
@@ -130,7 +140,9 @@ enum TafVersions {
 
     /// Under a version: who made it, when, and that it brings a new Card, as the iPad's `byline`.
     static func byline(_ v: Version, _ words: Words, when: (Date) -> String) -> String {
-        [v.byWords, when(v.created), v.draft == nil ? nil : words("version.brings_new_card")].compactMap { $0 }.joined(separator: " · ")
+        // One its person declined brings nothing: it says so, in tafs cloud's word, in place of the Card it would have brought.
+        [v.byWords, when(v.created), v.declinedSaid(words) ?? (v.draft == nil ? nil : words("version.brings_new_card"))]
+            .compactMap { $0 }.joined(separator: " · ")
     }
 
     /// One ended trial, in a line: "Tried 21 Oct · 3 calls, 1 held · went back", as `tried`.
@@ -146,6 +158,11 @@ enum TafVersions {
         default: how = words("version.tried.ended")
         }
         return [words("version.tried.on", ["date": day(t.started)]), counts, how].joined(separator: " · ")
+    }
+
+    /// tafs cloud's word for version `n` once its person said no to it, or nil while it hasn't or isn't read.
+    static func declined(_ versions: [Version]?, _ n: Int, _ words: Words) -> String? {
+        versions?.first { $0.n == n }?.declinedSaid(words)
     }
 
     /// The header's way in: "Version 3 · live", else "Versions".

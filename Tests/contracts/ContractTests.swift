@@ -6,6 +6,8 @@ private let folder = URL(fileURLWithPath: ".shared/contracts")
 /// The fixtures this app reads today, and the ones whose screens haven't arrived, each with
 /// the pull request that will read it. A fixture in neither list fails the test below.
 private let read = ["brief.json", "home-ran-out.json", "calendar.json", "conversation-waiting-unread.json", "suggestions.json", "taf-versions.json", "taf-work.json", "voice-consent.json", "record.json", "taf-dial.json", "taf-handling.json", "taf-handling-closed.json", "voice-call.json", "voice-call-socket.json", "data-export.json", "doors-covered.json", "door-case-knock-gone.json", "door-case-messages-cut.json", "door-case-unrecorded.json", "door-case-sent.json", "door-case-concerns.json", "door-case.json", "door-cases.json", "door-case-reason.json", "ai-consent.json", "home.json", "home-paused.json", "recipes-home.json", "taf-runs.json", "taf-run-report.json", "taf-run-report-running.json", "taf-run-report-terminated.json", "taf-activity.json", "taf-setup.json", "taf-setup-connected.json", "taf-setup-reconnect.json", "coach-wider.json",
+                         // A version its person declined: its word and no yes, read by the taf part's VersionDeclinedTests.
+                         "taf-versions-declined.json",
                          // KIFF's "Allow this from now on" draft: its keys and its change, read by the approvals part's HoldAllowTests.
                          "kiff-agent-draft-from-hold.json",
                          // A held call's arguments under Details, read by the approvals part's HeldCallTests.
@@ -35,7 +37,6 @@ private let notYet = [
     "home-reconnects.json": "two tafs signed out of one app, a row for each on Home and the brief's decision for it: the Mac's Sign in again rows, with Connect apps as drawn, in its next version",
     "home-unread.json": "Home where a read failed: the Mac's Overview and brief say which part couldn't be read, never that nothing waits, with Home's one call in its next version",
     "kiff-agent-draft-change.json": "a change that waits for its yes, as KIFF lists its draft with what goes and what stays: the Mac's change card says only what changes in its next version, and reads this draft then",
-    "taf-versions-declined.json": "a taf's versions with one its person declined (declined, declined_words): the Mac's versions page, with Decline on a version, in its next version",
     "version-declined-yes.json": "a yes to a declined version, refused 409 version_declined with its words: the Mac's, with Decline on a version, in its next version",
     "version-declined.json": "a new version's card declined (Decline on a version, kiff/tafs#4199): the Mac draws Decline on a version's card and its sheet in its next version, and reads this answer then",
     "knob-declined.json": "a change's card declined (Decline on a changes card, kiff/tafs#4199): the Mac draws Decline on a change's card in its next version (b-tc-a-changes-card-can-be-declined), and reads this answer then",
