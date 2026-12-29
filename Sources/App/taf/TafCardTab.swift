@@ -20,6 +20,20 @@ struct TafCardTab: View {
     @State private var confirmRevoke = false
     /// Why KIFF didn't revoke the Card, in the shared line.
     @State private var revokeFailed: String?
+    @State private var width: CGFloat = 0
+    /// From this width the band and what goes ahead stand side by side, as the drawing's wide window.
+    static let twoColumnsFrom: CGFloat = 820
+
+    /// The band, where KIFF drew it whole for a taf with a Card: otherwise nil, and the tab is as it was.
+    @MainActor private var drawnBand: CardBand? {
+        guard case .loaded(let band) = pages?.band, band.cards > 0, band.unread == nil, !band.linesUnread, !band.lines.isEmpty else { return nil }
+        return band
+    }
+    /// KIFF's sentence for lines it couldn't draw, shown above the Cards as they were.
+    @MainActor private var bandUnreadWords: String? {
+        guard case .loaded(let band) = pages?.band, band.unread != nil else { return nil }
+        return band.unreadWords
+    }
 
     var body: some View {
         ScrollView {
@@ -30,6 +44,9 @@ struct TafCardTab: View {
             }
             .padding(.bottom, Look.inset)
         }
+        .background(GeometryReader { g in Color.clear.preference(key: CardTabWidth.self, value: g.size.width) })
+        .onPreferenceChange(CardTabWidth.self) { width = $0 }
+        .task(id: taf.cards.map(\.id)) { await pages?.loadBand(agent: taf.kiffAgent) }
         .sheet(item: $counting) { card in CountedView(card: card) { counting = nil }.environment(\.words, words) }
         .sheet(isPresented: $versionsOpen) {
             if let pages { VersionsView(model: pages) { versionsOpen = false }.environment(\.words, words) }
@@ -48,13 +65,22 @@ struct TafCardTab: View {
 
     /// No Card listed says nothing: tafs cloud sends no field that says one was revoked. The Cards
     /// as the iPad's wallet: a click brings one to the front, and what's under it is the front one's.
-    @ViewBuilder private var cards: some View {
+    @MainActor @ViewBuilder private var cards: some View {
+        if let band = drawnBand {
+            // The owner's drawing B: what asks and what's left, then what goes ahead, then the foot (design/card-tab-three-ways).
+            CardBandView(band: band, wide: width >= Self.twoColumnsFrom)
+        } else if let said = bandUnreadWords {
+            // KIFF couldn't draw its lines just now, and says why: the Cards as before, under its sentence, never "nothing asks".
+            Text(verbatim: said).font(.system(size: 13)).foregroundColor(Theme.amberText).fixedSize(horizontal: false, vertical: true)
+        }
         if !taf.cards.isEmpty {
-            CardStack(cards: taf.cards, color: Theme.tafColor(taf.color), issuedBy: issuedBy, front: $front)
-                .frame(maxWidth: .infinity)
+            if drawnBand == nil {
+                CardStack(cards: taf.cards, color: Theme.tafColor(taf.color), issuedBy: issuedBy, front: $front)
+                    .frame(maxWidth: .infinity)
+            }
             if let shown = CardStack.front(of: taf.cards, front) {
-                // A Card with no rules has no panel under it, never an empty one.
-                if !shown.rules.isEmpty { CardRulesPanel(card: shown) }
+                // A Card with no rules has no panel under it, never an empty one; under the band its lines are already said.
+                if drawnBand == nil && !shown.rules.isEmpty { CardRulesPanel(card: shown) }
                 // Its totals for each item apart ("1 call in any 7 days for each invoice id"), as tafs cloud says them.
                 ForEach(shown.eachItem, id: \.self) { line in
                     Text(verbatim: line).font(.system(size: 14)).foregroundColor(Theme.ink)
@@ -315,4 +341,9 @@ struct CardStateLines: View {
             }
         }
     }
+}
+
+private struct CardTabWidth: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }

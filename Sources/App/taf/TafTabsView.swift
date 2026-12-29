@@ -68,6 +68,10 @@ final class TafPagesModel: ObservableObject {
 
     @Published private(set) var activity: State<TafActivity> = .loading
     @Published private(set) var setup: State<TafSetup> = .loading
+    /// What the taf may do by all its Cards in force, in KIFF's words, with what's left of each limit: the Card tab's band
+    /// (design/card-tab-three-ways, B). One that can't be read leaves the tab as it was, its Cards and their lines: never a
+    /// band that says nothing asks.
+    @Published private(set) var band: State<CardBand> = .loading
     /// Its versions, oldest first, once read, as the iPad's `versions[tafID]`: a read that fails
     /// keeps them, with why beside them.
     @Published private(set) var versionList: [TafVersions.Version]?
@@ -373,6 +377,13 @@ final class TafPagesModel: ObservableObject {
     /// Reads the Setup, as the iPad's `loadTafSetup` (`AppModel.swift:138-149`): with this
     /// device's planque proof when one can be made, else without it, and tafs cloud then says
     /// where the connected apps would be.
+    /// The Card tab's band, by the taf's agent at KIFF (`kiff_agent`).
+    func loadBand(agent: String?) async {
+        // No KIFF client or no agent: no band, and the tab draws its Cards as before.
+        guard let account, let agent, !agent.isEmpty else { band = .unread(why: ""); return }
+        do { band = .loaded(try await account.cardBand(agent: agent)) } catch { band = .unread(why: NeedsYouModel.why(error)) }
+    }
+
     func loadSetup() async {
         do {
             let proof = await proof()
