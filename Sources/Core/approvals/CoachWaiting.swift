@@ -164,3 +164,33 @@ extension CloudClient {
         return try decoded(body)
     }
 }
+
+/// Coach's chats that have waited more than a day (`coach_waiting_older` on Home): one line with their number, in tafs cloud's words,
+/// and the button that opens Coach's own list of chats. Counted nowhere: Needs you counts a Coach chat on its first day alone.
+struct CoachWaitingOlder: Equatable {
+    let count: Int
+    let line: String
+    let open: String
+
+    /// Home's older Coach chats: none where there are none, or where its line or its button doesn't read.
+    static func read<K: CodingKey>(_ c: KeyedDecodingContainer<K>, _ key: K) -> CoachWaitingOlder? {
+        guard let raw = (try? c.decodeIfPresent(Raw.self, forKey: key)) ?? nil, let count = raw.count, count > 0,
+              let line = raw.words?.line.map(shown), !line.isEmpty, let open = raw.words?.open.map(shown), !open.isEmpty else { return nil }
+        return CoachWaitingOlder(count: count, line: line, open: open)
+    }
+    private static func shown(_ s: String) -> String {
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        return HeldCall.showsNothing(t) ? "" : t
+    }
+    private struct Raw: Decodable {
+        struct Words: Decodable { let line: String?; let open: String? }
+        let count: Int?
+        let words: Words?
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            count = (try? c.decodeIfPresent(Int.self, forKey: .count)) ?? nil
+            words = (try? c.decodeIfPresent(Words.self, forKey: .words)) ?? nil
+        }
+        enum CodingKeys: String, CodingKey { case count, words }
+    }
+}

@@ -4,6 +4,8 @@ import SwiftUI
 
 @MainActor
 final class CoachModel: ObservableObject {
+    /// Its own list of chats was asked for from outside the view (Needs you's line of setups not finished): the view opens it, once.
+    @Published var chatsAsked = false
     enum State: Equatable {
         case loading
         /// Coach hasn't been started on this account.
@@ -2526,6 +2528,11 @@ struct CoachView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
             Task { await model.readAgainIfIdle() }
+        }
+        .onChange(of: model.chatsAsked) { asked in
+            guard asked else { return }
+            model.chatsAsked = false
+            showingChats = true
         }
         .sheet(isPresented: $showingChats) {
             CoachChatsSheet(model: model, watch: model.watchDays()) { session in

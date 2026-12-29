@@ -66,6 +66,8 @@ final class NeedsYouModel: ObservableObject {
     /// Coach's chats waiting on the person, as Home last listed them (`coach_waiting`), and its
     /// "Set all aside" (`coach_waiting_clear`).
     @Published private(set) var coachWaitingListed: [CoachWaiting] = []
+    /// Coach's chats that waited more than a day, as Home last said them: one line, counted nowhere.
+    @Published private(set) var coachWaitingOlder: CoachWaitingOlder?
     /// The taf questions waiting on the person (`replies_waiting`), as Home lists them: each opens its taf's chat.
     @Published private(set) var repliesWaiting: [ReplyWaiting] = []
     /// The saved sign-ins that need the owner, as Home lists them (`sign_ins`), less those put off here just now.
@@ -209,6 +211,7 @@ final class NeedsYouModel: ObservableObject {
         homeRead = .read
         showSteps(page.yourSteps)
         coachWaitingListed = page.coachWaiting
+        coachWaitingOlder = page.coachWaitingOlder
         coachWaitingClear = page.coachWaitingClear
         repliesWaiting = page.repliesWaiting
         signIns = page.signIns
@@ -727,6 +730,8 @@ struct NeedsYouView: View {
     var mayUseCoach = false
     /// Opens Coach on a waiting chat.
     var openCoach: (CoachWaiting) -> Void = { _ in }
+    /// Coach on its own list of chats, from the line of setups not finished that waited more than a day.
+    var openCoachChats: () -> Void = {}
     /// Back to the chat that asked, once an approval here went through (`NeedsYouModel.backTo`).
     var backToChat: (HeldContinue.AskingChat) -> Void = { _ in }
     /// Open on a taf's question: the taf, on the chat its run waits in.
@@ -823,6 +828,18 @@ struct NeedsYouView: View {
             Text(verbatim: why).font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
         }
         if let clear = model.setAllAside() { SetAllAsideButton(model: model, clear: clear, done: setAsideDone) }
+        // The setups with Coach not finished that waited more than a day: one line in tafs cloud's words, counted nowhere, and
+        // Coach's own list of chats for whoever may use Coach.
+        if let older = model.coachWaitingOlder {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(verbatim: older.line).font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                if mayUseCoach {
+                    Button(older.open) { openCoachChats() }
+                        .buttonStyle(OutlineButtonStyle())
+                        .accessibilityIdentifier("needs_you.coach_waiting_older")
+                }
+            }
+        }
     }
 
     /// One card that waits, by its kind.

@@ -249,6 +249,8 @@ enum Home {
         /// can draw; and "Set all aside" (`coach_waiting_clear`) when it can be drawn.
         let coachWaiting: [CoachWaiting]
         let coachWaitingClear: CoachWaitingClear?
+        /// Coach's chats that waited more than a day (`coach_waiting_older`): one line, counted nowhere; nil where there are none.
+        var coachWaitingOlder: CoachWaitingOlder? = nil
         /// The runs of the person's own that wait on their taf's question (`replies_waiting`), oldest first, one per run,
         /// only those Needs you can open (kiff/tafs `docs/chat.md` "A taf's question").
         let repliesWaiting: [ReplyWaiting]
@@ -278,7 +280,7 @@ enum Home {
             case yourTurns = "your_turns", heldSends = "held_sends"
             case tafs, headline, needsYou = "needs_you", doorsOffered = "doors_offered", yourSteps = "your_steps", labels
             case labelsWords = "labels_words"
-            case coachWaiting = "coach_waiting", coachWaitingClear = "coach_waiting_clear", cardUnits = "card_unit_exceptions"
+            case coachWaiting = "coach_waiting", coachWaitingClear = "coach_waiting_clear", coachWaitingOlder = "coach_waiting_older", cardUnits = "card_unit_exceptions"
             case repliesWaiting = "replies_waiting"
             case ranOut = "ran_out", ranOutUnread = "ran_out_unread", needsYouOrder = "needs_you_order"
             case look
@@ -302,6 +304,7 @@ enum Home {
             labelsAll = HomeLabels.all(c, .labelsWords)
             coachWaiting = CoachWaiting.listed(c, .coachWaiting)
             coachWaitingClear = CoachWaitingClear.read(c, .coachWaitingClear)
+            coachWaitingOlder = CoachWaitingOlder.read(c, .coachWaitingOlder)
             repliesWaiting = ReplyWaiting.listed(c, .repliesWaiting)
             struct Unit: Decodable { let unit: CardUnitException?; init(from decoder: Decoder) throws { unit = try? CardUnitException(from: decoder) } }
             cardUnits = (((try? c.decodeIfPresent([Unit].self, forKey: .cardUnits)) ?? nil) ?? []).compactMap(\.unit).count

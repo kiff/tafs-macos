@@ -357,7 +357,7 @@ struct SignedInView: View {
             // A taf's held replies are answered on its door's page, so its row opens Setup, where its doors are.
             case .needsYou: return AnyView(BriefScreen(model: brief, needsYou: NeedsYouView(model: needsYou, tafs: overview.tafs, answersHolds: accountModel.me?.answersHolds ?? true, managesCards: accountModel.me?.managesCards ?? true, allowIsLive: accountModel.me?.allowIsLive ?? false,
                                                                                             openKnocks: { open($0, on: .setup) }, answered: { await needsYou.load(); await readTafs() },
-                                                                                            mayUseCoach: mayUseCoach, openCoach: openCoachWaiting, backToChat: openAskingChat, openReply: openReplyWaiting, openSignInAgain: openSignInAgain, setAsideDone: { coach.setAside(chats: $0); await readTafs() },
+                                                                                            mayUseCoach: mayUseCoach, openCoach: openCoachWaiting, openCoachChats: openCoachChats, backToChat: openAskingChat, openReply: openReplyWaiting, openSignInAgain: openSignInAgain, setAsideDone: { coach.setAside(chats: $0); await readTafs() },
                                                                                             alerts: alerts),
                                                        beyond: briefBeyond, tafs: overview.tafs, zone: accountModel.me?.timeZone, startNextMove: mayUseCoach ? startNextMove : nil,
                                                       openTaf: { open($0, on: .activity) },
@@ -832,6 +832,13 @@ struct SignedInView: View {
     /// The sidebar's Coach, as the iPad's `openCoach` (AppModel.swift:6767-6778): it only opens
     /// Coach, over the screen. Coach closes from its own Back (Esc too).
     private func openCoach() { panel.openCoach() }
+
+    /// Coach on its own list of chats, from Needs you's line of setups not finished: Coach opens, then its list.
+    private func openCoachChats() {
+        guard mayUseCoach else { return }
+        panel.openCoach()
+        coach.chatsAsked = true
+    }
 
     /// Connected apps' Ask Coach (the owner's ruling): a new Coach conversation with "Help me connect {app} for a taf." in
     /// the box, nothing sent, then Coach opens. An app not listed: a new conversation, empty. Someone who may not use Coach
