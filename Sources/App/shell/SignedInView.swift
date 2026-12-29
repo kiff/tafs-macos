@@ -427,6 +427,8 @@ struct SignedInView: View {
         pages.signWithKey = signWithKey
         pages.viewOnly = accountModel.me?.viewOnly == true
         usage.viewOnly = accountModel.me?.viewOnly == true
+        // A Mac added with a phone is view-only here and asks that phone: a version's Approve goes there (`asksPhoneForVersions`).
+        pages.asksPhone = accountModel.me?.asksPhone == true
         // A version installed with a new Card: the tafs read again, so its page shows the Card at once.
         pages.refreshTafs = { await readTafs() }
         // A version live here answers Coach's held install of it: Coach's agent is read when it's needed.

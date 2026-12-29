@@ -53,6 +53,8 @@ final class TafPagesModel: ObservableObject {
     var revokeCards: (([String]) async throws -> Void)?
     /// Whether this Mac's session is view-only (KIFF's `view`): Revoke isn't offered, as on the iPad.
     var viewOnly = false
+    /// A Mac added with a phone (KIFF's approval mode `phone`): what it can't sign itself, it asks that phone to (`Me.asksPhone`).
+    var asksPhone = false
     /// Remove for good on this Mac's security key (`TafRemoval`), set by the window; nil says to approve elsewhere.
     var removeForGood: (() async -> String?)?
     /// What the removal takes with it, in tafs cloud's words, read before the key is asked.
