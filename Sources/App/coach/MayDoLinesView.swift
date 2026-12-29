@@ -6,13 +6,27 @@ import SwiftUI
 struct MayDoLinesView: View {
     @Environment(\.words) private var words
     let lines: AccountClient.Draft.MayDoLines
+    @State private var detailsOpen = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(verbatim: words.line("may_do.heading")).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
-            ForEach(lines.groups, id: \.0) { group, ls in
+            ForEach(lines.topGroups, id: \.0) { group, ls in
                 groupView(group, ls)
+            }
+            // Details, on the same card and before the yes: every line KIFF folds, word for word (design/card-before-the-yes).
+            if !lines.foldedWords.isEmpty {
+                Button(words.line(detailsOpen ? "coach.details_open" : "coach.details_closed")) { detailsOpen.toggle() }
+                    .buttonStyle(.plain).font(.system(size: 12.5, weight: .semibold)).foregroundColor(Theme.soft)
+                    .padding(.top, 6)
+                    .accessibilityIdentifier("may-do.details")
+                if detailsOpen {
+                    ForEach(Array(lines.foldedWords.enumerated()), id: \.offset) { _, line in
+                        Text(verbatim: line).font(.system(size: 12.5)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityIdentifier("may-do.details.lines")
+                }
             }
             // Right above Approve: the approval is the agreement (a condition of tafs#3559's words review).
             Text(verbatim: words.line("may_do.one_approval")).font(.system(size: 12.5)).foregroundColor(Theme.soft)

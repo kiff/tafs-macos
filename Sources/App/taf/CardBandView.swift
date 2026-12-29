@@ -9,6 +9,7 @@ struct CardBandView: View {
     /// Wide enough for two columns: the band on the left, what goes ahead and the foot on the right.
     var wide = false
     @State private var allShown = false
+    @State private var detailsOpen = false
 
     /// How many lines of what goes ahead show before the rest fold.
     static let goesAheadShown = 4
@@ -17,17 +18,18 @@ struct CardBandView: View {
         if wide {
             HStack(alignment: .top, spacing: 24) {
                 bandPanel.frame(maxWidth: .infinity, alignment: .topLeading)
-                VStack(alignment: .leading, spacing: 16) { goesAhead; foot }.frame(maxWidth: .infinity, alignment: .topLeading)
+                VStack(alignment: .leading, spacing: 16) { goesAhead; foot; details }.frame(maxWidth: .infinity, alignment: .topLeading)
             }
         } else {
-            VStack(alignment: .leading, spacing: 16) { bandPanel; goesAhead; foot }
+            VStack(alignment: .leading, spacing: 16) { bandPanel; goesAhead; foot; details }
         }
     }
 
     private typealias Group = AccountClient.Draft.MayDoLines.Group
     private typealias Line = AccountClient.Draft.MayDoLines.Line
 
-    private func lines(_ g: Group) -> [Line] { band.groups.first { $0.0 == g }?.1 ?? [] }
+    /// A group's lines on top; what KIFF folded is under Details (`details`).
+    private func lines(_ g: Group) -> [Line] { band.topGroups.first { $0.0 == g }?.1 ?? [] }
     private func heading(_ g: Group) -> String {
         lines(g).compactMap(\.groupWords).first ?? words.line(AccountClient.Draft.MayDoLines.titleKey(g))
     }
@@ -81,6 +83,24 @@ struct CardBandView: View {
                     Button(words.lineCount("card.more", ahead.count - Self.goesAheadShown, ["count": String(ahead.count - Self.goesAheadShown)]) + " ›") { allShown = true }
                         .buttonStyle(.plain).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.amberText)
                         .accessibilityIdentifier("card-band-more")
+                }
+            }
+        }
+    }
+
+    /// What KIFF folded (its own stop beside a limit of the person's, say), word for word under Details: never a line of its own
+    /// beside what asks, and never left out.
+    @ViewBuilder private var details: some View {
+        let folded = band.foldedWords
+        if !folded.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Button(words.line(detailsOpen ? "coach.details_open" : "coach.details_closed")) { detailsOpen.toggle() }
+                    .buttonStyle(.plain).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.soft)
+                    .accessibilityIdentifier("card-band-details")
+                if detailsOpen {
+                    ForEach(Array(folded.enumerated()), id: \.offset) { _, line in
+                        Text(verbatim: line).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
         }
