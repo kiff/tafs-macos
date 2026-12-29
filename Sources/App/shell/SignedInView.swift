@@ -216,6 +216,12 @@ struct SignedInView: View {
             // KIFF's account part: an admin's click signs KIFF's export with the device key, a view-only session's too.
             dataExport.signRequest = account.sign
             await accountModel.load()
+            // What's new on the AI-data consent, for a yes still counted at an earlier version: asked once, at launch.
+            if !inSample { await accountModel.askConsentUpgrade() }
+        }
+        // The consent's screen, from Account's AI use row or asked at launch: one sheet, on whatever screen is open.
+        .sheet(item: Binding(get: { accountModel.consentAsked }, set: { if $0 == nil { accountModel.notNowAI() } })) { consent in
+            AIConsentSheet(model: accountModel, consent: consent).environment(\.words, words)
         }
         // Alerts with tafs closed, in a build made with PUSH=1: this Mac's token given again at each launch while alerts are on.
         .task { await alerts.syncPush(again: true) }
