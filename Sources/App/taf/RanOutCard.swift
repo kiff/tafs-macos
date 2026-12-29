@@ -15,7 +15,7 @@ struct RanOutCard: View {
     var body: some View {
         let clock = AppDates.formatter(words, date: .medium, time: .short)
         VStack(alignment: .leading, spacing: 8) {
-            Text(words("needs_you.ran_out.label")).font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.soft)
+            Text(words.line("needs_you.ran_out.label")).font(.system(size: 12, weight: .semibold)).foregroundColor(Theme.soft)
                 .accessibilityIdentifier("ranout.label")
             Text(verbatim: item.title).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.ink)
             if let amount = item.amount {
@@ -24,18 +24,18 @@ struct RanOutCard: View {
             if let about = item.about {
                 Text(verbatim: about).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
             }
-            Text(words(item.nothingKey)).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.ink)
+            Text(words.line(item.nothingKey)).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.ink)
                 .accessibilityIdentifier("ranout.nothing")
-            Text(verbatim: words("needs_you.ran_out.asked", ["time": clock.string(from: item.asked)]) + " · "
-                 + words("needs_you.ran_out.ran_out", ["time": clock.string(from: item.ranOut)]))
+            Text(verbatim: words.line("needs_you.ran_out.asked", ["time": clock.string(from: item.asked)]) + " · "
+                 + words.line("needs_you.ran_out.ran_out", ["time": clock.string(from: item.ranOut)]))
                 .font(.system(size: 12)).foregroundColor(Theme.soft)
             if let why {
-                Text(verbatim: why).font(.system(size: 12)).foregroundColor(Theme.amberText).accessibilityIdentifier("ranout.why")
+                Text(verbatim: words.drawn(why)).font(.system(size: 12)).foregroundColor(Theme.amberText).accessibilityIdentifier("ranout.why")
             }
             HStack(spacing: 10) {
-                Button(words("needs_you.ran_out.do_it_now")) { act(again: true) }
+                Button(words.line("needs_you.ran_out.do_it_now")) { act(again: true) }
                     .accessibilityIdentifier("ranout.again")
-                Button(words("needs_you.ran_out.leave_it")) { act(again: false) }
+                Button(words.line("needs_you.ran_out.leave_it")) { act(again: false) }
                     .accessibilityIdentifier("ranout.leave")
             }
             .disabled(busy)
@@ -58,8 +58,11 @@ struct RanOutCard: View {
                     try await cloud.ranOutLeave(taf: item.taf.id, id: item.id)
                     ended(nil)
                 }
+            } catch let refusal as CloudRefusal where refusal.status == 409 && (refusal.error == "ran_out_over" || refusal.code == "ran_out_over") {
+                // Over for the whole account (done or left on another device, or a week old): it goes, as on an answer.
+                ended(nil)
             } catch {
-                // Over elsewhere, a week old, or refused: tafs cloud's own words where it sent them, and the card stays.
+                // Refused: tafs cloud's own words where it sent them, and the card stays.
                 why = NeedsYouModel.why(error)
             }
         }

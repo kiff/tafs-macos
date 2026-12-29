@@ -26,7 +26,7 @@ struct MayDoLinesView: View {
             HStack(spacing: 6) {
                 Circle().fill(Self.color(group)).frame(width: 7, height: 7)
                 // KIFF's heading in the card's language where it sends one, else the app's own (one card, one language).
-                Text(verbatim: (lines.heading(group).words ?? words.line(lines.heading(group).key)).uppercased())
+                Text(verbatim: (lines.heading(group).words.map(words.drawn) ?? words.line(lines.heading(group).key)).uppercased())
                     .font(.system(size: 10.5, weight: .semibold)).foregroundColor(Self.color(group))
             }
             .padding(.top, 6)
@@ -36,7 +36,7 @@ struct MayDoLinesView: View {
                     Text(verbatim: line.words).font(.system(size: 13)).foregroundColor(Theme.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     let kind = lines.kindKey(line)
-                    if let said = kind.words ?? kind.key.map({ words.line($0) }) {
+                    if let said = kind.words.map(words.drawn) ?? kind.key.map({ words.line($0) }) {
                         Text(verbatim: said).font(.system(size: 10.5)).foregroundColor(Theme.soft)
                             .padding(.horizontal, 7).padding(.vertical, 2)
                             .background(Capsule().fill(Theme.raised))

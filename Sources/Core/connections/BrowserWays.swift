@@ -325,6 +325,7 @@ enum BrowserWays {
         return (((try? c.decodeIfPresent([Lenient].self, forKey: .cloudSites)) ?? nil) ?? []).compactMap(\.item)
     }
 
+    /// The saved sign-ins as Connect apps lists them, each read on its own: one that doesn't read is left out, never the rest.
     static func savedSignIns(_ c: KeyedDecodingContainer<Apps.Page.CodingKeys>) -> [SavedSignIn] {
         struct Lenient: Decodable { let item: SavedSignIn?; init(from decoder: Decoder) throws { item = try? SavedSignIn(from: decoder) } }
         return (((try? c.decodeIfPresent([Lenient].self, forKey: .savedSignIns)) ?? nil) ?? []).compactMap(\.item)

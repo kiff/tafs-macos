@@ -4019,7 +4019,7 @@ private struct KnobDraftState: View {
                 // A dial that couldn't be read says so, with a way to read it again: never a spinner with no end.
                 VStack(alignment: .leading, spacing: 8) {
                     Text(verbatim: why).font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
-                    Button(words("common.try_again")) { Task { await dial.load(words: words) } }
+                    Button(words.line("common.try_again")) { Task { await dial.load(words: words) } }
                         .buttonStyle(OutlineButtonStyle()).fixedSize()
                         .accessibilityIdentifier("coach.knob.try_again")
                 }

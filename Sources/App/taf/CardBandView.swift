@@ -78,7 +78,7 @@ struct CardBandView: View {
                     }
                 }
                 if !allShown && ahead.count > Self.goesAheadShown {
-                    Button(words.count("card.more", ahead.count - Self.goesAheadShown, ["count": String(ahead.count - Self.goesAheadShown)]) + " ›") { allShown = true }
+                    Button(words.lineCount("card.more", ahead.count - Self.goesAheadShown, ["count": String(ahead.count - Self.goesAheadShown)]) + " ›") { allShown = true }
                         .buttonStyle(.plain).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.amberText)
                         .accessibilityIdentifier("card-band-more")
                 }

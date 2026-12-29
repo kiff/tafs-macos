@@ -22,11 +22,16 @@ let tafRanOutMacTests: [Test] = [
     }),
     Test("the card is the chat's, never Needs you's: the taf's page places it by when it ran out, and only with a client") {
         let page = try String(contentsOfFile: "Sources/App/taf/TafView.swift", encoding: .utf8)
-        try expect(page.contains("for item in ranOut where !ranOutEnded.contains(item.id) {"), "each, until it's done again or left here")
+        try expect(page.contains("for item in ranOut {") && page.contains("endRanOut(item.id)"), "each, until it's done again or left, then gone from the Overview's list")
+        let overview = try String(contentsOfFile: "Sources/App/overview/OverviewView.swift", encoding: .utf8)
+        try expect(overview.contains("page.ranOut.filter { $0.taf.id == id && !ranOutEnded.contains($0.id) }"), "ended once for every taf's chat, not per page")
+        let card = try String(contentsOfFile: "Sources/App/taf/RanOutCard.swift", encoding: .utf8)
+        try expect(card.contains(#"refusal.status == 409 && (refusal.error == "ran_out_over" || refusal.code == "ran_out_over")"#), "over for the whole account: it goes")
         try expect(page.contains("TafChatExtras.Extra(id: \"x|\" + item.id, at: item.ranOut,"), "at the time it ran out")
         try expect(page.contains("if let session { Task { await chat.open(chat: session) } }"), "Do it now opens the chat it started")
         let shell = try String(contentsOfFile: "Sources/App/shell/SignedInView.swift", encoding: .utf8)
         try expect(shell.contains("ranOut: inSample ? [] : overview.ranOut(of: taf), cloud: inSample ? nil : cloud,"), "the sample draws none")
+        try expect(shell.contains("endRanOut: { overview.endRanOut($0) },"), "ended in the Overview's model")
         let needs = try String(contentsOfFile: "Sources/App/approvals/NeedsYou.swift", encoding: .utf8)
         try expect(!needs.contains("RanOutCard"), "Needs you draws none")
     },

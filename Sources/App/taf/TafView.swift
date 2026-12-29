@@ -137,6 +137,8 @@ struct TafView: View {
     /// does them again or leaves them; none drawn without one.
     var ranOut: [RanOut] = []
     var cloud: CloudClient? = nil
+    /// One was done again or left: the Overview's list stops drawing it, in this taf and any other.
+    var endRanOut: (String) -> Void = { _ in }
     /// The Record's model, which opens a call's sheet from its Activity row (its receipt, checked on this Mac), as
     /// the iPad's `SourceActivityRow`; nil leaves the rows as they are.
     var record: RecordModel? = nil
@@ -160,8 +162,6 @@ struct TafView: View {
     @State private var extrasRead = 0
     /// The calls Needs you held for this taf when it was last read: one gone since was answered somewhere (HeldAnswered).
     @State private var heldHere: Set<String> = []
-    /// Questions that ran out, done again or left here: gone from the chat before Home is read again.
-    @State private var ranOutEnded: Set<String> = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -341,9 +341,9 @@ struct TafView: View {
         if let pages, case .loaded(let read) = pages.activity { activity = read } else { activity = nil }
         var extras = TafChatExtras.of(thread: thread, activity: activity, doors: doorsOffered ? doors : nil, taf: taf, needsYou: needsYou, words: words, files: files)
         if let cloud {
-            for item in ranOut where !ranOutEnded.contains(item.id) {
+            for item in ranOut {
                 extras.extras.append(TafChatExtras.Extra(id: "x|" + item.id, at: item.ranOut, view: AnyView(RanOutCard(item: item, cloud: cloud) { session in
-                    ranOutEnded.insert(item.id)
+                    endRanOut(item.id)
                     if let session { Task { await chat.open(chat: session) } }
                 })))
             }
