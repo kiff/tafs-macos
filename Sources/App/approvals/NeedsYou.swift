@@ -1168,7 +1168,15 @@ struct NeedsYouView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("needs_you.fill_on_phone")
         }
-        if model.offersApproveOnce(call) { approveOnceButton(call) }
+        let refusable = !call.purchaseUnreadable || call.purchaseBinding != nil
+        if model.offersApproveOnce(call) {
+            // Approve and Refuse side by side, one answer each, as the phones draw them; Refuse moves up beside it.
+            HStack(alignment: .top, spacing: 10) {
+                approveOnceButton(call)
+                if refusable { refuseButton(call) }
+            }
+            .accessibilityIdentifier("needs_you.answer_row")
+        }
         if !call.canApproveOnce, call.purchase == nil, !call.partlyRead, model.named(call) { overTotal }
         if model.offersExtraRoom(call, managesCards: managesCards) { extraRoomButton(call) }
         if call.purchase == nil, !call.purchaseUnreadable, model.named(call), let taf = tafs.first(where: { $0.kiffAgent == call.subject })?.tafID,
@@ -1180,21 +1188,24 @@ struct NeedsYouView: View {
                 .accessibilityIdentifier("needs_you.allow")
         }
         nextSteps(call)
-        // Refuse, as the iPad's outlined button, in red: the card's width, or its words' on a wide card. Not for a purchase whose case can't be read:
-        // there's nothing to sign it for.
-        if !call.purchaseUnreadable || call.purchaseBinding != nil {
-            Button { Task { await model.refuse(call) } } label: {
-                HStack(spacing: 8) {
-                    Text(words.line("needs_you.refuse"))
-                    if model.answering == call.id { ProgressView().controlSize(.small) }
-                }
-            }
-            .buttonStyle(OutlineButtonStyle(color: Theme.no))
-            .disabled(model.answering != nil)
-        }
+        // Where Approve isn't offered here, Refuse stands alone, last, as before.
+        if refusable, !model.offersApproveOnce(call) { refuseButton(call) }
         if let line = Self.notTakenLine(model, call) {
             Text(verbatim: line).font(.system(size: 13)).foregroundColor(Theme.no)
         }
+    }
+
+    /// Refuse, as the iPad's outlined button, in red. Not for a purchase whose case can't be read: there's nothing to sign it for.
+    private func refuseButton(_ call: HeldCall) -> some View {
+        Button { Task { await model.refuse(call) } } label: {
+            HStack(spacing: 8) {
+                Text(words.line("needs_you.refuse"))
+                if model.answering == call.id { ProgressView().controlSize(.small) }
+            }
+        }
+        .buttonStyle(OutlineButtonStyle(color: Theme.no))
+        .disabled(model.answering != nil)
+        .accessibilityIdentifier("needs_you.refuse")
     }
 
     /// Extra room, as the iPad's filled button under the over-total line, on the security key: KIFF's `change-card` for
