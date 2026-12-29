@@ -184,6 +184,8 @@ final class OverviewModel: ObservableObject {
     func loadLastResults(words: Words) async {
         let clock = AppDates.formatter(words, time: .short)
         for taf in listedTafs {
+            // Home carries it (`last_result`): no taf's runs are read one by one, for a tafs cloud that sends it.
+            guard taf.homeResult == nil else { continue }
             guard let id = taf.tafID, lastResults[id] == nil else { continue }
             let lastRun = taf.lastRun
             let runs: [Runs.Run]
@@ -203,6 +205,7 @@ final class OverviewModel: ObservableObject {
     /// A taf's Last result as the row shows it: read, else by the list's `last_run`, else
     /// "Nothing yet"; "–" only for an agent tafs doesn't run.
     func lastResult(_ taf: Home.Taf, words: Words, time: (Date) -> String) -> String {
+        if let home = taf.homeResult { return home.words(words, time: time) }
         guard let id = taf.tafID else { return "–" }
         return lastResults[id] ?? Runs.line(lastRun: taf.lastRun, words: words, time: time)
     }

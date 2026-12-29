@@ -1,1 +1,1 @@
-let overviewTests: [Test] = overviewHomeTests + signInNeedTests + homeLabelsTests + overviewListOrderTests + recipeLogosTests + settingUpTests + unreachableTests + rowMascotTests
+let overviewTests: [Test] = overviewHomeTests + homeLastResultTests + signInNeedTests + homeLabelsTests + overviewListOrderTests + recipeLogosTests + settingUpTests + unreachableTests + rowMascotTests

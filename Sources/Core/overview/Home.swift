@@ -98,6 +98,9 @@ enum Home {
         /// When it last ran, as the list says (`last_run`): the Overview's Last result before its
         /// runs are read, and its place in the list, as the iPad's `CloudTaf.lastRun`.
         let lastRun: Date?
+        /// What came of its job the last time it ran, as Home carries it (`last_result`): nil from a tafs cloud that doesn't send
+        /// it, which leaves the Overview reading its runs; `.notRun` where tafs cloud says it hasn't run (`null`).
+        let homeResult: HomeLastResult?
         /// When it last changed (a version, its Card, a setting), as tafs cloud says (`last_change`).
         let lastChange: Date?
         /// Whether it belongs in the sidebar now, as tafs cloud decides for every app (`relevant_now`); nil from a
@@ -141,7 +144,7 @@ enum Home {
         }
 
         enum CodingKeys: String, CodingKey {
-            case lastRun = "last_run", lastChange = "last_change", relevantNow = "relevant_now"
+            case lastRun = "last_run", lastChange = "last_change", relevantNow = "relevant_now", homeResult = "last_result"
             case kiffAgent = "kiff_agent", tafID = "id", card, name, color, state, status, waiting, jobSummary = "job_summary"
             case work, nextRunWords = "next_run_words", nextRun = "next_run", health, unscheduled, finish, results, doors, labels
             case timeZoneWords = "time_zone_words", scheduleTimeZoneWords = "schedule_time_zone_words"
@@ -175,6 +178,7 @@ enum Home {
             health = (try? c.decodeIfPresent(Health.self, forKey: .health)) ?? nil
             nextRun = (try? c.decodeIfPresent(Date.self, forKey: .nextRun)) ?? nil
             lastRun = (try? c.decodeIfPresent(Date.self, forKey: .lastRun)) ?? nil
+            homeResult = HomeLastResult.read(c, .homeResult)
             lastChange = (try? c.decodeIfPresent(Date.self, forKey: .lastChange)) ?? nil
             relevantNow = (try? c.decodeIfPresent(Bool.self, forKey: .relevantNow)) ?? nil
             unscheduled = ((try? c.decodeIfPresent(Bool.self, forKey: .unscheduled)) ?? nil) ?? false
