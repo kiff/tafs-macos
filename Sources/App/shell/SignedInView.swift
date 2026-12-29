@@ -895,6 +895,7 @@ struct SignedInView: View {
                                                     taf: taf.name, approveWithKey: approveWithKey),
                                dictation: dictation, voice: voice, improveInCoach: improving(taf), askCoach: askingCoach(taf),
                                openConnect: { self.openTaf = nil; self.selection = .connectApps }, files: files,
+                               ranOut: inSample ? [] : overview.ranOut(of: taf), cloud: inSample ? nil : cloud,
                                record: record, tafs: overview.tafs, timeZone: accountModel.me?.timeZone,
                                needsYou: needsYou, answersHolds: accountModel.me?.answersHolds ?? true,
                                answered: { await needsYou.load(); await readTafs() }, tab: tafTab)

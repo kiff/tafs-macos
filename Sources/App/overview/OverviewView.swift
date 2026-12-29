@@ -58,6 +58,12 @@ final class OverviewModel: ObservableObject {
         return []
     }
 
+    /// A taf's questions that ran out this week, as Home last listed them, for its own chat: none where Home wasn't read.
+    func ranOut(of taf: Home.Taf) -> [RanOut] {
+        guard case .loaded(let page) = state, let id = taf.tafID else { return [] }
+        return page.ranOut.filter { $0.taf.id == id }
+    }
+
     /// The taf being set up by this KIFF agent, as Home lists it (`setting_up`); nil for any other.
     /// The tafs being set up, as Home last listed them: the Overview's and the sidebar's.
     var settingUpList: [SettingUp] {

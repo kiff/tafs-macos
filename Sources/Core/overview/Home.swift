@@ -4,7 +4,7 @@ import Foundation
 /// and words it. The app counts nothing itself and draws the lines as sent.
 enum Home {
     /// Home's read: `can=reconnect` says this app draws Needs you's reconnects, so tafs cloud lists and counts them.
-    static let path = "/v1/home?can=reconnect"
+    static let path = "/v1/home?can=reconnect,ran_out"
     struct Taf: Decodable, Identifiable, Equatable {
         /// Its health, as tafs cloud reads it, ported from the iPad's `TafsCloud.Health`: its
         /// level, each reason as a line in the person's language, and the fixes tafs cloud decides
@@ -263,6 +263,10 @@ enum Home {
         let reconnects: [Reconnect]
         /// Steps a taf handed its person in the hosted browser (`your_turns`), then sends it held for them (`held_sends`).
         let yourTurns: [YourTurn]
+        /// Questions that ran out in the last seven days (`ran_out`), each drawn in its taf's chat for its week and counted nowhere.
+        let ranOut: [RanOut]
+        /// tafs cloud couldn't read them (`ran_out_unread`), which is never the same as none.
+        let ranOutUnread: Bool
         /// How the mascot moves (`look.mascot_motion`), the same for every account. Nil when Home sends no look, so the app
         /// keeps the last value it read (`simple` before the first); a look of another shape reads as `simple`.
         let mascotMotion: MascotMotion?
@@ -274,6 +278,7 @@ enum Home {
             case labelsWords = "labels_words"
             case coachWaiting = "coach_waiting", coachWaitingClear = "coach_waiting_clear", cardUnits = "card_unit_exceptions"
             case repliesWaiting = "replies_waiting"
+            case ranOut = "ran_out", ranOutUnread = "ran_out_unread"
             case look
         }
         enum WordsKeys: String, CodingKey { case words, count }
@@ -302,6 +307,8 @@ enum Home {
             signIns = SignInNeed.listed(c, .signIns)
             // A step a taf handed its person, then a send the hosted browser held for them: one list, as on the iPhone.
             yourTurns = YourTurn.listed(c, .yourTurns) + YourTurn.listed(c, .heldSends)
+            ranOut = RanOut.list(c, .ranOut)
+            ranOutUnread = ((try? c.decodeIfPresent(Bool.self, forKey: .ranOutUnread)) ?? nil) == true
             reconnects = Reconnect.listed(c, .reconnects)
             // Read leniently: a look of another shape is no look, never an unread Home.
             if c.contains(.look) {
