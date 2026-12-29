@@ -303,8 +303,9 @@ struct TapInstallAlert: ViewModifier {
 /// hands a card a computer can't sign to the phone.
 extension TafPagesModel {
     /// Whether this Mac asks its phone to install a version: a session that signs asks with its device key, no security key
-    /// to install with here, and someone who isn't view-only.
-    var asksPhoneForVersions: Bool { account?.sign != nil && !installsVersions && !viewOnly }
+    /// to install with here, and someone who isn't view-only. A Mac added with a phone is view-only in KIFF's word for what it
+    /// approves itself (`Me.viewOnly`, approval mode `phone`), and asks that phone: `asksPhone` says so, or it would never ask.
+    var asksPhoneForVersions: Bool { account?.sign != nil && !installsVersions && (!viewOnly || asksPhone) }
 
     /// Asks the phone to install version `n`: its switch, then its Card if it waits for one. Nothing is asked of a version
     /// that's live by now; one that already waits for its Card goes to its Card. The versions and the tafs are read after.

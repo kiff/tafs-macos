@@ -8,12 +8,39 @@ import Foundation
 extension AccountClient.Draft {
     struct MayDoLines: Decodable, Equatable {
         enum Group: String, CaseIterable { case goesAhead = "goes_ahead", asksFirst = "asks_first", handsToYou = "hands_to_you", cant }
-        struct Line: Equatable { let group: Group; let category: String; let words: String }
+        struct Line: Equatable {
+            let group: Group; let category: String; let words: String
+            /// The group's heading in KIFF's words, in the chat's language (`group_words`), so the card speaks one language;
+            /// nil from a KIFF that sends none, where the app's own heading stands.
+            var groupWords: String? = nil
+            /// What its calls do, in KIFF's words and the chat's language (`category_words`), for the small line beside it. nil
+            /// where KIFF said none on purpose (a Card that leaves the calls less than the word would say) or sends none at all.
+            var categoryWords: String? = nil
+        }
         var lines: [Line] = []
+        /// KIFF sends its own words for the headings and the categories (any line carries `group_words` or `category_words`):
+        /// then a line with no `category_words` has no small line at all, never the app's own word in its place, since KIFF
+        /// leaves one out where it would say more than the Card does. From a KIFF that sends neither, the app's own words stand.
+        var kiffWords: Bool { lines.contains { $0.groupWords != nil || $0.categoryWords != nil } }
+
+        /// A line's small line: KIFF's words where KIFF speaks, else the app's word for its category by id (nil for an id it
+        /// doesn't know), as before.
+        func kindKey(_ line: Line) -> (words: String?, key: String?) {
+            if kiffWords { return (line.categoryWords, nil) }
+            return (nil, Self.categoryKey(line.category))
+        }
+
+        /// A group's heading: KIFF's for it where a line carries one, else the app's own.
+        func heading(_ g: Group) -> (words: String?, key: String) {
+            (lines.first { $0.group == g && $0.groupWords != nil }?.groupWords, Self.titleKey(g))
+        }
 
         init(_ lines: [Line]) { self.lines = lines }
         init(from decoder: Decoder) throws {
-            struct Raw: Decodable { let group: String?; let category: String?; let words: String? }
+            struct Raw: Decodable {
+                let group: String?; let category: String?; let words: String?; let groupWords: String?; let categoryWords: String?
+                enum CodingKeys: String, CodingKey { case group, category, words, groupWords = "group_words", categoryWords = "category_words" }
+            }
             struct Lenient: Decodable {
                 let raw: Raw?
                 init(from decoder: Decoder) throws { raw = try? Raw(from: decoder) }
@@ -23,7 +50,10 @@ extension AccountClient.Draft {
                 guard let raw = item.raw, let group = raw.group.flatMap(Group.init(rawValue:)),
                       let category = raw.category?.trimmingCharacters(in: .whitespaces), !HeldCall.showsNothing(category),
                       let words = raw.words?.trimmingCharacters(in: .whitespacesAndNewlines), !HeldCall.showsNothing(words) else { return nil }
-                return Line(group: group, category: category, words: words)
+                func said(_ text: String?) -> String? {
+                    text.map { CallNames.shownText($0).trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { HeldCall.showsNothing($0) ? nil : $0 }
+                }
+                return Line(group: group, category: category, words: words, groupWords: said(raw.groupWords), categoryWords: said(raw.categoryWords))
             }
             // One line that doesn't read and none are kept: never a list with a permission missing.
             lines = read.contains { $0 == nil } ? [] : read.compactMap { $0 }

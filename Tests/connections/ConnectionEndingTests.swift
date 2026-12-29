@@ -322,10 +322,14 @@ let connectionEndingTests: [Test] = [
         }
         let line = view[fix.lowerBound...].prefix { $0 != "\n" }
         try expect(!line.contains("perform") && !line.contains("route"), "Sign in again is never done here: \(line)")
-        // Every action done here ends a connection.
+        // Go on, under Not finished, grants access too: never done here either.
+        guard let goOn = view.range(of: #"GatedAction(title: words.line("connect.v2.go_on")"#) else { throw Failure(description: "Go on's action") }
+        let goOnLine = view[goOn.lowerBound...].prefix { $0 != "\n" }
+        try expect(!goOnLine.contains("perform") && !goOnLine.contains("route"), "Go on is never done here: \(goOnLine)")
+        // Every action done here ends a connection: Not finished's Remove is a fifth, and ends its request.
         let performs = view.components(separatedBy: "perform: {").count - 1
-        try expectEqual(performs, 4)
+        try expectEqual(performs, 5)
         try expectEqual(view.components(separatedBy: "await model.disconnect(").count + view.components(separatedBy: "await model.clear(").count
-                        + view.components(separatedBy: "await perform(words)").count - 3, 4)
+                        + view.components(separatedBy: "await perform(words)").count - 3, 5)
     },
 ]

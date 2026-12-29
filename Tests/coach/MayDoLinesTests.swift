@@ -59,4 +59,17 @@ let coachMayDoLinesTests: [Test] = [
         let view = try String(contentsOfFile: "Sources/App/coach/MayDoLinesView.swift", encoding: .utf8)
         try expect(view.contains(#"words.line("may_do.one_approval")"#), "the one-approval line, right above Approve")
     },
+    Test("one card, one language: KIFF's heading and its word for what each line's calls do, where it sends them; none where it leaves one out; the app's own from a KIFF that sends neither") {
+        let spoke = try draft(#"[{"group":"goes_ahead","category":"read","words":"Reads your inbox","group_words":"Fait tout seul","category_words":"Lire"},{"group":"goes_ahead","category":"send","words":"Adds an event with no guest","group_words":"Fait tout seul"}]"#)
+        guard let lines = spoke.mayDo else { throw Failure(description: "lines read") }
+        try expectEqual(lines.heading(.goesAhead).words, "Fait tout seul")
+        try expectEqual(lines.kindKey(lines.lines[0]).words, "Lire")
+        try expect(lines.kindKey(lines.lines[1]).words == nil && lines.kindKey(lines.lines[1]).key == nil,
+                   "KIFF speaks and left this one out on purpose: no small line, never the app's \"Send\"")
+        guard let old = try draft(#"[{"group":"goes_ahead","category":"send","words":"Sends the reply"}]"#).mayDo else { throw Failure(description: "old lines read") }
+        try expect(!old.kiffWords && old.heading(.goesAhead).words == nil, "a KIFF that sends neither: the app's own heading")
+        try expectEqual(old.kindKey(old.lines[0]).key, "card.category.send")
+        guard let blank = try draft(#"[{"group":"cant","category":"money","words":"Pays","group_words":"  ","category_words":""}]"#).mayDo else { throw Failure(description: "blank lines read") }
+        try expect(!blank.kiffWords, "words that say nothing are none said")
+    },
 ]

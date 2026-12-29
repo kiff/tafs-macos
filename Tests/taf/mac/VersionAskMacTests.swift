@@ -49,6 +49,11 @@ let tafVersionAskMacTests: [Test] = [
         try expect(p.model.asksPhoneForVersions, "no key, a session that signs asks: Approve on my phone")
         p.model.viewOnly = true
         try expect(!p.model.asksPhoneForVersions, "view-only: nothing to approve")
+        // A Mac added with a phone is view-only by KIFF's word for what it approves itself (`Me.viewOnly` takes `phone` in), and
+        // asks that phone: as the shell sets both, it asks (v0.1-33's signed file said "This device can't approve" there).
+        p.model.asksPhone = true
+        try expect(p.model.asksPhoneForVersions, "a Mac added with a phone asks it, view-only or not")
+        p.model.asksPhone = false
         p.model.viewOnly = false
         p.model.confirmWithKey = { _, _ in Data() }
         p.model.signWithKey = { _, _ in "" }

@@ -58,6 +58,17 @@ final class OverviewModel: ObservableObject {
         return []
     }
 
+    /// A taf's questions that ran out this week, as Home last listed them, for its own chat: none where Home wasn't read.
+    func ranOut(of taf: Home.Taf) -> [RanOut] {
+        guard case .loaded(let page) = state, let id = taf.tafID else { return [] }
+        return page.ranOut.filter { $0.taf.id == id && !ranOutEnded.contains($0.id) }
+    }
+
+    /// Questions that ran out and were done again or left here: gone from every taf's chat until Home no longer lists them, so a
+    /// taf opened anew before Home's next read doesn't show one again.
+    @Published private(set) var ranOutEnded: Set<String> = []
+    func endRanOut(_ id: String) { ranOutEnded.insert(id) }
+
     /// The taf being set up by this KIFF agent, as Home lists it (`setting_up`); nil for any other.
     /// The tafs being set up, as Home last listed them: the Overview's and the sidebar's.
     var settingUpList: [SettingUp] {
@@ -184,6 +195,8 @@ final class OverviewModel: ObservableObject {
     func loadLastResults(words: Words) async {
         let clock = AppDates.formatter(words, time: .short)
         for taf in listedTafs {
+            // Home carries it (`last_result`): no taf's runs are read one by one, for a tafs cloud that sends it.
+            guard taf.homeResult == nil else { continue }
             guard let id = taf.tafID, lastResults[id] == nil else { continue }
             let lastRun = taf.lastRun
             let runs: [Runs.Run]
@@ -203,6 +216,7 @@ final class OverviewModel: ObservableObject {
     /// A taf's Last result as the row shows it: read, else by the list's `last_run`, else
     /// "Nothing yet"; "–" only for an agent tafs doesn't run.
     func lastResult(_ taf: Home.Taf, words: Words, time: (Date) -> String) -> String {
+        if let home = taf.homeResult { return home.words(words, time: time) }
         guard let id = taf.tafID else { return "–" }
         return lastResults[id] ?? Runs.line(lastRun: taf.lastRun, words: words, time: time)
     }

@@ -258,6 +258,74 @@ enum BrowserWays {
     }
 
     /// The saved sign-ins as Connect apps lists them, each read on its own: one that doesn't read is left out, never the rest.
+    /// One site of the cloud browser, once, with the tafs that use it (`cloud_sites`, the Browsers page as drawn on 28
+    /// December): tafs cloud's words for its tafs, and for those that need their person to sign in. Nothing is counted here.
+    struct CloudSite: Decodable, Equatable, Identifiable {
+        /// A taf on the site, with its own connection and its sign-in's health there.
+        struct Taf: Decodable, Equatable, Identifiable {
+            let id: String
+            let name: String
+            /// Its connection, for that taf's own Sign in.
+            let grant: String?
+            let health: Health?
+            enum CodingKeys: String, CodingKey { case id, name, grant, health }
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                guard let id = BrowserWays.text(c, .id), let name = BrowserWays.text(c, .name) else {
+                    throw DecodingError.dataCorruptedError(forKey: .id, in: c, debugDescription: "a taf with no id or name")
+                }
+                self.id = id
+                self.name = name
+                grant = BrowserWays.text(c, .grant)
+                health = (try? c.decodeIfPresent(Health.self, forKey: .health)) ?? nil
+            }
+        }
+        let site: String
+        let tafs: [Taf]
+        /// Its tafs joined in the person's language, tafs cloud's words.
+        let tafsWords: String?
+        /// "Rae needs you to sign in", or "2 tafs need you to sign in": tafs cloud's line, only where one needs it.
+        let needsWords: String?
+        var id: String { site }
+
+        enum CodingKeys: String, CodingKey { case site, tafs, tafsWords = "tafs_words", needs }
+        private struct Needs: Decodable { let n: Int?; let words: String? }
+        private struct LenientTaf: Decodable { let taf: Taf?; init(from decoder: Decoder) throws { taf = try? Taf(from: decoder) } }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            guard let site = BrowserWays.text(c, .site) else {
+                throw DecodingError.dataCorruptedError(forKey: .site, in: c, debugDescription: "a site with no name")
+            }
+            self.site = site
+            tafs = (((try? c.decodeIfPresent([LenientTaf].self, forKey: .tafs)) ?? nil) ?? []).compactMap(\.taf)
+            tafsWords = BrowserWays.text(c, .tafsWords)
+            let needs = (try? c.decodeIfPresent(Needs.self, forKey: .needs)) ?? nil
+            // A count of none, or words that don't show, says nothing: no line rather than a wrong one.
+            needsWords = (needs?.n ?? 0) > 0 ? needs?.words.flatMap(BrowserWays.shown) : nil
+        }
+    }
+
+    /// The panel that opens a site's sign-in in a live view of the taf's browser (`cloud_sign_in`), tafs cloud's words.
+    struct CloudSignIn: Decodable, Equatable {
+        let title: String
+        let words: String
+        enum CodingKeys: String, CodingKey { case title, words }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            guard let title = BrowserWays.text(c, .title), let words = BrowserWays.text(c, .words) else {
+                throw DecodingError.dataCorruptedError(forKey: .title, in: c, debugDescription: "a sign-in panel with no words")
+            }
+            self.title = title
+            self.words = words
+        }
+    }
+
+    static func cloudSites(_ c: KeyedDecodingContainer<Apps.Page.CodingKeys>) -> [CloudSite] {
+        struct Lenient: Decodable { let item: CloudSite?; init(from decoder: Decoder) throws { item = try? CloudSite(from: decoder) } }
+        return (((try? c.decodeIfPresent([Lenient].self, forKey: .cloudSites)) ?? nil) ?? []).compactMap(\.item)
+    }
+
+    /// The saved sign-ins as Connect apps lists them, each read on its own: one that doesn't read is left out, never the rest.
     static func savedSignIns(_ c: KeyedDecodingContainer<Apps.Page.CodingKeys>) -> [SavedSignIn] {
         struct Lenient: Decodable { let item: SavedSignIn?; init(from decoder: Decoder) throws { item = try? SavedSignIn(from: decoder) } }
         return (((try? c.decodeIfPresent([Lenient].self, forKey: .savedSignIns)) ?? nil) ?? []).compactMap(\.item)

@@ -5,7 +5,7 @@ private let folder = URL(fileURLWithPath: ".shared/contracts")
 
 /// The fixtures this app reads today, and the ones whose screens haven't arrived, each with
 /// the pull request that will read it. A fixture in neither list fails the test below.
-private let read = ["brief.json", "calendar.json", "conversation-waiting-unread.json", "suggestions.json", "taf-versions.json", "taf-work.json", "voice-consent.json", "record.json", "taf-dial.json", "taf-handling.json", "taf-handling-closed.json", "voice-call.json", "voice-call-socket.json", "data-export.json", "doors-covered.json", "door-case-knock-gone.json", "door-case-messages-cut.json", "door-case-unrecorded.json", "door-case-sent.json", "door-case-concerns.json", "door-case.json", "door-cases.json", "door-case-reason.json", "ai-consent.json", "home.json", "home-paused.json", "recipes-home.json", "taf-runs.json", "taf-run-report.json", "taf-run-report-running.json", "taf-run-report-terminated.json", "taf-activity.json", "taf-setup.json", "taf-setup-connected.json", "taf-setup-reconnect.json", "coach-wider.json",
+private let read = ["brief.json", "home-ran-out.json", "calendar.json", "conversation-waiting-unread.json", "suggestions.json", "taf-versions.json", "taf-work.json", "voice-consent.json", "record.json", "taf-dial.json", "taf-handling.json", "taf-handling-closed.json", "voice-call.json", "voice-call-socket.json", "data-export.json", "doors-covered.json", "door-case-knock-gone.json", "door-case-messages-cut.json", "door-case-unrecorded.json", "door-case-sent.json", "door-case-concerns.json", "door-case.json", "door-cases.json", "door-case-reason.json", "ai-consent.json", "home.json", "home-paused.json", "recipes-home.json", "taf-runs.json", "taf-run-report.json", "taf-run-report-running.json", "taf-run-report-terminated.json", "taf-activity.json", "taf-setup.json", "taf-setup-connected.json", "taf-setup-reconnect.json", "coach-wider.json",
                          // KIFF's "Allow this from now on" draft: its keys and its change, read by the approvals part's HoldAllowTests.
                          "kiff-agent-draft-from-hold.json",
                          // A held call's arguments under Details, read by the approvals part's HeldCallTests.
@@ -33,6 +33,7 @@ private let notYet = [
     "conversation-ended.json": "an approval and two sign-in cards whose request ended: the Mac draws a card whose request ended in its next version, and reads this answer then",
     "home-changed.json": "Home's mark of an open computer (changed, GET /v1/home/changed): the Mac reads Home again on that mark in a version after this one",
     "home-reconnects.json": "two tafs signed out of one app, a row for each on Home and the brief's decision for it: the Mac's Sign in again rows, with Connect apps as drawn, in its next version",
+    "home-unread.json": "Home where a read failed: the Mac's Overview and brief say which part couldn't be read, never that nothing waits, with Home's one call in its next version",
     "kiff-agent-draft-change.json": "a change that waits for its yes, as KIFF lists its draft with what goes and what stays: the Mac's change card says only what changes in its next version, and reads this draft then",
     "taf-versions-declined.json": "a taf's versions with one its person declined (declined, declined_words): the Mac's versions page, with Decline on a version, in its next version",
     "version-declined-yes.json": "a yes to a declined version, refused 409 version_declined with its words: the Mac's, with Decline on a version, in its next version",
@@ -40,7 +41,6 @@ private let notYet = [
     "knob-declined.json": "a change's card declined (Decline on a changes card, kiff/tafs#4199): the Mac draws Decline on a change's card in its next version (b-tc-a-changes-card-can-be-declined), and reads this answer then",
     "cloud-routes.json": "every address tafs cloud answers and the file of each look's answer, for tafs cloud's own route test: the Mac's own routes test scans its sources, and reads no index of tafs cloud's",
     "halts.json": "KIFF's word of a halt and its resume step (GET /v1/halt, /v1/resume-steps/{tenant}): the Mac reads a halt from tafs cloud's Home, never KIFF's halt routes",
-    "home-ran-out.json": "Home's questions that ran out (GET /v1/home?can=ran_out): the Mac's, after the iPhone's, which asks with that word since kiff/tafs#4160",
     "approval-on-the-phone.json": "a whole job's card approved from a computer with a passkey, answered `phone_only`: the Mac asks the phone for that card before any approve of its own (the shared table's J1), so the route's answer never reaches it; read when the Mac approves such a card itself",
     "start-card.json": "Coach's Start card, a confirm whose first option's value goes back as it is: the Mac draws a confirm as a choice already, and reads this card here with its own Start, which on a Mac that can't sign is handed to the phone",
     "web-cloud-routes.json": "the routes and headers tafs cloud's CORS allows the web app (tafs on the web); the Mac calls tafs cloud natively, never from a browser origin, so it reads none of it",
@@ -129,6 +129,29 @@ private func answer(_ file: String) throws -> Data {
 }
 
 let contractsTests: [Test] = [
+    Test("Home's questions that ran out read as tafs cloud serves them: each with its taf, what it showed, when it was asked and ran out, and what wasn't done") {
+        // The fixture is Home's `ran_out` part alone, read by the app's own reader for it.
+        let page = try AccountClient.decoder.decode(RanOutPart.self, from: try answer("home-ran-out.json"))
+        try expectEqual(page.ranOut.map(\.id), ["exc_2", "exc_1"])
+        try expectEqual(page.ranOut.first?.taf.name, "Rae")
+        try expectEqual(page.ranOut.first?.title, "Refund a payment")
+        try expectEqual(page.ranOut.first?.amount, "€120.00")
+        try expectEqual(page.ranOut.first?.about, "Order 1042, the wrong size")
+        try expectEqual(page.ranOut.map(\.nothingKey), ["needs_you.ran_out.nothing_paid", "needs_you.ran_out.nothing_done"])
+        try expect(page.ranOut.last?.amount == nil && !page.ranOutUnread, "a question with no sum, and a list that was read")
+    },
+    Test("the cloud browser's sites read as tafs cloud serves them: each site once, its tafs, and those that need their person in its words") {
+        let page = try JSONDecoder().decode(Apps.Page.self, from: try answer("connect-apps-saved-sign-ins.json"))
+        try expectEqual(page.cloudSites.map(\.site), ["portal.example", "shop.example"])
+        try expectEqual(page.cloudSites.first?.tafs.map(\.name), ["Rae"])
+        try expectEqual(page.cloudSites.first?.tafs.first?.grant, "grt_cloud")
+        try expectEqual(page.cloudSites.first?.tafsWords, "Rae")
+        try expectEqual(page.cloudSites.map(\.needsWords), ["Rae needs you to sign in", "Rae needs you to sign in"])
+        try expectEqual(page.cloudSites.last?.tafs.first?.health?.state, "stopped")
+        try expectEqual(page.cloudSites.last?.tafs.first?.health?.words.line, "Stopped working at 06:55")
+        try expectEqual(page.cloudSignIn?.title, "Sign in to a site")
+        try expect(page.cloudSignIn?.words.hasPrefix("You sign in yourself") == true, "the panel's words as served")
+    },
     Test("the running list's page reads as tafs cloud serves it: a case waiting on the person in Needs you, and once closed in Today") {
         guard let open = HandlingPage.read(try answer("taf-handling.json")) else { throw Failure(description: "taf-handling.json doesn't read") }
         try expectEqual(open.sections.map(\.group), [.needYou])
@@ -353,3 +376,15 @@ let contractsTests: [Test] = [
         try expectEqual(refusal.code, nil)
     },
 ]
+
+/// Home's `ran_out` part, read as Home.Page reads it (`RanOut.list`), for a fixture that carries that part alone.
+private struct RanOutPart: Decodable {
+    let ranOut: [RanOut]
+    let ranOutUnread: Bool
+    enum CodingKeys: String, CodingKey { case ranOut = "ran_out", ranOutUnread = "ran_out_unread" }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        ranOut = RanOut.list(c, .ranOut)
+        ranOutUnread = ((try? c.decodeIfPresent(Bool.self, forKey: .ranOutUnread)) ?? nil) == true
+    }
+}

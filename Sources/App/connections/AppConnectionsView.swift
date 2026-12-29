@@ -62,7 +62,9 @@ struct AppConnectionsView: View {
         let tafs = self.tafs
         // Each connection under its taf: tafs cloud's name for it when it sends the connection model, else this Mac's.
         let app = self.app
-        let parts = AppConnections.groups(AppConnections.connections(of: app, in: model.grants),
+        // A request nobody finished stands under "Not finished" alone, never in its taf's group too.
+        let unfinished = Set(app.unfinished.map(\.grant))
+        let parts = AppConnections.groups(AppConnections.connections(of: app, in: model.grants).filter { !unfinished.contains($0.id) },
                                           placed: { g in app.connections.first { $0.grant == g.id }?.placedTaf },
                                           taf: { AppConnections.taf(of: $0, in: tafs) },
                                           removed: Set(model.removedTafs.map(\.agent)))
@@ -88,6 +90,7 @@ struct AppConnectionsView: View {
                 if !parts.others.isEmpty {
                     ConnectionsSection(title: words.line("connect.other_connections")) { rows(parts.others, taf: nil) }
                 }
+                if !app.unfinished.isEmpty { notFinished(app.unfinished) }
                 // Said only to whoever manages Cards, and only when a connection here is a taf's.
                 if managesCards, !parts.tafs.isEmpty {
                     Text(words.line("connect.apps.disconnect_why")).font(.system(size: 13)).foregroundColor(Theme.dim)
@@ -126,6 +129,44 @@ struct AppConnectionsView: View {
             ConnectionRow(grant: g, app: app, taf: taf, alsoOn: AppConnections.alsoOn(g, in: tafs), lastFailed: lastFailure(g),
                           managesCards: managesCards, model: model, gated: $gated,
                           cloudLine: app.connections.first { $0.grant == g.id }?.line) { detail = g.id }
+        }
+    }
+
+    /// The requests nobody finished, last, as the page is drawn: each with the taf it was for and planque's words for where it stopped,
+    /// with Go on and Remove. Go on grants access, so like Sign in again it's never done on this Mac and says where it is; Remove
+    /// ends the request as Remove access does, with Touch ID where this Mac can.
+    private func notFinished(_ items: [Apps.App.Unfinished]) -> some View {
+        ConnectionsSection(title: words.line("connect.v2.not_finished")) {
+            ForEach(items) { item in
+                if item.id != items.first?.id { Rectangle().fill(Theme.line).frame(height: 1) }
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(words.line("connect.v2.unfinished_for", ["taf": item.taf.name])).font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(Theme.ink)
+                        if let said = item.words {
+                            Text(verbatim: said).font(.system(size: 13)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("connect.unfinished.words")
+                        }
+                        if managesCards {
+                            GatedAction(title: words.line("connect.v2.go_on"), id: item.grant + "|go-on", color: Theme.amberText, gated: $gated)
+                                .padding(.top, 4)
+                        }
+                    }
+                    Spacer(minLength: 8)
+                    if managesCards {
+                        let id = item.grant + "|end"
+                        let asked = GateQuestion(title: AppConnections.disconnectTitle(app.name, taf: item.taf.name, alsoStops: [], words),
+                                                 message: nil, confirm: words("connect.v2.remove"), cancel: words("common.cancel"))
+                        GatedAction(title: words.line("connect.v2.remove"), id: id, gated: $gated, ask: asked,
+                                    route: model.endRoute, busy: model.ending.contains(id), note: model.notes[id],
+                                    perform: { [model] in await model.disconnect(item.grant, prompt: asked.title, id: id) })
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: 260, alignment: .trailing)
+                    }
+                }
+                .frame(minHeight: 44, alignment: .leading)
+                .padding(.vertical, 8)
+            }
         }
     }
 

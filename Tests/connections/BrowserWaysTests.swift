@@ -35,6 +35,16 @@ private let page = #"""
 """#
 
 let connectionsBrowserWaysTests: [Test] = [
+    Test("a cloud site with no name, or a taf on it with none, is left out, never the page; a count of none says no line; a tafs cloud before them sends none") {
+        let json = #"{"apps":[],"cloud_sites":[{"site":"a.example","tafs":[{"id":"t1","name":"Rae"},{"id":"t2"}],"needs":{"n":0,"words":"Rae needs you to sign in"}},{"tafs":[]},{"site":"b.example","tafs":[],"needs":{"n":2,"words":"2 tafs need you to sign in"}}],"cloud_sign_in":{"title":"Sign in to a site"}}"#
+        let page = try JSONDecoder().decode(Apps.Page.self, from: Data(json.utf8))
+        try expectEqual(page.cloudSites.map(\.site), ["a.example", "b.example"])
+        try expectEqual(page.cloudSites.first?.tafs.map(\.id), ["t1"])
+        try expectEqual(page.cloudSites.map(\.needsWords), [nil, "2 tafs need you to sign in"])
+        try expect(page.cloudSignIn == nil, "a panel with no words isn't drawn")
+        let older = try JSONDecoder().decode(Apps.Page.self, from: Data(#"{"apps":[]}"#.utf8))
+        try expect(older.cloudSites.isEmpty && older.cloudSignIn == nil, "a tafs cloud before them: none")
+    },
     Test("the ways say when the cloud browser isn't offered and when no Chrome is paired; unsaid, as before") {
         func way(_ json: String) throws -> BrowserWays.Way { try JSONDecoder().decode(BrowserWays.Way.self, from: Data(json.utf8)) }
         try expectEqual(try way(#"{"way":"cloud","available":false,"words":{"title":"Cloud browser","line":"L","reason":"Not offered on this account"}}"#).notOffered, "Not offered on this account")

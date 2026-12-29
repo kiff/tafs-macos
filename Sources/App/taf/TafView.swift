@@ -133,6 +133,12 @@ struct TafView: View {
     var openConnect: (() -> Void)? = nil
     /// The account's files, for the taf's own Files entry on its header line; nil draws none.
     var files: FilesModel? = nil
+    /// Its questions that ran out this week (Home's `ran_out`), drawn in its chat at the time each ran out, and the client that
+    /// does them again or leaves them; none drawn without one.
+    var ranOut: [RanOut] = []
+    var cloud: CloudClient? = nil
+    /// One was done again or left: the Overview's list stops drawing it, in this taf and any other.
+    var endRanOut: (String) -> Void = { _ in }
     /// The Record's model, which opens a call's sheet from its Activity row (its receipt, checked on this Mac), as
     /// the iPad's `SourceActivityRow`; nil leaves the rows as they are.
     var record: RecordModel? = nil
@@ -333,7 +339,16 @@ struct TafView: View {
         if case .loaded(_, let page) = chat.state { thread = page } else { thread = nil }
         let activity: TafActivity?
         if let pages, case .loaded(let read) = pages.activity { activity = read } else { activity = nil }
-        return TafChatExtras.of(thread: thread, activity: activity, doors: doorsOffered ? doors : nil, taf: taf, needsYou: needsYou, words: words, files: files)
+        var extras = TafChatExtras.of(thread: thread, activity: activity, doors: doorsOffered ? doors : nil, taf: taf, needsYou: needsYou, words: words, files: files)
+        if let cloud {
+            for item in ranOut {
+                extras.extras.append(TafChatExtras.Extra(id: "x|" + item.id, at: item.ranOut, view: AnyView(RanOutCard(item: item, cloud: cloud) { session in
+                    endRanOut(item.id)
+                    if let session { Task { await chat.open(chat: session) } }
+                })))
+            }
+        }
+        return extras
     }
 
     /// The Activity, with the Card beside it in the same column as the chat's, as the iPad's

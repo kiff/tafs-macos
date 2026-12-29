@@ -37,7 +37,7 @@ let approvalsReconnectTests: [Test] = [
         try expect(try listed([one, one]).count == 1, "one connection, one row")
     },
     Test("Home asks for them, and Needs you draws them and counts them before saying nothing waits") {
-        try expectEqual(Home.path, "/v1/home?can=reconnect")
+        try expectEqual(Home.path, "/v1/home?can=reconnect,ran_out")
         let src = try String(contentsOfFile: "Sources/App/approvals/NeedsYou.swift", encoding: .utf8)
         try expect(src.contains("ForEach(model.reconnects) { reconnect in ReconnectCard(reconnect: reconnect) { openSignInAgain(SignInAgain(reconnect)) } }"), "the rows")
         try expect(src.contains("model.reconnects.isEmpty { nothing }"), "never \"Nothing is waiting\" while one does")
