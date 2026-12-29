@@ -17,7 +17,7 @@ let homeLastResultTests: [Test] = [
         try expect(try taf(#","last_result":"yesterday""#).homeResult == nil, "a value this app can't read: as not sent, never Nothing yet")
     },
     Test("the Overview's words for it: the line, else why it stopped, else when it ran; Nothing yet only where it hasn't run") {
-        let w = Words.app
+        let w = try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))
         try expectEqual(HomeLastResult.notRun.words(w, time: { _ in "06:00" }), w("overview.nothing_yet"))
         try expectEqual(HomeLastResult.ran(at: nil, line: "3 payments", error: "x").words(w, time: { _ in "06:00" }), "3 payments")
         try expectEqual(HomeLastResult.ran(at: nil, line: nil, error: "Stopped").words(w, time: { _ in "06:00" }), "Stopped")
