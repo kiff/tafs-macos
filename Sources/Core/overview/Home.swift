@@ -267,6 +267,8 @@ enum Home {
         let ranOut: [RanOut]
         /// tafs cloud couldn't read them (`ran_out_unread`), which is never the same as none.
         let ranOutUnread: Bool
+        /// Needs you's one order (`needs_you_order`, `NeedsYouOrder`); nil while Home leaves it out, and the page keeps its own.
+        var needsYouOrder: [NeedsYouRef]? = nil
         /// How the mascot moves (`look.mascot_motion`), the same for every account. Nil when Home sends no look, so the app
         /// keeps the last value it read (`simple` before the first); a look of another shape reads as `simple`.
         let mascotMotion: MascotMotion?
@@ -278,7 +280,7 @@ enum Home {
             case labelsWords = "labels_words"
             case coachWaiting = "coach_waiting", coachWaitingClear = "coach_waiting_clear", cardUnits = "card_unit_exceptions"
             case repliesWaiting = "replies_waiting"
-            case ranOut = "ran_out", ranOutUnread = "ran_out_unread"
+            case ranOut = "ran_out", ranOutUnread = "ran_out_unread", needsYouOrder = "needs_you_order"
             case look
         }
         enum WordsKeys: String, CodingKey { case words, count }
@@ -306,7 +308,8 @@ enum Home {
             settingUp = SettingUp.listed(c, .settingUp)
             signIns = SignInNeed.listed(c, .signIns)
             // A step a taf handed its person, then a send the hosted browser held for them: one list, as on the iPhone.
-            yourTurns = YourTurn.listed(c, .yourTurns) + YourTurn.listed(c, .heldSends)
+            yourTurns = YourTurn.listed(c, .yourTurns) + YourTurn.listed(c, .heldSends).map { var t = $0; t.list = "held_sends"; return t }
+            needsYouOrder = NeedsYouOrder.read(c, .needsYouOrder)
             ranOut = RanOut.list(c, .ranOut)
             ranOutUnread = ((try? c.decodeIfPresent(Bool.self, forKey: .ranOutUnread)) ?? nil) == true
             reconnects = Reconnect.listed(c, .reconnects)

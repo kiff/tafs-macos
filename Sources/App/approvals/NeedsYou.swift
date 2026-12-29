@@ -77,6 +77,8 @@ final class NeedsYouModel: ObservableObject {
     /// Steps a taf handed its person in the hosted browser, then sends it held for them, as Home lists them (`your_turns`,
     /// `held_sends`), less one answered here while tafs cloud catches up.
     @Published private(set) var yourTurns: [YourTurn] = []
+    /// Home's one order of what waits (`needs_you_order`); nil while Home leaves it out, and the page keeps its own order.
+    @Published private(set) var order: [NeedsYouRef]?
     /// The hand of the Your turn being opened or put off: one at a time.
     @Published private(set) var answeringTurn: String?
     /// planque's live view for a Your turn, and its Not now, each signed as Sign in again is; nil where this Mac can't.
@@ -211,6 +213,7 @@ final class NeedsYouModel: ObservableObject {
         repliesWaiting = page.repliesWaiting
         signIns = page.signIns
         yourTurns = page.yourTurns
+        order = page.needsYouOrder
         reconnects = page.reconnects
         // How the mascot moves, for every screen: nil keeps the last value read.
         if let motion = page.mascotMotion { ServedLook.motion = motion }
@@ -752,27 +755,11 @@ struct NeedsYouView: View {
                     Text(verbatim: why).font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("needs-you.run-not-continued")
                 }
-                // A step a taf handed its owner comes first, oldest first, as the iPad's.
-                ForEach(model.steps) { YourStepCard(model: model, step: $0, answersHolds: answersHolds, answered: answered, onNeedsYou: true) }
-                // Coach waits on the person in a chat, after the steps, as on the iPad
-                // (NeedsYouView.swift:16-19): Set all aside above them, with two or more.
-                Group {
-                    coachWaiting
-                    // A taf's question waits on its person in its chat, oldest first: tafs cloud's line, and Open.
-                    ForEach(model.repliesWaiting) { ReplyWaitingCard(waiting: $0, open: openReply) }
-                }
-                // A saved sign-in that needs the owner: soon, or stopped and holding a run (browser batch 2).
-                Group {
-                    // A step a taf handed its person in the hosted browser, or a send it held, in tafs cloud's words: Open asks
-                    // planque for its live view, as on the iPhone and Android.
-                    ForEach(model.yourTurns) { YourTurnCard(model: model, turn: $0) }
-                    ForEach(model.signIns) { SignInNeedCard(model: model, need: $0, reread: answered) }
-                    // An app a taf uses whose sign-in ended (the brief's "Sign in again"), in tafs cloud's words: its button
-                    // opens that connection's own Sign in again, in Connect apps, never the tab last open there.
-                    ForEach(model.reconnects) { reconnect in ReconnectCard(reconnect: reconnect) { openSignInAgain(SignInAgain(reconnect)) } }
-                }
-                // A money call whose outcome KIFF can't prove: the owner says whether it happened.
-                ForEach(model.unproven) { happened($0) }
+                // Coach's Set all aside, over every waiting chat at once, and why the last one wasn't taken: above the list.
+                coachWaitingHead
+                // Every card that waits, in one list, in Home's one order (`needs_you_order`), newest first; with none from Home,
+                // in the page's own order, as before (`NeedsYouOrder.arrange`).
+                ForEach(parts) { part($0) }
                 switch model.state {
                 case .loading:
                     ProgressView().controlSize(.small)
@@ -792,8 +779,7 @@ struct NeedsYouView: View {
                                 .accessibilityIdentifier("needs_you.home_unread")
                         }
                     }
-                case .loaded(let calls):
-                    ForEach(calls) { card($0) }
+                case .loaded:
                     // Held calls this Mac couldn't read: how many, and that none goes ahead without the owner.
                     if model.heldUnread > 0 {
                         Text(words.lineCount("needs_you.held_unread", model.heldUnread)).font(.system(size: 13)).foregroundColor(Theme.soft)
@@ -804,7 +790,6 @@ struct NeedsYouView: View {
                 // A knock at a taf's door waits for the owner too, after the held calls, as on the
                 // iPad (NeedsYouView.swift:21, 33): its count is Home's, so the rows show whether
                 // KIFF's list has been read or not.
-                ForEach(knocked) { knockRow($0) }
             }
             .padding(28)
             .pageColumn(.lists)
@@ -833,13 +818,80 @@ struct NeedsYouView: View {
 
     /// Coach's waiting chats, as the iPad's: tafs cloud's words, its way in, and Set aside; why
     /// the last Set aside wasn't taken over them.
-    @ViewBuilder private var coachWaiting: some View {
+    @ViewBuilder private var coachWaitingHead: some View {
         if let why = model.setAsideNotDone {
             Text(verbatim: why).font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
         }
         if let clear = model.setAllAside() { SetAllAsideButton(model: model, clear: clear, done: setAsideDone) }
-        ForEach(model.coachWaiting()) { waiting in
-            CoachWaitingCard(model: model, waiting: waiting, mayUseCoach: mayUseCoach, open: openCoach, done: setAsideDone)
+    }
+
+    /// One card that waits, by its kind.
+    enum Part: Identifiable {
+        case step(YourStep), coach(CoachWaiting), reply(ReplyWaiting), turn(YourTurn), signIn(SignInNeed), reconnect(Reconnect)
+        case unproven(Unproven), held(HeldCall), knock(Home.Taf)
+
+        var id: String {
+            switch self {
+            case .step(let s): return "step|" + s.id
+            case .coach(let c): return "coach|" + c.id
+            case .reply(let r): return "reply|" + r.id
+            case .turn(let t): return "turn|" + t.list + "|" + t.id
+            case .signIn(let n): return "sign_in|" + n.id
+            case .reconnect(let r): return "reconnect|" + r.id
+            case .unproven(let u): return "unproven|" + u.id
+            case .held(let h): return "held|" + h.id
+            case .knock(let t): return "knock|" + t.id
+            }
+        }
+
+        /// Where Home's order names it (tafs cloud's lists and ids); none for what the order doesn't name.
+        var refs: [NeedsYouRef] {
+            switch self {
+            case .step(let s): return [NeedsYouRef(list: "your_steps", id: s.handoff)]
+            case .coach(let c): return [NeedsYouRef(list: "coach_waiting", id: c.id)]
+            case .reply(let r): return [NeedsYouRef(list: "replies_waiting", id: r.id)]
+            case .turn(let t): return [NeedsYouRef(list: t.list, id: t.hand)]
+            case .signIn(let n): return [NeedsYouRef(list: "sign_ins", id: n.orderID)]
+            case .reconnect(let r): return [NeedsYouRef(list: "reconnects", id: r.id)]
+            case .unproven: return []
+            // A held call, or a request for room on a Card, by KIFF's id, as the order names either.
+            case .held(let h): return [NeedsYouRef(list: NeedsYouOrder.kiffHeld, id: h.id), NeedsYouRef(list: "card_unit_exceptions", id: h.id)]
+            // A taf's door row stands for each of its held replies, by its run: placed at the first the order names.
+            case .knock(let t): return (t.doors ?? []).compactMap(\.replyRun).map { NeedsYouRef(list: "doors", id: $0) }
+            }
+        }
+
+        /// KIFF's own and the newest, drawn first when the order doesn't name it yet: "Did this happen?", and a held call.
+        var newest: Bool {
+            switch self {
+            case .unproven, .held: return true
+            default: return false
+            }
+        }
+    }
+
+    /// Every card that waits, in the page's own order (steps, Coach, the taf's questions, the browser's hand-overs, sign-ins,
+    /// what to sign in to again, "Did this happen?", KIFF's held calls, the doors), put in Home's order where it sends one.
+    private var parts: [Part] {
+        var drawn: [Part] = model.steps.map(Part.step) + model.coachWaiting().map(Part.coach) + model.repliesWaiting.map(Part.reply)
+        drawn += model.yourTurns.map(Part.turn) + model.signIns.map(Part.signIn) + model.reconnects.map(Part.reconnect)
+        drawn += model.unproven.map(Part.unproven)
+        if case .loaded(let calls) = model.state { drawn += calls.map(Part.held) }
+        drawn += knocked.map(Part.knock)
+        return NeedsYouOrder.arrange(model.order, drawn.map { (refs: $0.refs, newest: $0.newest, item: $0) })
+    }
+
+    @ViewBuilder private func part(_ p: Part) -> some View {
+        switch p {
+        case .step(let s): YourStepCard(model: model, step: s, answersHolds: answersHolds, answered: answered, onNeedsYou: true)
+        case .coach(let c): CoachWaitingCard(model: model, waiting: c, mayUseCoach: mayUseCoach, open: openCoach, done: setAsideDone)
+        case .reply(let r): ReplyWaitingCard(waiting: r, open: openReply)
+        case .turn(let t): YourTurnCard(model: model, turn: t)
+        case .signIn(let n): SignInNeedCard(model: model, need: n, reread: answered)
+        case .reconnect(let r): ReconnectCard(reconnect: r) { openSignInAgain(SignInAgain(r)) }
+        case .unproven(let u): happened(u)
+        case .held(let h): card(h)
+        case .knock(let t): knockRow(t)
         }
     }
 
