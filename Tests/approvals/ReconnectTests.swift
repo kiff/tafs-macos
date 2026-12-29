@@ -40,7 +40,8 @@ let approvalsReconnectTests: [Test] = [
         try expectEqual(Home.path, "/v1/home?can=reconnect,ran_out")
         let src = try String(contentsOfFile: "Sources/App/approvals/NeedsYou.swift", encoding: .utf8)
         try expect(src.contains("ForEach(model.reconnects) { reconnect in ReconnectCard(reconnect: reconnect) { openSignInAgain(SignInAgain(reconnect)) } }"), "the rows")
-        try expect(src.contains("model.reconnects.isEmpty { nothing }"), "never \"Nothing is waiting\" while one does")
+        try expect(src.contains("model.yourTurns.isEmpty, model.reconnects.isEmpty {") && src.contains("case .read: nothing"),
+                   "never \"Nothing is waiting\" while one does")
         let sample = try String(contentsOfFile: "Sources/Core/shell/Sample.swift", encoding: .utf8)
         try expect(sample.contains(#"case "/v1/home", Home.path:"#), "the sample answers the read with its can")
     },

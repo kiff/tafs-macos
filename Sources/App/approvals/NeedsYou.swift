@@ -94,6 +94,12 @@ final class NeedsYouModel: ObservableObject {
     @Published private(set) var replyAsideError: [String: String] = [:]
     /// Why the last Set aside wasn't taken, in tafs cloud's words.
     @Published private(set) var setAsideNotDone: String?
+    /// Whether Home's parts of Needs you (Coach's chats, sign-ins, replies, steps) have been read: until they are, the page
+    /// never says nothing waits, and when Home couldn't be read it says so, never drawing that as none.
+    enum HomeRead: Equatable { case notYet, read, unread(why: String) }
+    @Published private(set) var homeRead: HomeRead = .notYet
+    /// Home couldn't be read: its parts stay as last read, and an empty page says why.
+    func homeUnread(_ why: String) { if homeRead != .read { homeRead = .unread(why: why) } }
     /// What Home counted for Needs you (`needs_you`), and the Card unit requests it listed.
     @Published private(set) var homeCount: Int?
     @Published private(set) var homeWords: String?
@@ -198,6 +204,7 @@ final class NeedsYouModel: ObservableObject {
     /// What Home lists for Needs you, as the iPad's `show` (AppModel.swift:2302-2310): its steps,
     /// Coach's waiting chats and Set all aside, its count, and its Card unit requests.
     func show(_ page: Home.Page) {
+        homeRead = .read
         showSteps(page.yourSteps)
         coachWaitingListed = page.coachWaiting
         coachWaitingClear = page.coachWaitingClear
@@ -773,7 +780,18 @@ struct NeedsYouView: View {
                     Text(words.line("needs_you.request_not_read", ["why": why])).font(.system(size: 14)).foregroundColor(Theme.no)
                 case .loaded(let calls) where calls.isEmpty && knocked.isEmpty && model.heldUnread == 0:
                     if model.unproven.isEmpty, model.steps.isEmpty, model.coachWaiting().isEmpty, model.repliesWaiting.isEmpty, model.signIns.isEmpty,
-                       model.yourTurns.isEmpty, model.reconnects.isEmpty { nothing }
+                       model.yourTurns.isEmpty, model.reconnects.isEmpty {
+                        // "Nothing is waiting" only once Home's parts are read too; until then not yet, and a Home that
+                        // couldn't be read says so.
+                        switch model.homeRead {
+                        case .read: nothing
+                        case .notYet: ProgressView().controlSize(.small).accessibilityIdentifier("needs_you.home_not_yet")
+                        case .unread(let why):
+                            Text(words.line("common.could_not_read_why", ["what": words("needs_you.title"), "why": why]))
+                                .font(.system(size: 14)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("needs_you.home_unread")
+                        }
+                    }
                 case .loaded(let calls):
                     ForEach(calls) { card($0) }
                     // Held calls this Mac couldn't read: how many, and that none goes ahead without the owner.

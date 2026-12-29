@@ -44,6 +44,13 @@ struct BriefScreen<NeedsYouList: View>: View {
     }
 
     var body: some View {
+        page
+            // Opened before any brief was read: Needs you's list stays, and a brief that comes after waits behind its
+            // button above the list, so a page somebody has open never turns into another by itself.
+            .onAppear { if model.brief == nil { showingList = true } }
+    }
+
+    @ViewBuilder private var page: some View {
         if let brief = model.brief, !showingList {
             screen(brief)
                 .sheet(item: $log) { shown in

@@ -480,7 +480,11 @@ struct SignedInView: View {
     private func readTafs() async {
         await overview.load()
         // Home's steps, Coach's waiting chats and its count for Needs you, as the iPad's `show` takes them with each read.
-        if case .loaded(let page) = overview.state { needsYou.show(page) }
+        switch overview.state {
+        case .loaded(let page): needsYou.show(page)
+        case .unread(let why): needsYou.homeUnread(why)
+        case .loading: break
+        }
         // The account's halt, read with the list when no taf runs, for the sidebar's Halt all.
         if AccountHalt.readsWithList(managesCards: managesCards, tafs: overview.tafs) { await accountHalt.refresh() }
         guard case .loaded = overview.state, let read = try? await account.myAccess() else { return }
