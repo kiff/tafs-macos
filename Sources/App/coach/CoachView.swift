@@ -3991,6 +3991,9 @@ struct KnobDraftCard: View {
         .padding(14)
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.raised))
         .task(id: version) { await pages.knob.load(words: words) }
+        // A taf this Mac's list doesn't hold yet (made a moment ago, elsewhere): the list read once, so its name and who may
+        // approve it come, never a card drawn empty (Android and the Mac alike, on 29 December).
+        .task(id: tafName.isEmpty) { if tafName.isEmpty { await pages.refreshTafs?() } }
         .accessibilityIdentifier("coach.knob")
     }
 }
@@ -4012,7 +4015,17 @@ private struct KnobDraftState: View {
         case .replaced:
             Text(words.line("knob.replaced")).font(.system(size: 14)).foregroundColor(Theme.dim)
         case .reading:
-            ProgressView().frame(maxWidth: .infinity)
+            if let why = dial.lastError {
+                // A dial that couldn't be read says so, with a way to read it again: never a spinner with no end.
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(verbatim: why).font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
+                    Button(words("common.try_again")) { Task { await dial.load(words: words) } }
+                        .buttonStyle(OutlineButtonStyle()).fixedSize()
+                        .accessibilityIdentifier("coach.knob.try_again")
+                }
+            } else {
+                ProgressView().frame(maxWidth: .infinity)
+            }
         }
     }
 }

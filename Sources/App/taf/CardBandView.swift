@@ -117,7 +117,7 @@ struct LimitMeter: View {
                         ZStack(alignment: .leading) {
                             Capsule().fill(Theme.line)
                             // What's left, as the bar the drawing has: full where nothing's used.
-                            Capsule().fill(Theme.ok).frame(width: g.size.width * CGFloat(1 - share))
+                            Capsule().fill(Theme.ok).frame(width: g.size.width * CGFloat(share))
                         }
                     }
                     .frame(height: 8)

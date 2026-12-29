@@ -12,14 +12,15 @@ let coachCardBandTests: [Test] = [
         try expect(band.limits.isEmpty && band.unread == nil && !band.linesUnread, "nothing more")
     },
     Test("a limit says what's left in KIFF's words, of what it is, and draws a bar only beside those words") {
-        let json = #"{"cards":1,"category_lines":[{"group":"asks_first","category":"money","words":"A refund over €204"}],"limits":[{"limit":40800,"used":13000,"left_words":"€278 of €408 left today","of_words":"Refunds, up to €204 each, by itself","card":"c1"},{"limit":10000,"used":12,"origin":"guard"},{"limit":"x"}]}"#
+        let json = #"{"cards":1,"category_lines":[{"group":"asks_first","category":"money","words":"A refund over €204"}],"limits":[{"limit":40800,"used":13000,"remaining":27800,"status":"ok","left_words":"€278 of €408 left today","of_words":"Refunds, up to €204 each, by itself","card":"c1"},{"limit":10000,"remaining":9988,"status":"ok","origin":"guard"},{"limit":3,"remaining":2,"status":"per_item","left_words":"x"},{"limit":"x"}]}"#
         let band = try JSONDecoder().decode(CardBand.self, from: Data(json.utf8))
-        try expectEqual(band.limits.count, 3)
+        try expectEqual(band.limits.count, 4)
         try expectEqual(band.limits.first?.leftWords, "€278 of €408 left today")
         try expectEqual(band.limits.first?.ofWords, "Refunds, up to €204 each, by itself")
-        try expect(abs((band.limits.first?.share ?? 0) - 13000.0 / 40800.0) < 0.0001, "the bar as used over most")
+        try expect(abs((band.limits.first?.share ?? 0) - 27800.0 / 40800.0) < 0.0001, "the meter as what's left over the most")
         try expect(band.limits[1].leftWords == nil && band.limits[1].share == nil, "KIFF's own ceiling: no words, no bar")
-        try expect(band.limits[2].leftWords == nil && band.limits[2].share == nil && band.limits[2].most == nil, "a figure that doesn't read shows nothing")
+        try expect(band.limits[2].share == nil, "one kept for each item has no single rest: no meter")
+        try expect(band.limits[3].leftWords == nil && band.limits[3].share == nil && band.limits[3].most == nil, "a figure that doesn't read shows nothing")
         try expect(band.asksNone == nil && band.onlyReads == nil, "nothing said where KIFF said nothing")
     },
     Test("lines KIFF couldn't draw say why in its words; lines this app can't all read are unread, never fewer; no Card is none") {

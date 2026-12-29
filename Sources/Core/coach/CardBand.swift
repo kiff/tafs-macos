@@ -25,23 +25,27 @@ struct CardBand: Decodable, Equatable {
         let leftWords: String?
         /// Of what it is, the Card's own line for it: none on KIFF's own ceiling.
         let ofWords: String?
-        /// What's used and the most, for the bar; the bar is drawn only with both and words to stand beside it.
-        let used: Int64?
+        /// What's left and the most, for the meter, with KIFF's word that it read them (`status`, `ok`): one kept for each item, or
+        /// one that couldn't be read, has no single rest and draws no meter.
+        let left: Int64?
         let most: Int64?
+        let status: String?
         let card: String?
-        enum CodingKeys: String, CodingKey { case leftWords = "left_words", ofWords = "of_words", used, most = "limit", card }
+        enum CodingKeys: String, CodingKey { case leftWords = "left_words", ofWords = "of_words", left = "remaining", most = "limit", status, card }
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             leftWords = CardBand.text(c, .leftWords)
             ofWords = CardBand.text(c, .ofWords)
-            used = (try? c.decodeIfPresent(Int64.self, forKey: .used)) ?? nil
+            left = (try? c.decodeIfPresent(Int64.self, forKey: .left)) ?? nil
             most = (try? c.decodeIfPresent(Int64.self, forKey: .most)) ?? nil
+            status = CardBand.text(c, .status)
             card = CardBand.text(c, .card)
         }
-        /// How full it is, 0 to 1, only where KIFF says what's left in words and the figures read.
+        /// How much is left, 0 to 1, for the meter: only where KIFF read it (`status` `ok`), says what's left in words, and what's left
+        /// stands within the most, as Windows draws it.
         var share: Double? {
-            guard leftWords != nil, let used, let most, most > 0, used >= 0 else { return nil }
-            return min(1, Double(used) / Double(most))
+            guard status == "ok", leftWords != nil, let left, let most, most > 0, left >= 0, left <= most else { return nil }
+            return Double(left) / Double(most)
         }
     }
 
