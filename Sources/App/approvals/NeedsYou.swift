@@ -194,7 +194,32 @@ final class NeedsYouModel: ObservableObject {
             let read = try await account.heldCallsRead()
             state = .loaded(read.calls)
             heldUnread = read.unread
+            readAtNextEnd(read.calls)
         } catch { state = .unread(why: Self.why(error)) }
+    }
+
+    /// The read due at the next held call's end (`readAtNextEnd`).
+    private var endRead: Task<Void, Never>?
+
+    /// When KIFF's held calls are to be read again: just after the soonest end still ahead, so one nobody can answer any more
+    /// leaves Needs you and its count at its end, as on Windows. What leaves is what KIFF stops listing, never what this Mac's
+    /// clock says has ended: one KIFF lists past its end has no end ahead, and stays until a read no longer lists it. None when no
+    /// end is ahead.
+    nonisolated static func nextEnd(_ calls: [HeldCall], now: Date) -> Date? {
+        calls.compactMap(\.expiresAt).filter { $0 > now }.min().map { $0.addingTimeInterval(2) }
+    }
+
+    private func readAtNextEnd(_ calls: [HeldCall]) {
+        endRead?.cancel()
+        guard let end = Self.nextEnd(calls, now: Date()) else { endRead = nil; return }
+        let wait = UInt64(max(0, end.timeIntervalSinceNow) * 1_000_000_000)
+        // Held weakly through a box, a constant: Swift 5.7 refuses a weak `self` in a `@Sendable` closure.
+        let me = WeakBox(self)
+        endRead = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: wait)
+            guard !Task.isCancelled, let model = me.object else { return }
+            await model.load()
+        }
     }
 
     /// Home's steps, less those answered here that it still lists, as the iPad's `showSteps`;
