@@ -118,10 +118,17 @@ struct SetupShape: Equatable {
             }
         }
 
-        // The grants the conversation's cards name, in the order they came, each once.
+        // The latest draft an approval names that KIFF has shown this Mac.
+        let named = shown.filter { $0.type == "approval" }.compactMap { c in c.draft.flatMap { drafts[$0] } }
+        let shownDraft = named.last(where: { $0.holdsTools })
+
+        // The grants the conversation's cards name, in the order they came, then the rest of that draft's connections in its
+        // order, each once: a whole job's card names its first app alone, and its draft each app it connects, so a job whose apps
+        // were all connected already lists every one. A grant planque hasn't listed stays out, as a card's does.
         var seen: Set<String> = []
-        tools = shown.compactMap { c -> Tool? in
-            guard let id = c.grant, !seen.contains(id), let grant = grants.first(where: { $0.id == id }) else { return nil }
+        let ids = shown.compactMap(\.grant) + (shownDraft?.connections ?? []).map(\.grant)
+        tools = ids.compactMap { id -> Tool? in
+            guard !seen.contains(id), let grant = grants.first(where: { $0.id == id }) else { return nil }
             seen.insert(id)
             let state: Tool.State
             if grant.connected {
@@ -137,9 +144,7 @@ struct SetupShape: Equatable {
             return Tool(id: id, vendor: grant.vendor, state: state, actions: grant.connected ? grant.tools.map(\.action) : [])
         }
 
-        // The latest draft an approval names that KIFF has shown this Mac.
-        let named = shown.filter { $0.type == "approval" }.compactMap { c in c.draft.flatMap { drafts[$0] } }
-        if let draft = named.last(where: { $0.holdsTools }) {
+        if let draft = shownDraft {
             card = Card(title: draft.cardTitle(words), lines: draft.lines(), confirmed: draft.confirmed)
         }
     }
