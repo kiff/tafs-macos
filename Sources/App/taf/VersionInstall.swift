@@ -296,3 +296,80 @@ struct TapInstallAlert: ViewModifier {
         }
     }
 }
+
+/// A version installed from a Mac that asks its phone (no security key here), as tafs-windows' `TafSwitch.AskAsync`: the
+/// switch asked of the phone, so the taf runs on until the yes; what came of it read from the versions; and a version that
+/// changes what the taf may do then asks for its Card, KIFF's confirm of that very draft, a second yes. One button
+/// hands a card a computer can't sign to the phone.
+extension TafPagesModel {
+    /// Whether this Mac asks its phone to install a version: a session that signs asks with its device key, no security key
+    /// to install with here, and someone who isn't view-only.
+    var asksPhoneForVersions: Bool { account?.sign != nil && !installsVersions && !viewOnly }
+
+    /// Asks the phone to install version `n`: its switch, then its Card if it waits for one. Nothing is asked of a version
+    /// that's live by now; one that already waits for its Card goes to its Card. The versions and the tafs are read after.
+    func askPhoneToInstall(_ n: Int) async {
+        guard asksPhoneForVersions, let account, versionAsker?.waits != true, installing == nil else { return }
+        versionError = nil
+        await loadVersions()
+        var stage = VersionAsk.look(versions: versionList, switching: switching, n: n)
+        if stage == .live { return }
+        let taf = taf
+        if stage == .neither {
+            guard await askPhone(for: n, account, { VersionAsk.switchAsk(taf: taf, n: n) }) else { return }
+            stage = await afterPhoneYes(n, untilCard: true)
+        }
+        if case .waitsForCard(let draft) = stage {
+            // The Card as KIFF keeps it, read here, is the one asked for: a draft changed since isn't what the person read.
+            guard let read = try? await account.draft(id: draft) else {
+                versionError = Words.app("version.not_live", ["n": String(n), "why": Words.app("kiff.kiff_did_not_answer_expected")])
+                return
+            }
+            guard await askPhone(for: n, account, { VersionAsk.cardAsk(draft: draft, version: read.version) }) else {
+                // No yes to the Card: the switch is dropped, so the taf runs as it was.
+                await cancelSwitch()
+                return
+            }
+            stage = await afterPhoneYes(n, untilCard: false)
+        }
+        await refreshTafs?()
+        if stage == .live { await installedVersion?(taf, n) }
+    }
+
+    /// Withdraws the version's open ask (Cancel): what the phone hadn't signed is never installed.
+    func cancelVersionAsk() async {
+        await versionAsker?.cancel()
+    }
+
+    /// One ask of the phone for version `n`, drawn through `versionAsk`; whether the phone signed it.
+    private func askPhone(for n: Int, _ account: AccountClient, _ make: @escaping @MainActor () -> Ask?) async -> Bool {
+        guard let calls = versionAskCalls.flatMap({ $0({ make() }) }) ?? PhoneAsk.Calls.session(account, ask: { make() }) else { return false }
+        weak var made: PhoneAsk?
+        let asker = PhoneAsk(calls: calls, still: { [weak self] in made != nil && self?.versionAsker === made },
+                             changed: { [weak self] in
+                                 guard let self, let made, self.versionAsker === made else { return }
+                                 self.versionAsk = made.state
+                                 self.askingVersion = made.sending
+                             }, wait: versionAskWait)
+        made = asker
+        versionAsker = asker
+        versionAskFor = n
+        return await asker.ask() == .approved
+    }
+
+    /// The versions read after a yes until `n` is live, or, after the switch's yes, waits for its Card: the yes is counted
+    /// before tafs cloud has installed anything. Read for long enough and neither, with no switch under way: it isn't live.
+    private func afterPhoneYes(_ n: Int, untilCard: Bool) async -> VersionAsk.Look {
+        for look in 1...VersionAsk.looks {
+            await loadVersions()
+            let now = VersionAsk.look(versions: versionList, switching: switching, n: n)
+            if now == .live { return .live }
+            if untilCard, case .waitsForCard = now { return now }
+            if look < VersionAsk.looks {
+                if let wait = versionLookWait { await wait() } else { try? await Task.sleep(nanoseconds: VersionAsk.lookEvery) }
+            }
+        }
+        if switching == nil { versionError = Words.app("version.not_live", ["n": String(n), "why": ""]).trimmingCharacters(in: .whitespaces) }
+        return .neither
+    }
+}

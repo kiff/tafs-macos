@@ -665,6 +665,10 @@ struct KnobPendingPanel: View {
                     if let error = pages.versionError {
                         Text(verbatim: error).font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
                     }
+                } else if let pages, pages.asksPhoneForVersions {
+                    // Approve on my phone, on a Mac with no security key: the version's switch, then its Card, asked of the
+                    // phone (the owner's one button for a card a computer can't sign).
+                    VersionPhoneAsk(pages: pages, n: pending.version)
                 } else {
                     Text(words.line("approval.device_can_not_approve_approve")).font(.system(size: 13)).foregroundColor(Theme.soft)
                         .fixedSize(horizontal: false, vertical: true)
@@ -761,5 +765,25 @@ struct NotSentPanel: View {
             }
         }
         .task { await model.loadWork() }
+    }
+}
+
+/// A version's Approve handed to the phone (`TafPagesModel.askPhoneToInstall`): the ask drawn as every phone ask is
+/// (`PhoneAskArea`), and tafs cloud's word under it when the version didn't go live.
+struct VersionPhoneAsk: View {
+    @Environment(\.words) private var words
+    @ObservedObject var pages: TafPagesModel
+    let n: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            PhoneAskArea(ask: pages.versionAskFor == n ? pages.versionAsk : nil, asking: pages.askingVersion && pages.versionAskFor == n,
+                         what: words("approval.approve"), first: words.line("approval.approve"),
+                         send: { await pages.askPhoneToInstall(n) }, cancel: { await pages.cancelVersionAsk() },
+                         id: "version.phone", busy: pages.installing != nil)
+            if let error = pages.versionError {
+                Text(verbatim: error).font(.system(size: 13)).foregroundColor(Theme.no).fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 }

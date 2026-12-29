@@ -3,6 +3,34 @@ import Foundation
 private let session = Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: nil)
 
 let coachRefreshMacTests: [Test] = [
+    Test("a read that finds a turn this Mac didn't start at work follows it to its answer, once; one with nothing at work reads no more", awaiting: { @MainActor in
+        let asked = #"{"type":"message","message":{"id":"m1","from":"owner","kind":"message","text":"Make a click version","session":"s1"}}"#
+        let quiet = #"{"working":false,"items":["# + asked + "]}"
+        let working = #"{"working":{"session":"s1","run":"r9"},"items":["# + asked + "]}"
+        let answered = #"{"working":false,"items":["# + asked + #",{"type":"message","message":{"id":"m2","from":"taf","text":"Version 2 can be tried"}}]}"#
+        // Opened with nothing at work; a minute's look finds Coach at work on the yes it was told; that run is followed.
+        let transport = CannedTransport([(200, quiet), (200, working), (200, working), (200, answered)])
+        let model = CoachModel(cloud: CloudClient(transport: transport, session: session), taf: Coach(id: "taf-1", name: "Refunds"), sleep: { _ in })
+        await model.load()
+        await model.readAgainIfIdle()
+        for _ in 0..<200 {
+            if case .loaded(_, let page) = model.state, page.items.count == 2 { break }
+            await Task.yield()
+        }
+        guard case .loaded(_, let page) = model.state else { throw Failure(description: "the chat") }
+        try expect(page.items.count == 2, "the answer of a turn this Mac didn't start shows, with the chat left open")
+        try expect(!page.working, "followed to its end")
+        try expectEqual(transport.sent.count, 4)
+        for _ in 0..<50 where model.pickingUp { await Task.yield() }
+        try expect(!model.pickingUp, "the mark taken before the follow began is given back at its end, so a later turn is picked up too")
+        // Nothing at work: the look reads once, and starts no follow.
+        let still = CannedTransport([(200, quiet), (200, quiet)])
+        let idle = CoachModel(cloud: CloudClient(transport: still, session: session), taf: Coach(id: "taf-1", name: "Refunds"), sleep: { _ in })
+        await idle.load()
+        await idle.readAgainIfIdle()
+        for _ in 0..<50 { await Task.yield() }
+        try expectEqual(still.sent.count, 2)
+    }),
     Test("an open chat is read again when the person comes back to the Mac: what the phone did shows; nothing is read before it loads", awaiting: { @MainActor in
         let before = #"{"working":false,"items":[{"type":"message","message":{"id":"m1","from":"owner","kind":"message","text":"Refund Ben","session":"s1"}}]}"#
         let after = #"{"working":false,"items":[{"type":"message","message":{"id":"m1","from":"owner","kind":"message","text":"Refund Ben","session":"s1"}},{"type":"message","message":{"id":"m2","from":"taf","text":"Done on the phone"}}]}"#

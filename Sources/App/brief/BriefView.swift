@@ -109,6 +109,7 @@ struct BriefScreen<NeedsYouList: View>: View {
             Eyebrow(text: brief.words.decisions)
             ForEach(open) { decision in
                 DecisionCard(decision: decision, words: brief.words, taf: tafs.first { $0.tafID == decision.ref.taf },
+                             deadline: DecisionCard.deadlineLine(decision.deadline, words: words, zone: AccountTime(zone).zone),
                              answer: { answer(decision) }, later: { Task { await model.later(decision) } })
             }
             if let more = brief.more { Text(verbatim: more.words).font(.system(size: 13)).foregroundColor(Theme.soft) }

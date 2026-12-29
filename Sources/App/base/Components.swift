@@ -11,23 +11,28 @@ enum Look {
 /// The most a page's column takes on a wide window, the same on every app (kiff/tafs `docs/parity.md`, "One layout on every
 /// app"): the iPad's and the Mac's caps. Every page sets its width only through `pageColumn`, never a number of its own.
 enum PageColumn: CGFloat {
-    /// Account and its pages, Devices, People, Alerts, Chrome, Needs you, Connect apps, a connection, Plan & usage.
+    /// Account and its pages, Devices, People, Alerts, Chrome, a connection: what's read or written keeps a line that can be read.
     case reading = 720
-    /// Overview and an app's connections.
+    /// An app's connections.
     case list = 980
+    /// Lists and tables (Overview, Needs you, Connect apps, Calendar, Plan & usage): they begin beside the sidebar and take the window's
+    /// width, up to here, where a large screen would only stretch a row.
+    case lists = 1640
     /// The recipe gallery.
     case gallery = 640
     /// The Brief.
     case brief = 1100
-    /// Calendar.
-    case calendar = 1180
+
+    /// Whether the page begins beside the sidebar, as lists do, in place of standing in the middle of the window.
+    var startsBesideSidebar: Bool { self == .lists }
 }
 
 extension View {
     /// The page's column: at most `column`'s width, centred in the window, its own rows aligned left. A window narrower than
     /// the cap is unchanged.
     func pageColumn(_ column: PageColumn) -> some View {
-        frame(maxWidth: column.rawValue, alignment: .leading).frame(maxWidth: .infinity)
+        // Lists begin beside the sidebar; a column for reading stands in the middle.
+        frame(maxWidth: column.rawValue, alignment: .leading).frame(maxWidth: .infinity, alignment: column.startsBesideSidebar ? .leading : .center)
     }
 }
 
@@ -244,14 +249,15 @@ struct PrimaryButtonStyle: ButtonStyle {
     private struct Look: View {
         let configuration: Configuration
         @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.buttonsFitWords) private var fits
 
         var body: some View {
             configuration.label
                 .font(.system(size: 16, weight: .semibold))
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .padding(.horizontal, 18)
-                .frame(maxWidth: .infinity, minHeight: 54)
+                .minimumScaleFactor(fits ? 1 : 0.8)
+                .padding(.horizontal, fits ? ButtonWidth.clear : 18)
+                .frame(minWidth: fits ? ButtonWidth.approveAtLeast : nil, maxWidth: fits ? nil : .infinity, minHeight: 54)
                 // White on the brand, as the iPad's `amberInk`.
                 .foregroundColor(isEnabled ? .white : Theme.soft)
                 .background(fill)
@@ -284,11 +290,13 @@ struct OutlineButtonStyle: ButtonStyle {
         let color: Color
         let minHeight: CGFloat
         @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.buttonsFitWords) private var fits
 
         var body: some View {
             configuration.label
                 .font(.system(size: 15, weight: .medium))
-                .frame(maxWidth: .infinity, minHeight: minHeight)
+                .padding(.horizontal, fits ? ButtonWidth.clear : 0)
+                .frame(maxWidth: fits ? nil : .infinity, minHeight: minHeight)
                 .foregroundColor(color)
                 .background(Theme.ink.opacity(configuration.isPressed ? 0.08 : 0))
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(color.opacity(0.4), lineWidth: 1))
@@ -296,4 +304,51 @@ struct OutlineButtonStyle: ButtonStyle {
                 .opacity(isEnabled ? 1 : 0.4)
         }
     }
+}
+
+/// A request's buttons on a computer (design/card-on-a-computer, the owner's yes of 23 December): as wide as their words, together
+/// at the start, whatever the card's width, 24 clear on each side of the words and Approve 132 at the least. A card says it's wide
+/// enough (`requestButtonsFit()`); in the Coach panel, a narrow window or a phone's width they keep the card's width, as before.
+enum ButtonWidth {
+    static let clear: CGFloat = 24
+    static let approveAtLeast: CGFloat = 132
+    /// Below this, a card is narrow: two buttons fitted to their words would leave nothing beside them worth the change.
+    static let wideFrom: CGFloat = 560
+
+    static func fits(cardWidth: CGFloat) -> Bool { cardWidth >= wideFrom }
+}
+
+private struct ButtonsFitWordsKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// Whether the buttons inside are drawn as wide as their words (`ButtonWidth`), set by `requestButtonsFit()`.
+    var buttonsFitWords: Bool {
+        get { self[ButtonsFitWordsKey.self] }
+        set { self[ButtonsFitWordsKey.self] = newValue }
+    }
+}
+
+private struct WidthKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+private struct RequestButtonsFit: ViewModifier {
+    @State private var width: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.buttonsFitWords, ButtonWidth.fits(cardWidth: width))
+            // The room it stands in, and never the buttons' own row: fitted, a row of buttons is narrow, and read as the card
+            // it would undo itself, one width after the other.
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(GeometryReader { Color.clear.preference(key: WidthKey.self, value: $0.size.width) })
+            .onPreferenceChange(WidthKey.self) { width = $0 }
+    }
+}
+
+extension View {
+    /// A request card's buttons as wide as their words where the card is wide (`ButtonWidth`).
+    func requestButtonsFit() -> some View { modifier(RequestButtonsFit()) }
+
 }

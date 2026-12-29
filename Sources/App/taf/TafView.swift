@@ -640,6 +640,9 @@ struct VersionsView: View {
                     .buttonStyle(OutlineButtonStyle()).fixedSize()
                     .disabled(model.installing != nil || model.trial != nil || model.switching.map { $0.n != v.n } ?? false)
                     .accessibilityIdentifier("version.install")
+            } else if !v.live, model.asksPhoneForVersions, model.trial == nil, model.switching.map({ $0.n == v.n }) ?? true {
+                // Approve on my phone, on a Mac with no security key: the switch, then the Card, asked of the phone.
+                VersionPhoneAsk(pages: model, n: v.n)
             }
         }
         .padding(14)

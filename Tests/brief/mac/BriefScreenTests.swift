@@ -10,6 +10,19 @@ private func model(_ answers: [(Int, String)]) -> (BriefModel, CannedTransport) 
 }
 
 let briefMacTests: [Test] = [
+    Test("a decision's deadline reads as answer-by a time in the account's zone, its day named unless today; words that aren't a time stay as sent") {
+        let en = Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["en"])
+        let paris = TimeZone(identifier: "Europe/Paris")!
+        let now = ISO8601DateFormatter().date(from: "2026-10-29T08:00:00Z")!
+        func line(_ raw: String?) -> String? { DecisionCard.deadlineLine(raw, words: en, zone: paris, now: now, region: "FR", twentyFour: true) }
+        try expectEqual(line("2026-10-29T13:00:00.000Z"), en.line("needs_you.answer_by", ["time": "14:00"]))
+        try expectEqual(line("2026-10-29T13:00:00Z"), en.line("needs_you.answer_by", ["time": "14:00"]))
+        let later = line("2026-10-31T13:00:00.000Z") ?? ""
+        try expect(later.contains("31") && later.contains("Oct") && later.contains("14:00") && !later.contains("2026-"), later)
+        try expectEqual(line("by 12:00"), "by 12:00")
+        try expectEqual(line(nil), nil)
+        try expectEqual(line(""), nil)
+    },
     Test("until tafs cloud serves the brief (404), there's none and the tab says Needs you", awaiting: { @MainActor in
         let words = Words.load(folder: URL(fileURLWithPath: ".shared/app/strings"), preferred: ["en"])
         let (brief, _) = model([(404, #"{"error":"not_found"}"#)])

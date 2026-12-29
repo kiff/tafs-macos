@@ -8,6 +8,7 @@ let coachSteerMacTests: [Test] = [
         let kept = #"{"working":{"session":"s1","run":"run-7"},"items":[],"steering":{"untaken":[{"text":"Under 200 euros","at":"t"}]}}"#
         let transport = CannedTransport([(200, atWork), (200, #"{"run":"run-7","status":"RUNNING"}"#), (200, kept)])
         let model = CoachModel(cloud: CloudClient(transport: transport, session: session), taf: Coach(id: "taf-1", name: "Shop"), sleep: { _ in })
+        model.followsRunsAtWork = false // steering is tested here; following, in ChatRefreshMacTests
         await model.load()
         try expectEqual(model.steerableRun, "run-7")
         model.draft = "Under 200 euros"
@@ -27,6 +28,7 @@ let coachSteerMacTests: [Test] = [
         let full = #"{"error":"Up to 10 messages, 2,000 characters in all, can wait for the taf. Send this once it's done.","code":"held_full"}"#
         let transport = CannedTransport([(200, atWork), (409, full)])
         let model = CoachModel(cloud: CloudClient(transport: transport, session: session), taf: Coach(id: "taf-1", name: "Shop"), sleep: { _ in })
+        model.followsRunsAtWork = false // steering is tested here; following, in ChatRefreshMacTests
         await model.load()
         model.draft = "One more thing"
         await model.send()
@@ -38,6 +40,7 @@ let coachSteerMacTests: [Test] = [
         let transport = CannedTransport([(200, atWork), (500, "{}"), (200, #"{"run":"run-7","status":"RUNNING"}"#), (200, atWork),
                                          (200, #"{"run":"run-7","status":"RUNNING"}"#), (200, atWork)])
         let model = CoachModel(cloud: CloudClient(transport: transport, session: session), taf: Coach(id: "taf-1", name: "Shop"), sleep: { _ in })
+        model.followsRunsAtWork = false // steering is tested here; following, in ChatRefreshMacTests
         await model.load()
         model.draft = "Under 200 euros"
         await model.send()
