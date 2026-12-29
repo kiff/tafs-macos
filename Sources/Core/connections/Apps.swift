@@ -374,9 +374,14 @@ enum Apps {
         let ways: [BrowserWays.Way]
         /// The account's saved sign-ins on its `cloud` connections, each with its health (`saved_sign_ins`).
         let savedSignIns: [BrowserWays.SavedSignIn]
+        /// The cloud browser's sites, each once with its tafs (`cloud_sites`); none from a tafs cloud before them.
+        let cloudSites: [BrowserWays.CloudSite]
+        /// The words of the panel that opens a site's sign-in (`cloud_sign_in`); nil from a tafs cloud before it.
+        let cloudSignIn: BrowserWays.CloudSignIn?
 
         enum CodingKeys: String, CodingKey {
             case apps, nextCursor = "next_cursor", partial, byKey = "by_key", removedTafs = "removed_tafs", removedTafsNote = "removed_tafs_note", ways, savedSignIns = "saved_sign_ins"
+            case cloudSites = "cloud_sites", cloudSignIn = "cloud_sign_in"
         }
         private struct Lenient: Decodable {
             let app: App?
@@ -394,6 +399,8 @@ enum Apps {
             removedTafsNote = note.isEmpty ? nil : note
             ways = BrowserWays.ways(c)
             savedSignIns = BrowserWays.savedSignIns(c)
+            cloudSites = BrowserWays.cloudSites(c)
+            cloudSignIn = (try? c.decodeIfPresent(BrowserWays.CloudSignIn.self, forKey: .cloudSignIn)) ?? nil
         }
     }
 

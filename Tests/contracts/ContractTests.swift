@@ -129,6 +129,18 @@ private func answer(_ file: String) throws -> Data {
 }
 
 let contractsTests: [Test] = [
+    Test("the cloud browser's sites read as tafs cloud serves them: each site once, its tafs, and those that need their person in its words") {
+        let page = try JSONDecoder().decode(Apps.Page.self, from: try answer("connect-apps-saved-sign-ins.json"))
+        try expectEqual(page.cloudSites.map(\.site), ["portal.example", "shop.example"])
+        try expectEqual(page.cloudSites.first?.tafs.map(\.name), ["Rae"])
+        try expectEqual(page.cloudSites.first?.tafs.first?.grant, "grt_cloud")
+        try expectEqual(page.cloudSites.first?.tafsWords, "Rae")
+        try expectEqual(page.cloudSites.map(\.needsWords), ["Rae needs you to sign in", "Rae needs you to sign in"])
+        try expectEqual(page.cloudSites.last?.tafs.first?.health?.state, "stopped")
+        try expectEqual(page.cloudSites.last?.tafs.first?.health?.words.line, "Stopped working at 06:55")
+        try expectEqual(page.cloudSignIn?.title, "Sign in to a site")
+        try expect(page.cloudSignIn?.words.hasPrefix("You sign in yourself") == true, "the panel's words as served")
+    },
     Test("the running list's page reads as tafs cloud serves it: a case waiting on the person in Needs you, and once closed in Today") {
         guard let open = HandlingPage.read(try answer("taf-handling.json")) else { throw Failure(description: "taf-handling.json doesn't read") }
         try expectEqual(open.sections.map(\.group), [.needYou])
