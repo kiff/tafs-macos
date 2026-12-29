@@ -221,6 +221,15 @@ enum Thread {
         /// tafs cloud's mark of what an approval's fingerprint covers (`signs`), as the iPad's
         /// `SetupComponent.Signs`; nil from a tafs cloud that doesn't say.
         var signs: Signs? = nil
+        /// tafs cloud ended its request (`ended`): what it asked is over, though the chat goes on. Its words say so, and `again`
+        /// asks anew where it can be; nothing on it is answered any more, here or on any app. Nil while it stands.
+        var ended: Ended? = nil
+        struct Ended: Equatable {
+            let words: String
+            /// Its button and the message it sends to Coach; none where it can't be asked again (its person turned it down).
+            var again: (button: String, ask: String)?
+            static func == (a: Ended, b: Ended) -> Bool { a.words == b.words && a.again?.button == b.again?.button && a.again?.ask == b.again?.ask }
+        }
         /// An approval's answer as tafs cloud stores it, settled and in no language (`answer.answer`):
         /// `approved`, `already approved`, `connected`, `declined` or `failed: <why>`, as the iPad's
         /// `CardAnswer.answer`. Nil from a tafs cloud that doesn't send it.
@@ -376,7 +385,7 @@ enum Thread {
             return (doorTaf, eventVersion)
         }
         /// Waits on the person: one tafs cloud marks so, or a taf's question not answered yet.
-        var waitsForPerson: Bool { (waits == "owner" || isQuestion) && answerState == nil }
+        var waitsForPerson: Bool { (waits == "owner" || isQuestion) && answerState == nil && ended == nil }
         /// A choice between a few answers, which grants nothing: the only kind answered here. A taf's question with its own
         /// choices is one.
         var isChoice: Bool { (type == "confirm" || isQuestion) && !options.isEmpty }
@@ -590,7 +599,7 @@ enum Thread {
         /// under `component`, what tafs cloud keeps about it beside it.
         enum CardKeys: String, CodingKey { case key, session, answer, component, at }
         enum ComponentKeys: String, CodingKey { case id, type, title, text, options, waits, steps, line, tone, taf, tools, connection, service, note, yes, no, questions, wider, grant, draft, signs, agrees, rules, version, trigger, expires, route, words, cards, tafID = "taf_id", draftID = "draft_id", draftVersion = "draft_version",
-                                                      cardTitle = "card_title", linesError = "lines_error", rowsDigest = "rows_digest", agreeable }
+                                                      cardTitle = "card_title", linesError = "lines_error", rowsDigest = "rows_digest", agreeable, ended }
         private struct NoticeCard: Decodable { var lines: [String]?; var rule: Int? }
         /// A rule read only for its heading: one that doesn't read, or has none, is a rule with no heading.
         private struct RuleHeading: Decodable {
@@ -607,6 +616,9 @@ enum Thread {
         enum WiderKeys: String, CodingKey { case words }
         enum PhoneLineKeys: String, CodingKey { case title, line, open }
         enum SignsKeys: String, CodingKey { case card, words, takes }
+        enum RequestEndedKeys: String, CodingKey { case words, again }
+        enum AgainKeys: String, CodingKey { case words, ask }
+        enum AgainWordsKeys: String, CodingKey { case button }
         enum WorkKeys: String, CodingKey { case ms, steps }
         enum WorkStepKeys: String, CodingKey { case words, failed, error, why, notMade = "not_made" }
         enum OptionKeys: String, CodingKey { case label, value }
@@ -812,6 +824,20 @@ enum Thread {
                                                 words: ((try? signs.decodeIfPresent(String.self, forKey: .words)) ?? nil)
                                                     .flatMap { HeldCall.showsNothing($0) ? nil : $0 },
                                                 takes: (try? signs.decodeIfPresent(String.self, forKey: .takes)) ?? nil)
+                    }
+                    // Its request ended (`ended`): its words, and Ask again where it can be; words that show nothing are no end.
+                    if let ended = try? shown.nestedContainer(keyedBy: RequestEndedKeys.self, forKey: .ended) {
+                        func said(_ raw: String?) -> String? { raw.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty || HeldCall.showsNothing($0) ? nil : $0 } }
+                        if let words = said((try? ended.decodeIfPresent(String.self, forKey: .words)) ?? nil) {
+                            var again: (button: String, ask: String)?
+                            if let a = try? ended.nestedContainer(keyedBy: AgainKeys.self, forKey: .again),
+                               let ask = said((try? a.decodeIfPresent(String.self, forKey: .ask)) ?? nil),
+                               let w = try? a.nestedContainer(keyedBy: AgainWordsKeys.self, forKey: .words),
+                               let button = said((try? w.decodeIfPresent(String.self, forKey: .button)) ?? nil) {
+                                again = (button, ask)
+                            }
+                            made.ended = Card.Ended(words: words, again: again)
+                        }
                     }
                     // The settled answer, as the iPad's `CardAnswer.answer`: text, or none.
                     made.expires = text(.expires).flatMap(Thread.time)

@@ -3342,6 +3342,10 @@ struct CoachView: View {
             improvement(card)
         } else if card.isHandOver {
             handOver(card)
+        } else if let ended = card.ended, card.type == "sign_in" || card.grants || card.type == "approval" {
+            // Its request ended, though the chat goes on: tafs cloud's words, and Ask again where it can be; never a button that
+            // answers what's over.
+            EndedRequestCard(title: card.title, ended: ended) { ask in Task { await model.sendAgain(ask) } }
         } else if card.type == "sign_in" {
             signIn(card)
         } else if card.grants {
@@ -4041,4 +4045,32 @@ private struct KnobDraftState: View {
 private struct ComposerWidth: PreferenceKey {
     static var defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+/// A card whose request tafs cloud ended (`ended`): what it asked, its words that it's over, and Ask again where it can be asked
+/// anew, which sends its message to Coach. Nothing on it answers what's over.
+struct EndedRequestCard: View {
+    @Environment(\.words) private var words
+    let title: String?
+    let ended: Thread.Card.Ended
+    let askAgain: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let title, !title.isEmpty {
+                Text(verbatim: title).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true)
+            }
+            Text(verbatim: ended.words).font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("coach.card_ended")
+            if let again = ended.again {
+                Button(again.button) { askAgain(again.ask) }
+                    .buttonStyle(OutlineButtonStyle())
+                    .accessibilityIdentifier("coach.card_ended.again")
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Look.panelRadius, style: .continuous).fill(Theme.panel))
+        .overlay(RoundedRectangle(cornerRadius: Look.panelRadius, style: .continuous).stroke(Theme.line, lineWidth: 1))
+    }
 }
