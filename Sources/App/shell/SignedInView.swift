@@ -43,6 +43,8 @@ struct SignedInView: View {
     @State private var selection: Screen = .overview
     /// The taf whose page is open, by its agent, and its chat.
     @State private var openTaf: String?
+    /// The `ask_taf` cards already opened, by id: their words went into the box once.
+    @State private var askTafOpened: Set<String> = []
     /// Why tafs cloud couldn't stop alerting this Mac at sign-out: the question that stops it (PUSH=1 builds).
     @State private var alertsLeftOn: String?
     /// KIFF didn't end this Mac's session at sign-out (a refusal, a failure, or no answer): still signed in, with why.
@@ -413,9 +415,24 @@ struct SignedInView: View {
                       panel.close()
                       open(taf, on: .setup)
                   },
+                  tafsRead: overviewRead, openTafChat: openAskedTaf,
                   versions: versionsModel, tafPages: installingPages, dictation: dictation,
                   hints: Dictating.hints(tafs: overview.tafs.map(\.name)))
         .overlay(alignment: .top) { moreNeedYouPill }
+    }
+
+    /// Whether the tafs list was read: an `ask_taf` card for a taf it doesn't hold says it's gone only then.
+    private var overviewRead: Bool { if case .loaded = overview.state { return true } else { return false } }
+
+    /// `ask_taf`'s button: the taf's own chat under Coach, which closes, with Coach's handed words ahead of what's typed there,
+    /// once for each card; nothing is sent, and the person sends it.
+    private func openAskedTaf(_ id: String, _ words: String, _ card: String) {
+        guard let taf = overview.tafs.first(where: { $0.tafID == id }) else { return }
+        panel.close()
+        open(taf)
+        if askTafOpened.insert(card).inserted, let chat = tafChats[id] {
+            chat.draft = [words, chat.draft].filter { !$0.isEmpty }.joined(separator: "\n")
+        }
     }
 
     /// A hand-over's See it on: the taf's page under Coach, which closes; the Overview when the

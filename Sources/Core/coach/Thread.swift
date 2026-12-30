@@ -349,7 +349,7 @@ enum Thread {
             case "approval": return answered != nil ? .opens : .whole
             case "questions": return answerState == "answered" ? .line : .whole
             // A plan, a note, a hand-over and a taf's ask show what they are, answered or not.
-            case "steps", "notice", "result", "ask_coach": return .whole
+            case "steps", "notice", "result", "ask_coach", "ask_taf": return .whole
             default: return answered != nil ? .line : .whole
             }
         }
@@ -357,6 +357,12 @@ enum Thread {
         /// (TafsCloud.swift:1178-1195): the person's request in the taf's words, which Ask Coach
         /// writes into Coach's box on that taf. Nil for any other card, or one with no words.
         var askCoach: String? { type == "ask_coach" ? text : nil }
+        /// Coach handing the person's words to one taf (`ask_taf {taf_id, text}`): its button opens that taf's own chat with
+        /// them in its box, and sends nothing. Nil for any other card, or one missing either.
+        var askTaf: (taf: String, text: String)? {
+            guard type == "ask_taf", let doorTaf, let text, !text.isEmpty else { return nil }
+            return (doorTaf, text)
+        }
         /// An app event card (`app_event`): the taf, the live dial's version it was shown for and the stop it names, as the
         /// iPad's `AppEventCard`. Nil for any other card, or one missing any of them.
         var appEvent: AppEvent? {
@@ -403,7 +409,7 @@ enum Thread {
         static let drawnAsChoice: Set<String> = ["confirm", "ask_owner", "result"]
         /// Every kind this app knows, whether or not a given card of it draws. Any other is a card a newer tafs draws.
         static let known: Set<String> = ["steps", "notice", "confirm", "questions", "approval", "sign_in", "result", "knob",
-                                         "drive", "door", "app_event", "ask_coach", "ask_owner", "phone_line"]
+                                         "drive", "door", "app_event", "ask_coach", "ask_taf", "ask_owner", "phone_line"]
         /// A card of a kind this app doesn't know, still unanswered: it says to open it on another device or update the app,
         /// as the iPad's `SetupComponent.Kind.other` and Android's unknown card do, never left out in silence.
         var isOtherKind: Bool { !type.isEmpty && !Self.known.contains(type) && answerState == nil && answered == nil }
