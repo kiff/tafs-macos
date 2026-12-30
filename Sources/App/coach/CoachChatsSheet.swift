@@ -109,8 +109,16 @@ struct CoachChatsSheet: View {
             .padding(.horizontal, 20).padding(.bottom, 20)
         }
         .overlay {
+            // "None" only for a list read whole: while it reads, it says so; one not read says why, with Try again.
             if model.chats.isEmpty {
-                Text(words.line("coach.chats.none")).font(.system(size: 14)).foregroundColor(Theme.dim)
+                let said = ChatsRead.emptyWords(model.chatsRead, words: words)
+                VStack(spacing: 8) {
+                    Text(said.text).font(.system(size: 14)).foregroundColor(Theme.dim).multilineTextAlignment(.center)
+                    if said.retry {
+                        Button(words.line("common.try_again")) { Task { await model.loadChats() } }.buttonStyle(.plain).foregroundColor(Theme.coach)
+                    }
+                }
+                .padding(.horizontal, 20)
             }
         }
     }

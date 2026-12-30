@@ -744,12 +744,36 @@ final class CoachModel: ObservableObject {
     /// The watch's conversations for Previous conversations (`WatchDaysModel`), read from this Coach's tafs cloud.
     func watchDays() -> WatchDaysModel { WatchDaysModel(cloud: cloud) }
 
+    /// Whether the list of chats was read: "none" is said only of a list read whole and empty (`ChatsRead`).
+    @Published private(set) var chatsRead: ChatsRead = .reading
+
     func loadChats() async {
-        guard isCoach, case .loaded(let coach, _) = state else { return }
+        guard isCoach else { return }
         let gen = accountGeneration
-        guard let read = try? await cloud.chatsRead(of: coach.id), gen == accountGeneration else { return }
-        chats = read.chats
-        if let words = read.delete { deleteWords = words }
+        if chats.isEmpty { chatsRead = .reading }
+        // Opened with Coach's panel in the same moment (Needs you's Open Coach), Coach isn't read yet: read it first, so the
+        // list is asked for and not left empty.
+        if case .loaded = state {} else { await load() }
+        guard gen == accountGeneration else { return }
+        // No Coach on this account yet: there are no chats, which is "none"; Coach not read: the list wasn't either, and why.
+        switch state {
+        case .notStarted: chatsRead = .read; return
+        case .unread(let why): if chats.isEmpty { chatsRead = .failed(why) }; return
+        case .loading: return
+        case .loaded: break
+        }
+        guard case .loaded(let coach, _) = state else { return }
+        do {
+            let read = try await cloud.chatsRead(of: coach.id)
+            guard gen == accountGeneration else { return }
+            chats = read.chats
+            chatsRead = .read
+            if let words = read.delete { deleteWords = words }
+        } catch {
+            // A failed read keeps the list as it was; with none shown, it says it couldn't be read, never "none".
+            guard gen == accountGeneration else { return }
+            chatsRead = .failed(error.localizedDescription)
+        }
     }
 
     /// tafs cloud's words for deleting a conversation, from the last chats-list read that sent them all; nil until one
