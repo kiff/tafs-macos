@@ -82,4 +82,22 @@ let coachOfflineLineMacTests: [Test] = [
         try expect(card.contains("Text(words.line(\"chat.offline.approve\"))"), "why, in the shared words")
         try expect(card.components(separatedBy: "                offlineApprove\n").count - 1 == 2, "said under each Approve")
     },
+    Test("a taf's own chat holds what's written with no internet the same way, and sends it to that taf once it's back", awaiting: { @MainActor in
+        let tafThread = #"{"working":false,"items":[{"type":"message","message":{"id":"m1","from":"taf","text":"Ready when you are.","session":"s7"}}]}"#
+        let transport = CannedTransport([(200, tafThread), (200, #"{"session":"s7","new_session":false,"message":{"id":"m2"}}"#), (200, tafThread), (200, tafThread)])
+        let model = CoachModel(cloud: CloudClient(transport: transport, session: session), taf: Coach(id: "taf-refunds", name: "Refunds"), sleep: { _ in })
+        await model.load()
+        Internet.shared.set(false)
+        let before = transport.sent.count
+        model.draft = "Refund order 4410"
+        await model.send()
+        try expectEqual(transport.sent.count, before)
+        try expectEqual(model.waitingHere.map(\.text), ["Refund order 4410"])
+        Internet.shared.set(true)
+        await model.sendWaiting()
+        for _ in 0..<200 where !model.waitingHere.isEmpty { try await Task.sleep(nanoseconds: 1_000_000) }
+        let post = transport.sent.first { $0.method == "POST" && $0.path.hasSuffix("/messages") }
+        try expectEqual(post?.path, "/v1/tafs/taf-refunds/messages")
+        try expectEqual(model.waitingHere.isEmpty, true)
+    }),
 ]

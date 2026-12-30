@@ -998,7 +998,7 @@ final class CoachModel: ObservableObject {
     /// up, or files while the chat is at work, as the iPad's `holdsSend`). Files an improvement
     /// holds back hold nothing: the words go alone.
     /// What's written now waits for the internet: there's none, or something written before it here waits.
-    private var waits: Bool { isCoach && !trial && !improvementHoldsFiles && (!Internet.shared.here || !waitingHere.isEmpty) }
+    private var waits: Bool { !trial && !improvementHoldsFiles && (!Internet.shared.here || !waitingHere.isEmpty) }
 
     /// Don't send: the message leaves the chat, its words back in this conversation's box, before what's there.
     func dontSend(_ id: String) {
@@ -1129,7 +1129,8 @@ final class CoachModel: ObservableObject {
     func send() async {
         guard case .loaded(let coach, _) = state, canSend else { return }
         // No internet, or something written before it in this conversation waits: this one waits too, in order. Words only:
-        // files stay in the tray for a message sent online. Coach's own chat; never a trial's turn or an improvement's first.
+        // files stay in the tray for a message sent online. Coach's chats and each taf's own; never a trial's turn or an
+        // improvement's first.
         if waits, let text = Outgoing.text(draft) {
             let key = boxKey
             var chat = waitingChats[key] ?? WaitingChat(target: target)
