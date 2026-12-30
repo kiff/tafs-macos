@@ -36,12 +36,14 @@ enum FirstScreens {
         }
         let welcome: Mark?
         let yes: Mark?
+        let firstCard: Mark?
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             welcome = try? c.decodeIfPresent(Mark.self, forKey: .welcome)
             yes = try? c.decodeIfPresent(Mark.self, forKey: .yes)
+            firstCard = try? c.decodeIfPresent(Mark.self, forKey: .firstCard)
         }
-        enum CodingKeys: String, CodingKey { case welcome, yes }
+        enum CodingKeys: String, CodingKey { case welcome, yes, firstCard = "first_card" }
     }
 
     /// The marks of a 200, or none: a refusal that carries a mark says nothing of the person.
@@ -72,6 +74,23 @@ enum FirstScreens {
         case approve
         /// Where they were, with nothing approved.
         case back
+    }
+
+    /// Whether this person has approved a Card yet, as tafs cloud keeps it from KIFF's word of each yes, on whatever device
+    /// (`first_card.show` in a 200): true for none yet, false for one, nil for no word (no answer, a refusal, an older tafs
+    /// cloud, a show that isn't true or false).
+    static func firstCardShows(_ answer: Answer) -> Bool? {
+        marks(answer)?.firstCard?.show
+    }
+
+    /// The `tafs_approved` the shared rule takes: tafs cloud's word where it gave one, and only where it gave none, how many
+    /// tafs this Mac's own list has approved.
+    static func tafsApproved(said: Bool?, listed: Int) -> Int {
+        switch said {
+        case true?: return 0
+        case false?: return max(listed, 1)
+        case nil: return listed
+        }
     }
 
     /// When a person's first taf's Card is shown to approve: its page shows only before their first approved taf, and

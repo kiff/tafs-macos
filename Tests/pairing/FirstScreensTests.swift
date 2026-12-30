@@ -202,6 +202,22 @@ let pairingFirstScreensTests: [Test] = [
         }
     },
 
+    Test("the first Card's page is tafs cloud's word where it gives one, whatever this Mac's list counts, and the list's only where it gives none") {
+        func answer(_ body: String, status: Int = 200) -> FirstScreens.Answer { .answered(status: status, body: Data(body.utf8)) }
+        try expectEqual(FirstScreens.firstCardShows(answer(#"{"welcome":{"show":false},"first_card":{"show":true}}"#)), true)
+        try expectEqual(FirstScreens.firstCardShows(answer(#"{"first_card":{"show":false,"approved_at":"2026-12-30T12:00:00.000Z"}}"#)), false)
+        try expectEqual(FirstScreens.firstCardShows(answer(#"{"welcome":{"show":true}}"#)), nil)
+        try expectEqual(FirstScreens.firstCardShows(answer(#"{"first_card":{"show":"yes"}}"#)), nil)
+        try expectEqual(FirstScreens.firstCardShows(answer(#"{"first_card":{"show":true}}"#, status: 503)), nil)
+        try expectEqual(FirstScreens.firstCardShows(.offline), nil)
+        // Approved on another device, none on this Mac's list: no page. None approved anywhere, though this list counts one
+        // (a taf approved here that tafs cloud never heard of): the page. No word: this list decides.
+        try expectEqual(FirstScreens.firstCard(tafsApproved: FirstScreens.tafsApproved(said: false, listed: 0), yesRead: true), nil)
+        try expectEqual(FirstScreens.firstCard(tafsApproved: FirstScreens.tafsApproved(said: true, listed: 2), yesRead: true), .approve)
+        try expectEqual(FirstScreens.firstCard(tafsApproved: FirstScreens.tafsApproved(said: nil, listed: 0), yesRead: false), .page("yes"))
+        try expectEqual(FirstScreens.firstCard(tafsApproved: FirstScreens.tafsApproved(said: nil, listed: 1), yesRead: false), nil)
+    },
+
     Test("contracts/flows/welcome.json pages: this Mac's pages are the shared file's, in its order, and each key is in the words") {
         let pages = try flow()["pages"] as? [String: Any] ?? [:]
         let order = try (pages["order"] as? [[String: Any]] ?? []).map(page)
