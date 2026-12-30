@@ -35,6 +35,9 @@ let approvalsCoachWaitingTests: [Test] = [
         try expect(!src.contains("coachWaitingOlder.count") && !src.contains("older.count"), "and counted nowhere")
         let shell = try String(contentsOfFile: "Sources/App/shell/SignedInView.swift", encoding: .utf8)
         try expect(shell.contains("panel.openCoach()\n        coach.chatsAsked = true"), "Coach opens, then its list of chats")
+        // The panel opens in that same moment, before Coach's view is on screen to see the change: it reads the ask as it appears.
+        let coach = try String(contentsOfFile: "Sources/App/coach/CoachView.swift")
+        try expect(coach.contains(".onAppear { if model.takeChatsAsked() { showingChats = true } }"), "the list opens as Coach appears")
     },
     Test("a caller's headers are added to tafs cloud's, never in place of the client's own: the bearer stays", awaiting: {
         let transport = CannedTransport([(200, "{}"), (200, "{}")])

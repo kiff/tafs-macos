@@ -11,6 +11,9 @@ import SwiftUI
 struct SetupApprovalCard: View {
     @Environment(\.words) private var words
     @ObservedObject var model: CoachModel
+    /// No internet: Approve is off, with the line that says it works again once it's back (design/no-internet-mockup). An
+    /// approval never waits for the internet.
+    @ObservedObject private var internet = Internet.shared
     let card: Thread.Card
     let replaced: Bool
     let state: ApprovalLines.State
@@ -26,6 +29,15 @@ struct SetupApprovalCard: View {
     var cancelAsk: (() async -> Void)? = nil
     /// Adds this Mac with a phone (Coach closes, so that page is seen), where there's no phone to ask: nil draws no button.
     var addPhone: (() -> Void)? = nil
+
+    /// The line under an Approve that's off for want of the internet; nothing with it.
+    @ViewBuilder private var offlineApprove: some View {
+        if !internet.here {
+            Text(words.line("chat.offline.approve")).font(.system(size: 12)).foregroundColor(Theme.soft)
+                .frame(maxWidth: .infinity)
+                .accessibilityIdentifier("approval.offline")
+        }
+    }
 
     var body: some View {
         let (eyebrow, tone) = ApprovalLines.eyebrow(state, replaced: replaced, words)
@@ -115,7 +127,7 @@ struct SetupApprovalCard: View {
                 HStack(spacing: 10) {
                     Button(words.line("approval.approve")) { Task { await model.approveCard(card) } }
                         .buttonStyle(PrimaryButtonStyle())
-                        .disabled(model.answering != nil)
+                        .disabled(model.answering != nil || !internet.here)
                         .accessibilityIdentifier("approval.card-step.approve")
                     if declines {
                         Button(words.line("coach.approval.decline")) { Task { await model.decline(card) } }
@@ -123,6 +135,7 @@ struct SetupApprovalCard: View {
                             .disabled(model.answering != nil)
                     }
                 }
+                offlineApprove
             } else if !isReask, let askPhone {
                 // Approve, on a Mac that can't sign: the phone is asked, reads the grant or the taf's Card itself, and signs it
                 // (3.1). The card waits; what planque or KIFF records shows once the chat is read again.
@@ -130,7 +143,8 @@ struct SetupApprovalCard: View {
                              what: words("approval.approve"), first: words.line("approval.approve"), send: askPhone, cancel: cancelAsk,
                              id: SetupApproval.connectionAlone(card) ? "approval.grant" : "approval.card", addPhone: addPhone,
                              decline: declines ? (words.line("coach.approval.decline"), { Task { await model.decline(card) } }) : nil,
-                             busy: model.answering != nil)
+                             busy: model.answering != nil || !internet.here)
+                offlineApprove
             } else if !isReask, !canApprove, model.cardRead(card) != .read {
                 // Not read yet: being read, then, a minute on or once a read failed, that it couldn't be read, with Try
                 // again. Never "This device can't approve" of a card that isn't read (the card on a computer).

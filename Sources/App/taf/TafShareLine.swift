@@ -44,11 +44,21 @@ struct ShareLine: View {
         return []
     }
 
+    /// Who it's shared with, by how the people's read ended: being read says so; read, the names (or nothing for a group not
+    /// among them, as the iPad's); a read that failed says nothing, never "Sharing…" and never "Not shared".
+    static func said(_ shares: [Shares.Share]?, people: PeopleModel.State, email: String?, words: Words) -> String {
+        switch people {
+        case .loading: return Shares.sharedWith(shares, groups: nil, people: [], email: email, words: words)
+        case .loaded(let groups, let persons): return Shares.sharedWith(shares, groups: groups, people: persons, email: email, words: words)
+        case .unread: return ""
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
                 share
-                Text(verbatim: Shares.sharedWith(shares, groups: groups, people: persons, email: email, words: words))
+                Text(verbatim: ShareLine.said(shares, people: people.state, email: email, words: words))
                     .font(.system(size: 14)).foregroundColor(Theme.soft).lineLimit(1)
             }
             if said {

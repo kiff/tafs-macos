@@ -43,10 +43,14 @@ struct SignedInView: View {
     @State private var selection: Screen = .overview
     /// The taf whose page is open, by its agent, and its chat.
     @State private var openTaf: String?
+    /// The `ask_taf` cards already opened, by id: their words went into the box once.
+    @State private var askTafOpened: Set<String> = []
     /// Why tafs cloud couldn't stop alerting this Mac at sign-out: the question that stops it (PUSH=1 builds).
     @State private var alertsLeftOn: String?
     /// KIFF didn't end this Mac's session at sign-out (a refusal, a failure, or no answer): still signed in, with why.
     @State private var notSignedOut: String?
+    /// Sign out asked with something still waiting for the internet: it would be lost, so it's asked once (`WaitingAnywhere`).
+    @State private var signOutLosesWaiting = false
     /// A discard tafs cloud refused while KIFF still held Cards in force: those Cards, by agent, revoked on the next try.
     @State private var discardCardsLeft: [String: [String]] = [:]
     @State private var tafChat: CoachModel?
@@ -413,9 +417,25 @@ struct SignedInView: View {
                       panel.close()
                       open(taf, on: .setup)
                   },
+                  tafsRead: overviewRead, openTafChat: openAskedTaf,
+                  usesTaf: { id in overview.tafs.first { $0.tafID == id }.map { taf in access[taf.id].map { $0.use || $0.manage } ?? false } ?? false },
                   versions: versionsModel, tafPages: installingPages, dictation: dictation,
                   hints: Dictating.hints(tafs: overview.tafs.map(\.name)))
         .overlay(alignment: .top) { moreNeedYouPill }
+    }
+
+    /// Whether the tafs list was read: an `ask_taf` card for a taf it doesn't hold says it's gone only then.
+    private var overviewRead: Bool { if case .loaded = overview.state { return true } else { return false } }
+
+    /// `ask_taf`'s button: the taf's own chat under Coach, which closes, with Coach's handed words ahead of what's typed there,
+    /// once for each card; nothing is sent, and the person sends it.
+    private func openAskedTaf(_ id: String, _ words: String, _ card: String) {
+        guard let taf = overview.tafs.first(where: { $0.tafID == id }) else { return }
+        panel.close()
+        open(taf)
+        if askTafOpened.insert(card).inserted, let chat = tafChats[id] {
+            chat.draft = [words, chat.draft].filter { !$0.isEmpty }.joined(separator: "\n")
+        }
     }
 
     /// A hand-over's See it on: the taf's page under Coach, which closes; the Overview when the
@@ -949,7 +969,8 @@ struct SignedInView: View {
         AccountView(model: accountModel, devices: devices, people: people, exportChats: exportChats, dataExport: inSample ? nil : dataExport, alerts: alerts, files: files, chrome: chromes, brand: brand, voice: inSample ? nil : voice,
                     tafName: { agent in overview.tafs.first { $0.id == agent }?.name },
                     open: { selection = $0 }, addThisMac: addThisMac, softwareKey: softwareKey, route: route, mayUseCoach: mayUseCoach, inSample: inSample, signOut: {
-            Task { await signOut() }
+            // What waits for the internet goes with the session: asked once first, Stay signed in first.
+            if WaitingAnywhere.shared.any { signOutLosesWaiting = true } else { Task { await signOut() } }
         })
         // tafs cloud couldn't stop alerting this Mac (PUSH=1 builds): sign-out stopped before KIFF was asked, so the
         // session is still here. Try again, or sign out anyway.
@@ -968,6 +989,12 @@ struct SignedInView: View {
             Button(words.line("common.cancel"), role: .cancel) {}
         } message: {
             Text(words.line("sign_in.not_signed_out_device", ["why": notSignedOut ?? "", "device": words("device.mac")]))
+        })
+        // Something still waits for the internet: signing out would lose it.
+        .background(Color.clear.alert(words.line(WaitingAnywhere.Ask.signOut.keys.said), isPresented: $signOutLosesWaiting) {
+            Button(words.line(WaitingAnywhere.Ask.signOut.keys.keep), role: .cancel) {}
+            Button(words.line(WaitingAnywhere.Ask.signOut.keys.anyway), role: .destructive) { Task { await signOut() } }
+                .accessibilityIdentifier("signout.waiting.anyway")
         })
     }
 
