@@ -186,6 +186,10 @@ final class CoachModel: ObservableObject {
     }
     /// The conversation shown's messages that wait for the internet.
     var waitingHere: [WaitingMessage] { waitingChats[boxKey]?.box.waiting ?? [] }
+    /// What a waiting message here says, and whether it offers Don't send (`WaitingShown`).
+    func waitingShown(_ id: String) -> WaitingShown {
+        waitingChats[boxKey]?.box.shown(id) ?? WaitingShown(label: "chat.queued.waiting", dontSend: true)
+    }
     /// The internet's coming back, watched once (`load`).
     private var internetWatch: AnyCancellable?
     /// One sender at a time.
@@ -3188,7 +3192,9 @@ struct CoachView: View {
     /// Written with no internet (design/no-internet-mockup): the person's words with a dashed edge, plainly not sent, and
     /// "Waiting to send" with Don't send under it, as Windows' `WaitingBubble`.
     private func waitingBubble(_ message: WaitingMessage) -> some View {
-        VStack(alignment: .trailing, spacing: 6) {
+        // The one on its way says it's sending, with no Don't send: it can't be called back now.
+        let shown = model.waitingShown(message.id)
+        return VStack(alignment: .trailing, spacing: 6) {
             HStack {
                 Spacer(minLength: 48)
                 Text(verbatim: message.text).font(.system(size: 15)).foregroundColor(Theme.ink)
@@ -3197,12 +3203,14 @@ struct CoachView: View {
                         .strokeBorder(Theme.dim, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
             }
             .accessibilityElement(children: .combine)
-            .accessibilityLabel(Text(verbatim: message.text + ". " + words.line("chat.queued.waiting")))
+            .accessibilityLabel(Text(verbatim: message.text + ". " + words.line(shown.label)))
             HStack(spacing: 10) {
-                Text(words.line("chat.queued.waiting")).font(.system(size: 13)).foregroundColor(Theme.dim)
-                Button(words.line("chat.queued.dont_send")) { model.dontSend(message.id) }
-                    .buttonStyle(.plain).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.ink)
-                    .accessibilityIdentifier("waiting.dont-send")
+                Text(words.line(shown.label)).font(.system(size: 13)).foregroundColor(Theme.dim)
+                if shown.dontSend {
+                    Button(words.line("chat.queued.dont_send")) { model.dontSend(message.id) }
+                        .buttonStyle(.plain).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.ink)
+                        .accessibilityIdentifier("waiting.dont-send")
+                }
             }
         }
         .accessibilityIdentifier("chat.waiting")

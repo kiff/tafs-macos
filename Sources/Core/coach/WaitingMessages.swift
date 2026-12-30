@@ -163,3 +163,16 @@ extension WaitingSend {
         }
     }
 }
+
+/// What a waiting message's bubble says, and whether it offers Don't send: the one on its way can't be called back, so it
+/// says it's sending and offers none; any other says it waits, with Don't send.
+struct WaitingShown: Equatable {
+    let label: String
+    let dontSend: Bool
+}
+
+extension WaitingBox {
+    func shown(_ id: String) -> WaitingShown {
+        id == onItsWay ? WaitingShown(label: "common.sending", dontSend: false) : WaitingShown(label: "chat.queued.waiting", dontSend: true)
+    }
+}

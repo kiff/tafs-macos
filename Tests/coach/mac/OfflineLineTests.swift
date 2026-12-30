@@ -222,4 +222,35 @@ let coachOfflineLineMacTests: [Test] = [
             }
         }
     }),
+    Test("while a waiting message is on its way, its bubble says it's sending with no Don't send; one written meanwhile offers Don't send, which takes it out before it can go", awaiting: { @MainActor in
+        let went = #"{"session":"s2","new_session":false,"message":{"id":"m9"}}"#
+        let held = HeldSend(CannedTransport([(200, setupAnswer), (200, twoChats), (200, thread)]), sent: went, chat: answered)
+        let model = CoachModel(cloud: CloudClient(transport: held, session: session), sleep: { _ in })
+        await model.load()
+        Internet.shared.set(false)
+        model.draft = "Book Friday"
+        await model.send()
+        let first = model.waitingHere.first?.id ?? ""
+        Internet.shared.set(true)
+        let sending = Task { await model.sendWaiting() }
+        for _ in 0..<500 where !held.asked { try await Task.sleep(nanoseconds: 1_000_000) }
+        let goingShown = model.waitingShown(first)
+        model.draft = "And Saturday"
+        await model.send()
+        let second = model.waitingHere.last?.id ?? ""
+        let secondShown = model.waitingShown(second)
+        model.dontSend(second)
+        let afterDontSend = model.waitingHere.map(\.text)
+        held.letGo(200, went)
+        await sending.value
+        for _ in 0..<300 where !model.waitingHere.isEmpty { try await Task.sleep(nanoseconds: 1_000_000) }
+        let left = model.waitingHere.map(\.text)
+        let posts = held.laterPosts
+        for w in model.waitingHere { model.dontSend(w.id) }
+        try expectEqual(goingShown, WaitingShown(label: "common.sending", dontSend: false))
+        try expectEqual(secondShown, WaitingShown(label: "chat.queued.waiting", dontSend: true))
+        try expectEqual(afterDontSend, ["Book Friday"])
+        try expectEqual(left, [])
+        try expectEqual(posts, 0)
+    }),
 ]
