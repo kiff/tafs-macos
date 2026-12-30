@@ -129,4 +129,18 @@ let coachOfflineLineMacTests: [Test] = [
             for key in [ask.keys.said, ask.keys.keep, ask.keys.anyway] { try expect(words.contains("\"\(key)\""), "\(key) in the shared words") }
         }
     },
+    Test("a message that waited shows once once it's gone and the chat is read again: the thread's copy, never beside a pending one or its waiting bubble", awaiting: { @MainActor in
+        let (model, transport) = await offlineCoach([(200, #"{"session":"s2","new_session":false,"message":{"id":"m2"}}"#), (200, answered), (200, answered), (200, answered)])
+        Internet.shared.set(false)
+        model.draft = "Book Friday"
+        await model.send()
+        Internet.shared.set(true)
+        await model.sendWaiting()
+        for _ in 0..<200 where !(model.waitingHere.isEmpty && transport.sent.count >= 5) { try await Task.sleep(nanoseconds: 1_000_000) }
+        guard case .loaded(_, let page) = model.state else { throw Failure(description: "the chat isn't read") }
+        let inThread = page.items.filter { if case .message(let m, _) = $0 { return m.text == "Book Friday" } else { return false } }.count
+        let drawn = inThread + (model.pending?.text == "Book Friday" ? 1 : 0) + model.waitingHere.filter { $0.text == "Book Friday" }.count
+        try expectEqual(inThread, 1)
+        try expectEqual(drawn, 1)
+    }),
 ]
