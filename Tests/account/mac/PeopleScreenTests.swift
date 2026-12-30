@@ -12,6 +12,15 @@ private func make(_ answers: [(Int, String)]) -> (PeopleModel, CannedTransport) 
 }
 
 let accountPeopleTests: [Test] = [
+    Test("a taf's shared line says how the people's read ended: being read, the names, or nothing when it failed, never \"Not shared\"") {
+        let words = try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))
+        let groups = try JSONDecoder().decode([People.Group].self, from: Data(#"[{"id":"g1","name":"Support","members":[],"agents":[]}]"#.utf8))
+        let shared = [Shares.Share(group: "g1")]
+        try expectEqual(ShareLine.said(shared, people: .loading, email: nil, words: words), "Sharing…")
+        try expectEqual(ShareLine.said(shared, people: .loaded(groups, []), email: nil, words: words), "Shared with Support")
+        try expectEqual(ShareLine.said(shared, people: .unread(why: "no answer"), email: nil, words: words), "")
+        try expectEqual(ShareLine.said([], people: .unread(why: "no answer"), email: nil, words: words), "")
+    },
     Test("People & groups reads both lists and only reads; a failed first read says why, a later one keeps what's shown and says why over it", awaiting: { @MainActor in
         let (model, transport) = make([(200, groups), (200, people), (500, ""), (500, "")])
         await model.load()

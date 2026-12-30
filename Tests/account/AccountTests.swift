@@ -305,5 +305,11 @@ let accountClientTests: [Test] = [
         try expectEqual(line([]), "Not shared")
         // Everyone among others is named as a group, not as its own sentence.
         try expectEqual(line([Shares.Share(group: "g0"), Shares.Share(group: "g1")]), "Shared with " + words.list(["Everyone", "Support"]))
+        // Groups not read: being read, never "Not shared"; read, a group not among them says nothing (the iPad's three answers).
+        let unread = { (shares: [Shares.Share]?) in Shares.sharedWith(shares, groups: nil, people: people, email: "zoe@example.com", words: words) }
+        try expectEqual(unread([Shares.Share(group: "g1")]), "Sharing…")
+        try expectEqual(unread([]), "Sharing…")
+        try expectEqual(line([Shares.Share(group: "g9")]), "")
+        try expectEqual(line([Shares.Share(group: "g9"), Shares.Share(subject: "u2")]), "")
     },
 ]
