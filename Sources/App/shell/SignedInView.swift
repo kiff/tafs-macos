@@ -418,7 +418,8 @@ struct SignedInView: View {
                       open(taf, on: .setup)
                   },
                   tafsRead: overviewRead, openTafChat: openAskedTaf,
-                  usesTaf: { id in overview.tafs.first { $0.tafID == id }.map { taf in access[taf.id].map { $0.use || $0.manage } ?? false } ?? false },
+                  // tafs cloud's one answer for who may ask a taf (`may_ask`): this app works out no rule of its own.
+                  usesTaf: { id in overview.tafs.first { $0.tafID == id }?.mayAsk == true },
                   versions: versionsModel, tafPages: installingPages, dictation: dictation,
                   hints: Dictating.hints(tafs: overview.tafs.map(\.name)))
         .overlay(alignment: .top) { moreNeedYouPill }

@@ -103,6 +103,17 @@ let overviewHomeTests: [Test] = [
         try expect(changed.relevant(held: false, now: now), "changed within a day")
         try expect(try taf("{\(base),\"relevant_now\":\"yes\",\"last_change\":7}").relevantNow == nil, "a field of another shape is none")
     },
+    Test("who may ask a taf is tafs cloud's may_ask on Home, a JSON true alone, and Coach's ask_taf card goes by it with no rule of the Mac's") {
+        func taf(_ json: String) throws -> Home.Taf { try AccountClient.decoder.decode(Home.Taf.self, from: Data(json.utf8)) }
+        let base = #""kiff_agent":"a","name":"A","state":"idle""#
+        try expect(try taf("{\(base),\"may_ask\":true}").mayAsk, "tafs cloud says yes")
+        try expect(!(try taf("{\(base),\"may_ask\":false}").mayAsk), "tafs cloud says no")
+        try expect(!(try taf("{\(base)}").mayAsk), "an older tafs cloud says nothing: no button")
+        try expect(!(try taf("{\(base),\"may_ask\":\"true\"}").mayAsk), "a field of another shape is no")
+        let view = try String(contentsOfFile: "Sources/App/shell/SignedInView.swift")
+        try expect(view.contains("usesTaf: { id in overview.tafs.first { $0.tafID == id }?.mayAsk == true },"), "the card goes by may_ask")
+        try expect(!view.contains("$0.use || $0.manage"), "no rule of the Mac's own")
+    },
     Test("now follows the state as the iPad's mapping; what went wrong is the work line, only when flagged", awaiting: {
         let page = try await cloud([(200, homePage)]).0.home()
         let words = try Words(language: "en", folder: URL(fileURLWithPath: ".shared/app/strings"))
