@@ -2464,6 +2464,11 @@ struct CoachView: View {
     var managesTaf: (String) -> Bool = { _ in false }
     /// Opens a taf's Setup › Starts when, by its tafs cloud id: a phone line card's button. Nil draws it without one.
     var openTafSetup: ((String) -> Void)? = nil
+    /// Whether the tafs list has been read: an `ask_taf` card for a taf it doesn't hold says it's gone only then.
+    var tafsRead = false
+    /// `ask_taf`'s button: the taf's own chat, by its id at tafs cloud, with Coach's handed words in its box, for the card by
+    /// its id. Nil where nothing opens a taf.
+    var openTafChat: ((_ taf: String, _ words: String, _ card: String) -> Void)? = nil
     /// A taf's versions, by its tafs cloud id, for a new version's See version; nil opens none.
     var versions: ((String) -> TafPagesModel?)? = nil
     /// A taf's page, by its tafs cloud id, that installs versions with this Mac's key: a dial draft's Make it live. Nil
@@ -3483,6 +3488,12 @@ struct CoachView: View {
     @ViewBuilder private func card(_ card: Thread.Card) -> some View {
         if let text = card.askCoach {
             AskCoachCard(text: text, ask: askingCoach(text))
+        } else if let ask = card.askTaf {
+            // The taf's name from the list, never Coach's; its button only where the list has it; gone once the list is read.
+            let taf = tafs.first { $0.tafID == ask.taf }
+            AskTafCard(text: ask.text, tafName: taf?.name,
+                       open: taf != nil ? openTafChat.map { open in { open(ask.taf, ask.text, card.id) } } : nil,
+                       gone: taf == nil && tafsRead)
         } else if let door = card.door {
             DoorDraftCard(model: model, taf: door.taf, draft: door.draft,
                           tafName: tafs.first { $0.tafID == door.taf }?.name ?? "", manages: managesTaf(door.taf))
@@ -4009,6 +4020,36 @@ struct AskCoachCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
             if let ask {
                 Button(words.line("coach.ask"), action: ask).buttonStyle(OutlineButtonStyle())
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Look.panelRadius, style: .continuous).fill(Theme.panel))
+    }
+}
+
+/// Coach's `ask_taf`, as the iPad's `AskTafCard`: the taf's name, the person's words, and "Open in the taf's chat", which
+/// opens its own chat with them in the box and sends nothing; no button for a taf the list doesn't hold, which, once read,
+/// says it's gone.
+struct AskTafCard: View {
+    @Environment(\.words) private var words
+    let text: String
+    let tafName: String?
+    let open: (() -> Void)?
+    let gone: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let tafName {
+                Text(verbatim: tafName).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.dim)
+            }
+            Text(verbatim: text).font(.system(size: 15)).foregroundColor(Theme.ink)
+                .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+            if let open {
+                Button(words.line("record.open_taf_chat"), action: open).buttonStyle(OutlineButtonStyle())
+                    .accessibilityIdentifier("ask-taf.open")
+            } else if gone {
+                Text(words.line("taf.gone")).font(.system(size: 13)).foregroundColor(Theme.dim)
             }
         }
         .padding(16)
