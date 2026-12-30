@@ -2307,6 +2307,8 @@ final class CoachModel: ObservableObject {
 struct CoachView: View {
     @Environment(\.words) private var words
     @ObservedObject var model: CoachModel
+    /// The internet, for the quiet line above the box without it (`Internet`, design/no-internet-mockup).
+    @ObservedObject private var internet = Internet.shared
     var canApprove = false
     /// Whether an approval can be signed on this Mac. Approve comes with approvals (#16): turn
     /// this on only with its button, never alone.
@@ -2892,6 +2894,14 @@ struct CoachView: View {
     @ViewBuilder private var composer: some View {
         if case .loaded = model.state {
             VStack(alignment: .leading, spacing: 0) {
+            // No internet: one quiet line just above the box, never over the thread or a card; what was read stays.
+            if let line = Internet.line(here: internet.here, waiting: 0, words: words) {
+                Text(line).font(.system(size: 13)).foregroundColor(Theme.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 26).padding(.top, 8)
+                    .accessibilityIdentifier("chat.offline")
+            }
             if let needed = model.planNeeded { planPrompt(needed) }
             // The files for the next message, above the box, as the iPad's `FileTray`.
             FileTray(model: model)

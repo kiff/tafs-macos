@@ -76,6 +76,8 @@ struct TafsApp: App {
             .inLanguage(words)
             // The theme the person chose, from the last launch.
             .onAppear { ThemeChoice.saved().apply() }
+            // The internet watched once, for every chat's quiet line without it (`Internet`).
+            .onAppear { Internet.shared.watch() }
         }
     }
 
