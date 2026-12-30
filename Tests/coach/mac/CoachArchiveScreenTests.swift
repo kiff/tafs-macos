@@ -27,6 +27,14 @@ private func make(_ answers: [(Int, String)]) async -> (CoachModel, CannedTransp
 }
 
 let coachArchiveMacTests: [Test] = [
+    Test("the list of chats asked from Needs you is taken once, whether the view sees it change or finds it as it appears", awaiting: { @MainActor in
+        let model = CoachModel(cloud: CloudClient(transport: CannedTransport([]), session: session), sleep: { _ in })
+        try expectEqual(model.takeChatsAsked(), false)
+        model.chatsAsked = true
+        try expectEqual(model.takeChatsAsked(), true)
+        try expectEqual(model.chatsAsked, false)
+        try expectEqual(model.takeChatsAsked(), false)
+    }),
     Test("archiving the chat shown gives way to a new conversation; another chat only leaves the list", awaiting: { @MainActor in
         let (model, transport) = await make([(200, twoChats), (200, #"{"archived":true}"#), (200, #"{"archived":true}"#)])
         try expectEqual(model.chat, "s2")

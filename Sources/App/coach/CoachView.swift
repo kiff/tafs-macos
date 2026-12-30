@@ -6,6 +6,15 @@ import SwiftUI
 final class CoachModel: ObservableObject {
     /// Its own list of chats was asked for from outside the view (Needs you's line of setups not finished): the view opens it, once.
     @Published var chatsAsked = false
+
+    /// Whether the list of chats was asked for, taken once. The view reads it as it appears too, not only when it changes: Needs
+    /// you's button opens Coach's panel and asks for the list in the same moment, before the view is on screen to see a change,
+    /// so the list never opened and the ask stayed (v0.1-35, seen on its signed build).
+    func takeChatsAsked() -> Bool {
+        guard chatsAsked else { return false }
+        chatsAsked = false
+        return true
+    }
     enum State: Equatable {
         case loading
         /// Coach hasn't been started on this account.
@@ -2530,10 +2539,10 @@ struct CoachView: View {
             Task { await model.readAgainIfIdle() }
         }
         .onChange(of: model.chatsAsked) { asked in
-            guard asked else { return }
-            model.chatsAsked = false
-            showingChats = true
+            if asked, model.takeChatsAsked() { showingChats = true }
         }
+        // Asked before this view was on screen (Coach's panel opened in the same moment): opened as it appears.
+        .onAppear { if model.takeChatsAsked() { showingChats = true } }
         .sheet(isPresented: $showingChats) {
             CoachChatsSheet(model: model, watch: model.watchDays()) { session in
                 showingChats = false
