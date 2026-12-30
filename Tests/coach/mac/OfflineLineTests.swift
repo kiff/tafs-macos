@@ -75,4 +75,11 @@ let coachOfflineLineMacTests: [Test] = [
         try expectEqual(model.draft, "Book Friday")
         try expect(model.stopped != nil, "why it didn't go is said")
     }),
+    Test("with no internet Coach's Approve is off, the Card's step and the phone's ask alike, with the line that says why (sources)") {
+        let card = try String(contentsOfFile: "Sources/App/coach/SetupApprovalCard.swift")
+        try expect(card.contains(".disabled(model.answering != nil || !internet.here)\n                        .accessibilityIdentifier(\"approval.card-step.approve\")"), "the Card's step off")
+        try expect(card.contains("busy: model.answering != nil || !internet.here)"), "the phone's ask off")
+        try expect(card.contains("Text(words.line(\"chat.offline.approve\"))"), "why, in the shared words")
+        try expect(card.components(separatedBy: "                offlineApprove\n").count - 1 == 2, "said under each Approve")
+    },
 ]
