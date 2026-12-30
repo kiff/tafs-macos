@@ -100,3 +100,55 @@ struct WaitingBox: Equatable {
         if onItsWay == id { onItsWay = nil }
     }
 }
+
+/// One conversation's messages that wait for the internet, and where they go: the chat they were written in, or a new one
+/// until tafs cloud names it. Kept by the box they were written from, on screen or not.
+struct WaitingChat: Equatable {
+    var box = WaitingBox()
+    var target: ChatTarget
+}
+
+/// What came of the next message's send.
+enum WaitingOutcome: Equatable {
+    /// It went: into this chat, named now when it was a new one.
+    case went(session: String?)
+    /// Lost on the way with no internet: it waits on, first, under the same id.
+    case waitsOn
+    /// tafs cloud said no: it and everything after it leave the box, to be given back with why.
+    case refused(why: String, given: [WaitingMessage])
+}
+
+/// How a send ended, as `WaitingSend.go` reads it.
+enum WaitingSent: Equatable {
+    case went(session: String?)
+    /// It didn't reach tafs cloud, and there's no internet now.
+    case lost
+    case refused(why: String)
+}
+
+extension WaitingSend {
+    /// The next message of `chat` goes now that the internet is back, joined as it can be under the first one's id, words
+    /// only. A new conversation, once named, takes its later messages in that chat. Nil when nothing can go (nothing
+    /// waits, or one is on its way already).
+    @MainActor
+    static func go(_ chat: inout WaitingChat, limit: Int, send: (ChatTarget, WaitingMessage) async -> WaitingSent) async -> WaitingOutcome? {
+        guard let message = chat.box.take(limit: limit) else { return nil }
+        let target = chat.target
+        switch await send(target, message) {
+        case .went(let session):
+            chat.box.went(message.id)
+            if target.newChat, let session { chat.target = ChatTarget(session: session, newChatAfterHandover: target.newChatAfterHandover) }
+            return .went(session: session)
+        case .lost:
+            chat.box.lost(message.id)
+            return .waitsOn
+        case .refused(let why):
+            var given: [WaitingMessage] = []
+            for m in chat.box.waiting {
+                given.append(m)
+                chat.box.went(m.id)
+            }
+            return .refused(why: why, given: given)
+        }
+    }
+}

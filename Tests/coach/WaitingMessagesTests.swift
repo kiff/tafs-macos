@@ -89,4 +89,44 @@ let coachWaitingMessagesTests: [Test] = [
         try expectEqual(later.fileIDs, ["f_1"])
         try expect(later.filesUp, "up")
     },
+    Test("back online, a new conversation's first message names it, and what waited after goes into that chat", awaiting: { @MainActor in
+        var chat = WaitingChat(target: .new)
+        chat.box.wait(WaitingMessage(id: "m1", text: "Set up my invoices"))
+        var sentTo: [ChatTarget] = []
+        let first = await WaitingSend.go(&chat, limit: 4000) { target, _ in sentTo.append(target); return .went(session: "s9") }
+        try expectEqual(first, .went(session: "s9"))
+        try expectEqual(chat.target.session, "s9")
+        try expectEqual(chat.target.newChat, false)
+        chat.box.wait(WaitingMessage(id: "m2", text: "Every Friday"))
+        _ = await WaitingSend.go(&chat, limit: 4000) { target, _ in sentTo.append(target); return .went(session: "s9") }
+        try expectEqual(sentTo.map(\.newChat), [true, false])
+        try expectEqual(sentTo.last?.session, "s9")
+        try expectEqual(chat.box.waiting.isEmpty, true)
+    }),
+    Test("lost on the way with no internet, it waits on, first, and goes again under the same id", awaiting: { @MainActor in
+        var chat = WaitingChat(target: ChatTarget(session: "s1"))
+        chat.box.wait(WaitingMessage(id: "m1", text: "one"))
+        chat.box.wait(WaitingMessage(id: "m2", text: "two"))
+        var ids: [String] = []
+        let lost = await WaitingSend.go(&chat, limit: 4000) { _, m in ids.append(m.id); return .lost }
+        try expectEqual(lost, .waitsOn)
+        try expectEqual(chat.box.waiting.map(\.text), ["one\ntwo"])
+        chat.box.wait(WaitingMessage(id: "m3", text: "three"))
+        _ = await WaitingSend.go(&chat, limit: 4000) { _, m in ids.append(m.id + ":" + m.text); return .went(session: "s1") }
+        try expectEqual(ids, ["m1", "m1:one\ntwo"])
+        try expectEqual(chat.box.waiting.map(\.text), ["three"])
+    }),
+    Test("refused, it and everything written after it leave the box, given back whole for its words", awaiting: { @MainActor in
+        var chat = WaitingChat(target: ChatTarget(session: "s1"))
+        chat.box.wait(WaitingMessage(id: "m1", text: String(repeating: "a", count: 30)))
+        chat.box.wait(WaitingMessage(id: "m2", text: String(repeating: "b", count: 30)))
+        let out = await WaitingSend.go(&chat, limit: 40) { _, _ in .refused(why: "too long") }
+        guard case .refused(let why, let given) = out else { throw Failure(description: "not refused") }
+        try expectEqual(why, "too long")
+        try expectEqual(given.map(\.id), ["m1", "m2"])
+        try expectEqual(chat.box.waiting.isEmpty, true)
+        try expectEqual(chat.box.onItsWay, nil)
+        let none = await WaitingSend.go(&chat, limit: 40) { _, _ in .went(session: nil) }
+        try expectEqual(none, nil)
+    }),
 ]
