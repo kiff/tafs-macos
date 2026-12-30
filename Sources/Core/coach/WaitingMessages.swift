@@ -132,9 +132,20 @@ extension WaitingSend {
     /// waits, or one is on its way already).
     @MainActor
     static func go(_ chat: inout WaitingChat, limit: Int, send: (ChatTarget, WaitingMessage) async -> WaitingSent) async -> WaitingOutcome? {
+        guard let (message, target) = begin(&chat, limit: limit) else { return nil }
+        return end(&chat, message, target: target, await send(target, message))
+    }
+
+    /// The first step of `go`, on the box itself: the next message is taken and marked on its way, so Don't send can't take
+    /// it back while it goes, and what's written meanwhile joins the box behind it. Nil when nothing can go.
+    static func begin(_ chat: inout WaitingChat, limit: Int) -> (message: WaitingMessage, target: ChatTarget)? {
         guard let message = chat.box.take(limit: limit) else { return nil }
-        let target = chat.target
-        switch await send(target, message) {
+        return (message, chat.target)
+    }
+
+    /// The last step of `go`, on the box as it is once the send ended, so what was written meanwhile stays.
+    static func end(_ chat: inout WaitingChat, _ message: WaitingMessage, target: ChatTarget, _ sent: WaitingSent) -> WaitingOutcome {
+        switch sent {
         case .went(let session):
             chat.box.went(message.id)
             if target.newChat, let session { chat.target = ChatTarget(session: session, newChatAfterHandover: target.newChatAfterHandover) }

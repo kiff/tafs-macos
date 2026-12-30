@@ -1019,36 +1019,37 @@ final class CoachModel: ObservableObject {
         sendingWaiting = true
         defer { sendingWaiting = false }
         let client = cloud
-        for key in Array(waitingChats.keys) {
-            guard var chat = waitingChats[key] else { continue }
-            let out = await WaitingSend.go(&chat, limit: Outgoing.longest) { target, message in
+        for first in Array(waitingChats.keys) {
+            var key = first
+            // Each step on the box as it's stored, never on a copy written back after the send: what's written while one
+            // goes stays behind it and goes next, and Don't send can't take back the one on its way.
+            while waitingChats[key] != nil, let (message, target) = WaitingSend.begin(&waitingChats[key]!, limit: Outgoing.longest) {
+                let sent: WaitingSent
                 do {
-                    let sent = try await client.send(message.text, to: coach.id, target: target, clientMessageID: message.id)
-                    return .went(session: sent.session)
+                    let answer = try await client.send(message.text, to: coach.id, target: target, clientMessageID: message.id)
+                    sent = .went(session: answer.session)
                 } catch {
-                    return await Internet.shared.here ? .refused(why: CoachModel.why(error)) : .lost
+                    sent = Internet.shared.here ? .refused(why: CoachModel.why(error)) : .lost
                 }
-            }
-            // Signed out meanwhile: nothing of the last account's is kept.
-            guard waitingChats[key] != nil, case .loaded = state else { return }
-            switch out {
-            case .went(let session)?:
-                waitingChats[key] = chat.box.waiting.isEmpty ? nil : chat
-                if key == boxKey {
-                    if let session, fresh { settle(session) }
-                    await follow(coach)
-                } else if let session, key.hasPrefix("new:") || key.hasPrefix("sending:") {
-                    moveBox(from: key, to: "chat:" + session)
+                // Signed out meanwhile: nothing of the last account's is kept.
+                guard waitingChats[key] != nil, case .loaded = state else { return }
+                switch WaitingSend.end(&waitingChats[key]!, message, target: target, sent) {
+                case .went(let session):
+                    if waitingChats[key]?.box.waiting.isEmpty == true { waitingChats[key] = nil }
+                    if key == boxKey {
+                        if let session, fresh { settle(session) }
+                        await follow(coach)
+                    } else if let session, key.hasPrefix("new:") || key.hasPrefix("sending:") {
+                        moveBox(from: key, to: "chat:" + session)
+                        key = "chat:" + session
+                    }
+                case .refused(let why, let given):
+                    waitingChats[key] = nil
+                    giveBack(given.map(\.text).joined(separator: "\n"), to: key)
+                    if key == boxKey { stopped = why }
+                case .waitsOn:
+                    return
                 }
-            case .refused(let why, let given)?:
-                waitingChats[key] = nil
-                giveBack(given.map(\.text).joined(separator: "\n"), to: key)
-                if key == boxKey { stopped = why }
-            case .waitsOn?:
-                waitingChats[key] = chat
-                return
-            case nil:
-                continue
             }
         }
     }

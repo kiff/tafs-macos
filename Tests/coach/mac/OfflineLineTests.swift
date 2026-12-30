@@ -5,6 +5,44 @@ private let twoChats = #"{"chats":[{"session":"s1","started":"2026-11-13T09:00:0
 private let thread = #"{"working":false,"items":[{"type":"message","message":{"id":"m1","from":"taf","text":"What should your taf do?","session":"s2"}}]}"#
 private let answered = #"{"working":false,"items":[{"type":"message","message":{"id":"m1","from":"taf","text":"What should your taf do?","session":"s2"}},{"type":"message","message":{"id":"m2","from":"owner","text":"Book Friday","session":"s2"}},{"type":"message","message":{"id":"m3","from":"taf","text":"Booked for Friday.","session":"s2"}}]}"#
 
+/// The first send of a message held until the test lets it go, then answered as the test says; a later send answered as
+/// `sent`, a read of the chat as `chat`, by what each asks and not by turn; everything else goes to `inner`. For what's done to
+/// a chat while a waiting message is on its way.
+private final class HeldSend: Transport, @unchecked Sendable {
+    let inner: CannedTransport
+    private let sent: String
+    private let chat: String
+    private var waiting: CheckedContinuation<(Int, String), Never>?
+    private var held = false
+    private(set) var asked = false
+    /// The sends of a message after the held one.
+    private(set) var laterPosts = 0
+    init(_ inner: CannedTransport, sent: String, chat: String) { self.inner = inner; self.sent = sent; self.chat = chat }
+
+    func send(_ request: HTTPRequest) async throws -> (status: Int, body: Data) {
+        if request.method == "POST", request.path.hasSuffix("/messages"), held {
+            laterPosts += 1
+            return (200, Data(sent.utf8))
+        }
+        if request.method == "GET", request.path.contains("/conversation"), held { return (200, Data(chat.utf8)) }
+        if request.method == "POST", request.path.hasSuffix("/messages"), !held {
+            held = true
+            let (status, body) = await withCheckedContinuation { (go: CheckedContinuation<(Int, String), Never>) in
+                waiting = go
+                asked = true
+            }
+            if status < 0 { throw URLError(.notConnectedToInternet) }
+            return (status, Data(body.utf8))
+        }
+        return try await inner.send(request)
+    }
+
+    func letGo(_ status: Int, _ body: String = "") {
+        waiting?.resume(returning: (status, body))
+        waiting = nil
+    }
+}
+
 /// Coach read, open on its newest chat (s2), the internet as `here` says; it's back on when the test ends.
 @MainActor
 private func offlineCoach(_ answers: [(Int, String)]) async -> (CoachModel, CannedTransport) {
@@ -142,5 +180,46 @@ let coachOfflineLineMacTests: [Test] = [
         let drawn = inThread + (model.pending?.text == "Book Friday" ? 1 : 0) + model.waitingHere.filter { $0.text == "Book Friday" }.count
         try expectEqual(inThread, 1)
         try expectEqual(drawn, 1)
+    }),
+    Test("while a waiting message is on its way, one written meanwhile waits behind it and goes next, and Don't send can't take back the one on its way; lost again, both wait, in order", awaiting: { @MainActor in
+        for lost in [false, true] {
+            let went = #"{"session":"s2","new_session":false,"message":{"id":"m9"}}"#
+            let inner = CannedTransport([(200, setupAnswer), (200, twoChats), (200, thread)])
+            let held = HeldSend(inner, sent: went, chat: answered)
+            let model = CoachModel(cloud: CloudClient(transport: held, session: session), sleep: { _ in })
+            await model.load()
+            Internet.shared.set(false)
+            model.draft = "Book Friday"
+            await model.send()
+            let first = model.waitingHere.first?.id ?? ""
+            Internet.shared.set(true)
+            let sending = Task { await model.sendWaiting() }
+            for _ in 0..<500 where !held.asked { try await Task.sleep(nanoseconds: 1_000_000) }
+            model.draft = "And Saturday"
+            await model.send()
+            model.dontSend(first)
+            let during = model.waitingHere.map(\.text)
+            if lost { Internet.shared.set(false) }
+            held.letGo(lost ? -1009 : 200, lost ? "" : went)
+            await sending.value
+            // The internet's own watch may have begun the sending, so the outcome is waited for, not the call: sent, until the
+            // box is empty; lost, a moment for the stubbed send to end, since nothing changes then.
+            for _ in 0..<300 where lost || !model.waitingHere.isEmpty { try await Task.sleep(nanoseconds: 1_000_000) }
+            let after = model.waitingHere.map(\.text)
+            let posts = held.laterPosts
+            // Read first, then said, and clean: a failure leaves nothing waiting for the next test.
+            for w in model.waitingHere { model.dontSend(w.id) }
+            Internet.shared.set(true)
+            try expectEqual(during, ["Book Friday", "And Saturday"])
+            if lost {
+                try expectEqual(after, ["Book Friday", "And Saturday"])
+            } else {
+                try expectEqual(after, [])
+                try expectEqual(posts, 1)
+            } 
+            if lost {
+                try expectEqual(posts, 0)
+            }
+        }
     }),
 ]
