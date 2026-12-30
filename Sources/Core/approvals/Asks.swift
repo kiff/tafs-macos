@@ -57,12 +57,18 @@ enum Asks {
         Route(service: .gateway, method: "POST", path: toolsBatch),
         // A Coach connection's approve, on planque (`planqueGrantApprove`), with its approve body: hashes only, as KIFF takes it.
         Route(service: .planque, method: "POST", path: planqueGrantApprove),
+        // A fresh sign-in of a connection that signed out (`planqueFresh`): the same body, with the hash of the list of
+        // connections that come back with it.
+        Route(service: .planque, method: "POST", path: planqueFresh),
     ]
 
     /// A Coach connection's approve, at planque: the phone reads the grant itself, from its own read of planque, and signs
     /// planque's digest from that read. The ask carries the approve body this Mac showed (hashes only), and the phone signs
     /// only when its own read builds the same.
     static let planqueGrantApprove = "/v1/accounts/{tenant}/grants/{id}/approve"
+    /// A fresh sign-in of a connection that signed out, at planque: its body says, as `with_sha256`, the hash of the list of
+    /// connections that come back with it (`FreshMoves`), which the phone signs only over the list it drew itself.
+    static let planqueFresh = "/v1/accounts/{tenant}/grants/{id}/connect-fresh"
 
     /// Coach's tools step, on KIFF's gateway: the batch a first start sends with Coach's draft.
     static let toolsBatch = "/v1/connections/batch"
@@ -92,9 +98,13 @@ enum Asks {
     /// with exactly `digest` (64 lower-case hex) and, for a grant with a profile, `kiff_profile` with exactly `profile_sha256`
     /// (64 lower-case hex). Hashes only, and never KIFF's words for the profile: those are in the phone's own language, so
     /// the phone reads them, checks the profile's digest, and signs them itself.
-    static func grantApproveAskable(_ body: Data) -> Bool {
+    /// A fresh sign-in's (`fresh`) carries `with_sha256` too, and no other approve may, as KIFF's `grantApprove` reads them.
+    static func grantApproveAskable(_ body: Data, fresh: Bool = false) -> Bool {
         guard case .object(let fields)? = HeldArguments.parse(body, keysOnce: true), case .text(let digest)? = fields["digest"],
-              isHex64(digest), fields.keys.allSatisfy({ $0 == "digest" || $0 == "kiff_profile" }) else { return false }
+              isHex64(digest), fields.keys.allSatisfy({ $0 == "digest" || $0 == "kiff_profile" || fresh && $0 == "with_sha256" }) else { return false }
+        if fresh {
+            guard case .text(let with)? = fields["with_sha256"], isHex64(with) else { return false }
+        }
         guard let profile = fields["kiff_profile"] else { return true }
         guard case .object(let p) = profile, p.count == 1, case .text(let ps)? = p["profile_sha256"], isHex64(ps) else { return false }
         return true
@@ -207,7 +217,7 @@ struct Ask: Equatable {
               let text = String(data: body, encoding: .utf8),
               body.isEmpty || !Asks.noBody.contains(where: { $0.method == method && Asks.matches($0.path, path) }),
               service != .gateway || Asks.batchAskable(body),
-              service != .planque || Asks.grantApproveAskable(body)
+              service != .planque || Asks.grantApproveAskable(body, fresh: path.hasSuffix("/connect-fresh"))
         else { return nil }
         let wire = "{\"method\":" + Asks.quoted(method) + ",\"url\":" + Asks.quoted("https://\(service.host)\(path)")
             + ",\"body\":" + Asks.quoted(text) + "}"
@@ -235,6 +245,19 @@ struct Ask: Equatable {
         let path = Asks.planqueGrantApprove.replacingOccurrences(of: "{tenant}", with: grantTenant).replacingOccurrences(of: "{id}", with: grant)
         var body = "{\"digest\":" + Asks.quoted(digest)
         if let profile { body += ",\"kiff_profile\":{\"profile_sha256\":" + Asks.quoted(profile.profileSHA256) + "}" }
+        return of(method: "POST", path: path, body: Data((body + "}").utf8))
+    }
+
+    /// The ask for a fresh sign-in of a connection that signed out, at planque, on this session's own account: the grant's
+    /// digest, its profile's hash where it has one, and the hash of the list of connections that come back with it, from
+    /// planque's own read (`FreshMoves.sha256`). Keys in JCS order. nil as `planqueGrant` is, or for a hash that isn't one.
+    static func planqueFresh(_ grant: String, tenant grantTenant: String, ownTenant: String, digest: String,
+                             profile: GrantProfile? = nil, withSHA256: String) -> Ask? {
+        guard !ownTenant.isEmpty, grantTenant == ownTenant, Asks.isID(grantTenant), Asks.isID(grant), Asks.isHex64(withSHA256) else { return nil }
+        let path = Asks.planqueFresh.replacingOccurrences(of: "{tenant}", with: grantTenant).replacingOccurrences(of: "{id}", with: grant)
+        var body = "{\"digest\":" + Asks.quoted(digest)
+        if let profile { body += ",\"kiff_profile\":{\"profile_sha256\":" + Asks.quoted(profile.profileSHA256) + "}" }
+        body += ",\"with_sha256\":" + Asks.quoted(withSHA256)
         return of(method: "POST", path: path, body: Data((body + "}").utf8))
     }
 
