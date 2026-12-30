@@ -35,6 +35,8 @@ struct LanguageRows {
 struct LanguagePickerView: View {
     @Environment(\.words) private var words
     @Environment(\.languageChooser) private var chooser
+    /// A language picked with something still waiting for the internet: changing it would lose that, so it's asked once.
+    @State private var losesWaiting: String?
 
     var body: some View {
         ScrollView {
@@ -55,10 +57,22 @@ struct LanguagePickerView: View {
             .pageColumn(.reading)
         }
         .background(Theme.background)
+        // Keep this language first; Change anyway changes it, and what waited goes with the window.
+        .alert(words.line(WaitingAnywhere.Ask.language.keys.said),
+               isPresented: Binding(get: { losesWaiting != nil }, set: { if !$0 { losesWaiting = nil } })) {
+            Button(words.line(WaitingAnywhere.Ask.language.keys.keep), role: .cancel) {}
+            Button(words.line(WaitingAnywhere.Ask.language.keys.anyway), role: .destructive) {
+                if let code = losesWaiting { chooser?.choose(code) }
+            }
+            .accessibilityIdentifier("language.waiting.anyway")
+        }
     }
 
-    private func rowView(_ row: LanguageRows.Row) -> some View {
-        Button { if !row.current { chooser?.choose(row.code) } } label: {
+    @MainActor private func rowView(_ row: LanguageRows.Row) -> some View {
+        Button {
+            guard !row.current else { return }
+            if WaitingAnywhere.shared.any { losesWaiting = row.code } else { chooser?.choose(row.code) }
+        } label: {
             HStack {
                 Text(verbatim: row.title).font(.system(size: 17)).foregroundColor(Theme.ink)
                 Spacer()

@@ -6,6 +6,15 @@ import SwiftUI
 final class CoachModel: ObservableObject {
     /// Its own list of chats was asked for from outside the view (Needs you's line of setups not finished): the view opens it, once.
     @Published var chatsAsked = false
+
+    /// Whether the list of chats was asked for, taken once. The view reads it as it appears too, not only when it changes: Needs
+    /// you's button opens Coach's panel and asks for the list in the same moment, before the view is on screen to see a change,
+    /// so the list never opened and the ask stayed (v0.1-35, seen on its signed build).
+    func takeChatsAsked() -> Bool {
+        guard chatsAsked else { return false }
+        chatsAsked = false
+        return true
+    }
     enum State: Equatable {
         case loading
         /// Coach hasn't been started on this account.
@@ -86,6 +95,13 @@ final class CoachModel: ObservableObject {
     private func moveBox(from old: String, to new: String) {
         guard old != new else { return }
         mergeBox(from: old, into: new)
+        // What waits for the internet follows its conversation, after what waits there already.
+        if let moved = waitingChats.removeValue(forKey: old) {
+            if var there = waitingChats[new] {
+                for m in moved.box.waiting { there.box.wait(m) }
+                waitingChats[new] = there
+            } else { waitingChats[new] = moved }
+        }
         boxMoves[old] = new
     }
     /// Joins one box and tray into another, nothing dropped: the words first written come first.
@@ -162,6 +178,22 @@ final class CoachModel: ObservableObject {
     @Published private(set) var live: LiveAnswer?
     /// tafs cloud's words for why the last run stopped, when it stopped with a reason for the person.
     @Published private(set) var stopped: String?
+    /// What was written with no internet, by the box it was written from (`boxKey`), as Windows' chat boxes: it waits there,
+    /// shown in its chat, and goes by itself once the internet is back, on screen or not. Kept while the app runs alone.
+    @Published private(set) var waitingChats: [String: WaitingChat] = [:] {
+        // What waits here, for the questions asked before it's lost (`WaitingAnywhere`).
+        didSet { WaitingAnywhere.shared.set(self, count: waitingChats.values.reduce(0) { $0 + $1.box.waiting.count }) }
+    }
+    /// The conversation shown's messages that wait for the internet.
+    var waitingHere: [WaitingMessage] { waitingChats[boxKey]?.box.waiting ?? [] }
+    /// What a waiting message here says, and whether it offers Don't send (`WaitingShown`).
+    func waitingShown(_ id: String) -> WaitingShown {
+        waitingChats[boxKey]?.box.shown(id) ?? WaitingShown(label: "chat.queued.waiting", dontSend: true)
+    }
+    /// The internet's coming back, watched once (`load`).
+    private var internetWatch: AnyCancellable?
+    /// One sender at a time.
+    private var sendingWaiting = false
     /// Coach's chat shown, by its session: the newest when Coach opens, as the iPad's `setupChat`.
     @Published private(set) var chat: String?
     /// A new conversation before its first message, as the iPad's `setupFresh`: nothing is read
@@ -972,6 +1004,70 @@ final class CoachModel: ObservableObject {
     /// Whether Send goes: words, or files ready, and nothing that holds it (a file still going
     /// up, or files while the chat is at work, as the iPad's `holdsSend`). Files an improvement
     /// holds back hold nothing: the words go alone.
+    /// What's written now waits for the internet: there's none, or something written before it here waits.
+    private var waits: Bool { !trial && !improvementHoldsFiles && (!Internet.shared.here || !waitingHere.isEmpty) }
+
+    /// Don't send: the message leaves the chat, its words back in this conversation's box, before what's there.
+    func dontSend(_ id: String) {
+        let key = boxKey
+        guard var chat = waitingChats[key], let message = chat.box.dontSend(id) else { return }
+        waitingChats[key] = chat.box.waiting.isEmpty ? nil : chat
+        giveBack(message.text, to: key)
+    }
+
+    /// The internet is back: what waits goes, in every conversation, one send at a time. A new conversation, once named,
+    /// is the chat it went into, and the one shown is read until Coach has answered, so the answer shows without anybody
+    /// coming back. Lost again with no internet, it waits on; refused, its words go back to its box, with why.
+    func sendWaiting() async {
+        guard case .loaded(let coach, _) = state, Internet.shared.here, !sendingWaiting, !waitingChats.isEmpty else { return }
+        sendingWaiting = true
+        defer { sendingWaiting = false }
+        let client = cloud
+        for first in Array(waitingChats.keys) {
+            var key = first
+            // Each step on the box as it's stored, never on a copy written back after the send: what's written while one
+            // goes stays behind it and goes next, and Don't send can't take back the one on its way.
+            while waitingChats[key] != nil, let (message, target) = WaitingSend.begin(&waitingChats[key]!, limit: Outgoing.longest) {
+                let sent: WaitingSent
+                do {
+                    let answer = try await client.send(message.text, to: coach.id, target: target, clientMessageID: message.id)
+                    sent = .went(session: answer.session)
+                } catch {
+                    sent = Internet.shared.here ? .refused(why: CoachModel.why(error)) : .lost
+                }
+                // Signed out meanwhile: nothing of the last account's is kept.
+                guard waitingChats[key] != nil, case .loaded = state else { return }
+                switch WaitingSend.end(&waitingChats[key]!, message, target: target, sent) {
+                case .went(let session):
+                    if waitingChats[key]?.box.waiting.isEmpty == true { waitingChats[key] = nil }
+                    if key == boxKey {
+                        if let session, fresh { settle(session) }
+                        await follow(coach)
+                    } else if let session, key.hasPrefix("new:") || key.hasPrefix("sending:") {
+                        moveBox(from: key, to: "chat:" + session)
+                        key = "chat:" + session
+                    }
+                case .refused(let why, let given):
+                    waitingChats[key] = nil
+                    giveBack(given.map(\.text).joined(separator: "\n"), to: key)
+                    if key == boxKey { stopped = why }
+                case .waitsOn:
+                    return
+                }
+            }
+        }
+    }
+
+    /// The internet watched for its return, once: what waits goes then.
+    private func watchInternet() {
+        guard internetWatch == nil else { return }
+        // A weak `self` read by a Task is refused by Swift 5.7: a box, a constant, read on the main actor.
+        let me = WeakBox(self)
+        internetWatch = Internet.shared.$here.removeDuplicates().filter { $0 }.sink { _ in
+            Task { @MainActor in await me.object?.sendWaiting() }
+        }
+    }
+
     var canSend: Bool {
         if improvementHoldsFiles { return canSend(draft) }
         guard !files.holdsSend(working: working) else { return false }
@@ -1040,6 +1136,17 @@ final class CoachModel: ObservableObject {
     /// if it doesn't go, it stays with why, to send again.
     func send() async {
         guard case .loaded(let coach, _) = state, canSend else { return }
+        // No internet, or something written before it in this conversation waits: this one waits too, in order. Words only:
+        // files stay in the tray for a message sent online. Coach's chats and each taf's own; never a trial's turn or an
+        // improvement's first.
+        if waits, let text = Outgoing.text(draft) {
+            let key = boxKey
+            var chat = waitingChats[key] ?? WaitingChat(target: target)
+            chat.box.wait(WaitingMessage(id: UUID().uuidString, text: text))
+            waitingChats[key] = chat
+            draft = ""
+            return
+        }
         // An improvement's first message goes without them: they stay in the tray for the next
         // one, as the iPad's `send` (SetupChatView.swift:825-826).
         // The conversation it's written in, taken now: words and files that don't go come back to its box and its tray,
@@ -1995,6 +2102,7 @@ final class CoachModel: ObservableObject {
         talksFirst = nil
         boxes = [:]
         trays = [:]
+        waitingChats = [:]
         boxMoves = [:]
         sendingFrom = [:]
         freshSent = nil
@@ -2245,6 +2353,7 @@ final class CoachModel: ObservableObject {
     static func why(_ error: Error) -> String { NeedsYouModel.why(error) }
 
     func load() async {
+        watchInternet()
         do {
             let found: Coach?
             if let fixed {
@@ -2298,6 +2407,8 @@ final class CoachModel: ObservableObject {
 struct CoachView: View {
     @Environment(\.words) private var words
     @ObservedObject var model: CoachModel
+    /// The internet, for the quiet line above the box without it (`Internet`, design/no-internet-mockup).
+    @ObservedObject private var internet = Internet.shared
     var canApprove = false
     /// Whether an approval can be signed on this Mac. Approve comes with approvals (#16): turn
     /// this on only with its button, never alone.
@@ -2530,10 +2641,10 @@ struct CoachView: View {
             Task { await model.readAgainIfIdle() }
         }
         .onChange(of: model.chatsAsked) { asked in
-            guard asked else { return }
-            model.chatsAsked = false
-            showingChats = true
+            if asked, model.takeChatsAsked() { showingChats = true }
         }
+        // Asked before this view was on screen (Coach's panel opened in the same moment): opened as it appears.
+        .onAppear { if model.takeChatsAsked() { showingChats = true } }
         .sheet(isPresented: $showingChats) {
             CoachChatsSheet(model: model, watch: model.watchDays()) { session in
                 showingChats = false
@@ -2713,7 +2824,7 @@ struct CoachView: View {
                             extras[index].view
                         }
                     }
-                    if let pending = model.pending { unsent(pending) }
+                    outgoing
                     if let live = model.live { writing(live) }
                     if let stopped = model.stopped {
                         Text(verbatim: stopped).font(.system(size: 13)).foregroundColor(Theme.no)
@@ -2883,6 +2994,14 @@ struct CoachView: View {
     @ViewBuilder private var composer: some View {
         if case .loaded = model.state {
             VStack(alignment: .leading, spacing: 0) {
+            // No internet: one quiet line just above the box, never over the thread or a card; what was read stays.
+            if let line = Internet.line(here: internet.here, waiting: model.waitingHere.count, words: words) {
+                Text(line).font(.system(size: 13)).foregroundColor(Theme.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 26).padding(.top, 8)
+                    .accessibilityIdentifier("chat.offline")
+            }
             if let needed = model.planNeeded { planPrompt(needed) }
             // The files for the next message, above the box, as the iPad's `FileTray`.
             FileTray(model: model)
@@ -3062,6 +3181,41 @@ struct CoachView: View {
     }
 
     /// The person's message, faded until the thread has it; with why and Retry if it didn't go.
+    /// What waits for the internet in the conversation shown, in order; a view of its own, so the thread's stays checkable.
+    /// What the person sent that isn't in the thread yet: the message on its way or not taken, then what waits for the internet.
+    /// One view of its own, so the thread's stays checkable.
+    @ViewBuilder private var outgoing: some View {
+        if let pending = model.pending { unsent(pending) }
+        ForEach(model.waitingHere, id: \.id) { message in waitingBubble(message) }
+    }
+
+    /// Written with no internet (design/no-internet-mockup): the person's words with a dashed edge, plainly not sent, and
+    /// "Waiting to send" with Don't send under it, as Windows' `WaitingBubble`.
+    private func waitingBubble(_ message: WaitingMessage) -> some View {
+        // The one on its way says it's sending, with no Don't send: it can't be called back now.
+        let shown = model.waitingShown(message.id)
+        return VStack(alignment: .trailing, spacing: 6) {
+            HStack {
+                Spacer(minLength: 48)
+                Text(verbatim: message.text).font(.system(size: 15)).foregroundColor(Theme.ink)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(Theme.dim, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(Text(verbatim: message.text + ". " + words.line(shown.label)))
+            HStack(spacing: 10) {
+                Text(words.line(shown.label)).font(.system(size: 13)).foregroundColor(Theme.dim)
+                if shown.dontSend {
+                    Button(words.line("chat.queued.dont_send")) { model.dontSend(message.id) }
+                        .buttonStyle(.plain).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.ink)
+                        .accessibilityIdentifier("waiting.dont-send")
+                }
+            }
+        }
+        .accessibilityIdentifier("chat.waiting")
+    }
+
     private func unsent(_ pending: CoachModel.Pending) -> some View {
         VStack(alignment: .trailing, spacing: 4) {
             HStack {

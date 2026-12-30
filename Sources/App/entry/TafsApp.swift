@@ -4,8 +4,11 @@ import SwiftUI
 @main
 struct TafsApp: App {
     #if PUSH
-    /// AppKit's push registration answers, for alerts with tafs closed (`PushToken`).
+    /// AppKit's push registration answers, for alerts with tafs closed (`PushToken`), and closing tafs (`TafsAppDelegate`).
     @NSApplicationDelegateAdaptor(PushAppDelegate.self) private var pushDelegate
+    #else
+    /// Closing tafs with something waiting for the internet asks once (`TafsAppDelegate`).
+    @NSApplicationDelegateAdaptor(TafsAppDelegate.self) private var appDelegate
     #endif
     /// The app's language, kept for this Mac and changed from Account › Language.
     @StateObject private var language = AppLanguage()
@@ -76,6 +79,8 @@ struct TafsApp: App {
             .inLanguage(words)
             // The theme the person chose, from the last launch.
             .onAppear { ThemeChoice.saved().apply() }
+            // The internet watched once, for every chat's quiet line without it (`Internet`).
+            .onAppear { Internet.shared.watch() }
         }
     }
 
