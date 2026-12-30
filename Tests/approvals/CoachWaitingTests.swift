@@ -20,6 +20,22 @@ let coachWaitingHome = #"""
 private let session = Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: nil)
 
 let approvalsCoachWaitingTests: [Test] = [
+    // The owner's word of 29 December: Coach's unfinished setups count for a day, then stand as one line with their number, counted
+    // nowhere, with Coach's own list of chats.
+    Test("Home's older Coach chats are one line with Open Coach, counted nowhere; none where there are none or a word doesn't read") {
+        let page = try JSONDecoder().decode(Home.Page.self, from: Data(#"{"tafs":[],"coach_waiting_older":{"count":2,"words":{"line":"2 setups with Coach aren't finished.","open":"Open Coach"}}}"#.utf8))
+        try expect(page.coachWaitingOlder == CoachWaitingOlder(count: 2, line: "2 setups with Coach aren't finished.", open: "Open Coach"), "read")
+        for bad in [#"{"count":0,"words":{"line":"l","open":"o"}}"#, #"{"count":1,"words":{"line":"","open":"o"}}"#,
+                    #"{"count":1,"words":{"line":"l"}}"#, #"{"count":"1","words":{"line":"l","open":"o"}}"#, #"[1]"#] {
+            let p = try JSONDecoder().decode(Home.Page.self, from: Data((#"{"tafs":[],"coach_waiting_older":"# + bad + "}").utf8))
+            try expect(p.coachWaitingOlder == nil, bad)
+        }
+        let src = try String(contentsOfFile: "Sources/App/approvals/NeedsYou.swift", encoding: .utf8)
+        try expect(src.contains("if let older = model.coachWaitingOlder {") && src.contains("Button(older.open) { openCoachChats() }"), "drawn, with Coach's list")
+        try expect(!src.contains("coachWaitingOlder.count") && !src.contains("older.count"), "and counted nowhere")
+        let shell = try String(contentsOfFile: "Sources/App/shell/SignedInView.swift", encoding: .utf8)
+        try expect(shell.contains("panel.openCoach()\n        coach.chatsAsked = true"), "Coach opens, then its list of chats")
+    },
     Test("a caller's headers are added to tafs cloud's, never in place of the client's own: the bearer stays", awaiting: {
         let transport = CannedTransport([(200, "{}"), (200, "{}")])
         let cloud = CloudClient(transport: transport, session: session)

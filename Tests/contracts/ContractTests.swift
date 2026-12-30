@@ -5,7 +5,9 @@ private let folder = URL(fileURLWithPath: ".shared/contracts")
 
 /// The fixtures this app reads today, and the ones whose screens haven't arrived, each with
 /// the pull request that will read it. A fixture in neither list fails the test below.
-private let read = ["brief.json", "home-ran-out.json", "calendar.json", "conversation-waiting-unread.json", "suggestions.json", "taf-versions.json", "taf-work.json", "voice-consent.json", "record.json", "taf-dial.json", "taf-handling.json", "taf-handling-closed.json", "voice-call.json", "voice-call-socket.json", "data-export.json", "doors-covered.json", "door-case-knock-gone.json", "door-case-messages-cut.json", "door-case-unrecorded.json", "door-case-sent.json", "door-case-concerns.json", "door-case.json", "door-cases.json", "door-case-reason.json", "ai-consent.json", "home.json", "home-paused.json", "recipes-home.json", "taf-runs.json", "taf-run-report.json", "taf-run-report-running.json", "taf-run-report-terminated.json", "taf-activity.json", "taf-setup.json", "taf-setup-connected.json", "taf-setup-reconnect.json", "coach-wider.json",
+private let read = ["brief.json", "home-ran-out.json", "home-coach-waiting-older.json", "calendar.json", "conversation-waiting-unread.json", "suggestions.json", "taf-versions.json", "taf-work.json", "voice-consent.json", "record.json", "taf-dial.json", "taf-handling.json", "taf-handling-closed.json", "voice-call.json", "voice-call-socket.json", "data-export.json", "doors-covered.json", "door-case-knock-gone.json", "door-case-messages-cut.json", "door-case-unrecorded.json", "door-case-sent.json", "door-case-concerns.json", "door-case.json", "door-cases.json", "door-case-reason.json", "ai-consent.json", "home.json", "home-paused.json", "recipes-home.json", "taf-runs.json", "taf-run-report.json", "taf-run-report-running.json", "taf-run-report-terminated.json", "taf-activity.json", "taf-setup.json", "taf-setup-connected.json", "taf-setup-reconnect.json", "coach-wider.json",
+                         // A version its person declined: its word and no yes, read by the taf part's VersionDeclinedTests.
+                         "taf-versions-declined.json",
                          // KIFF's "Allow this from now on" draft: its keys and its change, read by the approvals part's HoldAllowTests.
                          "kiff-agent-draft-from-hold.json",
                          // A held call's arguments under Details, read by the approvals part's HeldCallTests.
@@ -35,7 +37,6 @@ private let notYet = [
     "home-reconnects.json": "two tafs signed out of one app, a row for each on Home and the brief's decision for it: the Mac's Sign in again rows, with Connect apps as drawn, in its next version",
     "home-unread.json": "Home where a read failed: the Mac's Overview and brief say which part couldn't be read, never that nothing waits, with Home's one call in its next version",
     "kiff-agent-draft-change.json": "a change that waits for its yes, as KIFF lists its draft with what goes and what stays: the Mac's change card says only what changes in its next version, and reads this draft then",
-    "taf-versions-declined.json": "a taf's versions with one its person declined (declined, declined_words): the Mac's versions page, with Decline on a version, in its next version",
     "version-declined-yes.json": "a yes to a declined version, refused 409 version_declined with its words: the Mac's, with Decline on a version, in its next version",
     "version-declined.json": "a new version's card declined (Decline on a version, kiff/tafs#4199): the Mac draws Decline on a version's card and its sheet in its next version, and reads this answer then",
     "knob-declined.json": "a change's card declined (Decline on a changes card, kiff/tafs#4199): the Mac draws Decline on a change's card in its next version (b-tc-a-changes-card-can-be-declined), and reads this answer then",
@@ -128,7 +129,18 @@ private func answer(_ file: String) throws -> Data {
     return try JSONSerialization.data(withJSONObject: answer)
 }
 
+/// Home's `coach_waiting_older` part alone, read by the app's own reader for it (`CoachWaitingOlder.read`).
+private struct CoachWaitingOlderPart: Decodable {
+    let older: CoachWaitingOlder?
+    enum CodingKeys: String, CodingKey { case older = "coach_waiting_older" }
+    init(from decoder: Decoder) throws { older = CoachWaitingOlder.read(try decoder.container(keyedBy: CodingKeys.self), .older) }
+}
+
 let contractsTests: [Test] = [
+    Test("Home's Coach chats waiting more than a day read as tafs cloud serves them: their number, its line and the button to Coach's list") {
+        let older = try AccountClient.decoder.decode(CoachWaitingOlderPart.self, from: try answer("home-coach-waiting-older.json")).older
+        try expectEqual(older, CoachWaitingOlder(count: 1, line: "1 setup with Coach isn't finished.", open: "Open Coach"))
+    },
     Test("Home's questions that ran out read as tafs cloud serves them: each with its taf, what it showed, when it was asked and ran out, and what wasn't done") {
         // The fixture is Home's `ran_out` part alone, read by the app's own reader for it.
         let page = try AccountClient.decoder.decode(RanOutPart.self, from: try answer("home-ran-out.json"))
@@ -142,13 +154,13 @@ let contractsTests: [Test] = [
     },
     Test("the cloud browser's sites read as tafs cloud serves them: each site once, its tafs, and those that need their person in its words") {
         let page = try JSONDecoder().decode(Apps.Page.self, from: try answer("connect-apps-saved-sign-ins.json"))
-        try expectEqual(page.cloudSites.map(\.site), ["portal.example", "shop.example"])
+        try expectEqual(page.cloudSites.map(\.site), ["portal.example", "shop.example", "news.example"])
         try expectEqual(page.cloudSites.first?.tafs.map(\.name), ["Rae"])
         try expectEqual(page.cloudSites.first?.tafs.first?.grant, "grt_cloud")
         try expectEqual(page.cloudSites.first?.tafsWords, "Rae")
-        try expectEqual(page.cloudSites.map(\.needsWords), ["Rae needs you to sign in", "Rae needs you to sign in"])
-        try expectEqual(page.cloudSites.last?.tafs.first?.health?.state, "stopped")
-        try expectEqual(page.cloudSites.last?.tafs.first?.health?.words.line, "Stopped working at 06:55")
+        try expectEqual(page.cloudSites.map(\.needsWords), ["Rae needs you to sign in", "Rae needs you to sign in", nil])
+        try expectEqual(page.cloudSites[1].tafs.first?.health?.state, "stopped")
+        try expectEqual(page.cloudSites[1].tafs.first?.health?.words.line, "Stopped working at 06:55")
         try expectEqual(page.cloudSignIn?.title, "Sign in to a site")
         try expect(page.cloudSignIn?.words.hasPrefix("You sign in yourself") == true, "the panel's words as served")
     },

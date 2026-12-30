@@ -72,4 +72,44 @@ let coachMayDoLinesTests: [Test] = [
         guard let blank = try draft(#"[{"group":"cant","category":"money","words":"Pays","group_words":"  ","category_words":""}]"#).mayDo else { throw Failure(description: "blank lines read") }
         try expect(!blank.kiffWords, "words that say nothing are none said")
     },
+    // The owner's shorter card (design/card-before-the-yes): a line KIFF folds goes under Details on the same card, word for word;
+    // were every line folded, none is. A fold of another shape keeps the line on top, and never drops it.
+    Test("what KIFF folds goes under Details, word for word, and nothing signed is left out") {
+        guard let d = try draft(#"""
+        [{"group":"asks_first","category":"limit","words":"refund: up to €320 each; more asks you first"},
+         {"group":"asks_first","category":"limit","words":"KIFF's own stop: 10,000 calls a day","folded":true},
+         {"group":"cant","category":"closed","words":"It can't send anything.","folded":"yes"}]
+        """#).mayDo else { throw Failure(description: "no lines read") }
+        try expectEqual(d.lines.count, 3)
+        try expectEqual(d.topGroups.flatMap(\.1).map(\.words), ["refund: up to €320 each; more asks you first", "It can't send anything."])
+        try expectEqual(d.foldedWords, ["KIFF's own stop: 10,000 calls a day"])
+        guard let all = try draft(#"[{"group":"cant","category":"closed","words":"x","folded":true}]"#).mayDo else { throw Failure(description: "folded line read") }
+        try expectEqual(all.topGroups.flatMap(\.1).map(\.words), ["x"])
+        try expect(all.foldedWords.isEmpty, "every line folded: none is, and all stand on top")
+    },
+    Test("a line that buys is drawn term by term, how it buys under Details, and only where its terms are the line") {
+        let line = "Up to €30 a purchase · Pays with the saved card · Fills in your address"
+        let terms = #"[{"kind":"figure","words":"Up to €30 a purchase"},{"kind":"pay_with","words":"Pays with the saved card"},{"kind":"fills_in","words":"Fills in your address","folded":true}]"#
+        guard let d = try draft(#"[{"group":"goes_ahead","category":"money","words":"\#(line)","terms":\#(terms)}]"#).mayDo else { throw Failure(description: "no lines read") }
+        try expectEqual(d.topGroups.flatMap(\.1).map(\.words), ["Up to €30 a purchase", "Pays with the saved card"])
+        try expectEqual(d.foldedWords, ["Fills in your address"])
+        try expectEqual(d.topGroups.flatMap(\.1).map(\.category), ["money", "money"])
+        // A figure marked folded stays on top: only how it buys may fold.
+        let figureFolded = #"[{"kind":"figure","words":"Up to €30 a purchase","folded":true},{"kind":"pay_with","words":"Pays with the saved card"},{"kind":"fills_in","words":"Fills in your address"}]"#
+        guard let f = try draft(#"[{"group":"goes_ahead","category":"money","words":"\#(line)","terms":\#(figureFolded)}]"#).mayDo else { throw Failure(description: "figure line read") }
+        try expectEqual(f.topGroups.flatMap(\.1).count, 3)
+        try expect(f.foldedWords.isEmpty, "a sum never folds away")
+        // Terms that aren't exactly the line are no terms: the line is drawn whole.
+        let other = #"[{"kind":"figure","words":"Up to €300 a purchase"},{"kind":"fills_in","words":"Fills in your address","folded":true}]"#
+        guard let o = try draft(#"[{"group":"goes_ahead","category":"money","words":"\#(line)","terms":\#(other)}]"#).mayDo else { throw Failure(description: "other line read") }
+        try expectEqual(o.topGroups.flatMap(\.1).map(\.words), [line])
+        try expect(o.foldedWords.isEmpty, "drawn whole, nothing folded")
+    },
+    Test("the approval card and the Card tab draw only what's on top, and what's folded under a Details of their own") {
+        let card = try String(contentsOfFile: "Sources/App/coach/MayDoLinesView.swift", encoding: .utf8)
+        try expect(card.contains("ForEach(lines.topGroups, id: \\.0)") && card.contains("ForEach(Array(lines.foldedWords.enumerated())"), "the approval card")
+        let band = try String(contentsOfFile: "Sources/App/taf/CardBandView.swift", encoding: .utf8)
+        try expect(band.contains("band.topGroups.first { $0.0 == g }") && band.contains("let folded = band.foldedWords"), "the Card tab")
+        try expect(band.contains("{ bandPanel; goesAhead; foot; details }") && band.contains("{ goesAhead; foot; details }"), "both widths")
+    },
 ]

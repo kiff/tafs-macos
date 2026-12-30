@@ -216,6 +216,12 @@ struct SignedInView: View {
             // KIFF's account part: an admin's click signs KIFF's export with the device key, a view-only session's too.
             dataExport.signRequest = account.sign
             await accountModel.load()
+            // What's new on the AI-data consent, for a yes still counted at an earlier version: asked once, at launch.
+            if !inSample { await accountModel.askConsentUpgrade() }
+        }
+        // The consent's screen, from Account's AI use row or asked at launch: one sheet, on whatever screen is open.
+        .sheet(item: Binding(get: { accountModel.consentAsked }, set: { if $0 == nil { accountModel.notNowAI() } })) { consent in
+            AIConsentSheet(model: accountModel, consent: consent).environment(\.words, words)
         }
         // Alerts with tafs closed, in a build made with PUSH=1: this Mac's token given again at each launch while alerts are on.
         .task { await alerts.syncPush(again: true) }
@@ -357,7 +363,7 @@ struct SignedInView: View {
             // A taf's held replies are answered on its door's page, so its row opens Setup, where its doors are.
             case .needsYou: return AnyView(BriefScreen(model: brief, needsYou: NeedsYouView(model: needsYou, tafs: overview.tafs, answersHolds: accountModel.me?.answersHolds ?? true, managesCards: accountModel.me?.managesCards ?? true, allowIsLive: accountModel.me?.allowIsLive ?? false,
                                                                                             openKnocks: { open($0, on: .setup) }, answered: { await needsYou.load(); await readTafs() },
-                                                                                            mayUseCoach: mayUseCoach, openCoach: openCoachWaiting, backToChat: openAskingChat, openReply: openReplyWaiting, openSignInAgain: openSignInAgain, setAsideDone: { coach.setAside(chats: $0); await readTafs() },
+                                                                                            mayUseCoach: mayUseCoach, openCoach: openCoachWaiting, openCoachChats: openCoachChats, backToChat: openAskingChat, openReply: openReplyWaiting, openSignInAgain: openSignInAgain, setAsideDone: { coach.setAside(chats: $0); await readTafs() },
                                                                                             alerts: alerts),
                                                        beyond: briefBeyond, tafs: overview.tafs, zone: accountModel.me?.timeZone, startNextMove: mayUseCoach ? startNextMove : nil,
                                                       openTaf: { open($0, on: .activity) },
@@ -480,7 +486,11 @@ struct SignedInView: View {
     private func readTafs() async {
         await overview.load()
         // Home's steps, Coach's waiting chats and its count for Needs you, as the iPad's `show` takes them with each read.
-        if case .loaded(let page) = overview.state { needsYou.show(page) }
+        switch overview.state {
+        case .loaded(let page): needsYou.show(page)
+        case .unread(let why): needsYou.homeUnread(why)
+        case .loading: break
+        }
         // The account's halt, read with the list when no taf runs, for the sidebar's Halt all.
         if AccountHalt.readsWithList(managesCards: managesCards, tafs: overview.tafs) { await accountHalt.refresh() }
         guard case .loaded = overview.state, let read = try? await account.myAccess() else { return }
@@ -829,6 +839,13 @@ struct SignedInView: View {
     /// Coach, over the screen. Coach closes from its own Back (Esc too).
     private func openCoach() { panel.openCoach() }
 
+    /// Coach on its own list of chats, from Needs you's line of setups not finished: Coach opens, then its list.
+    private func openCoachChats() {
+        guard mayUseCoach else { return }
+        panel.openCoach()
+        coach.chatsAsked = true
+    }
+
     /// Connected apps' Ask Coach (the owner's ruling): a new Coach conversation with "Help me connect {app} for a taf." in
     /// the box, nothing sent, then Coach opens. An app not listed: a new conversation, empty. Someone who may not use Coach
     /// gets Coach as it opens anywhere else.
@@ -895,7 +912,8 @@ struct SignedInView: View {
                                                     taf: taf.name, approveWithKey: approveWithKey),
                                dictation: dictation, voice: voice, improveInCoach: improving(taf), askCoach: askingCoach(taf),
                                openConnect: { self.openTaf = nil; self.selection = .connectApps }, files: files,
-                               ranOut: inSample ? [] : overview.ranOut(of: taf), cloud: inSample ? nil : cloud,
+                               ranOut: inSample ? [] : overview.ranOut(of: taf), ranOutUnread: !inSample && overview.ranOutUnread,
+                               cloud: inSample ? nil : cloud,
                                endRanOut: { overview.endRanOut($0) },
                                record: record, tafs: overview.tafs, timeZone: accountModel.me?.timeZone,
                                needsYou: needsYou, answersHolds: accountModel.me?.answersHolds ?? true,

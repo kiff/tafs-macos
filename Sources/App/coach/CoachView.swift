@@ -4,6 +4,8 @@ import SwiftUI
 
 @MainActor
 final class CoachModel: ObservableObject {
+    /// Its own list of chats was asked for from outside the view (Needs you's line of setups not finished): the view opens it, once.
+    @Published var chatsAsked = false
     enum State: Equatable {
         case loading
         /// Coach hasn't been started on this account.
@@ -2527,6 +2529,11 @@ struct CoachView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
             Task { await model.readAgainIfIdle() }
         }
+        .onChange(of: model.chatsAsked) { asked in
+            guard asked else { return }
+            model.chatsAsked = false
+            showingChats = true
+        }
         .sheet(isPresented: $showingChats) {
             CoachChatsSheet(model: model, watch: model.watchDays()) { session in
                 showingChats = false
@@ -3335,6 +3342,10 @@ struct CoachView: View {
             improvement(card)
         } else if card.isHandOver {
             handOver(card)
+        } else if let ended = card.ended, card.type == "sign_in" || card.grants || card.type == "approval" {
+            // Its request ended, though the chat goes on: tafs cloud's words, and Ask again where it can be; never a button that
+            // answers what's over.
+            EndedRequestCard(title: card.title, ended: ended) { ask in Task { await model.sendAgain(ask) } }
         } else if card.type == "sign_in" {
             signIn(card)
         } else if card.grants {
@@ -3986,11 +3997,16 @@ struct KnobDraftCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if !tafName.isEmpty { Eyebrow(text: tafName + words.line("coach.will_work_like")) }
-            KnobDraftState(dial: pages.knob, pages: pages, version: version, manages: manages)
+            // Its person said no to it (Decline here, on another app or to Coach): tafs cloud's word, and no yes, read from its versions.
+            if let said = TafVersions.declined(pages.versionList, version, words) {
+                Text(verbatim: said).font(.system(size: 14)).foregroundColor(Theme.dim).accessibilityIdentifier("coach.knob.declined")
+            } else {
+                KnobDraftState(dial: pages.knob, pages: pages, version: version, manages: manages)
+            }
         }
         .padding(14)
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.raised))
-        .task(id: version) { await pages.knob.load(words: words) }
+        .task(id: version) { await pages.knob.load(words: words); await pages.loadVersions() }
         // A taf this Mac's list doesn't hold yet (made a moment ago, elsewhere): the list read once, so its name and who may
         // approve it come, never a card drawn empty (Android and the Mac alike, on 29 December).
         .task(id: tafName.isEmpty) { if tafName.isEmpty { await pages.refreshTafs?() } }
@@ -4034,4 +4050,32 @@ private struct KnobDraftState: View {
 private struct ComposerWidth: PreferenceKey {
     static var defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+/// A card whose request tafs cloud ended (`ended`): what it asked, its words that it's over, and Ask again where it can be asked
+/// anew, which sends its message to Coach. Nothing on it answers what's over.
+struct EndedRequestCard: View {
+    @Environment(\.words) private var words
+    let title: String?
+    let ended: Thread.Card.Ended
+    let askAgain: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let title, !title.isEmpty {
+                Text(verbatim: title).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.dim).fixedSize(horizontal: false, vertical: true)
+            }
+            Text(verbatim: ended.words).font(.system(size: 14)).foregroundColor(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("coach.card_ended")
+            if let again = ended.again {
+                Button(again.button) { askAgain(again.ask) }
+                    .buttonStyle(OutlineButtonStyle())
+                    .accessibilityIdentifier("coach.card_ended.again")
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Look.panelRadius, style: .continuous).fill(Theme.panel))
+        .overlay(RoundedRectangle(cornerRadius: Look.panelRadius, style: .continuous).stroke(Theme.line, lineWidth: 1))
+    }
 }

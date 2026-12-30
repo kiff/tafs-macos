@@ -182,4 +182,10 @@ extension CloudClient {
     func giveAIConsent(version: String) async throws -> TafsCloud.AIConsent? {
         TafsCloud.consent(in: try await post("/v1/me/ai-consent", ["version": version]))
     }
+
+    /// Not now on what's new for `version` (the served `upgrade`): tafs cloud keeps it for this person, on every device, and
+    /// serves no `upgrade` for that version again. The yes stays at its earlier version. It answers the consent as it now is.
+    func aiConsentUpgradeSeen(version: String) async throws -> TafsCloud.AIConsent? {
+        TafsCloud.consent(in: try await post("/v1/me/ai-consent/upgrade-seen", ["version": version]))
+    }
 }

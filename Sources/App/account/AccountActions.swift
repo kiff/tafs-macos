@@ -60,10 +60,26 @@ extension AccountModel {
         consentBusy = false
     }
 
-    /// Not now: the screen closes, and nothing is sent, as the iPad's `notNowAI()`.
+    /// Not now: the screen closes, and no yes is sent, as the iPad's `notNowAI()`. On what's new for a yes still counted, the yes
+    /// stays as it is, and tafs cloud keeps the Not now, so what's new isn't served again for that version, as Android's.
     func notNowAI() {
+        let upgrade = consentAsked.flatMap { $0.upgradeDrawable ? $0 : nil }
         consentAsked = nil
         consentError = nil
+        guard let upgrade else { return }
+        let cloud = self.cloud
+        Task { [weak self] in
+            if let now = try? await cloud.aiConsentUpgradeSeen(version: upgrade.version) { self?.consent = now }
+        }
+    }
+
+    /// At launch: what's new for a yes still counted is asked once, as a yes not given is on the phones (Android's
+    /// `loadAIConsent`); a yes not given is asked where it's needed, as before.
+    func askConsentUpgrade() async {
+        let cloud = self.cloud
+        guard let read = try? await cloud.aiConsent() else { return }
+        consent = read
+        if read.upgradeDrawable, consentAsked == nil { consentError = nil; consentAsked = read }
     }
 
     /// Withdraw, from Account, as the iPad's `withdrawAI()`: from then on, nothing this person

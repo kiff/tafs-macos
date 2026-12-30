@@ -30,9 +30,21 @@ let tafRanOutMacTests: [Test] = [
         try expect(page.contains("TafChatExtras.Extra(id: \"x|\" + item.id, at: item.ranOut,"), "at the time it ran out")
         try expect(page.contains("if let session { Task { await chat.open(chat: session) } }"), "Do it now opens the chat it started")
         let shell = try String(contentsOfFile: "Sources/App/shell/SignedInView.swift", encoding: .utf8)
-        try expect(shell.contains("ranOut: inSample ? [] : overview.ranOut(of: taf), cloud: inSample ? nil : cloud,"), "the sample draws none")
+        try expect(shell.contains("ranOut: inSample ? [] : overview.ranOut(of: taf), ranOutUnread: !inSample && overview.ranOutUnread,"), "the sample draws none")
         try expect(shell.contains("endRanOut: { overview.endRanOut($0) },"), "ended in the Overview's model")
         let needs = try String(contentsOfFile: "Sources/App/approvals/NeedsYou.swift", encoding: .utf8)
         try expect(!needs.contains("RanOutCard"), "Needs you draws none")
+    },
+    Test("a list of questions that ran out that tafs cloud couldn't read is said in the taf's chat, last, never as none") {
+        try expectEqual(TafChatTimeline.placed(items: [Date(timeIntervalSince1970: 1), Date(timeIntervalSince1970: 2)], extras: [.distantFuture]),
+                        [.item(0), .item(1), .extra(0)])
+        let page = try String(contentsOfFile: "Sources/App/taf/TafView.swift", encoding: .utf8)
+        try expect(page.contains("        if ranOutUnread {"), "only when tafs cloud says so")
+        try expect(page.contains(#"words.line("common.could_not_read_why", ["what": words("needs_you.ran_out.label"), "why": words("error.down")])"#))
+        try expect(page.contains(#"TafChatExtras.Extra(id: "x|ran-out-unread", at: .distantFuture,"#), "after what the chat holds")
+        let overview = try String(contentsOfFile: "Sources/App/overview/OverviewView.swift", encoding: .utf8)
+        try expect(overview.contains("        return page.ranOutUnread"), "Home's own word for it")
+        try expect(Words.app("common.could_not_read_why", ["what": Words.app("needs_you.ran_out.label"), "why": Words.app("error.down")])
+            == "Not answered in time couldn't be read: It isn't working on our side right now. Try again later.")
     },
 ]

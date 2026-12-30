@@ -26,6 +26,41 @@ private func consentCase(_ name: String) throws -> String {
 }
 
 let accountControlsTests: [Test] = [
+    Test("what's new on the AI-data consent, for a yes still counted at an earlier version, is drawn once with every word of it") {
+        func consent(_ name: String) throws -> TafsCloud.AIConsent {
+            struct Answer: Decodable { let consent: TafsCloud.AIConsent }
+            return try JSONDecoder().decode(Answer.self, from: Data(try consentCase(name).utf8)).consent
+        }
+        let upgrade = try consent("an earlier yes, with what's new")
+        try expectEqual(upgrade.givenVersion, "4")
+        try expect(upgrade.upgradeDrawable, "a yes at 4, with what's new at 5")
+        try expect(upgrade.upgrade?.whatsNew.hasPrefix("Said more clearly:") == true, "tafs cloud's own what's new")
+        try expectEqual(upgrade.shownLines, upgrade.upgrade?.lines)
+        try expect(upgrade.shownLines != upgrade.words.lines, "Allow answers the current version's lines, not the older words")
+        try expect(!(try consent("an earlier yes, Not now on what's new")).upgradeDrawable, "after Not now tafs cloud serves no upgrade")
+        try expect(!(try consent("given")).upgradeDrawable, "a yes at the current version")
+        try expect(!(try consent("not given yet")).upgradeDrawable, "no yes: the screen asks as before, not what's new")
+        // One of another shape is no upgrade, never the consent unread; one with no words to show is no upgrade either.
+        var raw = try consentCase("an earlier yes, with what's new")
+        raw = raw.replacingOccurrences(of: #""upgrade":{"#, with: #""upgrade":"x","old":{"#)
+        let odd = try JSONDecoder().decode([String: TafsCloud.AIConsent].self, from: Data(raw.utf8))["consent"]
+        try expect(odd != nil && odd?.upgrade == nil && odd?.upgradeDrawable == false, raw.contains(#""upgrade":"x""#) ? "of another shape" : "the case's shape changed")
+    },
+    Test("Not now on what's new tells tafs cloud once for that version, and the yes stays; the screen is asked at launch, on any screen") {
+        let actions = try String(contentsOfFile: "Sources/App/account/AccountActions.swift", encoding: .utf8)
+        try expect(actions.contains("if let now = try? await cloud.aiConsentUpgradeSeen(version: upgrade.version) { self?.consent = now }"))
+        try expect(actions.contains("let upgrade = consentAsked.flatMap { $0.upgradeDrawable ? $0 : nil }"), "only on what's new")
+        try expect(actions.contains("if read.upgradeDrawable, consentAsked == nil { consentError = nil; consentAsked = read }"))
+        let controls = try String(contentsOfFile: "Sources/Core/account/AccountControls.swift", encoding: .utf8)
+        try expect(controls.contains(#"try await post("/v1/me/ai-consent/upgrade-seen", ["version": version])"#))
+        let shell = try String(contentsOfFile: "Sources/App/shell/SignedInView.swift", encoding: .utf8)
+        try expect(shell.contains("if !inSample { await accountModel.askConsentUpgrade() }"))
+        try expect(shell.contains("AIConsentSheet(model: accountModel, consent: consent).environment(\\.words, words)"))
+        let account = try String(contentsOfFile: "Sources/App/account/AccountView.swift", encoding: .utf8)
+        try expect(!account.contains("AIConsentSheet("), "one sheet, the window's")
+        let sheet = try String(contentsOfFile: "Sources/App/account/AccountRows.swift", encoding: .utf8)
+        try expect(sheet.contains("ForEach(Array(consent.shownLines.enumerated()), id: \\.offset) { _, line in"))
+    },
     Test("the AI-data consent with words that draw nothing is no screen") {
         func consent(title: String, lines: String) throws -> TafsCloud.AIConsent {
             try JSONDecoder().decode(TafsCloud.AIConsent.self, from: Data(#"{"given":false,"version":"1","words":{"title":"\#(title)","lines":[\#(lines)],"allow":"Allow","not_now":"Not now","withdraw":"Withdraw","given":"Given"}}"#.utf8))

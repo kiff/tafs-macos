@@ -16,8 +16,78 @@ extension AccountClient.Draft {
             /// What its calls do, in KIFF's words and the chat's language (`category_words`), for the small line beside it. nil
             /// where KIFF said none on purpose (a Card that leaves the calls less than the word would say) or sends none at all.
             var categoryWords: String? = nil
+            /// KIFF puts it under Details on the same card (`folded: true`, the owner's shorter card, design/card-before-the-yes):
+            /// said word for word there, never left out. Anything but true keeps it on top.
+            var folded = false
+            /// A line that buys, term by term as KIFF sends them beside it (`terms`): only where every term reads and their words
+            /// joined with " · " are exactly the line's, so no term is drawn that the signed line doesn't say; else none, and the line
+            /// is drawn whole.
+            var terms: [Term] = []
         }
+        /// One term of a line that buys: its kind, its words, and whether KIFF puts it under Details.
+        struct Term: Equatable { let kind: String; let words: String; var folded = false }
         var lines: [Line] = []
+
+        /// The one kind of term that may go under Details: how it buys (design/card-before-the-yes). A figure, a total, a way to
+        /// pay, the shops, the address, whom the order names and what asks stay on top whatever their mark, as on the iPhone.
+        static let foldableTerms: Set<String> = ["fills_in"]
+
+        /// What the card draws before the yes, as the iPhone's `layout()`: on top, by group, each line KIFF didn't fold, a line
+        /// that buys term by term with its folded terms left out; under Details, word for word, what was folded. Were every line
+        /// folded, none is. A term row keeps its line's category and headings.
+        func layout() -> (top: [(Group, [Line])], folded: [String]) {
+            let fold = lines.contains { !$0.folded }
+            var folded: [String] = []
+            let top: [(Group, [Line])] = Group.allCases.compactMap { g in
+                var rows: [Line] = []
+                for l in lines where l.group == g {
+                    if fold && l.folded { folded.append(l.words); continue }
+                    let folds = { (t: Term) in t.folded && Self.foldableTerms.contains(t.kind) }
+                    let terms = l.terms.contains { !folds($0) } ? l.terms : []
+                    if terms.isEmpty {
+                        rows.append(l)
+                    } else {
+                        for t in terms {
+                            if folds(t) {
+                                folded.append(t.words)
+                            } else {
+                                rows.append(Line(group: l.group, category: l.category, words: t.words, groupWords: l.groupWords, categoryWords: l.categoryWords))
+                            }
+                        }
+                    }
+                }
+                return rows.isEmpty ? nil : (g, rows)
+            }
+            return (top, folded)
+        }
+        /// The groups drawn on top (`layout()`).
+        var topGroups: [(Group, [Line])] { layout().top }
+        /// What goes under Details, word for word (`layout()`).
+        var foldedWords: [String] { layout().folded }
+
+        /// A line's terms (see `Line.terms`).
+        static func terms(_ raw: [RawTerm]?, joinedAs line: String) -> [Term] {
+            guard let raw, !raw.isEmpty else { return [] }
+            let read: [Term?] = raw.map { t in
+                guard let kind = t.kind?.trimmingCharacters(in: .whitespaces), !kind.isEmpty,
+                      let words = t.words, !HeldCall.showsNothing(words) else { return nil }
+                return Term(kind: kind, words: words, folded: t.folded == true)
+            }
+            guard !read.contains(where: { $0 == nil }) else { return [] }
+            let terms = read.compactMap { $0 }
+            return terms.map(\.words).joined(separator: " · ") == line ? terms : []
+        }
+        /// A term as KIFF sends it, before it's read.
+        struct RawTerm: Decodable {
+            let kind: String?; let words: String?; let folded: Bool?
+            enum CodingKeys: String, CodingKey { case kind, words, folded }
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                kind = (try? c.decodeIfPresent(String.self, forKey: .kind)) ?? nil
+                words = (try? c.decodeIfPresent(String.self, forKey: .words)) ?? nil
+                folded = (try? c.decodeIfPresent(Bool.self, forKey: .folded)) ?? nil
+            }
+        }
         /// KIFF sends its own words for the headings and the categories (any line carries `group_words` or `category_words`):
         /// then a line with no `category_words` has no small line at all, never the app's own word in its place, since KIFF
         /// leaves one out where it would say more than the Card does. From a KIFF that sends neither, the app's own words stand.
@@ -39,7 +109,21 @@ extension AccountClient.Draft {
         init(from decoder: Decoder) throws {
             struct Raw: Decodable {
                 let group: String?; let category: String?; let words: String?; let groupWords: String?; let categoryWords: String?
-                enum CodingKeys: String, CodingKey { case group, category, words, groupWords = "group_words", categoryWords = "category_words" }
+                let folded: Bool
+                let terms: [RawTerm]?
+                enum CodingKeys: String, CodingKey { case group, category, words, groupWords = "group_words", categoryWords = "category_words", folded, terms }
+                init(from decoder: Decoder) throws {
+                    let c = try decoder.container(keyedBy: CodingKeys.self)
+                    group = try c.decodeIfPresent(String.self, forKey: .group)
+                    category = try c.decodeIfPresent(String.self, forKey: .category)
+                    words = try c.decodeIfPresent(String.self, forKey: .words)
+                    groupWords = try c.decodeIfPresent(String.self, forKey: .groupWords)
+                    categoryWords = try c.decodeIfPresent(String.self, forKey: .categoryWords)
+                    // Of another shape it's no fold: the line stays on top, and is never dropped for it.
+                    folded = ((try? c.decodeIfPresent(Bool.self, forKey: .folded)) ?? nil) == true
+                    // Terms of another shape are no terms: the line is drawn whole.
+                    terms = (try? c.decodeIfPresent([RawTerm].self, forKey: .terms)) ?? nil
+                }
             }
             struct Lenient: Decodable {
                 let raw: Raw?
@@ -53,7 +137,8 @@ extension AccountClient.Draft {
                 func said(_ text: String?) -> String? {
                     text.map { CallNames.shownText($0).trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { HeldCall.showsNothing($0) ? nil : $0 }
                 }
-                return Line(group: group, category: category, words: words, groupWords: said(raw.groupWords), categoryWords: said(raw.categoryWords))
+                return Line(group: group, category: category, words: words, groupWords: said(raw.groupWords), categoryWords: said(raw.categoryWords),
+                            folded: raw.folded, terms: Self.terms(raw.terms, joinedAs: words))
             }
             // One line that doesn't read and none are kept: never a list with a permission missing.
             lines = read.contains { $0 == nil } ? [] : read.compactMap { $0 }

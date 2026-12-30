@@ -101,7 +101,12 @@ struct AIConsentSheet: View {
             Text(verbatim: consent.words.title).font(Theme.display(22)).foregroundColor(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            ForEach(Array(consent.words.lines.enumerated()), id: \.offset) { _, line in
+            // A yes still counted, at an earlier version: tafs cloud's what's new, then the current version's lines that Allow answers.
+            if consent.upgradeDrawable, let new = consent.upgrade?.whatsNew {
+                Text(verbatim: new).font(.system(size: 14, weight: .semibold)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("ai-consent.whats-new")
+            }
+            ForEach(Array(consent.shownLines.enumerated()), id: \.offset) { _, line in
                 Text(verbatim: line).font(.system(size: 14)).foregroundColor(Theme.ink).fixedSize(horizontal: false, vertical: true)
             }
             if let why = model.consentError {

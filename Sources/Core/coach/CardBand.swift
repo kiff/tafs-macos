@@ -73,6 +73,9 @@ struct CardBand: Decodable, Equatable {
 
     /// Its lines by group, in the approval's order.
     var groups: [(AccountClient.Draft.MayDoLines.Group, [AccountClient.Draft.MayDoLines.Line])] { lines.groups }
+    /// The groups drawn on top, and what KIFF folded under Details (`MayDoLines.topGroups`, `foldedWords`).
+    var topGroups: [(AccountClient.Draft.MayDoLines.Group, [AccountClient.Draft.MayDoLines.Line])] { lines.topGroups }
+    var foldedWords: [String] { lines.foldedWords }
 
     fileprivate static func text<K: CodingKey>(_ c: KeyedDecodingContainer<K>, _ key: K) -> String? {
         let s = ((try? c.decodeIfPresent(String.self, forKey: key)) ?? nil)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

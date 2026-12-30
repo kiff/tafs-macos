@@ -27,7 +27,43 @@ enum TafsCloud {
         /// screen can't say yes to newer words.
         let version: String
         let words: Words
+        /// The version a yes still counted was given to, when it's an earlier one (`given_version`).
+        var givenVersion: String?
+        /// What's new since that earlier yes, and the current version's lines, served once per version until Allow or Not now
+        /// (`upgrade`, docs/api.md); one of another shape is no upgrade, never the consent unread.
+        var upgrade: Upgrade?
         var id: String { version }
+
+        struct Upgrade: Decodable, Equatable {
+            var whatsNew = ""
+            var lines: [String] = []
+            enum CodingKeys: String, CodingKey { case whatsNew = "whats_new", lines }
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                whatsNew = ((try? c.decodeIfPresent(String.self, forKey: .whatsNew)) ?? nil)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                lines = ((try? c.decodeIfPresent([String].self, forKey: .lines)) ?? nil) ?? []
+            }
+        }
+
+        enum CodingKeys: String, CodingKey { case given, at, version, words, givenVersion = "given_version", upgrade }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            given = try c.decode(Bool.self, forKey: .given)
+            at = try c.decodeIfPresent(String.self, forKey: .at)
+            version = try c.decode(String.self, forKey: .version)
+            words = try c.decode(Words.self, forKey: .words)
+            givenVersion = (try? c.decodeIfPresent(String.self, forKey: .givenVersion)) ?? nil
+            upgrade = (try? c.decodeIfPresent(Upgrade.self, forKey: .upgrade)) ?? nil
+        }
+
+        /// A yes still counted at an earlier version, with what's new to show once: drawn only with every word of it (what's
+        /// new, a current line, and the screen's own words), never a part. As Android's `upgradeDrawable`.
+        var upgradeDrawable: Bool {
+            guard given, drawable, let upgrade else { return false }
+            return !HeldCall.showsNothing(upgrade.whatsNew) && upgrade.lines.contains { !HeldCall.showsNothing($0) }
+        }
+        /// The lines Allow answers: the current version's when it's what's new, else the words'.
+        var shownLines: [String] { upgradeDrawable ? upgrade?.lines ?? words.lines : words.lines }
         /// Drawn only with everything it must say: a title, the lines, Allow and Not now.
         /// Anything less is no screen.
         var drawable: Bool {

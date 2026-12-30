@@ -7,6 +7,8 @@ import Foundation
 struct YourTurn: Decodable, Equatable, Identifiable {
     /// `turn` for a handed step; `send` for a held send, or `send_not_shown` for one planque couldn't show.
     let kind: String
+    /// The Home list it came in, as Needs you's order names it: `your_turns`, or `held_sends` for a send held.
+    var list = "your_turns"
     let grant: String
     let hand: String
     let site: String

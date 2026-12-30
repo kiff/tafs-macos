@@ -201,9 +201,7 @@ struct AccountView: View {
         } message: {
             Text(words.line("settings.sign_out_of_kiff.body_device", ["device": words("device.mac")]))
         }
-        .sheet(item: Binding(get: { model.consentAsked }, set: { if $0 == nil { model.notNowAI() } })) { consent in
-            AIConsentSheet(model: model, consent: consent).environment(\.words, words)
-        }
+        // The consent's screen is the signed-in window's (`SignedInView`), so what's new is asked at launch on any screen.
     }
 
     /// Your account, view only, People & apps, Plan, and Coach, as the iPad's list starts.

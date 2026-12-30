@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// A taf's Card tab, as the iPad's `card(_:)` (TafDetailView.swift:380-462): tafs cloud's words for
@@ -21,17 +22,21 @@ struct TafCardTab: View {
     /// Why KIFF didn't revoke the Card, in the shared line.
     @State private var revokeFailed: String?
     @State private var width: CGFloat = 0
+    /// KIFF's band as the tab last heard it from `pages`: the tab's own state, so the band's answer draws the tab again when it comes.
+    /// Read through `pages` alone it never did (`pages` isn't observed here), and the Cards stood as before until the tab was left
+    /// and opened again (seen on v0.1-34's signed file).
+    @State private var band: TafPagesModel.State<CardBand> = .loading
     /// From this width the band and what goes ahead stand side by side, as the drawing's wide window.
     static let twoColumnsFrom: CGFloat = 820
 
     /// The band, where KIFF drew it whole for a taf with a Card: otherwise nil, and the tab is as it was.
     @MainActor private var drawnBand: CardBand? {
-        guard case .loaded(let band) = pages?.band, band.cards > 0, band.unread == nil, !band.linesUnread, !band.lines.isEmpty else { return nil }
+        guard case .loaded(let band) = band, band.cards > 0, band.unread == nil, !band.linesUnread, !band.lines.isEmpty else { return nil }
         return band
     }
     /// KIFF's sentence for lines it couldn't draw, shown above the Cards as they were.
     @MainActor private var bandUnreadWords: String? {
-        guard case .loaded(let band) = pages?.band, band.unread != nil else { return nil }
+        guard case .loaded(let band) = band, band.unread != nil else { return nil }
         return band.unreadWords
     }
 
@@ -47,6 +52,7 @@ struct TafCardTab: View {
         .background(GeometryReader { g in Color.clear.preference(key: CardTabWidth.self, value: g.size.width) })
         .onPreferenceChange(CardTabWidth.self) { width = $0 }
         .task(id: taf.cards.map(\.id)) { await pages?.loadBand(agent: taf.kiffAgent) }
+        .onReceive(pages?.$band.eraseToAnyPublisher() ?? Empty().eraseToAnyPublisher()) { band = $0 }
         .sheet(item: $counting) { card in CountedView(card: card) { counting = nil }.environment(\.words, words) }
         .sheet(isPresented: $versionsOpen) {
             if let pages { VersionsView(model: pages) { versionsOpen = false }.environment(\.words, words) }
