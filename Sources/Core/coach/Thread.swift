@@ -358,9 +358,10 @@ enum Thread {
         /// writes into Coach's box on that taf. Nil for any other card, or one with no words.
         var askCoach: String? { type == "ask_coach" ? text : nil }
         /// Coach handing the person's words to one taf (`ask_taf {taf_id, text}`): its button opens that taf's own chat with
-        /// them in its box, and sends nothing. Nil for any other card, or one missing either.
-        var askTaf: (taf: String, text: String)? {
-            guard type == "ask_taf", let doorTaf, let text, !text.isEmpty else { return nil }
+        /// them in its box, and sends nothing. One that names no taf keeps its words, and says its taf is gone. Nil for any
+        /// other card, or one with no words.
+        var askTaf: (taf: String?, text: String)? {
+            guard type == "ask_taf", let text, !text.isEmpty else { return nil }
             return (doorTaf, text)
         }
         /// An app event card (`app_event`): the taf, the live dial's version it was shown for and the stop it names, as the

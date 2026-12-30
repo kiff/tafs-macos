@@ -2469,6 +2469,8 @@ struct CoachView: View {
     /// `ask_taf`'s button: the taf's own chat, by its id at tafs cloud, with Coach's handed words in its box, for the card by
     /// its id. Nil where nothing opens a taf.
     var openTafChat: ((_ taf: String, _ words: String, _ card: String) -> Void)? = nil
+    /// Whether this person may use a taf, by its tafs cloud id: an `ask_taf` card hands into its chat only then.
+    var usesTaf: (String) -> Bool = { _ in false }
     /// A taf's versions, by its tafs cloud id, for a new version's See version; nil opens none.
     var versions: ((String) -> TafPagesModel?)? = nil
     /// A taf's page, by its tafs cloud id, that installs versions with this Mac's key: a dial draft's Make it live. Nil
@@ -3489,11 +3491,12 @@ struct CoachView: View {
         if let text = card.askCoach {
             AskCoachCard(text: text, ask: askingCoach(text))
         } else if let ask = card.askTaf {
-            // The taf's name from the list, never Coach's; its button only where the list has it; gone once the list is read.
-            let taf = tafs.first { $0.tafID == ask.taf }
+            // The taf's name from the list, never Coach's; its button only where the list has it and the person may use it;
+            // gone once the list is read, or at once for a card that names none.
+            let taf = ask.taf.flatMap { id in tafs.first { $0.tafID == id } }
             AskTafCard(text: ask.text, tafName: taf?.name,
-                       open: taf != nil ? openTafChat.map { open in { open(ask.taf, ask.text, card.id) } } : nil,
-                       gone: taf == nil && tafsRead)
+                       open: taf.flatMap { $0.tafID }.flatMap { id in usesTaf(id) ? openTafChat.map { open in { open(id, ask.text, card.id) } } : nil },
+                       gone: taf == nil && (tafsRead || ask.taf == nil))
         } else if let door = card.door {
             DoorDraftCard(model: model, taf: door.taf, draft: door.draft,
                           tafName: tafs.first { $0.tafID == door.taf }?.name ?? "", manages: managesTaf(door.taf))

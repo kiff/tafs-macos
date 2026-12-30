@@ -83,7 +83,7 @@ let tafPageTests: [Test] = [
         try expectEqual(cards[0].id, "ask-1")
         try expect(cards[0].at != nil, "its time, to place it")
     }),
-    Test("an ask_taf card in Coach's thread carries its taf and the person's words, is drawn whole and is a kind this Mac knows; one missing either carries none", awaiting: {
+    Test("an ask_taf card in Coach's thread carries its taf and the person's words, is drawn whole and is a kind this Mac knows; one naming no taf keeps its words, and one with no words carries none", awaiting: {
         let thread = #"""
         {"working":false,"items":[
           {"type":"card","card":{"key":"s1#t-1","at":"2026-11-16T09:00:00Z","session":"s1","component":{"type":"ask_taf","id":"t-1","taf_id":"taf-refunds","text":"Refund order 4410"}}},
@@ -94,7 +94,7 @@ let tafPageTests: [Test] = [
         let (client, _) = cloud([(200, thread)])
         let page = try await client.thread(of: "coach-1")
         let cards = page.items.compactMap { item -> Thread.Card? in if case .card(let card, _) = item { return card } else { return nil } }
-        try expectEqual(cards.map { $0.askTaf.map { $0.taf + "|" + $0.text } }, ["taf-refunds|Refund order 4410", nil, nil])
+        try expectEqual(cards.map { $0.askTaf.map { ($0.taf ?? "none") + "|" + $0.text } }, ["taf-refunds|Refund order 4410", "none|No taf named", nil])
         try expectEqual(cards[0].fold, .whole)
         try expect(!cards[0].isOtherKind, "a kind this Mac draws, never \"open it elsewhere\"")
     }),

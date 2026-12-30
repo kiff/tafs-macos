@@ -416,6 +416,7 @@ struct SignedInView: View {
                       open(taf, on: .setup)
                   },
                   tafsRead: overviewRead, openTafChat: openAskedTaf,
+                  usesTaf: { id in overview.tafs.first { $0.tafID == id }.map { taf in access[taf.id].map { $0.use || $0.manage } ?? false } ?? false },
                   versions: versionsModel, tafPages: installingPages, dictation: dictation,
                   hints: Dictating.hints(tafs: overview.tafs.map(\.name)))
         .overlay(alignment: .top) { moreNeedYouPill }
