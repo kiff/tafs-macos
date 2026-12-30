@@ -47,7 +47,7 @@ final class PushToken {
 
 #if PUSH
 /// AppKit's push registration answers, passed to `PushToken`. Only in a build made with `PUSH=1`.
-final class PushAppDelegate: NSObject, NSApplicationDelegate {
+final class PushAppDelegate: TafsAppDelegate {
     func application(_ application: NSApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         Task { @MainActor in PushToken.shared.received(deviceToken) }
     }

@@ -180,7 +180,10 @@ final class CoachModel: ObservableObject {
     @Published private(set) var stopped: String?
     /// What was written with no internet, by the box it was written from (`boxKey`), as Windows' chat boxes: it waits there,
     /// shown in its chat, and goes by itself once the internet is back, on screen or not. Kept while the app runs alone.
-    @Published private(set) var waitingChats: [String: WaitingChat] = [:]
+    @Published private(set) var waitingChats: [String: WaitingChat] = [:] {
+        // What waits here, for the questions asked before it's lost (`WaitingAnywhere`).
+        didSet { WaitingAnywhere.shared.set(self, count: waitingChats.values.reduce(0) { $0 + $1.box.waiting.count }) }
+    }
     /// The conversation shown's messages that wait for the internet.
     var waitingHere: [WaitingMessage] { waitingChats[boxKey]?.box.waiting ?? [] }
     /// The internet's coming back, watched once (`load`).

@@ -100,4 +100,33 @@ let coachOfflineLineMacTests: [Test] = [
         try expectEqual(post?.path, "/v1/tafs/taf-refunds/messages")
         try expectEqual(model.waitingHere.isEmpty, true)
     }),
+    Test("what waits anywhere is known to the window: a message waiting makes closing, signing out and changing the language ask, and Don't send ends it", awaiting: { @MainActor in
+        let (model, _) = await offlineCoach([])
+        Internet.shared.set(false)
+        let before = WaitingAnywhere.shared.any
+        model.draft = "Book Friday"
+        await model.send()
+        let waiting = WaitingAnywhere.shared.any
+        model.dontSend(model.waitingHere.first?.id ?? "")
+        Internet.shared.set(true)
+        // Read first, then said: a failure leaves nothing waiting behind it for the next test to send.
+        try expectEqual(before, false)
+        try expectEqual(waiting, true)
+        try expectEqual(WaitingAnywhere.shared.any, false)
+    }),
+    Test("closing, signing out and changing the language each ask once while something waits, their keep first, in the shared words (sources)") {
+        let base = try String(contentsOfFile: "Sources/App/base/Internet.swift")
+        try expect(base.contains("guard WaitingAnywhere.shared.any else { return .terminateNow }"), "closing asks only while something waits")
+        try expect(base.contains("return alert.runModal() == .alertFirstButtonReturn ? .terminateCancel : .terminateNow"), "Keep open first keeps tafs open")
+        try expect(try String(contentsOfFile: "Sources/App/entry/TafsApp.swift").contains("@NSApplicationDelegateAdaptor(TafsAppDelegate.self) private var appDelegate"), "every build has the delegate")
+        try expect(try String(contentsOfFile: "Sources/App/approvals/PushToken.swift").contains("final class PushAppDelegate: TafsAppDelegate {"), "a push build's delegate asks too")
+        let shell = try String(contentsOfFile: "Sources/App/shell/SignedInView.swift")
+        try expect(shell.contains("if WaitingAnywhere.shared.any { signOutLosesWaiting = true } else { Task { await signOut() } }"), "sign-out asks first")
+        let picker = try String(contentsOfFile: "Sources/App/account/LanguagePicker.swift")
+        try expect(picker.contains("if WaitingAnywhere.shared.any { losesWaiting = row.code } else { chooser?.choose(row.code) }"), "the language asks first")
+        let words = try String(contentsOfFile: ".shared/app/strings/en/chat.json") + (try String(contentsOfFile: ".shared/app/strings/en/alert.json"))
+        for ask in [WaitingAnywhere.Ask.close, .signOut, .language] {
+            for key in [ask.keys.said, ask.keys.keep, ask.keys.anyway] { try expect(words.contains("\"\(key)\""), "\(key) in the shared words") }
+        }
+    },
 ]
