@@ -12,8 +12,11 @@ enum Shares {
     /// "Shared with Support and ana@acme.com", or not shared yet; "Sharing…" while unread.
     /// The person reading it is never named: a taf only they use is "Not shared", not
     /// "Shared with" themselves. `you` says whether a subject is the person reading.
-    static func sharedWith(_ shares: [Share]?, groups: [People.Group], you: (String) -> Bool = { _ in false }, label: (String) -> String, words: Words) -> String {
-        guard let shares else { return words("people.sharing") }
+    /// `groups` is nil until they're read, and until then the line says it's being read, as the iPad's `ShareLine`. Read, and
+    /// without a group the taf is shared with, it says nothing: that's neither "Not shared" nor the names of the others alone.
+    static func sharedWith(_ shares: [Share]?, groups: [People.Group]?, you: (String) -> Bool = { _ in false }, label: (String) -> String, words: Words) -> String {
+        guard let shares, let groups else { return words("people.sharing") }
+        guard shares.allSatisfy({ s in s.group == nil || groups.contains { $0.id == s.group } }) else { return "" }
         // Shared with KIFF's default group alone: its own sentence, so the languages that inflect it read right.
         if let g = shares.first?.group, shares.count == 1, groups.first(where: { $0.id == g })?.everyone == true {
             return words("people.shared_with_everyone")
@@ -49,7 +52,7 @@ enum Shares {
 
     /// The same, with the people read from KIFF: the reader is the person KIFF marks as them,
     /// or the one whose email (or subject) is the signed-in email; anyone else by their label.
-    static func sharedWith(_ shares: [Share]?, groups: [People.Group], people: [People.Person], email: String?, words: Words) -> String {
+    static func sharedWith(_ shares: [Share]?, groups: [People.Group]?, people: [People.Person], email: String?, words: Words) -> String {
         let email = email?.lowercased()
         func person(_ subject: String) -> People.Person? { people.first { $0.subject == subject } }
         return sharedWith(shares, groups: groups, you: { subject in

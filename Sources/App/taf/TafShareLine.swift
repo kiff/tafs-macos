@@ -39,6 +39,12 @@ struct ShareLine: View {
         return []
     }
 
+    /// The groups once read, nil before: only the shared line tells the two apart.
+    private var readGroups: [People.Group]? {
+        if case .loaded(let groups, _) = people.state { return groups }
+        return nil
+    }
+
     private var persons: [People.Person] {
         if case .loaded(_, let persons) = people.state { return persons }
         return []
@@ -48,7 +54,8 @@ struct ShareLine: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
                 share
-                Text(verbatim: Shares.sharedWith(shares, groups: groups, people: persons, email: email, words: words))
+                // Groups not read yet are none known: the line says it's being read, never "Not shared" (as the iPad's).
+                Text(verbatim: Shares.sharedWith(shares, groups: readGroups, people: persons, email: email, words: words))
                     .font(.system(size: 14)).foregroundColor(Theme.soft).lineLimit(1)
             }
             if said {
