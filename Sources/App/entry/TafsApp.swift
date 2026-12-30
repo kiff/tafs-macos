@@ -67,8 +67,15 @@ struct TafsApp: App {
             }
             // A session just gained, on either path: celebrated once, over home.
             .overlay(Group { if signIn.justConnected { ConnectedView { signIn.celebrated() } } })
-            // Then, the first time on this Mac, the four cards on how tafs works.
-            .overlay(Group { if signIn.showsCards { OnboardingCards { signIn.cardsDone() } } })
+            // Then the first pages, when tafs cloud says so (once per person, on any device), out to Coach's box.
+            .overlay(Group {
+                if signIn.showsFirstPages {
+                    FirstPagesView {
+                        signIn.firstPagesDone()
+                        NotificationCenter.default.post(name: .tafsOpenCoach, object: nil)
+                    }
+                }
+            })
             .frame(minWidth: ShellView.minimumSize.width, minHeight: ShellView.minimumSize.height)
             // The iPad's frame at first launch, remembered after (`WindowSize`).
             .background(WindowFrame())
@@ -103,7 +110,7 @@ struct TafsApp: App {
 
     @MainActor private static func signInModel(words: Words) -> SignInModel {
         let store = KeychainStore()
-        return SignInModel(client: KIFFClient(transport: NetworkTransport()), key: key, approval: .passkey,
+        let model = SignInModel(client: KIFFClient(transport: NetworkTransport()), key: key, approval: .passkey,
                            sessions: SessionStore(store: store), deviceName: words("pair.device_name", ["device": words("device.mac")]),
                            // The security key that goes with this Mac, registered by its pairing.
                            securityKey: PairingSecurityKey(words: words, authenticator: FidoKey(), readTries: { try await FidoKey().triesLeft() }),
@@ -115,5 +122,8 @@ struct TafsApp: App {
                            endSession: { old, oldKey in
                                try? await AccountClient(session: old, key: oldKey, language: words.language).signOut()
                            })
+        // The first pages' read and their leaving go to tafs cloud (`FirstScreens`).
+        model.welcomeTransport = NetworkTransport(base: URL(string: CloudClient.base)!)
+        return model
     }
 }

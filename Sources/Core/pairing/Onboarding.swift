@@ -2,15 +2,8 @@ import Foundation
 
 /// The first run after one sign-in, as the iPad's `Onboarding` (kiff/tafs `ios/Tafs/Model/Onboarding.swift`,
 /// `docs/onboarding.md`; docs/pairing.md here): the welcome with one tick for the Terms, KIFF's sign-in in the
-/// system's own sheet, four cards on how tafs works, and the first Home.
+/// system's own sheet, the first pages when tafs cloud says so (`FirstScreens`), and the first Home.
 enum Onboarding {
-    /// The four cards were seen on this Mac (Get started or Skip): they show once, after the first sign-in here,
-    /// and How tafs works opens them again any time.
-    static let cardsSeenKey = "tafs.onboarding-cards-seen"
-
-    /// Whether the four cards follow the celebration after signing in: only until they were seen on this Mac.
-    static func showsCards(seen: Bool) -> Bool { !seen }
-
     /// Whether Home with no taf is the first Home (Ask Coach and How tafs works): for someone who may use Coach,
     /// whatever tafs cloud says there.
     static func showsFirstHome(mayUseCoach: Bool) -> Bool { mayUseCoach }

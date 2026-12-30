@@ -124,7 +124,7 @@ enum FirstScreens {
     /// The pages, in their order, by the keys of the shared words: no app writes a page's words or order.
     struct Page: Equatable {
         enum When: String { case signedIn = "signed_in", firstCard = "first_card", firstYes = "first_yes" }
-        struct Button: Equatable {
+        struct Action: Equatable {
             /// The key of its words; none where the sheet below draws its own (the fingerprint page's `go`).
             let words: String?
             let to: To
@@ -132,7 +132,7 @@ enum FirstScreens {
             var read: To? = nil
         }
         /// The words for the device that will sign: a phone, a computer with a sensor or a code of its own, a passkey.
-        struct Words: Equatable {
+        struct DeviceWords: Equatable {
             let title: String
             let body: [String]
             let noteTitle: String
@@ -146,10 +146,10 @@ enum FirstScreens {
         /// The example conversation on Coach's page: who says it, and the key of its words.
         var chat: [(from: String, words: String)] = []
         var back: String? = nil
-        let leave: Button
-        let go: Button
-        var other: Button? = nil
-        var on: [String: Words] = [:]
+        let leave: Action
+        let go: Action
+        var other: Action? = nil
+        var on: [String: DeviceWords] = [:]
 
         static func == (a: Page, b: Page) -> Bool {
             a.id == b.id && a.when == b.when && a.picture == b.picture && a.title == b.title && a.body == b.body

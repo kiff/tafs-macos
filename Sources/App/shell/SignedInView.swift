@@ -195,6 +195,8 @@ struct SignedInView: View {
                     .environment(\.words, words)
             }
         }
+        // The first pages' way out, Skip or Talk to Coach: Coach's own box, open on every device (`FirstPagesView`).
+        .onReceive(NotificationCenter.default.publisher(for: .tafsOpenCoach)) { _ in openCoach() }
         .onAppear {
             notifier.opened = { selection = .needsYou }
             // tafs cloud's push with tafs open (`PUSH=1` builds): the brief, or what needs the person, read again.

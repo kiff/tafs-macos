@@ -57,7 +57,7 @@ private func to(_ value: Any?, id: String) throws -> FirstScreens.To {
     }
 }
 
-private func button(_ value: Any?, id: String) throws -> FirstScreens.Page.Button? {
+private func button(_ value: Any?, id: String) throws -> FirstScreens.Page.Action? {
     guard let b = value as? [String: Any] else { return nil }
     try expect(Set(b.keys).isSubset(of: ["words", "to", "read"]), "\(id): a button's parts \(b.keys.sorted())")
     return .init(words: b["words"] as? String, to: try to(b["to"], id: id), read: try b["read"].map { try to($0, id: id) })
@@ -70,7 +70,7 @@ private func page(_ p: [String: Any]) throws -> FirstScreens.Page {
                "\(id): a page's parts \(p.keys.sorted())")
     guard let when = FirstScreens.Page.When(rawValue: p["when"] as? String ?? ""), let leave = try button(p["leave"], id: id),
           let go = try button(p["go"], id: id) else { throw Failure(description: "\(id): when, leave or go") }
-    var on: [String: FirstScreens.Page.Words] = [:]
+    var on: [String: FirstScreens.Page.DeviceWords] = [:]
     for (device, w) in p["on"] as? [String: [String: Any]] ?? [:] {
         let note = w["note"] as? [String: String] ?? [:]
         on[device] = .init(title: w["title"] as? String ?? "", body: w["body"] as? [String] ?? [],

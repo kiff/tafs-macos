@@ -49,10 +49,16 @@ final class SignInModel: ObservableObject {
     @Published private(set) var termsChanged = false
     /// Why the last in-app sign-in didn't work; nil when the sheet was closed, or nothing went wrong.
     @Published private(set) var problem: String?
-    /// The four cards on how tafs works, over the window after the celebration: once on this Mac.
-    @Published private(set) var showsCards = false
-    /// Where this Mac keeps that the cards were seen (`Onboarding.cardsSeenKey`).
-    var cardsSeen: UserDefaults = .standard
+    /// The first pages, over the window after the celebration (`FirstScreens`): only when tafs cloud said so for this
+    /// session, once per person on any device. This Mac keeps no mark of its own.
+    @Published private(set) var showsFirstPages = false
+    /// What tafs cloud's read after the sign-in decided; nil while it's asked.
+    private var welcomeNext: FirstScreens.Next?
+    /// The celebration's Let's go was tapped: the first pages follow it, never cover it.
+    private var celebrationDone = false
+    /// How this Mac reaches tafs cloud for the first pages' read and their leaving: the network in the app, set where it
+    /// makes this model; a test's stand-in in tests. With none, nothing is asked and no first page shows.
+    var welcomeTransport: Transport?
     /// KIFF's sign-in is open in the system's sheet, or its session is being made.
     @Published private(set) var signingInApp = false
     /// Where KIFF's sign-in page opens: the system's private sheet, or a test's stand-in.
@@ -183,6 +189,7 @@ final class SignInModel: ObservableObject {
                 session = got
                 step = .welcome
                 justConnected = true
+                readWelcome(got)
                 // Last, once the screen holds what the store holds: it can't throw past this step.
                 keepSecurityKey(offer, granted: got)
                 await endSession(replaced, oldKey)
@@ -204,16 +211,42 @@ final class SignInModel: ObservableObject {
         }
     }
 
-    /// The celebration's Let's go: then the four cards, the first time on this Mac.
-    func celebrated() {
-        justConnected = false
-        showsCards = Onboarding.showsCards(seen: cardsSeen.bool(forKey: Onboarding.cardsSeenKey))
+    /// Asks tafs cloud, as the session is taken and before the account's own load, whether the first pages show.
+    private func readWelcome(_ got: Session) {
+        welcomeNext = nil
+        celebrationDone = false
+        showsFirstPages = false
+        guard let welcomeTransport else { return }
+        let cloud = CloudClient(transport: welcomeTransport, session: got)
+        Task { @MainActor [weak self] in
+            let answer = await FirstScreens.read(cloud)
+            guard let self else { return }
+            // An answer for a session that has ended or been replaced since changes nothing.
+            let next = FirstScreens.next(answer, sameSession: self.session?.accessToken == got.accessToken)
+            guard next != .nothing else { return }
+            self.welcomeNext = next
+            self.showFirstPagesIfDue()
+        }
     }
 
-    /// Get started or Skip on the cards: seen on this Mac, and How tafs works opens them again.
-    func cardsDone() {
-        cardsSeen.set(true, forKey: Onboarding.cardsSeenKey)
-        showsCards = false
+    private func showFirstPagesIfDue() {
+        showsFirstPages = celebrationDone && welcomeNext == .celebrate
+    }
+
+    /// The celebration's Let's go: then the first pages, when tafs cloud said so.
+    func celebrated() {
+        justConnected = false
+        celebrationDone = true
+        showFirstPagesIfDue()
+    }
+
+    /// Skip, or the last page's button: tafs cloud is told, whatever it answers, and the pages close for Coach.
+    func firstPagesDone() {
+        showsFirstPages = false
+        welcomeNext = .app
+        guard let session, let welcomeTransport else { return }
+        let cloud = CloudClient(transport: welcomeTransport, session: session)
+        Task { await FirstScreens.leave(cloud) }
     }
 
     /// Reads the Terms version in force as the welcome shows its tick. Unreadable, it's read again at Continue or at
@@ -448,7 +481,9 @@ final class SignInModel: ObservableObject {
         sessions.forget()
         session = nil
         justConnected = false
-        showsCards = false
+        showsFirstPages = false
+        welcomeNext = nil
+        celebrationDone = false
         // The next sign-in starts at an unticked box, with the Terms read again.
         tick = ConsentTick()
         termsVersion = nil
@@ -474,6 +509,7 @@ final class SignInModel: ObservableObject {
         session = got
         step = .welcome
         justConnected = true
+        readWelcome(got)
     }
 
     private func fail(_ error: Error, _ mine: Int) {
