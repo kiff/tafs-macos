@@ -1,5 +1,19 @@
 import Foundation
 
+private let session = Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: nil)
+private let twoChats = #"{"chats":[{"session":"s1","started":"2026-11-13T09:00:00Z","updated":"2026-11-13T10:00:00Z","title":"Refunds"},{"session":"s2","started":"2026-11-14T09:00:00Z","updated":"2026-11-14T10:00:00Z","title":"Invoices"}]}"#
+private let thread = #"{"working":false,"items":[{"type":"message","message":{"id":"m1","from":"taf","text":"What should your taf do?","session":"s2"}}]}"#
+private let answered = #"{"working":false,"items":[{"type":"message","message":{"id":"m1","from":"taf","text":"What should your taf do?","session":"s2"}},{"type":"message","message":{"id":"m2","from":"owner","text":"Book Friday","session":"s2"}},{"type":"message","message":{"id":"m3","from":"taf","text":"Booked for Friday.","session":"s2"}}]}"#
+
+/// Coach read, open on its newest chat (s2), the internet as `here` says; it's back on when the test ends.
+@MainActor
+private func offlineCoach(_ answers: [(Int, String)]) async -> (CoachModel, CannedTransport) {
+    let transport = CannedTransport([(200, setupAnswer), (200, twoChats), (200, thread)] + answers)
+    let model = CoachModel(cloud: CloudClient(transport: transport, session: session), sleep: { _ in })
+    await model.load()
+    return (model, transport)
+}
+
 // The one quiet line above a chat's box with no internet (design/no-internet-mockup, approved 23 December), in the shared
 // words: none with the internet; "You can keep writing" without it; "they go by themselves" while a message waits.
 
@@ -15,5 +29,50 @@ let coachOfflineLineMacTests: [Test] = [
         try expectEqual(Internet.shared.here, false)
         Internet.shared.set(true)
         try expectEqual(Internet.shared.here, true)
+    }),
+    Test("with no internet a message waits in its chat, nothing is sent, and Don't send gives its words back first", awaiting: { @MainActor in
+        let (model, transport) = await offlineCoach([])
+        Internet.shared.set(false)
+        let before = transport.sent.count
+        model.draft = "Book Friday"
+        await model.send()
+        try expectEqual(transport.sent.count, before)
+        try expectEqual(model.waitingHere.map(\.text), ["Book Friday"])
+        try expectEqual(model.draft, "")
+        model.draft = "and Monday"
+        model.dontSend(model.waitingHere[0].id)
+        try expectEqual(model.waitingHere.isEmpty, true)
+        try expectEqual(model.draft, "Book Friday\nand Monday")
+        Internet.shared.set(true)
+    }),
+    Test("back online, what waited goes under its own id, and the chat is read again so Coach's answer shows by itself", awaiting: { @MainActor in
+        let (model, transport) = await offlineCoach([(200, #"{"session":"s2","new_session":false,"message":{"id":"m2"}}"#), (200, answered), (200, answered), (200, answered)])
+        Internet.shared.set(false)
+        model.draft = "Book Friday"
+        await model.send()
+        let id = model.waitingHere.first?.id ?? ""
+        Internet.shared.set(true)
+        await model.sendWaiting()
+        for _ in 0..<200 where !(model.waitingHere.isEmpty && transport.sent.count >= 5) { try await Task.sleep(nanoseconds: 1_000_000) }
+        let post = transport.sent.first { $0.method == "POST" && $0.path.hasSuffix("/messages") }
+        let body = post.flatMap { try? JSONSerialization.jsonObject(with: $0.body) as? [String: Any] } ?? [:]
+        try expectEqual(body["text"] as? String, "Book Friday")
+        try expectEqual(body["client_message_id"] as? String, id)
+        try expectEqual(body["session"] as? String, "s2")
+        try expectEqual(model.waitingHere.isEmpty, true)
+        let after = transport.sent.drop { !($0.method == "POST" && $0.path.hasSuffix("/messages")) }.dropFirst()
+        try expect(after.contains { $0.method == "GET" && $0.path.contains("/conversation") }, "the chat read again after it went")
+    }),
+    Test("refused when it goes, its words come back to its box with why, and nothing waits", awaiting: { @MainActor in
+        let (model, _) = await offlineCoach([(400, #"{"error":"too_long"}"#)])
+        Internet.shared.set(false)
+        model.draft = "Book Friday"
+        await model.send()
+        Internet.shared.set(true)
+        await model.sendWaiting()
+        for _ in 0..<200 where !model.waitingHere.isEmpty { try await Task.sleep(nanoseconds: 1_000_000) }
+        try expectEqual(model.waitingHere.isEmpty, true)
+        try expectEqual(model.draft, "Book Friday")
+        try expect(model.stopped != nil, "why it didn't go is said")
     }),
 ]
