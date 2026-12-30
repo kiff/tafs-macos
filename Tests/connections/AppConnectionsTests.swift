@@ -100,6 +100,32 @@ let appConnectionsTests: [Test] = [
         try expectEqual(grants[7].health, AppConnections.Grant.Health(ok: true, words: "Working · last used 09:12"))
         try expectEqual(grants[0].rowFromPlanque, false)
     }),
+    Test("one grant is read alone with this Mac's signed read, with how planque signs it in again and what a new sign-in brings back", awaiting: {
+        let one = #"{"id":"g/9","status":"needs_reconnect","vendor":"Stripe","reconnect":"fresh","fresh_moves":[{"id":"g/9","taf":"Refunds"},{"taf":"no id"},{"id":"g2","taf":""}]}"#
+        let transport = CannedTransport([(200, one)])
+        let grant = try await source(transport).grantAlone("g/9")
+        try expectEqual(transport.sent.count, 1)
+        try expectEqual(transport.sent[0].method, "GET")
+        try expectEqual(transport.sent[0].path, "/v1/accounts/acme%2F1/grants/g%2F9")
+        try expectEqual(transport.sent[0].headers["Planque-Device-Signature"], "t=1700000000000,v1=c2ln,d=dev_1")
+        try expect(transport.sent[0].body.isEmpty, "a read has no body")
+        try expectEqual(grant?.reconnectsFresh, true)
+        try expectEqual(grant?.freshMoves, [FreshMove(id: "g/9", taf: "Refunds"), FreshMove(id: "g2", taf: "")])
+        // Another grant's answer is none; a refusal says itself; no signed read sends nothing.
+        let other = try await source(CannedTransport([(200, #"{"id":"g8","status":"connected"}"#)])).grantAlone("g/9")
+        try expect(other == nil, "another grant")
+        do { _ = try await source(CannedTransport([(404, #"{"error":"not_found"}"#)])).grantAlone("g/9"); throw Failure(description: "a 404 was read") } catch let error as PlanqueClient.PlanqueError {
+            try expectEqual(error, .server(status: 404, message: "not_found", words: nil))
+        }
+        let none = CannedTransport([])
+        do { _ = try await source(none, proof: nil).grantAlone("g/9"); throw Failure(description: "read without a proof") } catch let error as ConnectionsSource.Unread {
+            try expectEqual(error, .notSigning)
+        }
+        try expectEqual(none.sent.count, 0)
+        // On the list, neither is said: a list entry carries no fresh_moves.
+        let listed = try await source(CannedTransport([(200, #"{"grants":[{"id":"g1","status":"connected"}]}"#)])).grants()
+        try expect(listed[0].reconnect == nil && listed[0].freshMoves == nil, "nothing on the list")
+    }),
     Test("without a signed read nothing is sent; a refusal and an answer with no list are never \"no connections\"", awaiting: {
         let none = CannedTransport([])
         do { _ = try await source(none, proof: nil).grants(); throw Failure(description: "read without a proof") } catch let error as ConnectionsSource.Unread {
