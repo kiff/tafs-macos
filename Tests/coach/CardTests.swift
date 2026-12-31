@@ -67,6 +67,22 @@ let coachCardTests: [Test] = [
     // A question card answered in words, or taken back by Coach, is drawn folded with nothing to tap: `wrote` with "You
     // answered in your own words." (the contract's own case), and `no_answer` with `taken_back` with tafs cloud's words for
     // it, or that Coach changed the request where it sends none, never as answered.
+    // An approval card Coach took back, or the person wrote past, folds to that line too: never drawn as nothing, as a
+    // replaced draft once was on the Mac (the notes look of v0.1-37, where the Friday card vanished), and never as answered.
+    Test("an approval card served taken back or written past is drawn folded with its line, never as nothing and never as asking") {
+        let json = #"{"items":[{"type":"card","card":{"key":"s1:a1","session":"s1","component":{"id":"a1","type":"approval","title":"Friday call-backs' Card","waits":"owner"},"answer":{"state":"no_answer","words":"Taken back by Coach","taken_back":true}}}]}"#
+        let card = try JSONDecoder().decode(Thread.Page.self, from: Data(json.utf8)).cards.first
+        try expect(card?.type == "approval" && card?.takenBack == true && card?.takenBackWords == "Taken back by Coach", "taken back, with tafs cloud's words")
+        try expect(card.map { ApprovalLines.answer($0) } == .some(nil), "never read as approved or declined")
+        let view = try String(contentsOf: URL(fileURLWithPath: "Sources/App/coach/CoachView.swift"), encoding: .utf8)
+        guard let fn = view.range(of: "private func approval(_ card: Thread.Card) -> some View {"),
+              let back = view.range(of: "} else if card.takenBack && !open {", range: fn.upperBound..<view.endIndex),
+              let wrote = view.range(of: "} else if card.answerState == \"wrote\" && !open {", range: fn.upperBound..<view.endIndex),
+              let live = view.range(of: "} else if replaced || open || card.waitsForPerson || state.isFailure {", range: fn.upperBound..<view.endIndex) else {
+            throw Failure(description: "the approval card's ways")
+        }
+        try expect(back.lowerBound < live.lowerBound && wrote.lowerBound < live.lowerBound, "both fold before the live card's way")
+    },
     Test("a question card served wrote, taken back or stopped reads so, and is drawn folded, never as still asking") {
         let fixture = try Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/coach-conversation.json"))
         guard let root = try JSONSerialization.jsonObject(with: fixture) as? [String: Any], let answer = root["answer"] else {

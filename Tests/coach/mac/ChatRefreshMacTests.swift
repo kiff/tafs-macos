@@ -99,6 +99,14 @@ let coachRefreshMacTests: [Test] = [
         await waiting.watchVersion()
         try expect(still.sent.count == 1 + CoachModel.watchAtMost, "at most the limit")
     }),
+    // Every read of the chat goes through `readInOrder`, so each is drawn only if no newer one was: a retry and the stream's
+    // fallback included. The one plain read left is the one `readInOrder` makes.
+    Test("every read of the open chat is drawn in order: the one plain read is readInOrder's own, a retry's and the stream's fallback's among the ordered") {
+        let view = try String(contentsOf: URL(fileURLWithPath: "Sources/App/coach/CoachView.swift"), encoding: .utf8)
+        let plain = view.components(separatedBy: "await read(coach)").count - 1
+        try expect(plain == 1 && view.contains("return (order, try await read(coach))"), "plain reads of the chat: \(plain)")
+        try expect(view.components(separatedBy: "if newest(read.order) { show(coach, page) }").count - 1 >= 2, "a retry and the fallback draw only the newest")
+    },
     Test("a read that began before a newer one and ends after it is never drawn over it: the chat stays as last read", awaiting: { @MainActor in
         let card = #"{"type":"message","message":{"id":"m1","from":"taf","text":"Friday call-back list needs your approval","session":"s1"}}"#
         let before = #"{"working":false,"items":["# + card + "]}"

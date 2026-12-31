@@ -27,6 +27,15 @@ enum GrantDigest {
         }
     }
 
+    /// One grant's entry, as sent, put in a list of one by the list's own key, so it's read and its digest checked by the very
+    /// rule the list's entries are (a grant read alone).
+    static func listOfOne(_ entry: Data) -> Data {
+        var wrapped = Data("{\"\(Listed.key)\":[".utf8)
+        wrapped.append(entry)
+        wrapped.append(Data("]}".utf8))
+        return wrapped
+    }
+
     /// Marks each grant read from `answer` (planque's list of grants, in its order, a grant that didn't read
     /// left as nil in its place) with whether its digest matches, and its request's profile. Each is paired with
     /// planque's entry at its own position, never looked up by id: two entries with one id would mark the second as

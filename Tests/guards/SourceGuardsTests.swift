@@ -25,6 +25,14 @@ enum PlanqueBan {
     /// exact line: the route a Mac that can't sign may ask its phone to sign. The phone reads the grant and signs it; this Mac
     /// never sends it. With the security read's yes; nothing wider.
     static let asksGrantApprove = #"static let planqueGrantApprove = "/v1/accounts/{tenant}/grants/{id}/approve""#
+    /// planque's fresh sign-in as an askable route (KIFF's `{planque, POST, …/grants/{id}/connect-fresh}`), in `Asks` alone, this
+    /// exact line: a Mac that can't sign may ask its phone to sign in again a connection that signed out. The phone draws the list
+    /// that comes back itself and signs over it; this Mac never sends it. With the security read's yes; nothing wider.
+    static let asksGrantFresh = #"static let planqueFresh = "/v1/accounts/{tenant}/grants/{id}/connect-fresh""#
+    /// One grant read alone, by its GET, in `AppConnections` alone, this exact line: what the list doesn't carry (a new sign-in's
+    /// `fresh_moves`), read with this Mac's signed read and its digest checked as the list's entries are. A read, never a change;
+    /// nothing else follows the grants list's path. With the security read's yes; nothing wider.
+    static let grantAlone = #"let request = HTTPRequest(method: "GET", path: path + "/" + CloudClient.escaped(id), headers: ["#
     /// The other exception, in `HoldAllow` alone: the JSON keys of a KIFF draft's Card terms, which "Allow this from now on"
     /// reads before the security key signs (`HoldAllow.keysKnown`). A Card's key, never planque's grants list.
     static let kiffCardTermKeys = #"static let term = (grants: "grants", aggregates: "aggregates")"#
@@ -64,7 +72,7 @@ enum PlanqueBan {
         if path.hasSuffix("Sources/Core/approvals/KeyApproval.swift") { text = text.replacingOccurrences(of: kiffDraftConfirm, with: "") }
         if path.hasSuffix("Sources/Core/approvals/Asks.swift") {
             text = text.replacingOccurrences(of: asksConfirm, with: "").replacingOccurrences(of: asksNeverSignIn, with: "")
-                .replacingOccurrences(of: asksGrantApprove, with: "")
+                .replacingOccurrences(of: asksGrantApprove, with: "").replacingOccurrences(of: asksGrantFresh, with: "")
         }
         if path.hasSuffix("Sources/Core/approvals/HoldAllow.swift") { text = text.replacingOccurrences(of: kiffCardTermKeys, with: "") }
         if path.hasSuffix("Sources/Core/taf/PlanqueClient.swift") { text = text.replacingOccurrences(of: siteSignIn, with: "") }
@@ -96,6 +104,11 @@ let guardsPlanqueTests: [Test] = [
         try expect(PlanqueBan.names(path: client, text: PlanqueBan.asksGrantApprove) != nil, "the same line in planque's client is banned")
         try expect(PlanqueBan.names(path: asks, text: #"static let approve = "/v1/accounts/{tenant}/grants/{id}/approve""#) != nil, "another shape is banned")
         try expect(PlanqueBan.names(path: asks, text: PlanqueBan.asksGrantApprove + "\nlet c = \"/confirm\"") != nil, "a confirm beside it is banned")
+        // planque's fresh sign-in as an askable route, exactly, in `Asks` alone; elsewhere, reshaped, or beside another, banned.
+        try expect(PlanqueBan.names(path: asks, text: PlanqueBan.asksGrantFresh) == nil, "the askable fresh sign-in, exactly, there")
+        try expect(PlanqueBan.names(path: client, text: PlanqueBan.asksGrantFresh) != nil, "the same line in planque's client is banned")
+        try expect(PlanqueBan.names(path: asks, text: #"static let fresh = "/v1/accounts/{tenant}/grants/{id}/connect-fresh""#) != nil, "another shape is banned")
+        try expect(PlanqueBan.names(path: asks, text: PlanqueBan.asksGrantFresh + "\nlet p = \"/connect-fresh\"") != nil, "a second fresh route beside it is banned")
         // tafs cloud's Later, its own exact line in `SignInNeed` alone; anywhere else, or reshaped, it names a sub-route.
         let need = "Sources/Core/approvals/SignInNeed.swift"
         try expect(PlanqueBan.names(path: need, text: PlanqueBan.tafsCloudLater) == nil, "tafs cloud's Later, exactly, there")
@@ -113,7 +126,7 @@ let guardsPlanqueTests: [Test] = [
         let allowedIn = all.filter { $0.text.contains(PlanqueBan.kiffDraftConfirm) }.map { URL(fileURLWithPath: $0.path).lastPathComponent }
         try expectEqual(allowedIn, ["KeyApproval.swift"])
         // The asks tables' two such lines: once each, in `Asks`.
-        for line in [PlanqueBan.asksConfirm, PlanqueBan.asksNeverSignIn, PlanqueBan.asksGrantApprove] {
+        for line in [PlanqueBan.asksConfirm, PlanqueBan.asksNeverSignIn, PlanqueBan.asksGrantApprove, PlanqueBan.asksGrantFresh] {
             try expectEqual(all.filter { $0.text.contains(line) }.map { URL(fileURLWithPath: $0.path).lastPathComponent }, ["Asks.swift"])
         }
         // A KIFF draft's Card term keys, the one other line that names "grants": once, in `HoldAllow`.
@@ -133,6 +146,8 @@ let guardsPlanqueTests: [Test] = [
         try expectEqual(code("/v1/accounts/"), [
             #"AppConnections.swift: var path: String { "/v1/accounts/\(CloudClient.escaped(tenant))/grants" }"#,
             // The askable grant approve's path, which only an ask to the phone names (`PlanqueBan.asksGrantApprove`).
+            // The askable fresh sign-in's path, which only an ask to the phone names (`PlanqueBan.asksGrantFresh`).
+            #"Asks.swift: static let planqueFresh = "/v1/accounts/{tenant}/grants/{id}/connect-fresh""#,
             #"Asks.swift: static let planqueGrantApprove = "/v1/accounts/{tenant}/grants/{id}/approve""#,
             #"DataExport.swift: let base = "/v1/accounts/\(CloudClient.escaped(tenant))/export""#,
             #"PlanqueClient.swift: "/v1/accounts/\(CloudClient.escaped(tenant))/grants/\(CloudClient.escaped(grantID))""#,
@@ -145,6 +160,8 @@ let guardsPlanqueTests: [Test] = [
             #"AppConnections.swift: var path: String { "/v1/accounts/\(CloudClient.escaped(tenant))/grants" }"#,
             // KIFF's never-askable list in `Asks`: sharing a taf is a route no ask names (`asks.NeverAskable`), listed to refuse it.
             #"Asks.swift: Route(service: .kiff, method: "POST", path: "/v1/agents/{id}/grants"),"#,
+            // The askable fresh sign-in's path, which only an ask to the phone names (`PlanqueBan.asksGrantFresh`).
+            #"Asks.swift: static let planqueFresh = "/v1/accounts/{tenant}/grants/{id}/connect-fresh""#,
             #"Asks.swift: static let planqueGrantApprove = "/v1/accounts/{tenant}/grants/{id}/approve""#,
             // KIFF's sharing of a taf's agent, not planque's: an approval KIFF takes from the security key (`KeyAct.share`).
             #"KeyApproval.swift: case .share(let agent, _): return "/v1/agents/\(CloudClient.escaped(agent))/grants""#,
@@ -153,12 +170,15 @@ let guardsPlanqueTests: [Test] = [
             #"PlanqueClient.swift: return try await readProof("/v1/accounts/\(CloudClient.escaped(tenant))/grants", signedBy: sign)"#,
             #"Shares.swift: let list: List = try read(try await send("GET", "/v1/agents/\(agent.addingPercentEncoding(withAllowedCharacters: allowed) ?? agent)/grants"))"#,
         ])
-        // The two grants reads are read as paths, never added to: nothing follows them but a GET.
+        // The two grants reads are read as paths, never added to: nothing follows them but a GET, and one grant's GET alone, its
+        // exact line in `AppConnections` (`PlanqueBan.grantAlone`).
         for (path, text) in all {
-            try expect(!text.contains("path + \"/") && !text.contains("path + \"\\(") && !text.contains("account + "), "\(path) adds to a path")
+            let read = path.hasSuffix("Sources/Core/connections/AppConnections.swift") ? text.replacingOccurrences(of: PlanqueBan.grantAlone, with: "") : text
+            try expect(!read.contains("path + \"/") && !read.contains("path + \"\\(") && !read.contains("account + "), "\(path) adds to a path")
         }
-        // `grants/` once, in the client, in the DELETE's path and nowhere else (beside the askable approve's exact line).
-        let naming = all.filter { $0.text.replacingOccurrences(of: PlanqueBan.asksGrantApprove, with: "").contains("grants/") }
+        try expectEqual(all.filter { $0.text.contains(PlanqueBan.grantAlone) }.map { URL(fileURLWithPath: $0.path).lastPathComponent }, ["AppConnections.swift"])
+        // `grants/` once, in the client, in the DELETE's path and nowhere else (beside the askable approve's and fresh sign-in's exact lines).
+        let naming = all.filter { $0.text.replacingOccurrences(of: PlanqueBan.asksGrantApprove, with: "").replacingOccurrences(of: PlanqueBan.asksGrantFresh, with: "").contains("grants/") }
         try expectEqual(naming.map { URL(fileURLWithPath: $0.path).lastPathComponent }, ["PlanqueClient.swift"])
         let client = naming[0].text
         // Six times: the DELETE's path; a Slack door's subscription stopped on planque's safe route (`Safe.deleteTrigger`,
