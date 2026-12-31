@@ -157,7 +157,8 @@ struct SignedInView: View {
         _overview = StateObject(wrappedValue: OverviewModel(cloud: cloud, remembered: inSample ? nil : .standard))
         _calendar = StateObject(wrappedValue: CalendarModel(cloud: cloud))
         _usage = StateObject(wrappedValue: UsageModel(cloud: cloud, account: account))
-        _connect = StateObject(wrappedValue: ConnectAppsModel(cloud: cloud, connections: ConnectionsSource(account: account, planque: planque, transport: NetworkTransport(base: URL(string: PlanqueClient.baseURL)!))))
+        _connect = StateObject(wrappedValue: ConnectAppsModel(cloud: cloud, connections: ConnectionsSource(account: account, planque: planque, transport: NetworkTransport(base: URL(string: PlanqueClient.baseURL)!)),
+                                                                    account: account, sha256: PasskeyCrypto.sha256))
         _runs = StateObject(wrappedValue: RunNowModel(cloud: cloud))
         // Coach's thread is read with this device's planque proof, as the iPad's `loadSetupThread`, so
         // tafs cloud marks its approval and sign-in cards (`wider`). Signed with no prompt: it reads only.

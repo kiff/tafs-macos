@@ -146,6 +146,9 @@ enum AppConnections {
         /// (`fresh_moves`): each connection and its taf's name. Nil on the list, or where it doesn't read; an entry with no
         /// id is no connection.
         var freshMoves: [FreshMove]?
+        /// Whether `freshMoves` is planque's list whole: false where an entry with no id was left out, so its hash would name
+        /// another list than planque's, and nothing is asked over it (`FreshSignIn`).
+        var freshMovesWhole = true
         var reconnectsFresh: Bool { reconnect == "fresh" }
         /// The re-ask this Mac draws: only on a connected grant, and only with a digest. It's approved on the phone or the
         /// iPad, with the approval key: this Mac signs nothing at planque (`PlanqueClient.routes`).
@@ -224,7 +227,9 @@ enum AppConnections {
             digest = text(.digest)
             setupReadsAsk = (try? c.decodeIfPresent(SetupReadsAsk.self, forKey: .setupReadsAsk)) ?? nil
             reconnect = text(.reconnect)
-            freshMoves = ((try? c.decodeIfPresent([FreshMove].self, forKey: .freshMoves)) ?? nil)?.filter { !$0.id.isEmpty }
+            let served = (try? c.decodeIfPresent([FreshMove].self, forKey: .freshMoves)) ?? nil
+            freshMoves = served?.filter { !$0.id.isEmpty }
+            freshMovesWhole = served?.count == freshMoves?.count
             // Each picked file by its id and title; one without an id is left out, never the grant. A list of another
             // shape is none.
             struct File: Decodable {

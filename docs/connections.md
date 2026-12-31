@@ -172,6 +172,19 @@ Ending access with Touch ID).
   signed in to your account." (`approval.device_can_not_approve_approve`) under it, and sends
   nothing. The questions name no other taf whose Card also stops: this Mac doesn't read which
   Cards use a connection's tools.
+- **Sign in again as a new sign-in** (`FreshSignInArea`, on the row and on the connection's page), for a connection
+  planque marks `reconnect: "fresh"`, whoever manages Cards, on a Mac with a session, its signed reads and SHA-256
+  (`ConnectAppsModel.asksFresh`): planque can't bring it back on its old account, so a new sign-in moves the other
+  connections that shared it. The click reads the grant alone (`GET …/grants/{id}`, `grantAlone`) and shows, as the
+  iPad's sheet, "Sign in to the same account as before: tafs can't check that it's the same one.", then "This sign-in
+  also connects these again:" and each other connection by its taf's name ("A connection no taf uses" for none). Then
+  the phone is asked (`PhoneAskArea`), or Not now closes it. The ask is planque's `connect-fresh` with the grant's
+  digest, its profile's hash where it has one, and the hash of that list (`with_sha256`, `FreshSignIn`, by
+  `vectors/fresh-moves.json`); the phone reads the grant itself and signs over its own read. Before asking, the grant is
+  read again: a list that changed is shown again and nothing is asked. Nothing is asked over a digest that doesn't
+  match, no list, an empty one, or one with an entry left out on read (`freshMovesWhole`), which would hash another
+  list than planque's: it says "Couldn't read what to approve. Nothing to do on your side; we're on it." Signed on the phone,
+  the connections are read again. This Mac never sends the sign-in itself.
 - The footer, "Removing access takes its tools from that taf only, …", shows for whoever
   manages Cards when a connection here is a taf's.
 - **Back** ("Connect apps") returns to the list.
