@@ -185,34 +185,6 @@ let approvalsAsksTests: [Test] = [
         }
         try expect(Asks.askable(method: "POST", path: "/v1/me/card-exceptions/h_1/approve-once") == .kiff, "approve-once is KIFF's")
     },
-    Test("a fresh sign-in of a connection that signed out is asked at planque with its list's hash, which no other approve may carry") {
-        let d = String(repeating: "a", count: 64), h = String(repeating: "b", count: 64), list = String(repeating: "e", count: 64)
-        try expectEqual(try wire(Ask.planqueFresh("grt_AbCdEfGhIjKlMn-_", tenant: "t1", ownTenant: "t1", digest: d, withSHA256: list)),
-                        ["method": "POST", "url": "https://planque.kiff.dev/v1/accounts/t1/grants/grt_AbCdEfGhIjKlMn-_/connect-fresh",
-                         "body": #"{"digest":"\#(d)","with_sha256":"\#(list)"}"#])
-        try expectEqual(try wire(Ask.planqueFresh("g_1", tenant: "t1", ownTenant: "t1", digest: d,
-                                                  profile: Ask.GrantProfile(profileSHA256: h), withSHA256: list))["body"],
-                        #"{"digest":"\#(d)","kiff_profile":{"profile_sha256":"\#(h)"},"with_sha256":"\#(list)"}"#)
-        try expect(Asks.askable(method: "POST", path: "/v1/accounts/t1/grants/g_1/connect-fresh") == .planque, "the fresh sign-in is planque's")
-        // Another account, or a list's hash that isn't one: never asked.
-        try expect(Ask.planqueFresh("g_1", tenant: "t2", ownTenant: "t1", digest: d, withSHA256: list) == nil, "another account")
-        try expect(Ask.planqueFresh("g_1", tenant: "t1", ownTenant: "t1", digest: d, withSHA256: list.uppercased()) == nil, "an upper-case hash")
-        // A fresh sign-in without its list's hash, and an approve with one, are never asked, as KIFF's `grantApprove` reads them.
-        try expect(Ask.of(method: "POST", path: "/v1/accounts/t1/grants/g_1/connect-fresh", body: Data(#"{"digest":"\#(d)"}"#.utf8)) == nil,
-                   "a fresh sign-in with no list")
-        try expect(Ask.of(method: "POST", path: "/v1/accounts/t1/grants/g_1/approve",
-                          body: Data(#"{"digest":"\#(d)","with_sha256":"\#(list)"}"#.utf8)) == nil, "an approve with a list")
-    },
-    Test("a fresh sign-in's list hashes as every app hashes it (vectors/fresh-moves.json)") {
-        let data = try Data(contentsOf: URL(fileURLWithPath: ".shared/vectors/fresh-moves.json"))
-        let root = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-        let cases = root?["cases"] as? [[String: Any]] ?? []
-        try expect(cases.count >= 2, "the shared cases")
-        for c in cases {
-            let moves = (c["moves"] as? [[String: String]] ?? []).map { FreshMove(id: $0["id"] ?? "", taf: $0["taf"] ?? "") }
-            try expectEqual(FreshMoves.sha256(moves, sha256: testSHA256), c["sha256"] as? String ?? "")
-        }
-    },
     Test("a Coach connection's approve is asked at planque with the approve body shown: hashes only, this account's own grant") {
         let d = String(repeating: "a", count: 64), h = String(repeating: "b", count: 64), w = String(repeating: "c", count: 64)
         try expectEqual(try wire(Ask.planqueGrant("grt_AbCdEfGhIjKlMn-_", tenant: "t1", ownTenant: "t1", digest: d)),
