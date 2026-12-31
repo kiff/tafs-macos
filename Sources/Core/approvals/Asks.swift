@@ -217,7 +217,7 @@ struct Ask: Equatable {
               let text = String(data: body, encoding: .utf8),
               body.isEmpty || !Asks.noBody.contains(where: { $0.method == method && Asks.matches($0.path, path) }),
               service != .gateway || Asks.batchAskable(body),
-              service != .planque || Asks.grantApproveAskable(body, fresh: path.hasSuffix("/connect-fresh"))
+              service != .planque || Asks.grantApproveAskable(body, fresh: Asks.matches(Asks.planqueFresh, path))
         else { return nil }
         let wire = "{\"method\":" + Asks.quoted(method) + ",\"url\":" + Asks.quoted("https://\(service.host)\(path)")
             + ",\"body\":" + Asks.quoted(text) + "}"

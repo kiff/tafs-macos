@@ -551,9 +551,7 @@ struct ConnectionsSource {
             throw PlanqueClient.PlanqueError.server(status: status, message: said.error ?? "", words: said.words)
         }
         // Read as a list of one, so its digest is checked by the very rule the list's entries are.
-        var wrapped = Data(#"{"grants":["#.utf8)
-        wrapped.append(body)
-        wrapped.append(Data("]}".utf8))
+        let wrapped = GrantDigest.listOfOne(body)
         struct Answer: Decodable { let grants: [AppConnections.Grant] }
         guard let answer = try? AccountClient.decoder.decode(Answer.self, from: wrapped), answer.grants.count == 1 else { throw KIFFError.unreadable }
         var grants: [AppConnections.Grant?] = answer.grants

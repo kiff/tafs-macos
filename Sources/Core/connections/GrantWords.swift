@@ -31,6 +31,15 @@ enum GrantDigest {
     /// left as nil in its place) with whether its digest matches, and its request's profile. Each is paired with
     /// planque's entry at its own position, never looked up by id: two entries with one id would mark the second as
     /// matching from the first's bytes. An id that repeats, or a list of another length, pairs nothing, so none matches.
+    /// One grant's entry, as sent, put in a list of one by the list's own key, so it's read and its digest checked by the very
+    /// rule the list's entries are (a grant read alone).
+    static func listOfOne(_ entry: Data) -> Data {
+        var wrapped = Data("{\"\(Listed.key)\":[".utf8)
+        wrapped.append(entry)
+        wrapped.append(Data("]}".utf8))
+        return wrapped
+    }
+
     static func check(_ grants: inout [AppConnections.Grant?], answer: Data, sha256: (Data) -> Data) {
         let raws = (try? JCS.parse(answer))?[Listed.key]?.array ?? []
         let ids = grants.compactMap { $0?.id }
