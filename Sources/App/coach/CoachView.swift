@@ -1765,10 +1765,11 @@ final class CoachModel: ObservableObject {
         guard case .loaded(let coach, _) = state, let tried = pending, tried.failed != nil else { return }
         // Its conversation and id are taken before the wait: another conversation opened meanwhile gets nothing of it.
         let mine = conversation, id = pendingMessageID, box = boxKey
-        if let page = try? await read(coach), page.hasPersonsLast(tried.text, since: tried.at) {
+        if let read = try? await readInOrder(coach), let page = read.page, page.hasPersonsLast(tried.text, since: tried.at) {
             guard mine == conversation else { return }
             pending = Pending(text: tried.text, at: tried.at)
-            show(coach, page)
+            // Drawn only if no newer read was drawn meanwhile; the message is found sent either way.
+            if newest(read.order) { show(coach, page) }
             pending = nil
             if page.working { await follow(coach) }
             return
@@ -1862,9 +1863,10 @@ final class CoachModel: ObservableObject {
                 } catch {
                     // The stream couldn't open. If tafs cloud has the message all the same, the
                     // thread is followed; only if it doesn't is the message sent plainly, below.
-                    if let page = try? await read(coach), mine == conversation, let tried = pending,
+                    if let read = try? await readInOrder(coach), let page = read.page, mine == conversation, let tried = pending,
                        page.hasPersonsLast(tried.text, since: tried.at, files: tried.files.map(\.id)) {
-                        show(coach, page)
+                        // Drawn only if no newer read was drawn meanwhile; the message is found sent either way.
+                        if newest(read.order) { show(coach, page) }
                         pending = nil
                         await follow(coach)
                         return true
