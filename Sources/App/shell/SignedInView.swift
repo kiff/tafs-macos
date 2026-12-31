@@ -199,6 +199,8 @@ struct SignedInView: View {
                     .environment(\.words, words)
             }
         }
+        // The first pages' way out, Skip or Talk to Coach: Coach's own box, open on every device (`FirstPagesView`).
+        .onReceive(NotificationCenter.default.publisher(for: .tafsOpenCoach)) { _ in openCoach() }
         .onAppear {
             notifier.opened = { selection = .needsYou }
             // tafs cloud's push with tafs open (`PUSH=1` builds): the brief, or what needs the person, read again.
@@ -416,7 +418,8 @@ struct SignedInView: View {
                       open(taf, on: .setup)
                   },
                   tafsRead: overviewRead, openTafChat: openAskedTaf,
-                  usesTaf: { id in overview.tafs.first { $0.tafID == id }.map { taf in access[taf.id].map { $0.use || $0.manage } ?? false } ?? false },
+                  // tafs cloud's one answer for who may ask a taf (`may_ask`): this app works out no rule of its own.
+                  usesTaf: { id in overview.tafs.first { $0.tafID == id }?.mayAsk == true },
                   versions: versionsModel, tafPages: installingPages, dictation: dictation,
                   hints: Dictating.hints(tafs: overview.tafs.map(\.name)))
         .overlay(alignment: .top) { moreNeedYouPill }

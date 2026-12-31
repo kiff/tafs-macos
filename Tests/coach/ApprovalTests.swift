@@ -42,6 +42,27 @@ private func grant(_ json: String) throws -> AppConnections.Grant {
 }
 
 let coachApprovalTests: [Test] = [
+    // planque's connect line may name the app alone ("Connect Stripe. …"): the taf is named by tafs cloud's own words on the card,
+    // its `text` ("Approve to connect Stripe for Refunds."), drawn while the card waits whether or not the grant was read.
+    Test("a waiting connect card draws tafs cloud's title and text, which names the taf, above planque's line, a grant read or not") {
+        let contract = try String(contentsOf: URL(fileURLWithPath: ".shared/contracts/coach-conversation.json"), encoding: .utf8)
+        try expect(contract.contains(#""title": "Connect Stripe""#) && contract.contains(#""text": "Approve to connect Stripe for Refunds.""#),
+                   "the contract's connect card: its title names the app, its text the taf")
+        let card = try String(contentsOf: URL(fileURLWithPath: "Sources/App/coach/SetupApprovalCard.swift"), encoding: .utf8)
+        guard let asked = card.range(of: "@ViewBuilder private var asked: some View {") else { throw Failure(description: "the card's words") }
+        let body = String(card[asked.upperBound...].prefix(1200))
+        guard let text = body.range(of: "if let text = card.text {"), let grant = body.range(of: "GrantWords(") else {
+            throw Failure(description: "the card's text and planque's line")
+        }
+        try expect(text.lowerBound < grant.lowerBound, "tafs cloud's text is drawn before planque's line")
+        // tafs cloud's own title, "Connect {app} to {taf}" on a waiting connect card, heads it, before its text and planque's line.
+        guard let title = body.range(of: "if let title = card.title {") else { throw Failure(description: "the card's title") }
+        try expect(title.lowerBound < text.lowerBound, "tafs cloud's title heads the card")
+        // Drawn on its own, never only while no grant is read: the text names the taf when planque's line doesn't.
+        let before = String(body[..<text.lowerBound])
+        try expect(!before.contains("grant == nil") && !before.contains("if grant"), "the text isn't held back once the grant is read")
+    },
+
     Test("a re-ask's Approve place says it can't be approved here, whatever this Mac signs; any other says another device") {
         try expectEqual(ApprovalLines.approvePlaceKey(reask: true, canApprove: false), "approval.ask_cant_approve_here")
         try expectEqual(ApprovalLines.approvePlaceKey(reask: true, canApprove: true), "approval.ask_cant_approve_here")

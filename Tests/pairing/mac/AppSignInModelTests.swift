@@ -192,20 +192,43 @@ let pairingAppSignInMacTests: [Test] = [
         let claim = try fields(transport.sent.first { $0.path == "/v1/pair/claim" }!)
         try expectEqual(claim["terms_version"], "2026-11-20")
     }),
-    Test("the cards follow the celebration once on this Mac; a sign-out leaves an unticked box", awaiting: { @MainActor in
-        let defaults = UserDefaults(suiteName: "cards-\(UUID().uuidString)")!
+    Test("the first pages follow the celebration only when tafs cloud says so; leaving tells it, and a sign-out leaves an unticked box", awaiting: { @MainActor in
         let (model, _) = try model([terms, sessionAnswer], sheet: StandInSheet([.code("c_1")]))
-        model.cardsSeen = defaults
+        let cloud = CannedTransport([(200, #"{"welcome":{"show":true},"yes":{"show":true}}"#), (200, #"{"welcome":{"show":false}}"#)])
+        model.welcomeTransport = cloud
         await model.toggleTick()
         await model.signInInApp(language: "en")
+        for _ in 0..<200 where cloud.sent.isEmpty { try await Task.sleep(nanoseconds: 10_000_000) }
+        try await Task.sleep(nanoseconds: 50_000_000)
+        try expectEqual(cloud.sent.map(\.path), ["/v1/me/welcome"])
+        try expectEqual(cloud.sent.map(\.method), ["GET"])
+        // Never over the celebration: they follow its Let's go.
+        try expectEqual(model.showsFirstPages, false)
         model.celebrated()
-        try expectEqual(model.showsCards, true)
-        model.cardsDone()
-        try expectEqual(model.showsCards, false)
+        try expectEqual(model.showsFirstPages, true)
+        model.firstPagesDone()
+        try expectEqual(model.showsFirstPages, false)
+        for _ in 0..<200 where cloud.sent.count < 2 { try await Task.sleep(nanoseconds: 10_000_000) }
+        try expectEqual(cloud.sent.map(\.method), ["GET", "POST"])
+        try expectEqual(String(decoding: cloud.sent[1].body, as: UTF8.self), "{}")
         model.celebrated()
-        try expectEqual(model.showsCards, false)
+        try expectEqual(model.showsFirstPages, false)
         model.signedOut()
+        try expectEqual(model.showsFirstPages, false)
         try expectEqual(model.tick.canContinue, false)
         try expectEqual(model.termsVersion, nil)
+    }),
+    Test("no first pages when tafs cloud says they were seen, or can't be read: this Mac keeps no mark of its own", awaiting: { @MainActor in
+        for answer in [(200, #"{"welcome":{"show":false,"seen_at":"2026-12-06T21:00:00.000Z"}}"#), (503, #"{"error":"unavailable"}"#)] {
+            let (model, _) = try model([terms, sessionAnswer], sheet: StandInSheet([.code("c_1")]))
+            let cloud = CannedTransport([answer])
+            model.welcomeTransport = cloud
+            await model.toggleTick()
+            await model.signInInApp(language: "en")
+            for _ in 0..<200 where cloud.sent.isEmpty { try await Task.sleep(nanoseconds: 10_000_000) }
+            try await Task.sleep(nanoseconds: 50_000_000)
+            model.celebrated()
+            try expectEqual(model.showsFirstPages, false)
+        }
     }),
 ]

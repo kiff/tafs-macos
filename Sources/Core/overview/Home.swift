@@ -106,6 +106,10 @@ enum Home {
         /// Whether it belongs in the sidebar now, as tafs cloud decides for every app (`relevant_now`); nil from a
         /// tafs cloud that doesn't say, when `relevant(held:now:)` decides by the iPad's own rule.
         let relevantNow: Bool?
+        /// Whether this person may send in its chat, tafs cloud's one answer (`may_ask`, KIFF's `use`, which a message there is
+        /// held to): Coach's `ask_taf` card hands into it only then. Only a JSON true says so; none, from a tafs cloud before it,
+        /// hands into none.
+        let mayAsk: Bool
         let health: Health?
         /// A taf with no schedule: it works from its chat.
         let unscheduled: Bool
@@ -144,7 +148,7 @@ enum Home {
         }
 
         enum CodingKeys: String, CodingKey {
-            case lastRun = "last_run", lastChange = "last_change", relevantNow = "relevant_now", homeResult = "last_result"
+            case lastRun = "last_run", lastChange = "last_change", relevantNow = "relevant_now", homeResult = "last_result", mayAsk = "may_ask"
             case kiffAgent = "kiff_agent", tafID = "id", card, name, color, state, status, waiting, jobSummary = "job_summary"
             case work, nextRunWords = "next_run_words", nextRun = "next_run", health, unscheduled, finish, results, doors, labels
             case timeZoneWords = "time_zone_words", scheduleTimeZoneWords = "schedule_time_zone_words"
@@ -181,6 +185,7 @@ enum Home {
             homeResult = HomeLastResult.read(c, .homeResult)
             lastChange = (try? c.decodeIfPresent(Date.self, forKey: .lastChange)) ?? nil
             relevantNow = (try? c.decodeIfPresent(Bool.self, forKey: .relevantNow)) ?? nil
+            mayAsk = ((try? c.decodeIfPresent(Bool.self, forKey: .mayAsk)) ?? nil) ?? false
             unscheduled = ((try? c.decodeIfPresent(Bool.self, forKey: .unscheduled)) ?? nil) ?? false
             workStatus = text(work.flatMap { (try? $0.decodeIfPresent(String.self, forKey: .status)) ?? nil })
             // One the app can show: its chat and its words, as the iPad's `Finish.usable`.

@@ -127,6 +127,10 @@ enum Thread {
         let answerState: String?
         /// What was answered, in tafs cloud's words: only for an answer the person chose.
         let answered: String?
+        /// Coach took the card back (tafs cloud's `taken_back`, served with `no_answer`), with tafs cloud's own words for it
+        /// ("Taken back by Coach") where it sends them: it's drawn folded, never as still asking, and never as answered.
+        var takenBack = false
+        var takenBackWords: String? = nil
         /// A plan's steps (`steps`): each with its label and whether it is done.
         var plan: [PlanStep] = []
         /// `info`, `success`, `warning` or `error`, for a notice.
@@ -629,7 +633,7 @@ enum Thread {
         enum WorkKeys: String, CodingKey { case ms, steps }
         enum WorkStepKeys: String, CodingKey { case words, failed, error, why, notMade = "not_made" }
         enum OptionKeys: String, CodingKey { case label, value }
-        enum AnswerKeys: String, CodingKey { case words, state, by, outcome, answer }
+        enum AnswerKeys: String, CodingKey { case words, state, by, outcome, answer, takenBack = "taken_back" }
         enum HeldKeys: String, CodingKey { case exception }
 
         init(from decoder: Decoder) throws {
@@ -744,6 +748,10 @@ enum Thread {
                             guard let label = try? step.decode(String.self, forKey: .label), !label.isEmpty else { continue }
                             made.plan.append(Card.PlanStep(label: label, status: ((try? step.decodeIfPresent(String.self, forKey: .status)) ?? nil) ?? "pending"))
                         }
+                    }
+                    if let answer, (try? answer.decodeIfPresent(Bool.self, forKey: .takenBack)) == true {
+                        made.takenBack = true
+                        if let said = words, !HeldCall.showsNothing(said) { made.takenBackWords = said }
                     }
                     made.at = outer(.at).flatMap(Thread.time)
                     // A card's questions read whole, as the iPad's `SetupComponent`: when they, or any

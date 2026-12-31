@@ -150,9 +150,7 @@ let pairingAppSignInTests: [Test] = [
         let arabic = try Words(language: "ar", folder: strings)
         try expect(Onboarding.ageLine(region: "IN", ages: ages, words: arabic).contains(arabic.number(18)), "the language's number")
     },
-    Test("the cards show once; the first Home is for someone who may use Coach, and takes tafs cloud's line first") {
-        try expect(Onboarding.showsCards(seen: false), "first time")
-        try expect(!Onboarding.showsCards(seen: true), "seen")
+    Test("the first Home is for someone who may use Coach, and takes tafs cloud's line first") {
         try expect(Onboarding.showsFirstHome(mayUseCoach: true) && !Onboarding.showsFirstHome(mayUseCoach: false), "first Home")
         let words = try english()
         let cloud = Onboarding.firstHomeLines(cloud: "Ask Coach for your first taf.", words: words)

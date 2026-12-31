@@ -672,6 +672,26 @@ final class CoachModel: ObservableObject {
         return target
     }
 
+    /// The reads of the chat in the order they began, and the latest of them drawn: a page read before one already drawn
+    /// is older than it, and never drawn over it. A read that waited on a slow answer while the person sent a message, and
+    /// Coach answered, would otherwise put back the chat from before that message, with its Approve on a card Coach took back.
+    private var readsBegun = 0
+    private var readDrawn = 0
+
+    /// The chat shown, read, with its place among the reads begun (`newest`).
+    private func readInOrder(_ coach: Coach) async throws -> (order: Int, page: Thread.Page?) {
+        readsBegun += 1
+        let order = readsBegun
+        return (order, try await read(coach))
+    }
+
+    /// Whether the read in that place is the latest begun of those drawn so far; if it is, it's now the one drawn.
+    private func newest(_ order: Int) -> Bool {
+        guard order > readDrawn else { return false }
+        readDrawn = order
+        return true
+    }
+
     /// The chat shown, read; nil while a new conversation has nothing to read.
     private func read(_ coach: Coach) async throws -> Thread.Page? {
         if fresh { return nil }
@@ -744,12 +764,36 @@ final class CoachModel: ObservableObject {
     /// The watch's conversations for Previous conversations (`WatchDaysModel`), read from this Coach's tafs cloud.
     func watchDays() -> WatchDaysModel { WatchDaysModel(cloud: cloud) }
 
+    /// Whether the list of chats was read: "none" is said only of a list read whole and empty (`ChatsRead`).
+    @Published private(set) var chatsRead: ChatsRead = .reading
+
     func loadChats() async {
-        guard isCoach, case .loaded(let coach, _) = state else { return }
+        guard isCoach else { return }
         let gen = accountGeneration
-        guard let read = try? await cloud.chatsRead(of: coach.id), gen == accountGeneration else { return }
-        chats = read.chats
-        if let words = read.delete { deleteWords = words }
+        if chats.isEmpty { chatsRead = .reading }
+        // Opened with Coach's panel in the same moment (Needs you's Open Coach), Coach isn't read yet: read it first, so the
+        // list is asked for and not left empty.
+        if case .loaded = state {} else { await load() }
+        guard gen == accountGeneration else { return }
+        // No Coach on this account yet: there are no chats, which is "none"; Coach not read: the list wasn't either, and why.
+        switch state {
+        case .notStarted: chatsRead = .read; return
+        case .unread(let why): if chats.isEmpty { chatsRead = .failed(why) }; return
+        case .loading: return
+        case .loaded: break
+        }
+        guard case .loaded(let coach, _) = state else { return }
+        do {
+            let read = try await cloud.chatsRead(of: coach.id)
+            guard gen == accountGeneration else { return }
+            chats = read.chats
+            chatsRead = .read
+            if let words = read.delete { deleteWords = words }
+        } catch {
+            // A failed read keeps the list as it was; with none shown, it says it couldn't be read, never "none".
+            guard gen == accountGeneration else { return }
+            chatsRead = .failed(error.localizedDescription)
+        }
     }
 
     /// tafs cloud's words for deleting a conversation, from the last chats-list read that sent them all; nil until one
@@ -905,9 +949,9 @@ final class CoachModel: ObservableObject {
         let gen = accountGeneration
         let mine = conversation
         do {
-            let page = try await read(coach) ?? .empty
+            let read = try await readInOrder(coach)
             guard gen == accountGeneration, mine == conversation else { return }
-            show(coach, page)
+            if newest(read.order) { show(coach, read.page ?? .empty) }
         } catch {
             guard gen == accountGeneration, mine == conversation else { return }
             notReopened = NeedsYouModel.why(error)
@@ -1943,7 +1987,7 @@ final class CoachModel: ObservableObject {
 
     private func reload(_ coach: Coach) async {
         let mine = conversation
-        guard let page = try? await read(coach), mine == conversation else { return }
+        guard let read = try? await readInOrder(coach), let page = read.page, mine == conversation, newest(read.order) else { return }
         show(coach, page)
         take(page)
     }
@@ -2063,9 +2107,12 @@ final class CoachModel: ObservableObject {
         followingNow = true
         defer { if mine == following { followingNow = false } }
         for n in 0..<Self.followAtMost {
-            guard mine == following, let page = try? await read(coach), mine == following else { return }
-            show(coach, page)
-            take(page)
+            guard mine == following, let read = try? await readInOrder(coach), let page = read.page, mine == following else { return }
+            // An older read drawn meanwhile isn't drawn over: the next read is.
+            if newest(read.order) {
+                show(coach, page)
+                take(page)
+            }
             if pending == nil, !page.working { return }
             guard (try? await sleep(Backoff.answer.wait(n))) != nil else { return }
         }
@@ -2383,7 +2430,8 @@ final class CoachModel: ObservableObject {
                 }
             }
             guard mine == conversation else { return }
-            show(coach, try await read(coach) ?? .empty)
+            let read = try await readInOrder(coach)
+            if newest(read.order) { show(coach, read.page ?? .empty) }
             // Words handed over before Coach was read wait in the box it had then: they're the new conversation's.
             let handed = boxKey
             if let taf = improveWhenRead {
@@ -3829,6 +3877,19 @@ struct CoachView: View {
     @ViewBuilder private func questions(_ card: Thread.Card) -> some View {
         if card.answerState == "answered" {
             outcomeLine("checkmark.circle.fill", Theme.ok, words("coach.questions.your_answers") + (card.answered ?? ""))
+        } else if card.takenBack {
+            // Coach took it back: tafs cloud's own words for that, or that Coach changed the request where it sends none (as
+            // Windows says it), and never
+            // that the person answered it, since Coach takes a card back for other reasons too. Nothing left to tap.
+            outcomeLine("arrow.uturn.backward.circle", Theme.dim, card.takenBackWords ?? words("coach.setup_changed_request_see_below"))
+        } else if card.answerState == "wrote" {
+            // Answered by a message the person typed while it waited (tafs cloud's `wrote`): folded, and no choice left to
+            // give a second, different answer.
+            outcomeLine("checkmark.circle.fill", Theme.ok, words("coach.answer.wrote"))
+        } else if card.answerState == "no_answer" {
+            // It stopped waiting with no answer, and Coach didn't take it back: tafs cloud's own word for that, as the other apps
+            // draw it, and nothing left to tap on a card that no longer waits.
+            outcomeLine("clock", Theme.dim, words("coach.answer.no_answer"))
         } else if let old = model.oldAnswer(card) {
             // Sent the old way, as a message: read back in Coach's labels and the person's words.
             outcomeLine("checkmark.circle.fill", Theme.ok, words("coach.questions.your_answers") + (QuestionAnswers.words(old, questions: card.questions, words) ?? old))
