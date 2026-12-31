@@ -3834,7 +3834,7 @@ struct CoachView: View {
     /// An approval, as the iPad's `SetupApproval` (SetupChatView.swift:1523-1546): one a newer request
     /// for the same connection replaced folds to a line of history; an answered one to a line of what
     /// was approved or declined; each opens again with a click, as `SetupApprovalCard`. Waiting or
-    /// failed, the card. One the person wrote past draws nothing.
+    /// failed, the card. One Coach took back, or the person wrote past, folds to that line, as a question card does.
     private func approval(_ card: Thread.Card) -> some View {
         let replaced = model.replaced(card)
         let grant = model.grant(for: card)
@@ -3865,6 +3865,13 @@ struct CoachView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint(words("coach.shows_approval"))
+            } else if card.takenBack && !open {
+                // Coach took it back, as the question card is: tafs cloud's words for it, or that Coach changed the request
+                // where none come, never as approved or declined, and nothing left to tap. It was drawn as nothing before.
+                outcomeLine("arrow.uturn.backward.circle", Theme.dim, card.takenBackWords ?? words("coach.setup_changed_request_see_below"))
+            } else if card.answerState == "wrote" && !open {
+                // Answered by a message the person typed while it waited: folded, never as approved, nothing to tap.
+                outcomeLine("checkmark.circle.fill", Theme.ok, words("coach.answer.wrote"))
             } else if replaced || open || card.waitsForPerson || state.isFailure {
                 SetupApprovalCard(model: model, card: card, replaced: replaced, state: state, grant: grant, canApprove: canApprove,
                                   open: open, fold: { opened.remove(card.key) }, askPhone: grantAsk(card), cancelAsk: grantCancel(card),
