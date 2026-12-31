@@ -2,6 +2,36 @@ import Foundation
 
 private let session = Session(accessToken: "tok", expiresIn: 60, tenant: "t1", subject: "u1", deviceID: nil)
 
+
+/// Holds the second read of the chat until the test lets it go, then answers it as the test says; every other read of the chat
+/// is answered `chat`, by what each asks and not by turn. For a read that began before a newer one and ends after it.
+private final class HeldRead: Transport, @unchecked Sendable {
+    private let chat: String
+    private var reads = 0
+    private var waiting: CheckedContinuation<String, Never>?
+    private(set) var holding = false
+    init(chat: String) { self.chat = chat }
+
+    func send(_ request: HTTPRequest) async throws -> (status: Int, body: Data) {
+        guard request.method == "GET", request.path.contains("/conversation") else { return (404, Data("{}".utf8)) }
+        reads += 1
+        if reads == 2 {
+            let body = await withCheckedContinuation { (go: CheckedContinuation<String, Never>) in
+                waiting = go
+                holding = true
+            }
+            return (200, Data(body.utf8))
+        }
+        return (200, Data(chat.utf8))
+    }
+
+    func letGo(_ body: String) {
+        holding = false
+        waiting?.resume(returning: body)
+        waiting = nil
+    }
+}
+
 let coachRefreshMacTests: [Test] = [
     Test("a read that finds a turn this Mac didn't start at work follows it to its answer, once; one with nothing at work reads no more", awaiting: { @MainActor in
         let asked = #"{"type":"message","message":{"id":"m1","from":"owner","kind":"message","text":"Make a click version","session":"s1"}}"#
@@ -68,5 +98,25 @@ let coachRefreshMacTests: [Test] = [
         await waiting.load()
         await waiting.watchVersion()
         try expect(still.sent.count == 1 + CoachModel.watchAtMost, "at most the limit")
+    }),
+    Test("a read that began before a newer one and ends after it is never drawn over it: the chat stays as last read", awaiting: { @MainActor in
+        let card = #"{"type":"message","message":{"id":"m1","from":"taf","text":"Friday call-back list needs your approval","session":"s1"}}"#
+        let before = #"{"working":false,"items":["# + card + "]}"
+        let after = #"{"working":false,"items":["# + card + #",{"type":"message","message":{"id":"m2","from":"owner","kind":"message","text":"Make it Thursday","session":"s1"}},{"type":"message","message":{"id":"m3","from":"taf","text":"Changed to Thursday","session":"s1"}}]}"#
+        let transport = HeldRead(chat: after)
+        let model = CoachModel(cloud: CloudClient(transport: transport, session: session), taf: Coach(id: "taf-1", name: "Coach"), sleep: { _ in })
+        await model.load()
+        // A look begins and waits on a slow answer; meanwhile a newer read draws the chat with the message and its answer.
+        let slow = Task { await model.readAgainIfIdle() }
+        for _ in 0..<200 where !transport.holding { await Task.yield() }
+        try expect(transport.holding, "the second read is held")
+        await model.readAgainIfIdle()
+        guard case .loaded(_, let drawn) = model.state else { throw Failure(description: "the chat") }
+        try expectEqual(drawn.items.count, 3)
+        // The slow one ends with the chat from before the message: it isn't drawn.
+        transport.letGo(before)
+        await slow.value
+        guard case .loaded(_, let still) = model.state else { throw Failure(description: "the chat after") }
+        try expect(still.items.count == 3, "the older read isn't drawn over the newer: the message and its answer stay")
     }),
 ]

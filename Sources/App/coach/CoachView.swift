@@ -672,6 +672,26 @@ final class CoachModel: ObservableObject {
         return target
     }
 
+    /// The reads of the chat in the order they began, and the latest of them drawn: a page read before one already drawn
+    /// is older than it, and never drawn over it. A read that waited on a slow answer while the person sent a message, and
+    /// Coach answered, would otherwise put back the chat from before that message, with its Approve on a card Coach took back.
+    private var readsBegun = 0
+    private var readDrawn = 0
+
+    /// The chat shown, read, with its place among the reads begun (`newest`).
+    private func readInOrder(_ coach: Coach) async throws -> (order: Int, page: Thread.Page?) {
+        readsBegun += 1
+        let order = readsBegun
+        return (order, try await read(coach))
+    }
+
+    /// Whether the read in that place is the latest begun of those drawn so far; if it is, it's now the one drawn.
+    private func newest(_ order: Int) -> Bool {
+        guard order > readDrawn else { return false }
+        readDrawn = order
+        return true
+    }
+
     /// The chat shown, read; nil while a new conversation has nothing to read.
     private func read(_ coach: Coach) async throws -> Thread.Page? {
         if fresh { return nil }
@@ -929,9 +949,9 @@ final class CoachModel: ObservableObject {
         let gen = accountGeneration
         let mine = conversation
         do {
-            let page = try await read(coach) ?? .empty
+            let read = try await readInOrder(coach)
             guard gen == accountGeneration, mine == conversation else { return }
-            show(coach, page)
+            if newest(read.order) { show(coach, read.page ?? .empty) }
         } catch {
             guard gen == accountGeneration, mine == conversation else { return }
             notReopened = NeedsYouModel.why(error)
@@ -1967,7 +1987,7 @@ final class CoachModel: ObservableObject {
 
     private func reload(_ coach: Coach) async {
         let mine = conversation
-        guard let page = try? await read(coach), mine == conversation else { return }
+        guard let read = try? await readInOrder(coach), let page = read.page, mine == conversation, newest(read.order) else { return }
         show(coach, page)
         take(page)
     }
@@ -2087,9 +2107,12 @@ final class CoachModel: ObservableObject {
         followingNow = true
         defer { if mine == following { followingNow = false } }
         for n in 0..<Self.followAtMost {
-            guard mine == following, let page = try? await read(coach), mine == following else { return }
-            show(coach, page)
-            take(page)
+            guard mine == following, let read = try? await readInOrder(coach), let page = read.page, mine == following else { return }
+            // An older read drawn meanwhile isn't drawn over: the next read is.
+            if newest(read.order) {
+                show(coach, page)
+                take(page)
+            }
             if pending == nil, !page.working { return }
             guard (try? await sleep(Backoff.answer.wait(n))) != nil else { return }
         }
@@ -2407,7 +2430,8 @@ final class CoachModel: ObservableObject {
                 }
             }
             guard mine == conversation else { return }
-            show(coach, try await read(coach) ?? .empty)
+            let read = try await readInOrder(coach)
+            if newest(read.order) { show(coach, read.page ?? .empty) }
             // Words handed over before Coach was read wait in the box it had then: they're the new conversation's.
             let handed = boxKey
             if let taf = improveWhenRead {
