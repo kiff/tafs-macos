@@ -52,7 +52,7 @@ struct AppConnectionsView: View {
             ConnectionDetailView(grant: grant, appTitle: app.name, managesCards: managesCards, lastFailed: lastFailure(grant),
                                  ending: ConnectionEnd(route: model.endRoute, busy: model.ending.contains(end), note: model.notes[end],
                                                 perform: { [model] prompt in await model.disconnect(grant.id, prompt: prompt, id: end) }),
-                                 gated: detailGated) { detail = nil; detailGated = nil }
+                                 gated: detailGated, fresh: model) { detail = nil; detailGated = nil }
         } else {
             page
         }
@@ -401,11 +401,64 @@ private struct ConnectionRow: View {
         if grant.signsInThroughProvider {
             Text(words.line("connect.through_provider", ["vendor": grant.vendor])).font(.system(size: 13)).foregroundColor(Theme.soft)
                 .fixedSize(horizontal: false, vertical: true)
+        } else if !grant.cancellable, grant.reconnectsFresh, !grant.takesKey, model.asksFresh {
+            // A new sign-in: read here, signed on the phone.
+            FreshSignInArea(grant: grant.id, model: model).padding(.top, 4)
         } else if !grant.cancellable {
             // It grants access: never done here, on any Mac.
             GatedAction(title: words.line(grant.takesKey ? "connect.replace_key" : "connect.sign_in_again"), id: grant.id + "|fix", color: Theme.amberText, gated: $gated)
                 .padding(.top, 4)
         }
+    }
+}
+
+/// Sign in again as a new sign-in (`reconnect: "fresh"`), on a Mac that hands it to the phone, as the iPad draws the list
+/// first: the grant read alone, that the account can't be compared, the other connections it brings back by their taf's
+/// name, then the phone asked, or Not now. A list that couldn't be read says so, and nothing is asked.
+struct FreshSignInArea: View {
+    @Environment(\.words) private var words
+    let grant: String
+    @ObservedObject var model: ConnectAppsModel
+    /// planque's words for the action, where its page sends them; else the app's own.
+    var title: String? = nil
+
+    var body: some View {
+        let label = title ?? words.line("connect.sign_in_again")
+        VStack(alignment: .leading, spacing: 8) {
+            switch model.freshReads[grant] {
+            case nil:
+                Button { Task { await model.readFresh(grant) } } label: {
+                    Text(verbatim: label).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.amberText)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("connect.fresh")
+            case .reading?:
+                ProgressView().controlSize(.small)
+            case .unread?:
+                Text(words.line("connect.approve_not_read", ["why": words("error.on_our_side")])).font(.system(size: 13)).foregroundColor(Theme.no)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button { Task { await model.readFresh(grant) } } label: {
+                    Text(verbatim: label).font(.system(size: 15, weight: .semibold)).foregroundColor(Theme.amberText)
+                }
+                .buttonStyle(.plain)
+            case .ready(let ready)?:
+                Text(words.line("connect.fresh_not_compared")).font(.system(size: 13)).foregroundColor(Theme.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !ready.others.isEmpty {
+                    Text(words.line("connect.fresh_brings_back")).font(.system(size: 13, weight: .semibold)).foregroundColor(Theme.ink)
+                    ForEach(Array(ready.others.enumerated()), id: \.offset) { _, move in
+                        Text(verbatim: "· " + (move.taf.isEmpty ? words.line("connect.fresh_no_taf") : move.taf))
+                            .font(.system(size: 13)).foregroundColor(Theme.ink)
+                    }
+                }
+                // `what` is a value inside the ask's own line, so it stays the bare lookup.
+                PhoneAskArea(ask: model.freshAsks[grant], asking: model.freshSending.contains(grant),
+                             what: title ?? words("connect.sign_in_again"), first: label,
+                             send: { await model.askPhoneFresh(grant) }, cancel: { await model.cancelFresh(grant) }, id: "connect.fresh",
+                             decline: (title: words.line("common.not_now"), action: { model.closeFresh(grant) }))
+            }
+        }
+        .accessibilityIdentifier("connect.fresh-list")
     }
 }
 
@@ -459,13 +512,16 @@ struct ConnectionDetailView: View {
     var lastFailed: String? = nil
     /// How Remove is done here (`ConnectionEnding`); nil, on the phone.
     let ending: ConnectionEnd?
+    /// Sign in again as a new sign-in, handed to the phone, where planque marks the connection fresh; nil hands none.
+    var fresh: ConnectAppsModel? = nil
     let back: () -> Void
     /// The action clicked last, by its place in planque's list: the gate's words show under it.
     @State private var gated: String?
 
     /// `gated` starts the page as after a click on that action (its screenshot).
     init(grant: AppConnections.Grant, appTitle: String, managesCards: Bool, lastFailed: String? = nil, ending: ConnectionEnd? = nil, gated: String? = nil,
-         back: @escaping () -> Void) {
+         fresh: ConnectAppsModel? = nil, back: @escaping () -> Void) {
+        self.fresh = fresh
         self.grant = grant
         self.appTitle = appTitle
         self.managesCards = managesCards
@@ -502,7 +558,16 @@ struct ConnectionDetailView: View {
 
     /// One of planque's actions. Remove (`removes`) is ended here with Touch ID on a Touch ID Mac;
     /// Sign in again grants access and never is.
-    private func action(_ offset: Int, _ a: AppConnections.Grant.Action) -> GatedAction {
+    @ViewBuilder private func action(_ offset: Int, _ a: AppConnections.Grant.Action) -> some View {
+        if a.id == AppConnections.Grant.Action.signInAgain, grant.reconnectsFresh, let fresh, fresh.asksFresh {
+            // A new sign-in: read here, signed on the phone.
+            FreshSignInArea(grant: grant.id, model: fresh, title: a.words)
+        } else {
+            gatedAction(offset, a)
+        }
+    }
+
+    private func gatedAction(_ offset: Int, _ a: AppConnections.Grant.Action) -> GatedAction {
         let id = "\(offset)"
         guard a.removes, let ending else {
             return GatedAction(title: a.words, id: id, color: a.removes ? Theme.no : Theme.amberText, gated: $gated, ask: question(a))

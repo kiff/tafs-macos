@@ -246,6 +246,8 @@ doesn't sign it.
 
 Nothing that grants access changes. Connecting, **Sign in again**, **Replace the key**, a key, and
 every approval and confirmation stay the phone's or the security key's, on every Mac.
+A connection planque marks `reconnect: "fresh"` hands its Sign in again to the phone as an ask
+(planque's `connect-fresh`, docs/connections.md): the Mac only shows what it brings back and waits.
 
 **Account**, under Your account's sign-in, says where approvals are signed (`ApprovalRoute.howItWorksKey`).
 Only the security key's route keeps "Your answers are signed on this Mac."

@@ -111,6 +111,66 @@ final class ConnectAppsModel: ObservableObject {
         await load()
     }
 
+    /// The grant read alone, for its new sign-in: what it brings back, or that it couldn't be read. With SHA-256 for this read
+    /// alone, so the list's digest is checked here and nowhere else changes.
+    private func readFreshGrant(_ id: String) async -> FreshSignIn.Ready? {
+        guard var source = connections, let sha256 else { return nil }
+        source.sha256 = sha256
+        let grant = try? await source.grantAlone(id)
+        return FreshSignIn.ready(grant, tenant: source.tenant, sha256: sha256)
+    }
+
+    /// Sign in again on a connection planque marks fresh: the grant is read alone, and the person reads what the new sign-in
+    /// brings back before anything is asked.
+    func readFresh(_ id: String) async {
+        guard asksFresh, freshReads[id] != .reading else { return }
+        freshReads[id] = .reading
+        freshReads[id] = await readFreshGrant(id).map { .ready($0) } ?? .unread
+    }
+
+    /// Not now: the list closes, and nothing is asked.
+    func closeFresh(_ id: String) {
+        guard freshAskers[id]?.waits != true else { return }
+        freshReads[id] = nil
+        freshAsks[id] = nil
+    }
+
+    /// Asks the phone for the new sign-in: the grant is read again first, and asked only while it brings back the list the
+    /// person read. A list that changed is shown again, and nothing is asked. Signed on the phone: the connections are read again.
+    func askPhoneFresh(_ id: String) async {
+        guard let account, case .ready(let shown)? = freshReads[id], freshAskers[id]?.waits != true,
+              freshAsks[id].map({ HeldAsk.asksAgain($0.shown) }) ?? true else { return }
+        guard let calls = PhoneAsk.Calls.session(account, ask: { [weak self] in
+            guard let self, let now = await self.readFreshGrant(id) else {
+                self?.freshReads[id] = .unread
+                return nil
+            }
+            guard now == shown else {
+                self.freshReads[id] = .ready(now)
+                return nil
+            }
+            return now.ask
+        }) else { return }
+        weak var made: PhoneAsk?
+        let asker = PhoneAsk(calls: calls, still: { [weak self] in made != nil && self?.freshAskers[id] === made && self?.sessionEnded == false },
+                             changed: { [weak self] in
+                                 guard let self, let made, self.freshAskers[id] === made else { return }
+                                 self.freshAsks[id] = made.state
+                                 if made.sending { self.freshSending.insert(id) } else { self.freshSending.remove(id) }
+                             }, state: freshAsks[id])
+        made = asker
+        freshAskers[id] = asker
+        if await asker.ask() == .approved {
+            freshReads[id] = nil
+            await load()
+        }
+    }
+
+    /// Withdraws the open ask for a new sign-in (Cancel): only KIFF's word ends it, and Sign in again asks again.
+    func cancelFresh(_ id: String) async {
+        await freshAskers[id]?.cancel()
+    }
+
     /// Back to the list: the app's connections close.
     func closeApp() {
         opened = nil
@@ -150,14 +210,31 @@ final class ConnectAppsModel: ObservableObject {
     private let connections: ConnectionsSource?
     /// Touch ID, biometrics only, before this Mac ends a connection (`TouchIDOnly`).
     private let touchID: TouchIDOnly
+    /// The session that asks the phone for a new sign-in (`askPhoneFresh`); nil asks none.
+    private let account: AccountClient?
+    /// SHA-256, for a new sign-in's read alone: its digest checked, and its list's hash (`FreshSignIn`). Nil asks none.
+    private let sha256: ((Data) -> Data)?
+
+    /// Sign in again as a new sign-in, for a connection planque marks `reconnect: "fresh"`, by the grant's id: what was read
+    /// for it, the ask's state, and whether it's being sent. Read when it's clicked, never per row.
+    enum FreshRead: Equatable { case reading, ready(FreshSignIn.Ready), unread }
+    @Published private(set) var freshReads: [String: FreshRead] = [:]
+    @Published private(set) var freshAsks: [String: PhoneAsk.State] = [:]
+    @Published private(set) var freshSending: Set<String> = []
+    private var freshAskers: [String: PhoneAsk] = [:]
+    /// Whether this Mac can hand a new sign-in to the phone: a session, its signed reads and SHA-256.
+    nonisolated var asksFresh: Bool { account != nil && connections != nil && sha256 != nil }
     private var cursor: String?
     private var asked = 0
     /// The session this model was made for ended (`endSession`): no ending sends anything more.
     private var sessionEnded = false
 
-    init(cloud: CloudClient, connections: ConnectionsSource? = nil, touchID: TouchIDOnly? = nil) {
+    init(cloud: CloudClient, connections: ConnectionsSource? = nil, touchID: TouchIDOnly? = nil, account: AccountClient? = nil,
+         sha256: ((Data) -> Data)? = nil) {
         self.cloud = cloud
         self.connections = connections
+        self.account = account
+        self.sha256 = sha256
         // Touch ID through this sign-in's ending key (`EndingKey`): none, and the phone.
         self.touchID = touchID ?? .system(session: cloud.session)
         refreshRoute()

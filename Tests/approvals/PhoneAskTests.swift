@@ -204,8 +204,10 @@ let approvalsPhoneAskTests: [Test] = [
             }
         }
         try expectEqual(clients, ["Core/approvals/PhoneAsk.swift"])
-        // Needs you, Coach's cards, and a version's switch and Card (VersionInstall): each through the one ask, none with its own client.
-        try expectEqual(Set(askers), Set(["App/approvals/NeedsYou.swift", "App/coach/CoachView.swift", "App/taf/VersionInstall.swift"]))
+        // Needs you, Coach's cards, a version's switch and Card (VersionInstall), and a connection's new sign-in (Connect apps):
+        // each through the one ask, none with its own client.
+        try expectEqual(Set(askers), Set(["App/approvals/NeedsYou.swift", "App/coach/CoachView.swift", "App/taf/VersionInstall.swift",
+                                          "App/connections/ConnectAppsView.swift"]))
         try expectEqual(own, [])
         let phoneAsk = try String(contentsOfFile: "Sources/Core/approvals/PhoneAsk.swift", encoding: .utf8)
         try expectEqual(phoneAsk.components(separatedBy: "AsksClient(").count, 2)

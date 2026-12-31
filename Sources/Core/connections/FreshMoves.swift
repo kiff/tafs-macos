@@ -25,3 +25,31 @@ enum FreshMoves {
         return sha256(Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 }
+
+/// Sign in again on a connection planque marks `reconnect: "fresh"`, on a Mac that hands it to the phone: the ask and the
+/// connections it brings back, from the grant read alone. The phone reads the grant itself and signs over its own read; this
+/// Mac only shows the list and asks.
+enum FreshSignIn {
+    struct Ready: Equatable {
+        /// planque's `connect-fresh`, with the grant's digest, its profile's hash where it has one, and the list's hash.
+        let ask: Ask
+        /// The other connections it brings back, each by its taf's name, in planque's order: this one left out.
+        let others: [FreshMove]
+    }
+
+    /// Nil where nothing may be asked: no grant, or one planque doesn't mark fresh; a digest that doesn't match what it
+    /// covers, or none; no list, an empty one (planque never serves one), or one not read whole. The phone's ask needs the
+    /// list's hash, so a new sign-in with no list is the phone's own Sign in again.
+    static func ready(_ grant: AppConnections.Grant?, tenant: String, sha256: (Data) -> Data) -> Ready? {
+        guard let grant, grant.reconnectsFresh, grant.digestMatches == true, let digest = grant.digest,
+              let moves = grant.freshMoves, !moves.isEmpty, grant.freshMovesWhole else { return nil }
+        var profile: Ask.GrantProfile?
+        if let value = grant.profile {
+            guard let hash = try? ProfileWords.digest(value, sha256: sha256) else { return nil }
+            profile = Ask.GrantProfile(profileSHA256: hash)
+        }
+        guard let ask = Ask.planqueFresh(grant.id, tenant: tenant, ownTenant: tenant, digest: digest, profile: profile,
+                                         withSHA256: FreshMoves.sha256(moves, sha256: sha256)) else { return nil }
+        return Ready(ask: ask, others: moves.filter { $0.id != grant.id })
+    }
+}
