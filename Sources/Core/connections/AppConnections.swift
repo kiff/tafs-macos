@@ -139,14 +139,6 @@ enum AppConnections {
             }
         }
         var setupReadsAsk: SetupReadsAsk?
-        /// How planque signs it in again (`reconnect`): "fresh" when only a new sign-in brings it back, which moves the other
-        /// connections that shared its old one (`freshMoves`). Nil where planque doesn't say.
-        var reconnect: String?
-        /// What a new sign-in brings back, as planque gives it on the grant read alone, to this person's own session only
-        /// (`fresh_moves`): each connection and its taf's name. Nil on the list, or where it doesn't read; an entry with no
-        /// id is no connection.
-        var freshMoves: [FreshMove]?
-        var reconnectsFresh: Bool { reconnect == "fresh" }
         /// The re-ask this Mac draws: only on a connected grant, and only with a digest. It's approved on the phone or the
         /// iPad, with the approval key: this Mac signs nothing at planque (`PlanqueClient.routes`).
         var reask: SetupReadsAsk? { connected ? setupReadsAsk.flatMap { $0.digest.isEmpty ? nil : $0 } : nil }
@@ -180,7 +172,7 @@ enum AppConnections {
         enum CodingKeys: String, CodingKey {
             case id, status, title, account, request, health, actions, entry, text, terms, digest, heldTools = "tools"
             case statusWords = "status_words", vendorName = "vendor", agentName = "agent_name", usedBy = "used_by", signedIn = "signed_in"
-            case setupReadsAsk = "setup_reads_ask", picked, reconnect, freshMoves = "fresh_moves"
+            case setupReadsAsk = "setup_reads_ask", picked
         }
         enum RequestKeys: String, CodingKey { case server, agent, connector, kind, tools, browser }
         enum BrowserKeys: String, CodingKey { case driver }
@@ -223,8 +215,6 @@ enum AppConnections {
             terms = ((try? c.decodeIfPresent([String].self, forKey: .terms)) ?? nil).flatMap { $0.isEmpty ? nil : $0 }
             digest = text(.digest)
             setupReadsAsk = (try? c.decodeIfPresent(SetupReadsAsk.self, forKey: .setupReadsAsk)) ?? nil
-            reconnect = text(.reconnect)
-            freshMoves = ((try? c.decodeIfPresent([FreshMove].self, forKey: .freshMoves)) ?? nil)?.filter { !$0.id.isEmpty }
             // Each picked file by its id and title; one without an id is left out, never the grant. A list of another
             // shape is none.
             struct File: Decodable {
@@ -533,32 +523,5 @@ struct ConnectionsSource {
         var grants = answer.grants.map(\.grant)
         if let sha256 { GrantDigest.check(&grants, answer: body, sha256: sha256) }
         return grants.compactMap { $0 }
-    }
-
-    /// One grant read alone (`GET …/grants/{id}`), with this Mac's signed read, as the iPhone's `grantAlone`: what the list
-    /// doesn't carry, a new sign-in's `fresh_moves` among it. Its digest is checked as one entry of the list is, over the
-    /// entry as sent. Nil when the answer isn't that grant; a refusal throws, as the list's does.
-    func grantAlone(_ id: String) async throws -> AppConnections.Grant? {
-        guard let signature = await proof() else { throw Unread.notSigning }
-        let request = HTTPRequest(method: "GET", path: path + "/" + CloudClient.escaped(id), headers: [
-            "Accept": "application/json", "User-Agent": "tafs-macos", "Accept-Language": language,
-            "X-Time-Zone": TimeZone.current.identifier,
-            "Planque-Device-Signature": signature,
-        ])
-        let (status, body) = try await transport.send(request)
-        guard (200..<300).contains(status) else {
-            let said = PlanqueClient.refusal(body)
-            throw PlanqueClient.PlanqueError.server(status: status, message: said.error ?? "", words: said.words)
-        }
-        // Read as a list of one, so its digest is checked by the very rule the list's entries are.
-        var wrapped = Data(#"{"grants":["#.utf8)
-        wrapped.append(body)
-        wrapped.append(Data("]}".utf8))
-        struct Answer: Decodable { let grants: [AppConnections.Grant] }
-        guard let answer = try? AccountClient.decoder.decode(Answer.self, from: wrapped), answer.grants.count == 1 else { throw KIFFError.unreadable }
-        var grants: [AppConnections.Grant?] = answer.grants
-        if let sha256 { GrantDigest.check(&grants, answer: wrapped, sha256: sha256) }
-        guard let grant = grants[0], grant.id == id else { return nil }
-        return grant
     }
 }
