@@ -535,7 +535,7 @@ struct ConnectionsSource {
         return grants.compactMap { $0 }
     }
 
-    /// One grant read alone (`GET …/grants/{id}`), with this Mac's signed read, as the iPhone's `grantAlone`: what the list
+    /// One grant read alone (a GET of the list's path and that grant's id), with this Mac's signed read, as the iPhone's `grantAlone`: what the list
     /// doesn't carry, a new sign-in's `fresh_moves` among it. Its digest is checked as one entry of the list is, over the
     /// entry as sent. Nil when the answer isn't that grant; a refusal throws, as the list's does.
     func grantAlone(_ id: String) async throws -> AppConnections.Grant? {
