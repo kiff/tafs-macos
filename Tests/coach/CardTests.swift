@@ -67,7 +67,7 @@ let coachCardTests: [Test] = [
     // A question card answered in words, or taken back by Coach, is drawn folded with nothing to tap: `wrote` with "You
     // answered in your own words." (the contract's own case), and `no_answer` with `taken_back` with tafs cloud's words for
     // it, or that Coach changed the request where it sends none, never as answered.
-    Test("a question card served wrote or taken back reads so, and is drawn folded, never as still asking") {
+    Test("a question card served wrote, taken back or stopped reads so, and is drawn folded, never as still asking") {
         let fixture = try Data(contentsOf: URL(fileURLWithPath: ".shared/contracts/coach-conversation.json"))
         guard let root = try JSONSerialization.jsonObject(with: fixture) as? [String: Any], let answer = root["answer"] else {
             throw Failure(description: "coach-conversation.json has no answer")
@@ -84,13 +84,16 @@ let coachCardTests: [Test] = [
         let bare = try card(#"{"state":"no_answer","words":"","taken_back":true}"#)
         try expect(bare?.takenBack == true && bare?.takenBackWords == nil, "taken back, with none of its words")
         let stopped = try card(#"{"state":"no_answer","words":""}"#)
-        try expect(stopped?.takenBack == false, "a card that only stopped waiting isn't taken back")
+        try expect(stopped?.takenBack == false && stopped?.answerState == "no_answer", "a card that only stopped waiting isn't taken back")
         let view = try String(contentsOf: URL(fileURLWithPath: "Sources/App/coach/CoachView.swift"), encoding: .utf8)
         guard let back = view.range(of: "} else if card.takenBack {"), let wrote = view.range(of: "} else if card.answerState == \"wrote\" {"),
               let live = view.range(of: "QuestionsCard(model: model, card: card, mayUseCoach: mayUseCoach)") else {
             throw Failure(description: "the question card's ways")
         }
+        guard let stoppedWay = view.range(of: "} else if card.answerState == \"no_answer\" {") else { throw Failure(description: "the stopped card's way") }
         try expect(back.lowerBound < live.lowerBound && wrote.lowerBound < live.lowerBound, "both fold before the live card is reached")
+        try expect(back.lowerBound < stoppedWay.lowerBound && stoppedWay.lowerBound < live.lowerBound, "one that only stopped waiting folds after taken back, before the live card")
+        try expect(view.contains("outcomeLine(\"clock\", Theme.dim, words(\"coach.answer.no_answer\"))"), "one that stopped waiting says so")
         try expect(view.contains("card.takenBackWords ?? words(\"coach.setup_changed_request_see_below\")"), "taken back never reads as answered")
         try expect(view.contains("outcomeLine(\"checkmark.circle.fill\", Theme.ok, words(\"coach.answer.wrote\"))"), "written past says so")
     },

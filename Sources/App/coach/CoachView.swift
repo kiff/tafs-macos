@@ -3886,6 +3886,10 @@ struct CoachView: View {
             // Answered by a message the person typed while it waited (tafs cloud's `wrote`): folded, and no choice left to
             // give a second, different answer.
             outcomeLine("checkmark.circle.fill", Theme.ok, words("coach.answer.wrote"))
+        } else if card.answerState == "no_answer" {
+            // It stopped waiting with no answer, and Coach didn't take it back: tafs cloud's own word for that, as the other apps
+            // draw it, and nothing left to tap on a card that no longer waits.
+            outcomeLine("clock", Theme.dim, words("coach.answer.no_answer"))
         } else if let old = model.oldAnswer(card) {
             // Sent the old way, as a message: read back in Coach's labels and the person's words.
             outcomeLine("checkmark.circle.fill", Theme.ok, words("coach.questions.your_answers") + (QuestionAnswers.words(old, questions: card.questions, words) ?? old))
