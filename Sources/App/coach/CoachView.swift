@@ -3877,6 +3877,15 @@ struct CoachView: View {
     @ViewBuilder private func questions(_ card: Thread.Card) -> some View {
         if card.answerState == "answered" {
             outcomeLine("checkmark.circle.fill", Theme.ok, words("coach.questions.your_answers") + (card.answered ?? ""))
+        } else if card.takenBack {
+            // Coach took it back: tafs cloud's own words for that, or that Coach changed the request where it sends none (as
+            // Windows says it), and never
+            // that the person answered it, since Coach takes a card back for other reasons too. Nothing left to tap.
+            outcomeLine("arrow.uturn.backward.circle", Theme.dim, card.takenBackWords ?? words("coach.setup_changed_request_see_below"))
+        } else if card.answerState == "wrote" {
+            // Answered by a message the person typed while it waited (tafs cloud's `wrote`): folded, and no choice left to
+            // give a second, different answer.
+            outcomeLine("checkmark.circle.fill", Theme.ok, words("coach.answer.wrote"))
         } else if let old = model.oldAnswer(card) {
             // Sent the old way, as a message: read back in Coach's labels and the person's words.
             outcomeLine("checkmark.circle.fill", Theme.ok, words("coach.questions.your_answers") + (QuestionAnswers.words(old, questions: card.questions, words) ?? old))
