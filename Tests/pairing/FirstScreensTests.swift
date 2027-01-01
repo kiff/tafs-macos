@@ -194,10 +194,12 @@ let pairingFirstScreensTests: [Test] = [
             let id = c["id"] as? String ?? "?"
             let given = c["given"] as? [String: Any] ?? [:]
             let expected = c["expect"] as? [String: Any] ?? [:]
-            let shown = FirstScreens.firstCard(tafsApproved: given["tafs_approved"] as? Int ?? -1, yesRead: given["yes_read"] as? Bool ?? false)
+            let shown = FirstScreens.firstCard(tafsApproved: given["tafs_approved"] as? Int ?? -1, yesRead: given["yes_read"] as? Bool ?? false,
+                                               noCard: given["no_card"] as? Bool ?? false)
             try expect((shown != nil) == expected["shows"] as? Bool, "\(id): shows \(String(describing: shown))")
             if let goes = expected["goes_to"] as? String {
-                try expect(shown == (try to(goes, id: id)), "\(id): goes to \(String(describing: shown))")
+                // No page goes on to what they were approving, as before.
+                try expect((shown ?? .approve) == (try to(goes, id: id)), "\(id): goes to \(String(describing: shown))")
             }
         }
     },

@@ -94,9 +94,11 @@ enum FirstScreens {
     }
 
     /// When a person's first taf's Card is shown to approve: its page shows only before their first approved taf, and
-    /// "Looks right" leads to the page about the fingerprint, or straight to approving once that page is read.
-    static func firstCard(tafsApproved: Int, yesRead: Bool) -> To? {
-        guard tafsApproved == 0 else { return nil }
+    /// "Looks right" leads to the page about the fingerprint, or straight to approving once that page is read. A taf with
+    /// no Card to issue (the draft's `no_tools`, the flow's `no_card`) gets no page, which would show a Card with nothing
+    /// in it: its approval goes on as before.
+    static func firstCard(tafsApproved: Int, yesRead: Bool, noCard: Bool = false) -> To? {
+        guard tafsApproved == 0, !noCard else { return nil }
         return yesRead ? .approve : .page("yes")
     }
 
