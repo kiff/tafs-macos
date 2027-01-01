@@ -31,6 +31,8 @@ final class OverviewModel: ObservableObject {
     private let remembered: UserDefaults?
     /// Set at sign-out before its first wait: a read still on its way then keeps nothing.
     private var ended = false
+    /// The mark of the Home this window holds (`HomeMark`): what each minute's look compares with.
+    private(set) var mark = HomeMark()
     /// What the last read couldn't do, for the sidebar's foot (`Unreachable`); nil once a read goes through. Whether
     /// the app still tries again by itself, and its tries so far.
     @Published private(set) var unreachable: String?
@@ -97,6 +99,7 @@ final class OverviewModel: ObservableObject {
     /// The session is ending: nothing read from now on is kept for the next launch.
     func endSession() {
         ended = true
+        mark.forget()
         retry?.cancel()
         retry = nil
     }
@@ -135,6 +138,7 @@ final class OverviewModel: ObservableObject {
             retry = nil
             state = .loaded(read.page)
             listOrder.show(read.page.tafs)
+            mark.took(read.page)
             doorsOffered = read.page.doorsOffered ?? []
             readNow = true
             // Kept for the next launch's first frame, as the iPad's `rememberList` after `show`;
@@ -158,6 +162,15 @@ final class OverviewModel: ObservableObject {
         // and keeps the gallery read before, even with a list kept on screen.
         guard readNow else { return }
         await loadGallery()
+    }
+
+    /// With the window's minute, while it's in front: whether tafs cloud's mark moved since the Home this window holds
+    /// (`HomeMark`), as Windows' `ReadChangedAsync`. No mark, or an answer that didn't read: false, and nothing is read on it.
+    func changedSinceRead() async -> Bool {
+        guard mark.asks, !ended else { return false }
+        let then = mark.held
+        let answer = try? await cloud.homeChanged()
+        return !ended && mark.moved(then: then, answer: answer)
     }
 
     /// A read failed: said quietly at the sidebar's foot, and read again a moment later, then less often, then not

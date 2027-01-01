@@ -279,6 +279,9 @@ enum Home {
         /// How the mascot moves (`look.mascot_motion`), the same for every account. Nil when Home sends no look, so the app
         /// keeps the last value it read (`simple` before the first); a look of another shape reads as `simple`.
         let mascotMotion: MascotMotion?
+        /// tafs cloud's mark of what changed for this person (`changed`), from before Home's own reads: only ever compared with
+        /// the one `GET /v1/home/changed` answers (`HomeMark`). Nil where Home leaves it out, and Home is then read as before.
+        var changed: String? = nil
 
         enum CodingKeys: String, CodingKey {
             case settingUp = "setting_up", signIns = "sign_ins", reconnects
@@ -288,7 +291,7 @@ enum Home {
             case coachWaiting = "coach_waiting", coachWaitingClear = "coach_waiting_clear", coachWaitingOlder = "coach_waiting_older", cardUnits = "card_unit_exceptions"
             case repliesWaiting = "replies_waiting"
             case ranOut = "ran_out", ranOutUnread = "ran_out_unread", needsYouOrder = "needs_you_order"
-            case look
+            case look, changed
         }
         enum WordsKeys: String, CodingKey { case words, count }
         enum LookKeys: String, CodingKey { case mascotMotion = "mascot_motion" }
@@ -297,6 +300,7 @@ enum Home {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             // The tafs are the page: one that doesn't read makes it unreadable.
             tafs = try c.decode([Taf].self, forKey: .tafs)
+            changed = ((try? c.decodeIfPresent(String.self, forKey: .changed)) ?? nil).flatMap { $0.isEmpty ? nil : $0 }
             let head = try? c.nestedContainer(keyedBy: WordsKeys.self, forKey: .headline)
             let line = head.flatMap { (try? $0.decodeIfPresent(String.self, forKey: .words)) ?? nil }
             headline = line.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }

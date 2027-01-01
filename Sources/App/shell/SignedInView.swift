@@ -341,7 +341,11 @@ struct SignedInView: View {
             while !Task.isCancelled {
                 switch reads.plan(now: Date()) {
                 case .all: await readRound()
-                case .held: await readHeld()
+                case .held:
+                    await readHeld()
+                    // While the window is in front, tafs cloud's mark says whether anything changed elsewhere since the Home it
+                    // holds: a taf made on the phone, a card answered there. Everything is read again only where it moved.
+                    if scenePhase == .active, await overview.changedSinceRead() { await readRound() }
                 case .nothing: break
                 }
                 try? await Task.sleep(nanoseconds: UInt64(WindowReads.wait(random: Double.random(in: 0...1)) * 1_000_000_000))
