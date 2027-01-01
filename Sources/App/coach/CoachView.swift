@@ -1819,6 +1819,10 @@ final class CoachModel: ObservableObject {
     @discardableResult
     private func deliver(_ text: String, to coach: Coach, firstTried: Date? = nil, files sent: [AttachmentRef] = [],
                          messageID: String? = nil) async -> Bool {
+        // The card above the input when the person sent, before their own line stands below it (`Thread.openQuestionAbove`).
+        var shown: [Thread.Item] = []
+        if case .loaded(_, let page) = state { shown = page.items }
+        let answers = sent.isEmpty && !isCoach ? Thread.openQuestionAbove(shown) : nil
         pending = Pending(text: text, at: firstTried ?? now(), files: sent)
         // One id for this message, kept from its first try: what tafs cloud has already it takes once, not twice.
         let messageID = messageID ?? UUID().uuidString
@@ -1854,7 +1858,8 @@ final class CoachModel: ObservableObject {
                 await follow(coach)
                 return true
             }
-            if let streamer, let request = cloud.streamRequest(text, to: coach.id, target: target, files: sent, clientMessageID: messageID) {
+            // A line under an open question goes plainly with it: the stream refuses one (`answers_not_streamed`).
+            if answers == nil, let streamer, let request = cloud.streamRequest(text, to: coach.id, target: target, files: sent, clientMessageID: messageID) {
                 var opened: AsyncThrowingStream<String, Error>?
                 do {
                     opened = try await streamer.lines(request)
@@ -1882,7 +1887,7 @@ final class CoachModel: ObservableObject {
                     return true
                 }
             }
-            let answer = try await cloud.send(text, to: coach.id, target: target, files: sent, clientMessageID: messageID)
+            let answer = try await cloud.send(text, to: coach.id, target: target, files: sent, clientMessageID: messageID, answers: answers)
             guard mine == conversation else {
                 if wasFresh { nameLeft(mine, answer.session) }
                 return true
