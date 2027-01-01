@@ -11,6 +11,17 @@ private func declinedVersions() throws -> [TafVersions.Version] {
 }
 
 let tafVersionDeclinedTests: [Test] = [
+    Test("a version's note is drawn as KIFF's lines, and marks alone are no note") {
+        func note(_ said: String) throws -> String? {
+            let json = #"{"versions":[{"n":2,"created":"2026-10-20T09:00:00Z","live":false,"note":"# + said + "}]}"
+            return try AccountClient.decoder.decode(TafVersions.State.self, from: Data(json.utf8)).versions[0].note
+        }
+        try expectEqual(try note(#""\u200b\u202e""#), nil)
+        try expectEqual(try note(#""  ""#), nil)
+        try expectEqual(try note(#""Refunds\u202e up to 30""#), "Refunds up to 30")
+        try expectEqual(try note(#""Line one\r\nLine two""#), "Line one\nLine two")
+        try expectEqual(try note("null"), nil)
+    },
     Test("a version its person declined says tafs cloud's word in place of the Card it would bring; the others as before") {
         let versions = try declinedVersions()
         try expectEqual(versions.map(\.declined), [false, true])

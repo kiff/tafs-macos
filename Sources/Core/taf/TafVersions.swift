@@ -38,7 +38,9 @@ enum TafVersions {
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             n = try c.decode(Int.self, forKey: .n)
-            note = try c.decodeIfPresent(String.self, forKey: .note)
+            // Drawn as KIFF's lines are (`HeldCall.asDrawn`), the marks that hide or turn text taken out, and one that shows nothing is
+            // no note, on the sheet, a try and the install ask alike, as the iPhone's `askNote`.
+            note = try c.decodeIfPresent(String.self, forKey: .note).flatMap { HeldCall.showsNothing($0) ? nil : HeldCall.asDrawn($0) }
             by = try c.decodeIfPresent(String.self, forKey: .by)
             byWords = try c.decodeIfPresent(String.self, forKey: .byWords)
             created = try c.decode(Date.self, forKey: .created)
