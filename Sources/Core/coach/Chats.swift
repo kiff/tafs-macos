@@ -20,6 +20,13 @@ struct ChatTarget: Equatable {
     static let live = ChatTarget()
     static let new = ChatTarget(newChat: true)
 
+    /// The taf's question a typed line answers (`answers`), by its run and its card as the thread served them, as the iPad's
+    /// `ChatAnswers`: sent only on the plain route, with the person's words alone.
+    struct Answers: Encodable, Equatable {
+        let run: String
+        let card: String
+    }
+
     /// A message as tafs cloud takes it, as the iPad's `MessageBody`: a flag only when it's set.
     struct Message: Encodable {
         let text: String
@@ -31,13 +38,16 @@ struct ChatTarget: Equatable {
         /// The app's own id for this message, the same on its stream, its plain send and its Retry, so tafs cloud takes it
         /// once whatever the app could read (docs/api.md, `client_message_id`); none, and it's left out.
         let clientMessageID: String?
+        /// The open question it answers (`Answers`); none, and it's left out.
+        let answers: Answers?
         enum CodingKeys: String, CodingKey {
             case text, session, attachments, newChat = "new_chat", newChatAfterHandover = "new_chat_after_handover"
-            case clientMessageID = "client_message_id"
+            case clientMessageID = "client_message_id", answers
         }
 
-        init(_ text: String, _ target: ChatTarget, files: [AttachmentRef] = [], id: String? = nil) {
+        init(_ text: String, _ target: ChatTarget, files: [AttachmentRef] = [], id: String? = nil, answers: Answers? = nil) {
             self.text = text
+            self.answers = files.isEmpty ? answers : nil
             clientMessageID = id
             session = target.session
             newChat = target.newChat ? true : nil

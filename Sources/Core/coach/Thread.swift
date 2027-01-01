@@ -117,6 +117,8 @@ enum Thread {
         let type: String
         /// The chat it is in.
         let session: String?
+        /// The run that showed it, as the thread serves it: what a line typed under a taf's question names (`ChatTarget.Answers`).
+        var run: String?
         let title: String?
         let text: String?
         let options: [Option]
@@ -420,6 +422,18 @@ enum Thread {
         var isOtherKind: Bool { !type.isEmpty && !Self.known.contains(type) && answerState == nil && answered == nil }
     }
 
+    /// The taf's question a typed line answers, as the iPad's `openQuestionAbove`: walking back from the input past the person's
+    /// own lines, the first thing the taf drew, where it's its question still waiting and the thread named its run. A message,
+    /// card, held call or anything else of the taf's after it, or a question answered or with no run, is none.
+    static func openQuestionAbove(_ items: [Item]) -> ChatTarget.Answers? {
+        let tafs = items.last { item in
+            if case .message(let m, _) = item, m.from == "owner" { return false }
+            return true
+        }
+        guard case .card(let card, _)? = tafs, card.isQuestion, card.waitsForPerson, let run = card.run, !run.isEmpty else { return nil }
+        return ChatTarget.Answers(run: run, card: card.id)
+    }
+
     enum Item: Identifiable, Equatable {
         case message(Message, position: Int)
         /// A card that waits for an answer (`owner`), or that tafs cloud answers (`service`).
@@ -608,7 +622,7 @@ enum Thread {
         enum RefusedKeys: String, CodingKey { case words, why, next }
         /// A card item is `{key, session, answer?, component: {…}}`: what the agent showed is
         /// under `component`, what tafs cloud keeps about it beside it.
-        enum CardKeys: String, CodingKey { case key, session, answer, component, at }
+        enum CardKeys: String, CodingKey { case key, session, run, answer, component, at }
         enum ComponentKeys: String, CodingKey { case id, type, title, text, options, waits, steps, line, tone, taf, tools, connection, service, note, yes, no, questions, wider, grant, draft, signs, agrees, rules, version, trigger, expires, route, words, cards, tafID = "taf_id", draftID = "draft_id", draftVersion = "draft_version",
                                                       cardTitle = "card_title", linesError = "lines_error", rowsDigest = "rows_digest", agreeable, ended }
         private struct NoticeCard: Decodable { var lines: [String]?; var rule: Int? }
@@ -742,6 +756,7 @@ enum Thread {
                     let answered = state == "answered" ? words.flatMap { HeldCall.showsNothing($0) ? nil : $0 } : nil
                     var made = Card(key: outer(.key) ?? id, id: id, type: text(.type) ?? "", session: outer(.session), title: text(.title),
                                     text: text(.text), options: options, waits: text(.waits), answerState: state, answered: answered)
+                    made.run = outer(.run)
                     if var list = try? shown.nestedUnkeyedContainer(forKey: .steps) {
                         while !list.isAtEnd {
                             guard let step = try? list.nestedContainer(keyedBy: PlanKeys.self) else { _ = try? list.decode(Skipped.self); continue }
@@ -1181,11 +1196,12 @@ extension CloudClient {
 
     /// Sends the person's message to a taf's chat: its live one unless `target` names one or
     /// asks for a new one. It starts a run: only ever called for what the person typed and sent.
+    /// `answers`: the open question the line answers, sent here alone, never on the stream (`ChatTarget.Answers`).
     func send(_ text: String, to taf: String, target: ChatTarget = .live, files: [AttachmentRef] = [],
-              clientMessageID: String? = nil) async throws -> Outgoing.Sent {
+              clientMessageID: String? = nil, answers: ChatTarget.Answers? = nil) async throws -> Outgoing.Sent {
         guard let text = Outgoing.text(text, files: files) else { throw CloudRefusal(status: 0, body: Data(#"{"error":"not_a_message"}"#.utf8)) }
         let body = try await post("/v1/tafs/\(Self.escaped(taf))/messages",
-                                  body: ChatTarget.Message(text, target, files: files, id: clientMessageID))
+                                  body: ChatTarget.Message(text, target, files: files, id: clientMessageID, answers: answers))
         guard let sent = try? JSONDecoder().decode(Outgoing.Sent.self, from: body) else { throw KIFFError.unreadable }
         return sent
     }

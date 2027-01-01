@@ -181,6 +181,34 @@ let coachThreadTests: [Test] = [
             try expect(c?.drawsAsChoice == true, "\(kind) is drawn as what it asks")
         }
     },
+    Test("a line typed under a taf's question that waits names it, past the person's own lines and never past the taf's, as the iPad's, and goes on the plain route with answers") {
+        let page = { (items: String) in try JSONDecoder().decode(Thread.Page.self, from: Data(#"{"working":false,"items":[\#(items)]}"#.utf8)) }
+        let question = #"{"type":"card","card":{"key":"s_r#q9","session":"s_r","run":"r_t","component":{"id":"q9","type":"ask_owner","text":"Is she staying?"}}}"#
+        let open = try page(question)
+        guard case .card(let card, _)? = open.items.last else { try expect(false, "the question is read as a card"); return }
+        try expectEqual(card.run, "r_t")
+        try expectEqual(Thread.openQuestionAbove(open.items), ChatTarget.Answers(run: "r_t", card: "q9"))
+        let mine = #"{"type":"message","message":{"id":"m3","at":"2026-11-14T18:03:00Z","from":"owner","kind":"message","text":"Yes","session":"s1"}}"#
+        try expectEqual(Thread.openQuestionAbove(try page(question + "," + mine).items), ChatTarget.Answers(run: "r_t", card: "q9"))
+        let tafs = #"{"type":"message","message":{"id":"m4","at":"2026-11-14T18:03:00Z","from":"taf","kind":"message","text":"I'll check the other one too.","session":"s1"}}"#
+        try expectEqual(Thread.openQuestionAbove(try page(question + "," + tafs + "," + mine).items), nil)
+        let held = #"{"type":"held","held":{"exception":"exc_1","run":"r_t","session":"s_r","at":"2026-11-14T18:03:00Z"}}"#
+        try expectEqual(Thread.openQuestionAbove(try page(question + "," + held + "," + mine).items), nil)
+        let answered = #"{"type":"card","card":{"key":"s_r#q9","session":"s_r","run":"r_t","answer":{"state":"answered","words":"Answered"},"component":{"id":"q9","type":"ask_owner","text":"Is she staying?"}}}"#
+        try expectEqual(Thread.openQuestionAbove(try page(answered).items), nil)
+        let noRun = #"{"type":"card","card":{"key":"s_r#q9","session":"s_r","component":{"id":"q9","type":"ask_owner","text":"Is she staying?"}}}"#
+        try expectEqual(Thread.openQuestionAbove(try page(noRun).items), nil)
+        let confirm = #"{"type":"card","card":{"key":"s1#c1","session":"s1","run":"r_t","component":{"id":"c1","type":"confirm","waits":"owner"}}}"#
+        try expectEqual(Thread.openQuestionAbove(try page(confirm).items), nil)
+
+        let (client, transport) = cloud([(200, #"{"session":"s_r","new_session":false}"#)])
+        _ = try await client.send("Yes, she's staying", to: "taf-1", answers: ChatTarget.Answers(run: "r_t", card: "q9"))
+        let body = try JSONSerialization.jsonObject(with: transport.sent[0].body) as? [String: Any]
+        try expectEqual(transport.sent[0].method + " " + transport.sent[0].path, "POST /v1/tafs/taf-1/messages")
+        try expectEqual(body?["answers"] as? [String: String], ["run": "r_t", "card": "q9"])
+        let withFiles = ChatTarget.Message("x", .live, files: [AttachmentRef(id: "f1", kind: "text", mediaType: "text/plain", name: "a.txt", size: 1)], answers: ChatTarget.Answers(run: "r_t", card: "q9"))
+        try expect(withFiles.answers == nil, "a line with files carries none")
+    },
     Test("an app event card is read with its taf, version and stop, and its stop is the live dial's only; Not now is declined") {
         let page = { (component: String) in
             try JSONDecoder().decode(Thread.Page.self, from: Data(#"{"working":false,"items":[{"type":"card","card":{"key":"s1#ae-1","session":"s1","component":\#(component)}}]}"#.utf8))
